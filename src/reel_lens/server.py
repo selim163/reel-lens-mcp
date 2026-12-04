@@ -5,15 +5,17 @@ from __future__ import annotations
 import base64
 import sys
 from pathlib import Path
+from typing import Annotated
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import Icon, ToolAnnotations
+from pydantic import Field
 
-from . import __version__
+from . import __version__, bugreport
 from .config import Settings
 from .download import DownloadError, VideoMeta, cleanup_videos, download
-from .frames import auto_frame_count, extract_frames, probe, sample_times
+from .frames import Crop, auto_frame_count, extract_frames, probe, sample_times
 from .report import render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
@@ -45,7 +47,11 @@ server = MCPServer(
         "Use these tools when the user shares a video link (Instagram Reel, TikTok, YouTube Shorts, "
         "X and other sites yt-dlp supports) or a local video file and wants to know what is in it. "
         "watch_video and watch_file return metadata, the caption, a timestamped transcript of the "
-        "speech and still frames. Everything runs on the user's own computer."
+        "speech and still frames. Everything runs on the user's own computer. "
+        "To read small text such as an error message, call frames_at with crop. "
+        "For a bug report from a screen recording, look closer at every action and at the problem "
+        "with frames_at, quote error messages word for word and replace passwords, e-mail addresses "
+        "and other private data with [redacted]; the bug_report prompt has the full template."
     ),
 )
 
@@ -78,6 +84,29 @@ def _local_video(path: str) -> Path:
             f"Supported: {', '.join(sorted(VIDEO_SUFFIXES))}"
         )
     return candidate.resolve()
+
+
+MIN_CROP = 0.05
+CROP_HINT = (
+    "crop must be [left, top, right, bottom] as fractions from 0 to 1, "
+    "e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter"
+)
+
+
+def _crop(crop: list[float] | None) -> Crop | None:
+    """Check a [left, top, right, bottom] crop given as fractions of the picture."""
+    if crop is None:
+        return None
+    if len(crop) != 4:
+        raise ToolError(f"{CROP_HINT}; got {len(crop)} numbers")
+    left, top, right, bottom = (float(v) for v in crop)
+    if not all(0.0 <= v <= 1.0 for v in (left, top, right, bottom)):
+        raise ToolError(f"{CROP_HINT}; every value must be between 0 and 1")
+    if right - left < MIN_CROP or bottom - top < MIN_CROP:
+        raise ToolError(
+            f"{CROP_HINT}; right must be at least {MIN_CROP} more than left, and bottom {MIN_CROP} more than top"
+        )
+    return left, top, right, bottom
 
 
 def _language(language: str | None) -> str | None:
@@ -222,7 +251,7 @@ def watch_file(
         open_world_hint=False,
     )
 )
-def frames_at(path: str, seconds: list[float]) -> list[str | Image]:
+def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) -> list[str | Image]:
     """Return still frames at exact moments of a local video file.
 
     Use the "Local file" path that watch_video or watch_file reported, to look closer at a moment.
@@ -230,6 +259,9 @@ def frames_at(path: str, seconds: list[float]) -> list[str | Image]:
     Args:
         path: Full path to the video file.
         seconds: Moments in seconds from the start, e.g. [2.5, 7, 12]. At most 24.
+        crop: Optional part of the picture to zoom into, as [left, top, right, bottom] fractions of
+            width and height, e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter. That part comes at
+            full detail, so small text such as error messages becomes readable.
     """
     settings = _settings()
     media_path = _local_video(path)
@@ -237,17 +269,29 @@ def frames_at(path: str, seconds: list[float]) -> list[str | Image]:
         raise ToolError("seconds must contain at least one moment")
     if len(seconds) > settings.max_frames:
         raise ToolError(f"At most {settings.max_frames} moments per call")
+    area = _crop(crop)
     info = probe(media_path)
     if not info.has_video:
         raise ToolError("The file has no video track.")
     upper = max(info.duration - 0.05, 0.0)
     wanted = [min(max(float(s), 0.0), upper) for s in seconds]
-    found = extract_frames(media_path, wanted, settings.frame_max_side)
-    content: list[str | Image] = [f"{len(found)} frames from {media_path} (duration {timestamp(info.duration)})"]
+    found = extract_frames(media_path, wanted, settings.frame_max_side, area)
+    header = f"{len(found)} frames from {media_path} (duration {timestamp(info.duration)})"
+    if area:
+        header += ", cropped to [left, top, right, bottom] = [" + ", ".join(f"{v:g}" for v in area) + "]"
+    content: list[str | Image] = [header]
     for frame in found:
         content.append(f"Frame at {timestamp(frame.seconds)} ({frame.seconds:.2f} s)")
         content.append(Image(data=frame.jpeg, format="jpeg"))
     return content
+
+
+@server.prompt(name=bugreport.NAME, title=bugreport.TITLE, description=bugreport.DESCRIPTION)
+def bug_report(
+    path: Annotated[str, Field(description=bugreport.PATH_HELP)] = "",
+    expected: Annotated[str, Field(description=bugreport.EXPECTED_HELP)] = "",
+) -> str:
+    return bugreport.bug_report_prompt(path, expected)
 
 
 def main() -> None:

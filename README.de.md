@@ -94,7 +94,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?)` | Link abrufen und Metadaten, Beschreibung, Transkript und Standbilder liefern |
 | `watch_file(path, frames?, language?, transcribe?)` | Dasselbe für eine Videodatei auf dem PC, z. B. eine Bildschirmaufnahme |
-| `frames_at(path, seconds)` | Standbilder zu bestimmten Sekunden, um genauer hinzusehen |
+| `frames_at(path, seconds, crop?)` | Standbilder zu bestimmten Sekunden, um genauer hinzusehen; `crop` vergrößert einen Bildausschnitt, z. B. um eine kleine Fehlermeldung zu lesen |
 
 Beispiele für Fragen:
 
@@ -105,6 +105,8 @@ Beispiele für Fragen:
 - *„Zeig mir die Stelle bei 0:42 nochmal, was steht da auf dem Bildschirm?“*
 
 **Schneller Blick ohne Transkript:** Bei Bildschirmaufnahmen oder Clips ohne Sprache frag nach wenigen Standbildern und ohne Transkript, zum Beispiel *„Schau dir C:\Videos\fehler.mp4 mit 6 Standbildern und ohne Transkript an.“* Die Antwort kommt nach Sekunden, weil Whisper dann nicht läuft.
+
+**Fehlerberichte aus Bildschirmaufnahmen:** Der Prompt `bug_report` macht aus einer Bildschirmaufnahme einen Fehlerbericht: Schritte zum Nachstellen mit Zeitmarken, erwartetes und tatsächliches Verhalten und jede sichtbare Fehlermeldung im Wortlaut. Claude wird angewiesen, für kleine Schrift heranzuzoomen und Passwörter, E-Mail-Adressen und andere private Daten durch `[redacted]` zu ersetzen. In Claude Code tippst du `/mcp__reel-lens__bug_report`; andere Apps, die MCP-Prompts unterstützen, zeigen ihn unter reel-lens an. Ohne Prompt-Unterstützung fragst du einfach: *„Mach aus dieser Bildschirmaufnahme einen Fehlerbericht: C:\Users\me\Videos\bug.mp4“*.
 
 ## Wie schnell ist es?
 

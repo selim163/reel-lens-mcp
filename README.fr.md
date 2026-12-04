@@ -94,7 +94,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?)` | Ouvre un lien et renvoie métadonnées, légende, transcription et images fixes |
 | `watch_file(path, frames?, language?, transcribe?)` | La même chose pour un fichier vidéo sur votre ordinateur, p. ex. un enregistrement d'écran |
-| `frames_at(path, seconds)` | Images fixes à des moments précis, pour regarder quelque chose de plus près |
+| `frames_at(path, seconds, crop?)` | Images fixes à des moments précis, pour regarder quelque chose de plus près ; `crop` agrandit une partie de l'image, p. ex. pour lire un petit message d'erreur |
 
 Idées de demandes :
 
@@ -105,6 +105,8 @@ Idées de demandes :
 - *« Remontre-moi le moment à 0:42 : qu'est-ce qui est écrit à l'écran ? »*
 
 **Coup d'œil rapide sans transcription :** pour les enregistrements d'écran ou les clips sans parole, demandez quelques images et aucune transcription, par exemple *« Regarde C:\Videos\bug.mp4 avec 6 images et sans transcription. »* La réponse arrive en quelques secondes, car Whisper ne tourne pas.
+
+**Rapports de bug à partir d'enregistrements d'écran :** le prompt `bug_report` transforme un enregistrement d'écran en rapport de bug : étapes pour reproduire avec horodatage, comportement attendu et comportement réel, et chaque message d'erreur visible mot pour mot. Claude a pour consigne de zoomer pour lire les petits textes et de remplacer les mots de passe, adresses e-mail et autres données privées par `[redacted]`. Dans Claude Code, tapez `/mcp__reel-lens__bug_report` ; les autres applications qui prennent en charge les prompts MCP l'affichent sous reel-lens. Sans prise en charge des prompts, demandez simplement : *« Fais un rapport de bug à partir de cet enregistrement d'écran : C:\Users\me\Videos\bug.mp4 »*.
 
 ## Quelle est la vitesse ?
 

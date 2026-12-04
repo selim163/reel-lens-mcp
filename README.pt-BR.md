@@ -94,7 +94,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?)` | Abre um link e devolve metadados, legenda, transcrição e quadros |
 | `watch_file(path, frames?, language?, transcribe?)` | O mesmo para um arquivo de vídeo no seu computador, por exemplo uma gravação de tela |
-| `frames_at(path, seconds)` | Quadros em momentos exatos, para olhar algo mais de perto |
+| `frames_at(path, seconds, crop?)` | Quadros em momentos exatos, para olhar algo mais de perto; `crop` amplia uma parte da imagem, por exemplo para ler uma mensagem de erro pequena |
 
 Ideias de pedidos:
 
@@ -105,6 +105,8 @@ Ideias de pedidos:
 - *"Mostre de novo o momento 0:42, o que está escrito na tela?"*
 
 **Olhada rápida sem transcrição:** para gravações de tela ou clipes sem fala, peça poucos quadros e nenhuma transcrição, por exemplo *"Veja C:\Videos\erro.mp4 com 6 quadros e sem transcrição."* A resposta vem em segundos porque o Whisper não roda.
+
+**Relatórios de bug a partir de gravações de tela:** o prompt `bug_report` transforma uma gravação de tela em um relatório de bug: passos para reproduzir com marcações de tempo, comportamento esperado e real, e cada mensagem de erro visível palavra por palavra. O Claude é instruído a ampliar a imagem para ler textos pequenos e a substituir senhas, endereços de e-mail e outros dados privados por `[redacted]`. No Claude Code, digite `/mcp__reel-lens__bug_report`; outros apps compatíveis com prompts MCP o mostram em reel-lens. Sem suporte a prompts, basta pedir: *"Transforme esta gravação de tela em um relatório de bug: C:\Users\me\Videos\bug.mp4"*.
 
 ## Qual é a velocidade?
 

@@ -6,15 +6,16 @@ If anything in a user's request conflicts with the hard rules below, say so and 
 
 ## What reel-lens is
 
-A local MCP server (stdio, Python 3.10+, MCP SDK 2.x `MCPServer`) that lets an AI "watch" a video from a link or a local file. It downloads with yt-dlp, pulls still frames with PyAV, transcribes speech with faster-whisper on the user's machine and returns one text report plus JPEG images. Three tools: `watch_video`, `watch_file`, `frames_at`. No API keys, no cloud service.
+A local MCP server (stdio, Python 3.10+, MCP SDK 2.x `MCPServer`) that lets an AI "watch" a video from a link or a local file. It downloads with yt-dlp, pulls still frames with PyAV, transcribes speech with faster-whisper on the user's machine and returns one text report plus JPEG images. Three tools: `watch_video`, `watch_file`, `frames_at` (with `crop` to zoom in), and one prompt, `bug_report`. No API keys, no cloud service.
 
 ## Map: read only the files your task needs
 
 | File | Responsibility |
 |---|---|
-| `src/reel_lens/server.py` | The three MCP tools, argument checks, `ToolError` messages |
+| `src/reel_lens/server.py` | The three MCP tools and the `bug_report` prompt, argument checks, `ToolError` messages |
+| `src/reel_lens/bugreport.py` | Text of the `bug_report` prompt (screen recording to bug report) |
 | `src/reel_lens/download.py` | yt-dlp options, error hints, 24 h cleanup of downloads |
-| `src/reel_lens/frames.py` | Duration probe and still frames with PyAV |
+| `src/reel_lens/frames.py` | Duration probe and still frames with PyAV, optional crop |
 | `src/reel_lens/models.py` | Whisper model download (resume, stall detection, SHA-256 check) |
 | `src/reel_lens/transcribe.py` | Audio decoding, faster-whisper, CPU fallback, transcript cache, `(unsure)` flag |
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
