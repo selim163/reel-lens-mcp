@@ -27,7 +27,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - No cookies, tokens, third-party videos or links to other people's content in the repo.
 - This file is public: nothing personal in it or anywhere in the repo except the GitHub name selim163 (no machine names, local paths or e-mail addresses). Commits use GitHub's noreply address, set per repo.
 - Run `uv run --extra dev pytest -q` before every commit.
-- Squash-merge with `gh pr merge <n> --squash --author-email 234211765+selim163@users.noreply.github.com`, then check `git log -1 --format=%ae origin/main`. Merges in the GitHub web UI once used a private address.
+- Squash-merge with `gh pr merge <n> --squash --author-email 234211765+selim163@users.noreply.github.com`, then check `git log -1 --format=%ae origin/main`: it must be the noreply address.
 
 ## Decisions
 
@@ -71,7 +71,6 @@ Open:
 - README in all 11 languages: honest privacy wording (processing is local, the AI client sends frames, transcript and metadata to its provider), prompt-injection wording without a guarantee, new sections "Privacy and limitations", "Install with your AI assistant" (one English prompt, byte-identical in every language, checked by `tests/test_docs.py`) and "Support"; translation fixes from an external review. The example "translate into <language>" stays localized on purpose.
 - `.github/FUNDING.yml` points to GitHub Sponsors; the Sponsors profile was not live yet.
 - More topics on GitHub (15 in total).
-- The history of `main` was rewritten once so every commit carries the noreply address (backup bundle kept outside the repo). The old commits stay reachable through GitHub's read-only refs of PRs #2 to #4 until GitHub Support removes them.
 
 ### 2026-12-04, PyPI and MCP Registry
 
