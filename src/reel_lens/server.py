@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import sys
 from pathlib import Path
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import Icon, ToolAnnotations
 
 from . import __version__
 from .config import Settings
@@ -17,9 +18,28 @@ from .report import render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".3gp"}
+REPO_URL = "https://github.com/selim163/reel-lens-mcp"
+
+
+def _icons() -> list[Icon]:
+    """The app icon as inline data: URIs (MCP 2025-11-25 serverInfo.icons), so no network is needed."""
+    icons = []
+    for name, size in (("icon-32.png", "32x32"), ("icon.png", "64x64")):
+        try:
+            png = (Path(__file__).parent / name).read_bytes()
+        except OSError:
+            continue  # a missing icon must never stop the server
+        data = base64.b64encode(png).decode("ascii")
+        icons.append(Icon(src=f"data:image/png;base64,{data}", mime_type="image/png", sizes=[size]))
+    return icons
+
 
 server = MCPServer(
     name="reel-lens",
+    title="reel-lens",
+    description="Let Claude watch videos: still frames and a transcript from a link or a local file.",
+    website_url=REPO_URL,
+    icons=_icons(),
     version=__version__,
     instructions=(
         "Use these tools when the user shares a video link (Instagram Reel, TikTok, YouTube Shorts, "

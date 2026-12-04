@@ -132,3 +132,29 @@ def test_paths_with_spaces_and_umlauts(clip, cache_env, tmp_path):
     assert str(target) in texts(result)[0]
     closer = call("frames_at", {"path": str(target), "seconds": [1.5]})
     assert len(images(closer)) == 1
+
+def test_server_info_carries_name_link_and_icon(clip, cache_env):
+    """Clients that support MCP 2025-11-25 icons can show the reel-lens icon instead of a letter."""
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    async def run():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "reel_lens"])
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            return (await session.initialize()).server_info
+
+    info = anyio.run(run)
+    assert info.name == "reel-lens" and info.title == "reel-lens"
+    assert info.website_url == "https://github.com/selim163/reel-lens-mcp"
+    assert [icon.sizes for icon in info.icons] == [["32x32"], ["64x64"]]
+    prefix = "data:image/png;base64,"
+    for icon in info.icons:
+        assert icon.mime_type == "image/png" and icon.src.startswith(prefix)
+        picture = Image.open(io.BytesIO(base64.b64decode(icon.src[len(prefix):])))
+        side = int(icon.sizes[0].split("x")[0])
+        assert picture.format == "PNG" and picture.size == (side, side)
+
+
+def test_missing_icon_does_not_stop_the_server(monkeypatch, tmp_path):
+    monkeypatch.setattr(srv, "__file__", str(tmp_path / "server.py"))
+    assert srv._icons() == []

@@ -35,6 +35,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: With `REEL_LENS_WHISPER_DEVICE=auto`, a GPU without CUDA 12/cuDNN 9 libraries falls back to the CPU instead of failing.
 - 2026-12-04: Default Whisper model stays `small`. On computer-generated German speech (53 s, clean and with noise at 5 dB SNR) `small` had 0 % and 3.7 % word error rate, `medium` 0.9 % and 2.8 %, but `medium` took 2.5x as long on the CPU (19 s vs 8 s) and is a 1.5 GB download instead of 0.46 GB.
 - 2026-12-04: Over music Whisper invents text. Segments with avg_logprob below -0.4 are marked `(unsure)` (measured: real speech -0.10 to -0.18, invented text -0.49 to -0.67); they are never dropped.
+- 2026-12-04: The server sends title, description, website and icons (32 and 64 px PNG as data: URIs) in serverInfo, as MCP 2025-11-25 allows. Whether Claude Desktop shows icons for servers from claude_desktop_config.json is unconfirmed (reports say only .mcpb extensions get icons); `docs/icon.png` (512 px) is the master for listings and a future .mcpb.
 - 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
 
 ## Status
