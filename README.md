@@ -1,5 +1,7 @@
 ![reel-lens: a glowing lens turns a video into still frames, audio and a timestamped transcript. Let Claude watch any video: TikTok, Instagram, YouTube, X and local files, free and on your PC.](docs/banner.jpg)
 
+🌐 **English** · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
 # reel-lens 🎬 — let Claude watch videos
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
@@ -15,8 +17,6 @@ reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Cl
 - 🏷️ **The context:** creator, caption, date, views and likes
 
 Free, no API keys, no cloud service. Everything runs on your own computer.
-
-> 🇩🇪 [Deutsche Anleitung](README.de.md)
 
 ```text
 You:    What's the trick in this reel? https://www.instagram.com/reel/...
@@ -124,7 +124,7 @@ Example:
 ## How it works
 
 ```text
-link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──────────► still frames (JPEG)
+link ──► yt-dlp ──► video in local cache ──┬─► PyAV ───────────► still frames (JPEG)
                                            ├─► faster-whisper ─► transcript with timestamps
                                            └─► metadata ───────► creator, caption, stats
                                                    │

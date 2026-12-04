@@ -36,7 +36,7 @@ claude mcp add reel-lens-dev -- uv --directory /path/to/reel-lens-mcp run reel-l
 - **Tests stay offline.** Generate media in the test (see `tests/conftest.py`). Never commit third-party videos, links to other people's content as fixtures, cookies or tokens.
 - Keep dependencies few. A new one needs a clear reason in the pull request.
 - reel-lens is for understanding videos. Features aimed at bulk downloading, archiving or circumventing logins or paywalls won't be merged.
-- User-facing changes update `README.md` and `README.de.md` together.
+- User-facing changes update `README.md` and all its translations (`README.*.md`) together; `tests/test_docs.py` checks that they still match. An English sentence in a translation is better than a wrong translation.
 
 ## Contributing with an AI assistant
 
@@ -113,7 +113,7 @@ Read AGENTS.md first. Don't write code yet.
    getting around logins are out of scope).
 2. Draft a GitHub issue of at most 300 words: the problem, the proposed tool or parameter
    change, affected files, tests, Windows risks, new dependencies (with license and an
-   alternative) and how README.md and README.de.md would change.
+   alternative) and how README.md and its translations would change.
 After a maintainer agrees in the issue, I will ask you to build it step by step with the
 "small fix" workflow.
 ```
