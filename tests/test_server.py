@@ -227,7 +227,7 @@ def test_frame_labels_do_not_repeat_in_short_videos(clip, cache_env):
 def test_slow_scene_scan_falls_back_to_evenly_spaced_frames(clip, cache_env, monkeypatch, capsys):
     from reel_lens import frames as frames_module
 
-    monkeypatch.setattr(frames_module, "SCAN_SECONDS", 0.0)
+    monkeypatch.setattr(frames_module, "SCAN_SECONDS", -1.0)  # deadline already passed, whatever the clock resolution
     result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False})
     assert not result.is_error and len(images(result)) == 3
     out, err = capsys.readouterr()

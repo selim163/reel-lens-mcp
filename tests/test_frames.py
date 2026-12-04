@@ -274,7 +274,7 @@ def test_long_videos_take_the_keyframe_path(tmp_path, monkeypatch):
 
 
 def test_slow_scan_gives_up(clip, monkeypatch):
-    monkeypatch.setattr(frames_module, "SCAN_SECONDS", 0.0)
+    monkeypatch.setattr(frames_module, "SCAN_SECONDS", -1.0)  # deadline already passed, whatever the clock resolution
     with pytest.raises(TimeoutError, match="longer than"):
         _scenes(clip)
 
