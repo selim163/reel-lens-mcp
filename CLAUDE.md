@@ -55,6 +55,7 @@ Open:
 - Public repo created, first commit pushed; CI green on all five jobs (Windows and Linux with Python 3.10 and 3.13, real Whisper transcription).
 - The README install command (`uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp`) was started from the public repo with an MCP client and answered a tool call.
 - Added AGENTS.md, an AI section in CONTRIBUTING.md and a pull request template.
+- Banner `docs/banner.jpg` (1280x640, made by the maintainer with an image AI) at the top of both READMEs; the same file is the GitHub social preview, which only the maintainer can upload (Settings > General > Social preview).
 
 ## After the first release (for reach)
 
