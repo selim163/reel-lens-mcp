@@ -16,7 +16,7 @@ reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Cl
 - 🖼️ **What is shown:** still frames across the whole video, plus any moment you ask for
 - 🏷️ **The context:** creator, caption, date, views and likes
 
-Free, no API keys, no cloud service. Everything runs on your own computer.
+Free, no API keys, no extra cloud service: downloading, still frames and transcription run on your own computer.
 
 ```text
 You:    What's the trick in this reel? https://www.instagram.com/reel/...
@@ -76,6 +76,8 @@ Ideas for prompts:
 - *"Write down the recipe from this Short with amounts."*
 - *"Show me the moment at 0:42 again, what does the screen say?"*
 
+**Quick look without transcript:** for screen recordings or clips without speech, ask for a few frames and no transcript, for example *"Look at C:\Videos\bug.mp4 with 6 frames and no transcript."* It answers in seconds because Whisper does not run.
+
 ## How fast is it?
 
 Measured on one Windows 11 PC, CPU only, with the default model `small`:
@@ -131,9 +133,17 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Nothing leaves your machine except the download itself. Videos are cleaned up after 24 hours by default; transcripts are cached so follow-up questions are instant.
+Downloading, still frames and transcription run on your computer. Your AI client receives the frames, transcript and metadata and sends them to its AI provider, like everything else in the chat. Downloaded videos are deleted after 24 hours by default; transcripts are cached so follow-up questions are instant.
 
-Captions and transcripts come from strangers. reel-lens hands them to Claude inside a clearly marked block labelled as untrusted data, so that instructions hidden in a video are reported rather than followed.
+Captions and spoken words come from other people. reel-lens marks them as untrusted content and asks the AI to report instructions hidden in them instead of following them. This lowers the risk of prompt injection, but cannot rule it out.
+
+## Privacy and limitations
+
+- **Stays on your computer:** downloading, still frames and transcription. Apart from the video download and a one-time download of the Whisper model, reel-lens sends nothing anywhere.
+- **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
+- **Stays on disk:** downloaded videos are deleted after 24 hours (`REEL_LENS_KEEP_HOURS`). Transcripts and Whisper models stay in the cache folder until you delete it.
+- **Limits:** videos up to 20 minutes and 500 MB by default. Still frames are samples (by default 4 to 12 per video), so a short moment between two frames can be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music.
+- **Logins:** some posts can only be seen when logged in. reel-lens can use your own browser login if you set it up (see [Configuration](#configuration)), but it never gets around logins or paywalls.
 
 ## Development
 
