@@ -77,7 +77,8 @@ Open:
 
 - Version 0.1.0 released from tag `v0.1.0`: on PyPI as `reel-lens-mcp` (wheel and sdist with attestations from `release.yml`, environment `pypi`), as a GitHub release, and in the official MCP Registry as `io.github.selim163/reel-lens-mcp` (status active).
 - `uvx reel-lens-mcp`, `uvx --refresh reel-lens-mcp` and `uvx --isolated --refresh reel-lens-mcp` started 0.1.0 straight from PyPI on Linux, listed the three tools and returned two frames of a self-made clip over MCP stdio. Not yet tried from PyPI on Windows or inside the Claude apps.
-- Version 0.2.0 prepared, because 0.1.0 was tagged before `crop` and the `bug_report` prompt (#7) were merged and the README describes them. It is released right after the pull request that switches the README to PyPI.
+- Version 0.2.0 released from tag `v0.2.0` (PyPI serves it), because 0.1.0 was tagged before `crop` and the `bug_report` prompt (#7) were merged and the README describes them.
+- Version 0.3.0 prepared, because the README describes `scenes` (#9) and 0.2.0 doesn't have it. Tagged only after the maintainer's OK.
 - The README install commands in all eleven languages now use `uvx reel-lens-mcp`; a PyPI badge was added. `main` also requires the `package` check, and the `pypi` environment only accepts tags `v*`.
 - `uv.lock` keeps onnxruntime below 1.24 on Python 3.10 (1.24.1 to 1.24.3 have no cp310 wheels); `tests/test_lock.py` checks wheel-only packages against the oldest Python of their range.
 
@@ -89,9 +90,17 @@ Open:
 
 ### 2026-12-04, scene selection
 
-- Still frames are picked by scene (see Decisions). 27 new offline tests on self-made clips (static, cut back to the same shot, dialog box and a changed line in it, moving pointer, fade from black, slow fade-in, budget and opening, which scenes the budget keeps, continuous pan and long-video coverage, VP9 keyframe decoding, keyframe path, time budget, start offset, fallbacks); all 20 deliberate code mutations tried were caught by them.
-- Review round 1 (Windows with real videos, and code): screen recording clearly better (error dialog caught, 4 frames instead of 8), Instagram Reel equal, 9:38 min YouTube VP9 video 13-17x slower and frames clustered. Fixed in round 2.
+- Still frames are picked by scene (see Decisions). 27 new offline tests on self-made clips (static, cut back to the same shot, dialog box and a changed line in it, moving pointer, fade from black, slow fade-in, budget and opening, which scenes the budget keeps, continuous pan and long-video coverage, VP9 keyframe decoding, keyframe path, time budget, start offset, fallbacks); all 20 deliberate code mutations tried by the builder were caught by them. The independent review tried 14 more and 4 secondary heuristics were not caught (the "far" rule, time neighbours counted as near, the keyframe step size, merging weight into a far scene).
 - Frame labels show tenths of a second when whole seconds would repeat ("0:00.1, 0:00.3" instead of "0:00, 0:00"), and one frame reads "1 still frame follows".
+- Review round 1 (Windows with real videos, and code): screen recording clearly better (error dialog caught, 4 frames instead of 8), Instagram Reel equal, 9:38 min YouTube VP9 video 13-17x slower and frames clustered. Fixed in round 2.
+- Review round 2: PASS on Windows with real videos (the 9:38 min YouTube VP9 video scans in 1.6 s and is covered from start to end, screen recording shows all 4 states, Instagram Reel equal, `scenes=false` gives the same moments as before) and PASS in an independent code review (tests with PyAV 19.0.2, 17.1.0 and 14.0.0, a real MCP run with a clean wheel, every measured gap within the limit). Merged as #9.
+- Not tested: scene selection inside Claude Code and Claude Desktop themselves.
+
+Open (not blocking, from the reviews):
+
+- Dark cards with only text (subscribe banners, end cards) are not caught by the blank-frame rule: 3 of 12 frames of the YouTube video were such cards.
+- Repeats are removed regardless of time and compared in normalised grey, so two moments that differ only in colour count as the same; the gap rule only applies in the budget step, so this can leave a gap (60 s self-made clip, 8 frames: nothing after 32 s). Applying the gap rule to repeats too would cost no extra frames.
+- Reels longer than about 20 s take the keyframe path; with keyframes every 2 s or more that falls back to evenly spaced frames, so the gain there is small. The clear wins are static and slow videos and screen recordings.
 
 ## Releasing
 
