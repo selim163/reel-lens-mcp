@@ -6,6 +6,7 @@
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
@@ -40,7 +41,7 @@ Claude: [watch_video] 작성자는 ... 방법을 보여 줍니다. 0:12에서 ..
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
 **Claude Desktop**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
@@ -50,7 +51,7 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/selim163/reel-lens-mcp", "reel-lens-mcp"]
+      "args": ["reel-lens-mcp"]
     }
   }
 }
@@ -76,7 +77,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -147,7 +148,7 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다.
 
 **"login required" 또는 "rate-limit"가 나올 때(Instagram, X, Reddit 등)** Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`를 설정하세요. Windows에서는 yt-dlp가 Chrome의 쿠키를 읽지 못하는 경우가 많습니다. 아니면 동영상을 직접 저장한 뒤 `watch_file`을 사용하세요. 쿠키는 로그인 정보입니다. `cookies.txt`를 절대 공유하거나 커밋하지 마세요.
 
-**사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --refresh --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
+**사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
 
 **전사가 느릴 때** `REEL_LENS_WHISPER_MODEL=base`를 쓰거나, NVIDIA GPU에서 `REEL_LENS_WHISPER_DEVICE=cuda`를 쓰세요(NVIDIA의 CUDA 12와 cuDNN 9 라이브러리 필요).
 

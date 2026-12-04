@@ -6,6 +6,7 @@
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
@@ -40,7 +41,7 @@ Claude: [watch_video] क्रिएटर दिखाता है कि ...
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
 **Claude Desktop**: इसे `claude_desktop_config.json` (Settings → Developer → Edit Config) में जोड़ें और Claude Desktop को फिर से शुरू करें:
@@ -50,7 +51,7 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/selim163/reel-lens-mcp", "reel-lens-mcp"]
+      "args": ["reel-lens-mcp"]
     }
   }
 }
@@ -76,7 +77,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -147,7 +148,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **"login required" या "rate-limit" (Instagram, X, Reddit, …)** Firefox में उस साइट पर लॉग इन करें और `REEL_LENS_COOKIES_FROM_BROWSER=firefox` सेट करें। Windows पर yt-dlp अक्सर Chrome की कुकीज़ नहीं पढ़ पाता। या वीडियो खुद सेव करें और `watch_file` इस्तेमाल करें। कुकीज़ लॉग इन की जानकारी हैं: `cookies.txt` कभी किसी से साझा या कमिट न करें।
 
-**कोई साइट अचानक काम करना बंद कर दे** साइटों में अक्सर बदलाव होते हैं और yt-dlp भी जल्द ही उनके अनुसार अपडेट हो जाता है। uvx के साथ एक बार `uvx --refresh --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
+**कोई साइट अचानक काम करना बंद कर दे** साइटों में अक्सर बदलाव होते हैं और yt-dlp भी जल्द ही उनके अनुसार अपडेट हो जाता है। uvx के साथ एक बार `uvx --refresh reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
 
 **ट्रांसक्रिप्ट बनने में ज़्यादा समय लग रहा है** `REEL_LENS_WHISPER_MODEL=base` इस्तेमाल करें, या NVIDIA GPU के साथ `REEL_LENS_WHISPER_DEVICE=cuda` (इसके लिए NVIDIA की CUDA 12 और cuDNN 9 लाइब्रेरी चाहिए)।
 
