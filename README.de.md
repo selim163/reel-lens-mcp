@@ -22,9 +22,12 @@ Kostenlos, ohne API-Schlüssel und ohne zusätzlichen Cloud-Dienst: Download, St
 > Übersetzung der englischen Anleitung. Wenn etwas abweicht, gilt die [englische Fassung](README.md).
 
 ```text
-Du:     Was ist der Trick in diesem Reel? https://www.instagram.com/reel/...
-Claude: [watch_video] Die Person zeigt, wie man ... Bei 0:12 sieht man ...
+Du:     Schau dir dieses Reel an und bau mir genau die App, die es zeigt: https://www.instagram.com/reel/...
+Claude: [watch_video] Das Reel zeigt einen Habit-Tracker mit Wochenraster und Serienzähler.
+        Bei 0:12 wird eine Gewohnheit angelegt, bei 0:27 geht der Dunkelmodus an. Hier ist die App: ...
 ```
+
+**Etwas gesehen, das du auch willst?** Füg den Link zu einem Coding-Tutorial oder einer App-Demo ein und lass Claude genau das nachbauen, oder lass dir ein Rezept oder einen Trainingsplan aufschreiben. Claude sieht die Standbilder, liest mit, was gesagt wird, und kann in Code auf dem Bildschirm hineinzoomen. Keine Bildschirmaufnahme, kein eigener Download.
 
 ## Unterstützte Seiten
 
@@ -99,6 +102,7 @@ Work step by step and tell me in plain words what you are doing:
 
 Beispiele für Fragen:
 
+- *„Schau dir dieses Reel an und bau mir genau die App, die dort gezeigt wird.“*
 - *„Fass dieses TikTok zusammen und liste alle gezeigten Produkte auf.“*
 - *„Stimmt die Behauptung in diesem Reel? Prüf das Transkript.“*
 - *„Übersetz, was in diesem Video gesagt wird, ins Deutsche.“*

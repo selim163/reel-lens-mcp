@@ -20,9 +20,12 @@ reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Cl
 Free, no API keys, no extra cloud service: downloading, still frames and transcription run on your own computer.
 
 ```text
-You:    What's the trick in this reel? https://www.instagram.com/reel/...
-Claude: [watch_video] The creator shows how to ... At 0:12 you can see ...
+You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
+Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a streak counter.
+        At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
+
+**Seen something you want too?** Paste the link to a coding tutorial or an app demo and ask Claude to build the same thing, or let it write down a recipe or a workout plan. Claude sees the frames and reads what is said, and it can zoom in on code shown on screen. No screen recording, no downloading the video yourself.
 
 ## Supported sites
 
@@ -97,6 +100,7 @@ Work step by step and tell me in plain words what you are doing:
 
 Ideas for prompts:
 
+- *"Watch this reel and build me exactly the app it shows."*
 - *"Summarize this TikTok and list every product shown."*
 - *"Is the claim in this reel true? Check the transcript."*
 - *"Translate what is said in this video into English."*
