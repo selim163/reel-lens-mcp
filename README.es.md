@@ -22,9 +22,12 @@ Gratis, sin claves de API y sin servicios en la nube adicionales: la descarga, l
 > Esta es una traducción del README en inglés. Si algo no coincide, vale la [versión en inglés](README.md).
 
 ```text
-Tú:     ¿Cuál es el truco de este reel? https://www.instagram.com/reel/...
-Claude: [watch_video] El creador muestra cómo ... En 0:12 se ve ...
+Tú:     Mira este reel y hazme exactamente la app que muestra: https://www.instagram.com/reel/...
+Claude: [watch_video] El reel muestra un registro de hábitos con una cuadrícula semanal y un contador de rachas.
+        En 0:12 se añade un hábito y en 0:27 se activa el modo oscuro. Aquí tienes la app: ...
 ```
+
+**¿Has visto algo que también quieres?** Pega el enlace de un tutorial de programación o de la demo de una app y pídele a Claude que haga lo mismo, o que te escriba una receta o un plan de entrenamiento. Claude ve los fotogramas, lee lo que se dice y puede ampliar el código que aparece en pantalla. Sin grabar la pantalla ni descargar el vídeo tú mismo.
 
 ## Sitios compatibles
 
@@ -99,6 +102,7 @@ Work step by step and tell me in plain words what you are doing:
 
 Ideas de peticiones:
 
+- *«Mira este reel y hazme exactamente el programa que muestra».*
 - *«Resume este TikTok y enumera todos los productos que aparecen».*
 - *«¿Es cierta la afirmación de este reel? Revisa la transcripción».*
 - *«Traduce al español lo que se dice en este vídeo».*

@@ -22,9 +22,12 @@ reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为
 > 本文是英文 README 的翻译。如有出入，以[英文版](README.md)为准。
 
 ```text
-你：     这个 reel 里的诀窍是什么？https://www.instagram.com/reel/...
-Claude: [watch_video] 作者演示了如何……在 0:12 可以看到……
+你：     看看这个 reel，照着做一个一模一样的应用：https://www.instagram.com/reel/...
+Claude: [watch_video] 这个 reel 展示了一个习惯打卡应用，带周视图和连续打卡计数。
+        0:12 添加了一个习惯，0:27 打开了深色模式。应用如下：……
 ```
+
+**看到想要的东西了？** 粘贴编程教程或应用演示的链接，让 Claude 做一个一样的；也可以让它把菜谱或健身动作整理成文字和计划。Claude 能看到画面、读到视频里说的话，还能放大屏幕上的代码。不用录屏，也不用自己下载视频。
 
 ## 支持的网站
 
@@ -99,6 +102,7 @@ Work step by step and tell me in plain words what you are doing:
 
 提问示例：
 
+- *“看看这个 reel，照着它做一个一模一样的程序。”*
 - *“总结这个 TikTok，并列出出现的所有商品。”*
 - *“这个 reel 里的说法是真的吗？查一下文字稿。”*
 - *“把这个视频里说的话翻译成中文。”*
