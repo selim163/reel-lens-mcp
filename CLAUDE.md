@@ -101,6 +101,10 @@ Open (not blocking, from the reviews):
 - Repeats are removed regardless of time and compared in normalised grey, so two moments that differ only in colour count as the same; the gap rule only applies in the budget step, so this can leave a gap (60 s self-made clip, 8 frames: nothing after 32 s). Applying the gap rule to repeats too would cost no extra frames.
 - Reels longer than about 20 s take the keyframe path; with keyframes every 2 s or more that falls back to evenly spaced frames, so the gain there is small. The clear wins are static and slow videos and screen recordings.
 
+### 2026-12-04, privacy check
+
+- Every file in the whole history, all branches and tags, the images (no EXIF, XMP or text chunks), the PyPI packages 0.1.0 and 0.2.0 and the registry entries were checked for personal data (e-mail addresses, real local paths, machine names, tokens, cookies): none in the repo files. Pull request texts no longer name a machine.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
