@@ -13,6 +13,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
 - `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
+- `AGENTS.md`: rules and map for contributors' AI assistants; `CONTRIBUTING.md` has four ways to help with ready-made prompts. Keep AGENTS.md in line with the Rules and Decisions here.
 
 The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides it).
 
@@ -49,9 +50,15 @@ Open:
 - yt-dlp warns that YouTube extraction without a JavaScript runtime (deno) is deprecated. It still works; watch it, and consider `yt-dlp[default]` plus a runtime when it breaks.
 - TikTok: yt-dlp warns that no impersonation target is available (curl_cffi not installed). Downloads worked anyway.
 
+### 2026-12-04, publication
+
+- Public repo created, first commit pushed; CI green on all five jobs (Windows and Linux with Python 3.10 and 3.13, real Whisper transcription).
+- The README install command (`uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp`) was started from the public repo with an MCP client and answered a tool call.
+- Added AGENTS.md, an AI section in CONTRIBUTING.md and a pull request template.
+
 ## After the first release (for reach)
 
-- GitHub: description, topics (mcp, mcp-server, claude, tiktok, instagram, youtube, whisper, yt-dlp), protect `main` (PR + green CI), enable private vulnerability reporting
+- Done 2026-12-04: GitHub description, topics (mcp, mcp-server, claude, tiktok, instagram, youtube, whisper, yt-dlp), `main` protected (PR + all five CI checks, admins included), private vulnerability reporting on
 - A short demo GIF at the top of the README (link in, answer out), made with a self-made video
 - Publish to PyPI with trusted publishing, so `uvx reel-lens-mcp` works without the git URL; then update the README commands
 - List the server in the official MCP Registry and on MCP directories (mcp.so, glama.ai, Smithery)

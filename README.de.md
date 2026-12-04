@@ -144,6 +144,8 @@ uv run --extra dev pytest -q
 
 Die Tests laufen offline und erzeugen ihre Testvideos selbst. Mehr dazu in [CONTRIBUTING.md](CONTRIBUTING.md). Pull Requests sind willkommen!
 
+**Mit einer KI mithelfen?** In [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) wählst du, wie du helfen willst (Fehler melden, auf deinem Rechner testen, kleiner Fix, neue Funktion), und findest für jeden Weg einen fertigen Prompt. [AGENTS.md](AGENTS.md) bereitet jeden KI-Assistenten auf dieses Repository vor. Beide Dateien sind englisch.
+
 ## Verantwortungsvolle Nutzung
 
 reel-lens ist dafür gemacht, Videos zu verstehen, nicht um sie zu sammeln oder weiterzuverbreiten. Nutze es nur für Inhalte, auf die du zugreifen darfst, achte die Rechte der Urheber und die Nutzungsbedingungen der Seiten und gib heruntergeladenes Material nicht weiter. Für deine Nutzung bist du selbst verantwortlich.
