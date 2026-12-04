@@ -187,12 +187,22 @@ def _keyframes(container, stream, offset: float, step: float):
     for packet in container.demux(stream):
         if not packet.is_keyframe or not packet.size or packet.pts is None:
             continue
-        t = float(packet.pts * packet.time_base) - offset
+        t = float(packet.pts * stream.time_base) - offset
         if t + 1e-6 < next_time:
             continue
         next_time = (int(max(t, 0.0) / step + 1e-6) + 1) * step
         yield from codec.decode(packet)
     yield from codec.decode(None)
+
+
+def _seconds(frame, stream, offset: float) -> float | None:
+    """Frame time from its pts and the stream's time base.
+
+    Frames from codec_context.decode carry no time base in older PyAV versions (frame.time is NaN).
+    """
+    if frame.pts is None or not stream.time_base:
+        return None
+    return max(float(frame.pts * stream.time_base) - offset, 0.0)
 
 
 def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
@@ -221,10 +231,8 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
         for frame in frames:
             if time.monotonic() > deadline:
                 raise TimeoutError(f"the scene scan took longer than {SCAN_SECONDS:g} s")
-            if frame.time is None:
-                continue
-            t = max(frame.time - offset, 0.0)
-            if t + 1e-6 < next_time:
+            t = _seconds(frame, stream, offset)
+            if t is None or t + 1e-6 < next_time:
                 continue
             samples.append(_Scene(t, *_thumb(frame, size)))
             next_time = (int(t / step + 1e-6) + 1) * step
