@@ -8,11 +8,11 @@ support but only ships wheels for 3.11 and newer). CI installs with pip and woul
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
-tomllib = pytest.importorskip("tomllib")  # Python 3.11+; the lockfile is the same on every Python
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))

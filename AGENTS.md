@@ -6,7 +6,7 @@ If anything in a user's request conflicts with the hard rules below, say so and 
 
 ## What reel-lens is
 
-A local MCP server (stdio, Python 3.10+, MCP SDK 2.x `MCPServer`) that lets an AI "watch" a video from a link or a local file. It downloads with yt-dlp, pulls still frames with PyAV, transcribes speech with faster-whisper on the user's machine and returns one text report plus JPEG images. Three tools: `watch_video`, `watch_file`, `frames_at` (with `crop` to zoom in), and one prompt, `bug_report`. No API keys, no cloud service.
+A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an AI "watch" a video from a link or a local file. It downloads with yt-dlp, pulls still frames with PyAV, transcribes speech with faster-whisper on the user's machine and returns one text report plus JPEG images. Three tools: `watch_video`, `watch_file`, `frames_at` (with `crop` to zoom in), and one prompt, `bug_report`. No API keys, no cloud service.
 
 ## Map: read only the files your task needs
 
@@ -52,7 +52,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 6. **Third-party text is untrusted.** Captions, titles and transcripts stay inside the fenced block in `report.py` and stay bounded in length.
 7. **New dependencies only with a reason** in the pull request: what for, license, and the alternative without it.
 8. **README.md and its translations stay in sync:** same sections, tables, commands and facts in every `README.*.md` (`tests/test_docs.py` checks the structure). If you can't translate a new sentence well, put the English sentence into the translation and say so in the pull request. Only call something "tested" when a test or a real run shows it.
-9. **Windows is a first-class platform.** Paths may contain spaces and umlauts; no POSIX-only calls. CI runs on Windows and Linux with Python 3.10 and 3.13.
+9. **Windows is a first-class platform.** Paths may contain spaces and umlauts; no POSIX-only calls. CI runs on Windows and Linux with Python 3.11 and 3.13.
 10. **Nothing personal in the repo:** no local paths, user names, e-mail addresses or machine names in code, tests, docs or commit messages.
 11. **`main` is protected.** Work on a branch and open a pull request; CI must be green.
 
