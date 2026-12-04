@@ -1,5 +1,7 @@
 ![reel-lens: Eine leuchtende Linse macht aus einem Video Standbilder, Ton und ein Transkript mit Zeitstempeln. Claude schaut jedes Video: TikTok, Instagram, YouTube, X und lokale Dateien, kostenlos auf deinem PC.](docs/banner.jpg)
 
+🌐 [English](README.md) · **Deutsch** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
 # reel-lens 🎬 – Claude schaut Videos
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
@@ -16,7 +18,7 @@ reel-lens ist ein lokaler [MCP](https://modelcontextprotocol.io)-Server. Er gibt
 
 Kostenlos, ohne API-Schlüssel und ohne Cloud-Dienst. Alles läuft auf deinem eigenen Computer.
 
-> 🇬🇧 [English README](README.md)
+> Übersetzung der englischen Anleitung. Wenn etwas abweicht, gilt die [englische Fassung](README.md).
 
 ```text
 Du:     Was ist der Trick in diesem Reel? https://www.instagram.com/reel/...
@@ -124,7 +126,7 @@ Beispiel:
 ## So funktioniert es
 
 ```text
-Link ──► yt-dlp ──► Video im lokalen Cache ──┬─► PyAV ──────────► Standbilder (JPEG)
+Link ──► yt-dlp ──► Video im lokalen Cache ──┬─► PyAV ───────────► Standbilder (JPEG)
                                              ├─► faster-whisper ─► Transkript mit Zeitstempeln
                                              └─► Metadaten ──────► Account, Bildunterschrift, Zahlen
                                                      │

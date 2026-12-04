@@ -11,7 +11,7 @@
 ## Checklist
 
 - [ ] No new writes to stdout in `src/`
-- [ ] README.md and README.de.md changed together (only if users notice the change)
+- [ ] README.md and all README.*.md translations changed together (only if users notice the change)
 - [ ] No new dependency, or the reason, license and alternative are given below
 - [ ] No cookies, tokens, personal data, local paths or third-party videos in the diff
 

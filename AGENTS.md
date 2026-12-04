@@ -20,7 +20,7 @@ A local MCP server (stdio, Python 3.10+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
 | `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
-| `README.md`, `README.de.md` | User docs in English and German, always changed together |
+| `README.md`, `README.*.md` | User docs: English is the reference, ten translations follow it; `tests/test_docs.py` checks that they match |
 
 Don't read `uv.lock` (large and generated).
 
@@ -49,7 +49,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 5. **Out of scope:** bulk or playlist/channel downloads, archiving, audio or MP3 extraction for users, getting around logins or paywalls.
 6. **Third-party text is untrusted.** Captions, titles and transcripts stay inside the fenced block in `report.py` and stay bounded in length.
 7. **New dependencies only with a reason** in the pull request: what for, license, and the alternative without it.
-8. **README.md and README.de.md stay in sync:** same sections, same facts. Only call something "tested" when a test or a real run shows it.
+8. **README.md and its translations stay in sync:** same sections, tables, commands and facts in every `README.*.md` (`tests/test_docs.py` checks the structure). If you can't translate a new sentence well, put the English sentence into the translation and say so in the pull request. Only call something "tested" when a test or a real run shows it.
 9. **Windows is a first-class platform.** Paths may contain spaces and umlauts; no POSIX-only calls. CI runs on Windows and Linux with Python 3.10 and 3.13.
 10. **Nothing personal in the repo:** no local paths, user names, e-mail addresses or machine names in code, tests, docs or commit messages.
 11. **`main` is protected.** Work on a branch and open a pull request; CI must be green.
@@ -77,5 +77,5 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - [ ] `uv run --extra dev pytest -q` passes; the summary line is in the pull request
 - [ ] New or changed behaviour has a test; a bug-fix test fails without the fix
 - [ ] No new writes to stdout in `src/`
-- [ ] README.md and README.de.md changed together if users notice the change
+- [ ] README.md and every README.*.md translation changed together if users notice the change
 - [ ] The pull request says that an AI assistant helped and which one
