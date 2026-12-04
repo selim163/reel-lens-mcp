@@ -41,6 +41,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 
 آپ کو [uv](https://docs.astral.sh/uv/getting-started/installation/) کی ضرورت ہے (Windows پر `winget install astral-sh.uv` اور macOS پر `brew install uv`)۔ ffmpeg پہلے ہی reel-lens کے ساتھ شامل ہے۔
 
+YouTube کے لیے آپ چاہیں تو [Deno](https://deno.com) بھی انسٹال کر سکتے ہیں (Windows پر `winget install DenoLand.Deno` اور macOS پر `brew install deno`)۔ yt-dlp اسے YouTube کے JavaScript چیلنج حل کرنے کے لیے استعمال کرتا ہے۔ اس کے بغیر بھی YouTube کام کرتا ہے مگر ویڈیو کے کم فارمیٹ دستیاب ہوتے ہیں۔ yt-dlp کی ٹیم کے مطابق یہ پابندی مزید بڑھ سکتی ہے۔ دوسری سائٹس کو اس کی ضرورت نہیں۔
+
 **Claude Code**
 
 ```bash
@@ -157,6 +159,8 @@ Work step by step and tell me in plain words what you are doing:
 **"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox میں سائٹ پر لاگ اِن کریں اور `REEL_LENS_COOKIES_FROM_BROWSER=firefox` سیٹ کریں۔ Windows پر yt-dlp اکثر Chrome کی کوکیز نہیں پڑھ پاتا۔ آپ ویڈیو خود محفوظ کر کے `watch_file` بھی استعمال کر سکتے ہیں۔ کوکیز سے آپ کے اکاؤنٹ تک رسائی مل سکتی ہے۔ کبھی بھی `cookies.txt` کسی کے ساتھ شیئر نہ کریں اور نہ ہی اسے گٹ میں کمیٹ کریں۔
 
 **کوئی سائٹ اچانک کام کرنا چھوڑ دے۔** سائٹس اکثر بدلتی رہتی ہیں اور yt-dlp جلد ہی ان تبدیلیوں کے مطابق اپ ڈیٹ ہو جاتا ہے۔ اگر آپ uvx استعمال کرتے ہیں تو تازہ ترین ورژن حاصل کرنے کے لیے ایک بار `uvx --refresh reel-lens-mcp` چلائیں۔
+
+**yt-dlp خبردار کرتا ہے کہ JavaScript رن ٹائم دستیاب نہیں (YouTube)۔** [Deno](https://deno.com) انسٹال کریں اور اپنا MCP کلائنٹ دوبارہ شروع کریں تاکہ اسے `deno` مل جائے۔
 
 **نقل بننے میں دیر لگتی ہے۔** `REEL_LENS_WHISPER_MODEL=base` استعمال کریں یا NVIDIA کے GPU کے ساتھ `REEL_LENS_WHISPER_DEVICE=cuda` سیٹ کریں۔ اس کے لیے NVIDIA کی CUDA 12 اور cuDNN 9 لائبریریاں درکار ہیں۔
 

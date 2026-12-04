@@ -41,6 +41,8 @@ Claude: [watch_video] 这个 reel 展示了一个习惯打卡应用，带周视�
 
 你需要安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)（Windows：`winget install astral-sh.uv`，macOS：`brew install uv`）。reel-lens 自带 ffmpeg。
 
+YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`，macOS：`brew install deno`）。yt-dlp 用它来解决 YouTube 的 JavaScript 验证。没有它 YouTube 也能用，但可用的视频格式更少，而且 yt-dlp 预计情况会越来越差。其他网站不需要它。
+
 **Claude Code**
 
 ```bash
@@ -153,6 +155,8 @@ Work step by step and tell me in plain words what you are doing:
 **出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
 
 **某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --refresh reel-lens-mcp` 即可获取最新版本。
+
+**yt-dlp 提示缺少 JavaScript 运行时（YouTube）** 安装 [Deno](https://deno.com)，然后重启你的 MCP 客户端，让它能找到 `deno`。
 
 **生成文字稿很慢** 使用 `REEL_LENS_WHISPER_MODEL=base`，或在 NVIDIA 显卡上设置 `REEL_LENS_WHISPER_DEVICE=cuda`（需要 NVIDIA 的 CUDA 12 和 cuDNN 9 库）。
 

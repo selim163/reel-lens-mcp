@@ -41,6 +41,8 @@ Claude: [watch_video] このリールでは、週ごとの表と連続記録カ�
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) が必要です（Windows：`winget install astral-sh.uv`、macOS：`brew install uv`）。ffmpeg は reel-lens に同梱されています。
 
+YouTube 用（任意）：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`、macOS：`brew install deno`）。yt-dlp は YouTube の JavaScript チャレンジを解くのに Deno を使います。なくても YouTube は使えますが、選べる動画形式が少なくなり、yt-dlp によると今後さらに悪化する見込みです。ほかのサイトには不要です。
+
 **Claude Code**
 
 ```bash
@@ -153,6 +155,8 @@ MCP 設定の `env` ブロックで環境変数を設定します。
 **「login required」や「rate-limit」と出る（Instagram、X、Reddit など）** Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=firefox` を設定してください。Windows では yt-dlp が Chrome の Cookie を読めないことがよくあります。または自分で動画を保存して `watch_file` を使ってください。Cookie はログイン情報です。`cookies.txt` は絶対に共有したりコミットしたりしないでください。
 
 **あるサイトが急に使えなくなった** サイトはよく変わりますが、yt-dlp はすぐに追随します。uvx の場合は `uvx --refresh reel-lens-mcp` を一度実行すると最新版になります。
+
+**yt-dlp が JavaScript ランタイムがないと警告する（YouTube）** [Deno](https://deno.com) をインストールし、`deno` が見つかるよう MCP クライアントを再起動してください。
 
 **文字起こしが遅い** `REEL_LENS_WHISPER_MODEL=base` を使うか、NVIDIA の GPU で `REEL_LENS_WHISPER_DEVICE=cuda` を使ってください（NVIDIA の CUDA 12 と cuDNN 9 のライブラリが必要）。
 

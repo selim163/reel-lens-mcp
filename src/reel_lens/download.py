@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import time
@@ -173,9 +174,22 @@ def cleanup_videos(settings: Settings, now: float | None = None) -> int:
     return removed
 
 
+def import_yt_dlp() -> Any:
+    """Import yt-dlp with its plugin system switched off.
+
+    yt-dlp loads "plugins" (Python code) from its config folders and from every folder on
+    sys.path. They would run inside this server and can change what a site returns, so reel-lens
+    always uses yt-dlp as shipped. yt-dlp reads the variable when the first YoutubeDL starts.
+    """
+    os.environ["YTDLP_NO_PLUGINS"] = "1"
+    import yt_dlp
+
+    return yt_dlp
+
+
 def download(url: str, settings: Settings) -> VideoMeta:
     url = validate_url(url)
-    import yt_dlp
+    yt_dlp = import_yt_dlp()
 
     cleanup_videos(settings)
     target_dir = settings.cache_dir / "videos"

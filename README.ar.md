@@ -41,6 +41,8 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 
 تحتاج إلى [uv](https://docs.astral.sh/uv/getting-started/installation/) (في Windows: ‏`winget install astral-sh.uv`، وفي macOS: ‏`brew install uv`). يأتي ffmpeg مع reel-lens.
 
+اختياري لـ YouTube: ‏[Deno](https://deno.com) (في Windows: ‏`winget install DenoLand.Deno`، وفي macOS: ‏`brew install deno`). يستخدمه yt-dlp لحل تحديات JavaScript في YouTube. بدونه يظل YouTube يعمل، لكن بصيغ فيديو أقل، ويتوقع yt-dlp أن يزداد ذلك سوءًا. المواقع الأخرى لا تحتاج إليه.
+
 **Claude Code**
 
 ```bash
@@ -153,6 +155,8 @@ Work step by step and tell me in plain words what you are doing:
 **ظهور «login required» أو «rate-limit» ‏(Instagram وX وReddit وغيرها)** سجّل الدخول إلى الموقع في Firefox واضبط `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. في Windows كثيرًا ما يعجز yt-dlp عن قراءة ملفات تعريف الارتباط من Chrome. أو احفظ الفيديو بنفسك واستخدم `watch_file`. ملفات تعريف الارتباط بيانات دخول: لا تشارك ملف `cookies.txt` ولا ترفعه إلى المستودع أبدًا.
 
 **توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --refresh reel-lens-mcp` للحصول على أحدث إصدار.
+
+**يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
 
 **التفريغ النصي بطيء** استخدم `REEL_LENS_WHISPER_MODEL=base`، أو بطاقة NVIDIA رسومية مع `REEL_LENS_WHISPER_DEVICE=cuda` (يتطلب مكتبتي CUDA 12 وcuDNN 9 من NVIDIA).
 

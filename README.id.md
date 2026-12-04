@@ -41,6 +41,8 @@ Berkas video lokal juga bisa digunakan (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 Anda memerlukan [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). reel-lens sudah menyertakan ffmpeg.
 
+Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp menggunakannya untuk menyelesaikan tantangan JavaScript dari YouTube. Tanpa Deno, YouTube masih berfungsi, tetapi pilihan format video lebih sedikit dan tim yt-dlp memperkirakan pilihan ini akan makin terbatas. Situs lain tidak memerlukannya.
+
 **Claude Code**
 
 ```bash
@@ -157,6 +159,8 @@ Contoh:
 **"login required" / "rate-limit" (Instagram, X, Reddit, …)** Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Di Windows, yt-dlp sering tidak bisa membaca cookie Chrome. Anda juga bisa menyimpan video sendiri dan menggunakan `watch_file`. Cookie adalah kredensial. Jangan pernah membagikan `cookies.txt` atau memasukkannya ke dalam commit.
 
 **Situs tiba-tiba tidak berfungsi.** Situs sering berubah dan yt-dlp biasanya cepat menyesuaikan diri. Jika menggunakan uvx, jalankan `uvx --refresh reel-lens-mcp` sekali untuk mendapatkan versi terbaru.
+
+**yt-dlp memperingatkan bahwa runtime JavaScript tidak ditemukan (YouTube).** Pasang [Deno](https://deno.com), lalu mulai ulang klien MCP agar dapat menemukan `deno`.
 
 **Transkripsi lambat.** Gunakan `REEL_LENS_WHISPER_MODEL=base` atau GPU NVIDIA dengan `REEL_LENS_WHISPER_DEVICE=cuda` (memerlukan pustaka CUDA 12 dan cuDNN 9 dari NVIDIA).
 

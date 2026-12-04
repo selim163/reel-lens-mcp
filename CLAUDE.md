@@ -27,6 +27,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - No cookies, tokens, third-party videos or links to other people's content in the repo.
 - This file is public: nothing personal in it or anywhere in the repo except the GitHub name selim163 (no machine names, local paths or e-mail addresses). Commits use GitHub's noreply address, set per repo.
 - Run `uv run --extra dev pytest -q` before every commit.
+- Tests can't reach the internet: an autouse fixture in `tests/conftest.py` removes proxy settings, lets them connect only to this machine (tests marked `integration` excepted) and fails a test that tried, even if it swallowed the error. It sees Python sockets in this process only. Serve what a test needs on 127.0.0.1, as `test_download.py` and `test_models.py` do.
 - Squash-merge with `gh pr merge <n> --squash --author-email 234211765+selim163@users.noreply.github.com`, then check `git log -1 --format=%ae origin/main`: it must be the noreply address.
 
 ## Decisions
@@ -43,6 +44,8 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: Releases go to PyPI from GitHub Actions with trusted publishing (no token anywhere, PEP 740 attestations) and to the official MCP Registry as `io.github.selim163/reel-lens-mcp` (GitHub OIDC login). The registry only accepts the package if its PyPI description contains `mcp-name: io.github.selim163/reel-lens-mcp`, so README.md ends with that line as a hidden HTML comment; never remove it. PyPI can't follow relative links, so the release build points them to the tag on GitHub (`scripts/pypi_readme.py`); the README in the repo keeps relative links.
 - 2026-12-04: Bug reports from screen recordings are a prompt (`bug_report`) plus `crop` on `frames_at`, not a new tool and no OCR dependency: the model reads text from the frames itself. Checked on self-made H.264 screen recordings with 12–13 px text: in the full frame scaled to 1024 px the error text was just readable at 1080p and hard to read at 1440p; the crop at native resolution was sharp in both. The essentials are also in the server instructions, for clients without prompt support. GIF recordings stay unsupported: PyAV seeks GIFs wrongly (a frame at 0.5 s came back as the last frame).
 - 2026-12-04: Python 3.11 or newer. Python 3.10 reached its end of life in October 2026, and the security fixes in Pillow 13.0.0 (42 advisories) and filelock 4.2.1+ (17) need 3.11, so `uv.lock` pinned the vulnerable versions for 3.10 (`pip-audit`: none left on 3.11, 3.13 and 3.14). CI tests 3.11 and 3.13; the onnxruntime constraint for 3.10 is gone. Older reel-lens releases stay installable on 3.10.
+- 2026-12-04: yt-dlp plugins are switched off (`YTDLP_NO_PLUGINS=1` in `download.import_yt_dlp`). Otherwise yt-dlp runs Python code from its config folders and from every folder on `sys.path` inside the server, and a plugin can change what a site returns. `test_yt_dlp_plugins_are_never_loaded` uses a probe plugin and first checks that plain yt-dlp still loads it.
+- 2026-12-04: The dependency is `yt-dlp[default]`, not plain `yt-dlp`. YouTube needs a JavaScript runtime (Deno, optional for users, enabled in yt-dlp by default) plus the solver scripts from `yt-dlp-ejs`, and yt-dlp accepts only the exact scripts it pins (SHA3 check), so a separate `yt-dlp-ejs` pin would break with the next yt-dlp. The extra also brings yt-dlp's recommended `requests`, `urllib3`, `certifi`, `brotli`, `websockets`, `mutagen` (GPL-2.0+) and `pycryptodomex`; with certifi installed yt-dlp uses Mozilla's CA bundle instead of the system store. `remote_components` stays off, so yt-dlp never downloads solver code at runtime; Deno runs the scripts without file or network permissions.
 - 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
 
 ## Status
@@ -56,7 +59,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 
 Open:
 
-- yt-dlp warns that YouTube extraction without a JavaScript runtime (deno) is deprecated. It still works; watch it, and consider `yt-dlp[default]` plus a runtime when it breaks.
+- YouTube with Deno: on Windows, Deno 2.9.8 without yt-dlp-ejs gave "n challenge solving failed"; `yt-dlp[default]` now brings yt-dlp-ejs. Re-test on Windows after the merge.
 - TikTok: yt-dlp warns that no impersonation target is available (curl_cffi not installed). Downloads worked anyway.
 
 ### 2026-12-04, publication
