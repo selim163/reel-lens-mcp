@@ -1,0 +1,30 @@
+name: Bug report
+description: Something doesn't work
+labels: [bug]
+body:
+  - type: input
+    id: site
+    attributes:
+      label: Site or file type
+      placeholder: e.g. TikTok, Instagram Reel, local .mov
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The error message from Claude or the MCP log, and what you expected instead. Remove cookies, tokens and private links.
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: e.g. Claude Desktop 1.x on Windows 11, Claude Code on macOS
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: reel-lens and yt-dlp version
+      placeholder: e.g. reel-lens 0.1.0, yt-dlp 2026.11.23

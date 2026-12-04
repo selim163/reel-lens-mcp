@@ -1,0 +1,134 @@
+import base64
+import io
+import sys
+
+import anyio
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+from PIL import Image
+
+from reel_lens import server as srv
+from reel_lens.transcribe import Segment, Transcript
+
+
+def call(name, arguments):
+    return anyio.run(srv.server.call_tool, name, arguments)
+
+
+def texts(result):
+    return [block.text for block in result.content if block.type == "text"]
+
+
+def images(result):
+    return [block for block in result.content if block.type == "image"]
+
+
+def test_tools_are_registered():
+    names = {tool.name for tool in anyio.run(srv.server.list_tools)}
+    assert names == {"watch_video", "watch_file", "frames_at"}
+
+
+def test_watch_file_without_transcript(clip, cache_env):
+    result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False})
+    assert not result.is_error
+    report = texts(result)[0]
+    assert "Transcript: skipped on request" in report
+    assert "3 still frames follow" in report
+    pictures = images(result)
+    assert len(pictures) == 3
+    assert all(p.mime_type == "image/jpeg" for p in pictures)
+    Image.open(io.BytesIO(base64.b64decode(pictures[0].data))).verify()
+    assert texts(result)[1] == "Frame 1 at 0:00"
+
+
+def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
+    fake = Transcript("de", 0.99, "small", [Segment(0.2, 1.8, "Das ist ein Test")])
+    monkeypatch.setattr(srv, "transcribe", lambda path, settings, language: fake)
+    result = call("watch_file", {"path": str(clip)})
+    report = texts(result)[0]
+    assert "[0:00–0:01] Das ist ein Test" in report
+    assert len(images(result)) == 4
+
+
+def test_transcription_failure_still_returns_frames(clip, cache_env, monkeypatch):
+    def broken(*_args):
+        raise RuntimeError("model download blocked")
+
+    monkeypatch.setattr(srv, "transcribe", broken)
+    result = call("watch_file", {"path": str(clip), "frames": 2})
+    assert not result.is_error
+    assert "failed (model download blocked)" in texts(result)[0]
+    assert len(images(result)) == 2
+
+
+def test_silent_clip_notes_missing_audio(silent_clip, cache_env):
+    result = call("watch_file", {"path": str(silent_clip), "frames": 1})
+    assert "no audio track" in texts(result)[0]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"path": "does/not/exist.mp4"}, "File not found"),
+        ({"path": __file__}, "Not a supported video file"),
+    ],
+)
+def test_watch_file_rejects_bad_paths(arguments, message, cache_env):
+    with pytest.raises(ToolError, match=message):
+        call("watch_file", arguments)
+
+
+def test_frame_and_language_limits(clip, cache_env):
+    with pytest.raises(ToolError, match="between 1 and 24"):
+        call("watch_file", {"path": str(clip), "frames": 99, "transcribe": False})
+    with pytest.raises(ToolError, match="code like 'de'"):
+        call("watch_file", {"path": str(clip), "language": "deutsch"})
+
+
+def test_frames_at_clamps_to_duration(clip, cache_env):
+    result = call("frames_at", {"path": str(clip), "seconds": [1, 99]})
+    assert not result.is_error
+    assert len(images(result)) == 2
+    assert "Frame at 0:03" in " ".join(texts(result))
+    with pytest.raises(ToolError, match="at least one moment"):
+        call("frames_at", {"path": str(clip), "seconds": []})
+
+
+def test_watch_video_rejects_non_http(cache_env):
+    with pytest.raises(ToolError, match="Only http"):
+        call("watch_video", {"url": "file:///C:/secret.mp4"})
+
+
+def test_stdio_server_speaks_mcp(clip, cache_env):
+    """Real client over stdio: tool list, a successful call and an error the model can read."""
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    async def run():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "reel_lens"])
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            names = sorted(tool.name for tool in (await session.list_tools()).tools)
+            ok = await session.call_tool("watch_file", {"path": str(clip), "frames": 2, "transcribe": False})
+            bad = await session.call_tool("watch_file", {"path": "nope.mp4"})
+            return names, ok, bad
+
+    names, ok, bad = anyio.run(run)
+    assert names == ["frames_at", "watch_file", "watch_video"]
+    assert not ok.is_error and len(images(ok)) == 2
+    assert bad.is_error and "File not found" in texts(bad)[0]
+
+
+def test_paths_with_spaces_and_umlauts(clip, cache_env, tmp_path):
+    """Windows users keep videos in folders like 'Eigene Videos' with umlauts in names."""
+    import shutil
+
+    folder = tmp_path / "Eigene Videos äöü"
+    folder.mkdir()
+    target = folder / "Größe ß Clip.mp4"
+    shutil.copy(clip, target)
+    result = call("watch_file", {"path": f'"{target}"', "frames": 2, "transcribe": False})
+    assert not result.is_error and len(images(result)) == 2
+    assert str(target) in texts(result)[0]
+    closer = call("frames_at", {"path": str(target), "seconds": [1.5]})
+    assert len(images(closer)) == 1

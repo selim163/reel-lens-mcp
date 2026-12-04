@@ -1,0 +1,58 @@
+# reel-lens-mcp
+
+Local MCP server (Python, MCP SDK 2.x `MCPServer`) that lets Claude watch videos from TikTok, Instagram, YouTube, X and every other site yt-dlp supports, or local files: yt-dlp download, PyAV still frames, faster-whisper transcript. README.md (English) is the main page, README.de.md the German version. Keep both in sync.
+
+Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp.
+
+## Layout
+
+- `src/reel_lens/server.py`: the three tools (`watch_video`, `watch_file`, `frames_at`), `ToolError` for expected failures
+- `download.py`: yt-dlp wrapper, cache in `<cache>/videos`, `cleanup_videos` deletes downloads older than `REEL_LENS_KEEP_HOURS` (default 24)
+- `frames.py`: probe and frame extraction with PyAV (no external ffmpeg)
+- `models.py`: downloads Whisper models from the Hugging Face Hub itself (resume with HTTP Range, stall detection, SHA-256 check) into `<cache>/models/<org>--<repo>`
+- `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
+- `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
+- `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
+
+The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides it).
+
+## Rules
+
+- stdout belongs to the MCP stdio protocol. Never print to stdout; log to stderr. `test_stdout_untouched_during_download` and `test_stdio_server_speaks_mcp` guard this.
+- Expected failures raise `ToolError` with a message the model can act on.
+- Every bug fix gets a regression test that fails without the fix. Never weaken tests.
+- No cookies, tokens, third-party videos or links to other people's content in the repo.
+- This file is public: nothing personal in it or anywhere in the repo except the GitHub name selim163 (no machine names, local paths or e-mail addresses). Commits use GitHub's noreply address, set per repo.
+- Run `uv run --extra dev pytest -q` before every commit.
+
+## Decisions
+
+- 2026-12-04: Name stays `reel-lens-mcp`. `videolens-mcp` and `watch-video-mcp` already exist on PyPI for similar tools, so `video-lens-mcp` would be confused with them.
+- 2026-12-04: Cache in `~/.cache/reel-lens`, not `%LOCALAPPDATA%`. Claude Desktop on Windows is an MSIX app and Windows redirects AppData writes of its child processes into the app's private package folder, so the cache would be hidden and models downloaded twice.
+- 2026-12-04: Whisper models are downloaded by `models.py`, not by huggingface_hub, which waited forever on stalled CDN connections (seen with Xet and plain HTTP).
+- 2026-12-04: Audio is decoded by reel-lens (`load_audio`), because faster-whisper 1.2.1 calls `av.open(..., metadata_errors=...)`, which PyAV 19 rejects.
+- 2026-12-04: With `REEL_LENS_WHISPER_DEVICE=auto`, a GPU without CUDA 12/cuDNN 9 libraries falls back to the CPU instead of failing.
+- 2026-12-04: Default Whisper model stays `small`. On computer-generated German speech (53 s, clean and with noise at 5 dB SNR) `small` had 0 % and 3.7 % word error rate, `medium` 0.9 % and 2.8 %, but `medium` took 2.5x as long on the CPU (19 s vs 8 s) and is a 1.5 GB download instead of 0.46 GB.
+- 2026-12-04: Over music Whisper invents text. Segments with avg_logprob below -0.4 are marked `(unsure)` (measured: real speech -0.10 to -0.18, invented text -0.49 to -0.67); they are never dropped.
+
+## Status
+
+### 2026-12-04, Windows acceptance
+
+- Test suite on Windows 11 with Python 3.14 (uv-managed venv): green (only the integration test is skipped without espeak-ng).
+- Real links: Instagram Reel, TikTok, YouTube video and X video downloaded, merged (video and audio in one MP4, also with the imageio-ffmpeg binary alone), frames and transcripts checked. A Reddit video asked for a login and was not tested further.
+- Registered in Claude Code (`claude mcp list`: connected) and in Claude Desktop; both commands were started with a real MCP stdio client and answered tool calls. A call from inside the Claude apps themselves is not yet tested.
+- Found and fixed five problems (see Decisions), each with a regression test that fails without the fix.
+
+Open:
+
+- yt-dlp warns that YouTube extraction without a JavaScript runtime (deno) is deprecated. It still works; watch it, and consider `yt-dlp[default]` plus a runtime when it breaks.
+- TikTok: yt-dlp warns that no impersonation target is available (curl_cffi not installed). Downloads worked anyway.
+
+## After the first release (for reach)
+
+- GitHub: description, topics (mcp, mcp-server, claude, tiktok, instagram, youtube, whisper, yt-dlp), protect `main` (PR + green CI), enable private vulnerability reporting
+- A short demo GIF at the top of the README (link in, answer out), made with a self-made video
+- Publish to PyPI with trusted publishing, so `uvx reel-lens-mcp` works without the git URL; then update the README commands
+- List the server in the official MCP Registry and on MCP directories (mcp.so, glama.ai, Smithery)
+- Optional: a one-click Claude Desktop extension (.mcpb)

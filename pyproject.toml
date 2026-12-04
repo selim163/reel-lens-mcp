@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reel-lens-mcp"
+version = "0.1.0"
+description = "Local MCP server that lets Claude watch videos: download with yt-dlp, still frames, Whisper transcript."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+keywords = ["mcp", "claude", "video", "tiktok", "instagram", "youtube", "whisper", "transcript", "yt-dlp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Video",
+]
+dependencies = [
+    "mcp>=2.3,<3",
+    "yt-dlp>=2025.1.1",
+    "faster-whisper>=1.1,<2",
+    "av>=14",
+    "numpy>=1.24",
+    "pillow>=10",
+    "imageio-ffmpeg>=0.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/selim163/reel-lens-mcp"
+Issues = "https://github.com/selim163/reel-lens-mcp/issues"
+
+[project.scripts]
+reel-lens-mcp = "reel_lens.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reel_lens"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: downloads a Whisper model; run with REEL_LENS_INTEGRATION=1"]

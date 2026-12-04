@@ -1,0 +1,148 @@
+import functools
+import http.server
+import shutil
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from reel_lens import download as dl
+from reel_lens.config import Settings
+
+
+@pytest.mark.parametrize("url", ["", "ftp://x/y", "file:///etc/passwd", "instagram.com/reel/x", "https://"])
+def test_validate_url_rejects(url):
+    with pytest.raises(dl.DownloadError):
+        dl.validate_url(url)
+
+
+def test_validate_url_accepts_and_strips():
+    assert dl.validate_url("  https://www.instagram.com/reel/abc/ ") == "https://www.instagram.com/reel/abc/"
+
+
+def test_first_entry():
+    single = {"id": "a"}
+    assert dl.first_entry(single) is single
+    assert dl.first_entry({"_type": "playlist", "entries": [None, {"id": "b"}]}) == {"id": "b"}
+    with pytest.raises(dl.DownloadError):
+        dl.first_entry({"_type": "playlist", "entries": []})
+
+
+def test_pick_filepath():
+    assert dl.pick_filepath({"requested_downloads": [{"filepath": "a.mp4"}]}) == Path("a.mp4")
+    assert dl.pick_filepath({"_filename": "b.mp4"}) == Path("b.mp4")
+    assert dl.pick_filepath({}) is None
+
+
+def test_explain_download_error_adds_hints():
+    login = dl.explain_download_error("ERROR: [Instagram] abc: Requested content is not available, rate-limit reached or login required")
+    assert login.startswith("[Instagram]")
+    assert "REEL_LENS_COOKIES_FROM_BROWSER" in login
+    assert "watch_file" in dl.explain_download_error("ERROR: Unsupported URL: https://example.com")
+
+
+def test_options_keep_stdout_clean_and_pass_cookies(tmp_path, capsys):
+    settings = Settings(cache_dir=tmp_path, cookies_from_browser="firefox", cookies_file=tmp_path / "c.txt")
+    opts = dl.build_options(settings, tmp_path)
+    assert opts["cookiesfrombrowser"] == ("firefox",)
+    assert opts["cookiefile"] == str(tmp_path / "c.txt")
+    assert opts["quiet"] and opts["noprogress"]
+    assert opts.get("ffmpeg_location"), "ffmpeg should be found via PATH or imageio-ffmpeg"
+    opts["logger"].warning("w")
+    opts["logger"].info("i")
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert "[yt-dlp] w" in out.err
+
+
+def test_downloads_keep_their_download_time(tmp_path):
+    """Without this yt-dlp copies the server's Last-Modified date and fresh files look old."""
+    assert dl.build_options(Settings(cache_dir=tmp_path), tmp_path)["updatetime"] is False
+
+
+def test_cleanup_removes_only_old_videos(tmp_path):
+    import os
+    import time
+
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    old, fresh, partial = folder / "old.mp4", folder / "fresh.mp4", folder / "old.mp4.part"
+    for item in (old, fresh, partial):
+        item.write_bytes(b"x")
+    two_days_ago = time.time() - 48 * 3600
+    os.utime(old, (two_days_ago, two_days_ago))
+    os.utime(partial, (two_days_ago, two_days_ago))
+
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=0)) == 0
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 2
+    assert sorted(p.name for p in folder.iterdir()) == ["fresh.mp4"]
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path / "missing")) == 0
+
+
+def test_keep_hours_from_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("REEL_LENS_CACHE", str(tmp_path))
+    monkeypatch.setenv("REEL_LENS_KEEP_HOURS", "0")
+    assert Settings.from_env().keep_hours == 0
+    monkeypatch.setenv("REEL_LENS_KEEP_HOURS", "-1")
+    with pytest.raises(ValueError, match="REEL_LENS_KEEP_HOURS"):
+        Settings.from_env()
+
+
+def test_find_ffmpeg_falls_back_to_imageio(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    path = dl.find_ffmpeg()
+    assert path and Path(path).is_file()
+
+
+@pytest.fixture
+def local_site(clip, tmp_path, monkeypatch):
+    root = tmp_path / "site"
+    root.mkdir()
+    shutil.copy(clip, root / "reel.mp4")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+    handler.log_message = lambda *args, **kwargs: None
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+def test_download_direct_link_end_to_end(local_site, tmp_path):
+    settings = Settings(cache_dir=tmp_path / "cache")
+    meta = dl.download(f"{local_site}/reel.mp4", settings)
+    assert meta.path.is_file()
+    assert meta.path.parent == settings.cache_dir / "videos"
+    assert meta.site == "Generic"
+    again = dl.download(f"{local_site}/reel.mp4", settings)
+    assert again.path == meta.path
+
+
+def test_download_reports_http_errors(local_site, tmp_path):
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download(f"{local_site}/missing.mp4", Settings(cache_dir=tmp_path))
+    assert "404" in str(err.value)
+
+
+def test_download_enforces_duration_limit(local_site, tmp_path, monkeypatch):
+    import yt_dlp
+
+    original = yt_dlp.YoutubeDL.extract_info
+
+    def long_video(self, url, download=True, **kwargs):
+        info = original(self, url, download=download, **kwargs)
+        info["duration"] = 3600
+        return info
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", long_video)
+    with pytest.raises(dl.DownloadError, match="limit is 20 minutes"):
+        dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path))
+
+
+def test_stdout_untouched_during_download(local_site, tmp_path, capfd):
+    dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path))
+    assert capfd.readouterr().out == "", "anything on stdout would corrupt the MCP stdio stream"
+    sys.stdout.flush()
