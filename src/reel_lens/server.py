@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -16,6 +15,7 @@ from . import __version__, bugreport
 from .config import Settings
 from .download import DownloadError, VideoMeta, cleanup_videos, download
 from .frames import Crop, auto_frame_count, extract_frames, pick_scenes, probe, sample_times
+from .log import log
 from .report import moments, render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
@@ -77,7 +77,7 @@ def _frame_times(media_path: Path, duration: float, count: int, scenes: bool, se
         try:
             selection = pick_scenes(media_path, duration, count)
         except Exception as exc:
-            print(f"[reel-lens] scene detection failed, using evenly spaced frames: {exc!r}", file=sys.stderr)
+            log(f"scene detection failed, using evenly spaced frames: {exc!r}")
             selection = None
         if selection is not None:
             note = "They were picked where the picture changes; near-identical moments were left out."
@@ -166,7 +166,7 @@ def _analyse(
         try:
             transcript = transcribe(media_path, settings, language)
         except Exception as exc:
-            print(f"[reel-lens] transcription failed: {exc!r}", file=sys.stderr)
+            log(f"transcription failed: {exc!r}")
             note = f"failed ({exc}). Frames and caption are still below."
 
     text = render(
@@ -327,7 +327,7 @@ def main() -> None:
     try:
         cleanup_videos(Settings.from_env())
     except (ValueError, OSError) as exc:
-        print(f"[reel-lens] cache cleanup skipped: {exc}", file=sys.stderr)
+        log(f"cache cleanup skipped: {exc}")
     server.run("stdio")
 
 

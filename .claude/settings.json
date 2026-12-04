@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(gh auth token *)",
+      "Bash(* --show-token)",
+      "Bash(* --show-token *)",
+      "Bash(gh auth status -t)",
+      "Bash(gh auth status -t *)",
+      "Bash(gh auth status * -t)",
+      "Bash(gh auth status * -t *)",
+      "Bash(git credential fill *)",
+      "Bash(git credential-manager get *)",
+      "Bash(gh repo delete *)",
+      "PowerShell(gh auth token *)",
+      "PowerShell(* --show-token)",
+      "PowerShell(* --show-token *)",
+      "PowerShell(gh auth status -t)",
+      "PowerShell(gh auth status -t *)",
+      "PowerShell(gh auth status * -t)",
+      "PowerShell(gh auth status * -t *)",
+      "PowerShell(git credential fill *)",
+      "PowerShell(git credential-manager get *)",
+      "PowerShell(gh repo delete *)"
+    ]
+  }
+}

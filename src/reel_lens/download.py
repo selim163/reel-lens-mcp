@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +11,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .config import Settings
+from .log import log
 
 
 class DownloadError(Exception):
@@ -67,10 +67,10 @@ class _StderrLogger:
         pass
 
     def warning(self, msg: str) -> None:
-        print(f"[yt-dlp] {msg}", file=sys.stderr)
+        log(msg, "yt-dlp")
 
     def error(self, msg: str) -> None:
-        print(f"[yt-dlp] {msg}", file=sys.stderr)
+        log(msg, "yt-dlp")
 
 
 def build_options(settings: Settings, target_dir: Path) -> dict[str, Any]:
@@ -170,7 +170,7 @@ def cleanup_videos(settings: Settings, now: float | None = None) -> int:
                 item.unlink()
                 removed += 1
         except OSError as exc:
-            print(f"[reel-lens] could not remove {item.name}: {exc}", file=sys.stderr)
+            log(f"could not remove {item.name}: {exc}")
     return removed
 
 

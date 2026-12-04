@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.17"]
 
 [project.urls]
 Homepage = "https://github.com/selim163/reel-lens-mcp"
@@ -40,6 +40,15 @@ reel-lens-mcp = "reel_lens.server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/reel_lens"]
+
+[tool.ruff.lint]
+# Only rules this project relies on. T20 (print, pprint): stdout carries the MCP protocol, so
+# code in src/ logs through reel_lens.log.log(). tests/test_lint.py runs ruff with the tests.
+select = ["T20"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*" = ["T20"]
+"tests/*" = ["T20"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
