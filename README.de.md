@@ -1,3 +1,5 @@
+![reel-lens: Eine leuchtende Linse macht aus einem Video Standbilder, Ton und ein Transkript mit Zeitstempeln. Claude schaut jedes Video: TikTok, Instagram, YouTube, X und lokale Dateien, kostenlos auf deinem PC.](docs/banner.jpg)
+
 # reel-lens 🎬 – Claude schaut Videos
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
