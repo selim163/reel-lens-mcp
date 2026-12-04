@@ -102,7 +102,7 @@ Work step by step and tell me in plain words what you are doing:
 
 提问示例：
 
-- *“看看这个 reel，照着它做一个一模一样的程序。”*
+- *“看看这个 reel，照着它做一个一模一样的应用。”*
 - *“总结这个 TikTok，并列出出现的所有商品。”*
 - *“这个 reel 里的说法是真的吗？查一下文字稿。”*
 - *“把这个视频里说的话翻译成中文。”*

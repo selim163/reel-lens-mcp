@@ -102,7 +102,7 @@ Work step by step and tell me in plain words what you are doing:
 
 Beispiele für Fragen:
 
-- *„Schau dir dieses Reel an und bau mir genau das Programm, das dort gezeigt wird.“*
+- *„Schau dir dieses Reel an und bau mir genau die App, die dort gezeigt wird.“*
 - *„Fass dieses TikTok zusammen und liste alle gezeigten Produkte auf.“*
 - *„Stimmt die Behauptung in diesem Reel? Prüf das Transkript.“*
 - *„Übersetz, was in diesem Video gesagt wird, ins Deutsche.“*

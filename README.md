@@ -100,7 +100,7 @@ Work step by step and tell me in plain words what you are doing:
 
 Ideas for prompts:
 
-- *"Watch this reel and build me exactly the program it shows."*
+- *"Watch this reel and build me exactly the app it shows."*
 - *"Summarize this TikTok and list every product shown."*
 - *"Is the claim in this reel true? Check the transcript."*
 - *"Translate what is said in this video into English."*

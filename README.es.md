@@ -27,7 +27,7 @@ Claude: [watch_video] El reel muestra un registro de hábitos con una cuadrícul
         En 0:12 se añade un hábito y en 0:27 se activa el modo oscuro. Aquí tienes la app: ...
 ```
 
-**¿Has visto algo que también quieres?** Pega el enlace de un tutorial de programación o de la demo de una app y pídele a Claude que haga lo mismo, o que te escriba una receta o un plan de entrenamiento. Claude ve los fotogramas, lee lo que se dice y puede ampliar el código que aparece en pantalla. Sin grabar la pantalla ni descargar el vídeo tú mismo.
+**¿Has visto algo que tú también quieras?** Pega el enlace de un tutorial de programación o de la demo de una app y pídele a Claude que haga lo mismo, o que te escriba una receta o un plan de entrenamiento. Claude ve los fotogramas, lee lo que se dice y puede ampliar el código que aparece en pantalla. Sin grabar la pantalla ni descargar el vídeo tú mismo.
 
 ## Sitios compatibles
 
@@ -102,7 +102,7 @@ Work step by step and tell me in plain words what you are doing:
 
 Ideas de peticiones:
 
-- *«Mira este reel y hazme exactamente el programa que muestra».*
+- *«Mira este reel y hazme exactamente la app que muestra».*
 - *«Resume este TikTok y enumera todos los productos que aparecen».*
 - *«¿Es cierta la afirmación de este reel? Revisa la transcripción».*
 - *«Traduce al español lo que se dice en este vídeo».*

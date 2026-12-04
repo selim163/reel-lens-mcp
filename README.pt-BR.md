@@ -102,7 +102,7 @@ Work step by step and tell me in plain words what you are doing:
 
 Ideias de pedidos:
 
-- *"Assista a este reel e crie para mim exatamente o programa que ele mostra."*
+- *"Assista a este reel e crie para mim exatamente o app que ele mostra."*
 - *"Resuma este TikTok e liste todos os produtos mostrados."*
 - *"A afirmação deste reel é verdadeira? Confira a transcrição."*
 - *"Traduza para o português o que é dito neste vídeo."*
