@@ -74,6 +74,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - Over music Whisper invents words; segments below `UNSURE_LOGPROB` are marked `(unsure)`, never dropped.
 - README.md ends with a hidden `<!-- mcp-name: ... -->` line. The MCP Registry looks for it in the PyPI description; keep it.
 - yt-dlp plugins are switched off on purpose (`YTDLP_NO_PLUGINS` in `download.import_yt_dlp`): they are code from outside the package running inside the server.
+- The dependency is `yt-dlp[default]` on purpose: it pins the `yt-dlp-ejs` version (YouTube challenge solver) that this yt-dlp accepts. Don't pin `yt-dlp-ejs` yourself and don't turn on yt-dlp's `remote_components`.
 - yt-dlp warnings on stderr are normal (missing JavaScript runtime for YouTube, no impersonation target for TikTok).
 
 ## Definition of done

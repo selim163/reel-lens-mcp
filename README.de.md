@@ -41,6 +41,8 @@ Videodateien auf dem PC gehen auch (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg bringt reel-lens selbst mit.
 
+Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp löst damit die JavaScript-Aufgaben von YouTube. Ohne Deno funktioniert YouTube weiter, aber mit weniger Videoformaten, und laut yt-dlp wird das schlechter. Andere Seiten brauchen es nicht.
+
 **Claude Code**
 
 ```bash
@@ -153,6 +155,8 @@ Beispiel:
 **„login required“ oder „rate-limit“ (Instagram, X, Reddit …)** In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` setzen. Chrome-Cookies kann yt-dlp unter Windows oft nicht lesen. Oder das Video selbst speichern und `watch_file` nutzen. Cookies sind Zugangsdaten: eine `cookies.txt` nie weitergeben oder committen.
 
 **Eine Seite funktioniert plötzlich nicht mehr** Die Seiten ändern sich oft, yt-dlp zieht schnell nach. Mit uvx holst du einmal mit `uvx --refresh reel-lens-mcp` die neueste Version.
+
+**yt-dlp warnt, dass eine JavaScript-Laufzeit fehlt (YouTube)** Installiere [Deno](https://deno.com) und starte deinen MCP-Client neu, damit er `deno` findet.
 
 **Das Transkript dauert lange** `REEL_LENS_WHISPER_MODEL=base` nehmen, oder mit NVIDIA-Grafikkarte `REEL_LENS_WHISPER_DEVICE=cuda` (braucht NVIDIAs CUDA-12- und cuDNN-9-Bibliotheken).
 
