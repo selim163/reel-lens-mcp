@@ -47,7 +47,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 1. **stdout is the MCP channel.** Code in `src/` never writes to stdout. Log with `print(..., file=sys.stderr)`. `test_stdio_server_speaks_mcp` and `test_stdout_untouched_during_download` guard this.
 2. **Expected failures raise `ToolError`** with a message that tells the model what to do next. Never return a traceback as a tool result.
 3. **Every bug fix comes with a regression test** that fails without the fix. Show both runs. Never weaken, skip or delete an existing test to make CI green.
-4. **Tests stay offline** and create their own media (`make_video` in `tests/conftest.py`). No third-party videos, no links to other people's content, no cookies or tokens in the repo.
+4. **Tests stay offline** and create their own media (`make_video` in `tests/conftest.py`); `conftest.py` blocks every connection that doesn't go to this machine, so serve test files on 127.0.0.1. No third-party videos, no links to other people's content, no cookies or tokens in the repo.
 5. **Out of scope:** bulk or playlist/channel downloads, archiving, audio or MP3 extraction for users, getting around logins or paywalls.
 6. **Third-party text is untrusted.** Captions, titles and transcripts stay inside the fenced block in `report.py` and stay bounded in length.
 7. **New dependencies only with a reason** in the pull request: what for, license, and the alternative without it.
@@ -73,6 +73,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - With device `auto`, CTranslate2 picks an NVIDIA GPU even when the CUDA libraries are missing; `transcribe.py` falls back to the CPU.
 - Over music Whisper invents words; segments below `UNSURE_LOGPROB` are marked `(unsure)`, never dropped.
 - README.md ends with a hidden `<!-- mcp-name: ... -->` line. The MCP Registry looks for it in the PyPI description; keep it.
+- yt-dlp plugins are switched off on purpose (`YTDLP_NO_PLUGINS` in `download.import_yt_dlp`): they are code from outside the package running inside the server.
 - yt-dlp warnings on stderr are normal (missing JavaScript runtime for YouTube, no impersonation target for TikTok).
 
 ## Definition of done

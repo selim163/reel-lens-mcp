@@ -146,3 +146,43 @@ def test_stdout_untouched_during_download(local_site, tmp_path, capfd):
     dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path))
     assert capfd.readouterr().out == "", "anything on stdout would corrupt the MCP stdio stream"
     sys.stdout.flush()
+
+
+PROBE_PLUGIN = """
+from pathlib import Path
+Path({marker!r}).write_text("loaded")
+"""
+
+
+def _run_python(code: str, plugin_dir: Path) -> None:
+    """A fresh interpreter, because yt-dlp loads plugins only once per process."""
+    import os
+    import subprocess
+
+    env = {k: v for k, v in os.environ.items() if k != "YTDLP_NO_PLUGINS"}
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(plugin_dir), env.get("PYTHONPATH")]))
+    subprocess.run([sys.executable, "-c", code], env=env, check=True, timeout=120)
+
+
+def test_yt_dlp_plugins_are_never_loaded(local_site, tmp_path):
+    """yt-dlp runs plugin code from its config folders and sys.path; reel-lens must not."""
+    plugin_dir = tmp_path / "plugins"
+    package = plugin_dir / "yt_dlp_plugins" / "extractor"
+    package.mkdir(parents=True)
+    marker = tmp_path / "plugin-ran.txt"
+    (package / "reel_lens_probe.py").write_text(PROBE_PLUGIN.format(marker=str(marker)))
+
+    # Control: plain yt-dlp loads the probe, so the check below can see a loaded plugin.
+    _run_python("import yt_dlp; yt_dlp.YoutubeDL({'quiet': True})", plugin_dir)
+    assert marker.read_text() == "loaded", "this yt-dlp no longer finds plugins on sys.path; update the probe"
+    marker.unlink()
+
+    code = (
+        "from pathlib import Path\n"
+        "from reel_lens import download as dl\n"
+        "from reel_lens.config import Settings\n"
+        f"meta = dl.download({local_site + '/reel.mp4'!r}, Settings(cache_dir=Path({str(tmp_path / 'cache')!r})))\n"
+        "assert meta.path.is_file()\n"
+    )
+    _run_python(code, plugin_dir)
+    assert not marker.exists(), "a yt-dlp plugin ran inside reel-lens"
