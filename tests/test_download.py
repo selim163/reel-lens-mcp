@@ -48,6 +48,7 @@ def test_options_keep_stdout_clean_and_pass_cookies(tmp_path, capsys):
     assert opts["cookiesfrombrowser"] == ("firefox",)
     assert opts["cookiefile"] == str(tmp_path / "c.txt")
     assert opts["quiet"] and opts["noprogress"]
+    assert not opts.get("remote_components"), "yt-dlp must not fetch solver code at runtime"
     assert opts.get("ffmpeg_location"), "ffmpeg should be found via PATH or imageio-ffmpeg"
     opts["logger"].warning("w")
     opts["logger"].info("i")
@@ -93,6 +94,24 @@ def test_find_ffmpeg_falls_back_to_imageio(monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda _name: None)
     path = dl.find_ffmpeg()
     assert path and Path(path).is_file()
+
+
+def test_youtube_challenge_solver_matches_yt_dlp():
+    """yt-dlp solves YouTube's JavaScript challenges with Deno and the scripts in yt-dlp-ejs.
+
+    Without that package (or with another version of it) yt-dlp reports "n challenge solving
+    failed" even when Deno is installed. yt-dlp[default] pins the version this yt-dlp expects.
+    """
+    import hashlib
+
+    import yt_dlp_ejs.yt.solver as solver
+    from yt_dlp.extractor.youtube.jsc._builtin import vendor  # the scripts this yt-dlp accepts
+
+    def sha3(code: str) -> str:
+        return hashlib.sha3_512(code.encode()).hexdigest()
+
+    assert sha3(solver.core()) == vendor.HASHES["yt.solver.core.min.js"]
+    assert sha3(solver.lib()) == vendor.HASHES["yt.solver.lib.min.js"]
 
 
 @pytest.fixture

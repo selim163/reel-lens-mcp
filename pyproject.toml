@@ -20,7 +20,7 @@ classifiers = [
 ]
 dependencies = [
     "mcp>=2.3,<3",
-    "yt-dlp>=2025.1.1",
+    "yt-dlp[default]>=2025.11.12",  # default: yt-dlp-ejs (YouTube challenge solver) at the version this yt-dlp expects
     "faster-whisper>=1.1,<2",
     "av>=14",
     "numpy>=1.24",

@@ -41,6 +41,8 @@ Claude: [watch_video] В ролике показан трекер привыче
 
 Нужен [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg уже входит в reel-lens.
 
+Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
+
 **Claude Code**
 
 ```bash
@@ -153,6 +155,8 @@ Work step by step and tell me in plain words what you are doing:
 **«login required» или «rate-limit» (Instagram, X, Reddit, …)** Войдите на сайт в Firefox и задайте `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. В Windows yt-dlp часто не может прочитать cookie из Chrome. Или сохраните видео сами и используйте `watch_file`. Cookie — это данные для входа: никогда не передавайте и не коммитьте `cookies.txt`.
 
 **Сайт внезапно перестал работать** Сайты часто меняются, а yt-dlp быстро успевает за ними. С uvx один раз выполните `uvx --refresh reel-lens-mcp`, чтобы получить самую новую версию.
+
+**yt-dlp предупреждает, что нет среды выполнения JavaScript (YouTube)** Установите [Deno](https://deno.com) и перезапустите MCP-клиент, чтобы он нашёл `deno`.
 
 **Расшифровка идёт медленно** Используйте `REEL_LENS_WHISPER_MODEL=base` или видеокарту NVIDIA с `REEL_LENS_WHISPER_DEVICE=cuda` (нужны библиотеки NVIDIA CUDA 12 и cuDNN 9).
 
