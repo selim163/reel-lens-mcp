@@ -6,9 +6,10 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 
 ## Layout
 
-- `src/reel_lens/server.py`: the three tools (`watch_video`, `watch_file`, `frames_at`), `ToolError` for expected failures
+- `src/reel_lens/server.py`: the three tools (`watch_video`, `watch_file`, `frames_at` with optional `crop`) and the `bug_report` prompt, `ToolError` for expected failures
+- `bugreport.py`: text of the `bug_report` prompt (screen recording to bug report)
 - `download.py`: yt-dlp wrapper, cache in `<cache>/videos`, `cleanup_videos` deletes downloads older than `REEL_LENS_KEEP_HOURS` (default 24)
-- `frames.py`: probe and frame extraction with PyAV (no external ffmpeg)
+- `frames.py`: probe and frame extraction with PyAV (no external ffmpeg); `crop` cuts a part of the picture before scaling
 - `models.py`: downloads Whisper models from the Hugging Face Hub itself (resume with HTTP Range, stall detection, SHA-256 check) into `<cache>/models/<org>--<repo>`
 - `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
 - `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
@@ -39,6 +40,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: Over music Whisper invents text. Segments with avg_logprob below -0.4 are marked `(unsure)` (measured: real speech -0.10 to -0.18, invented text -0.49 to -0.67); they are never dropped.
 - 2026-12-04: The server sends title, description, website and icons (32 and 64 px PNG as data: URIs) in serverInfo, as MCP 2025-11-25 allows. Whether Claude Desktop shows icons for servers from claude_desktop_config.json is unconfirmed (reports say only .mcpb extensions get icons); `docs/icon.png` (512 px) is the master for listings and a future .mcpb.
 - 2026-12-04: Releases go to PyPI from GitHub Actions with trusted publishing (no token anywhere, PEP 740 attestations) and to the official MCP Registry as `io.github.selim163/reel-lens-mcp` (GitHub OIDC login). The registry only accepts the package if its PyPI description contains `mcp-name: io.github.selim163/reel-lens-mcp`, so README.md ends with that line as a hidden HTML comment; never remove it. PyPI can't follow relative links, so the release build points them to the tag on GitHub (`scripts/pypi_readme.py`); the README in the repo keeps relative links.
+- 2026-12-04: Bug reports from screen recordings are a prompt (`bug_report`) plus `crop` on `frames_at`, not a new tool and no OCR dependency: the model reads text from the frames itself. Checked on self-made H.264 screen recordings with 12–13 px text: in the full frame scaled to 1024 px the error text was just readable at 1080p and hard to read at 1440p; the crop at native resolution was sharp in both. The essentials are also in the server instructions, for clients without prompt support. GIF recordings stay unsupported: PyAV seeks GIFs wrongly (a frame at 0.5 s came back as the last frame).
 - 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
 
 ## Status
@@ -74,6 +76,12 @@ Open:
 
 - Release workflow, `server.json` and package checks added. Built in a clean environment: `twine check --strict` passed, `server.json` matches the registry schema (2025-12-11), and the installed wheel's `reel-lens-mcp` command answered over MCP stdio with its three tools.
 - Not published yet: waiting for the PyPI trusted publisher and the maintainer's OK for tag `v0.1.0`. Afterwards the README install commands switch to `uvx reel-lens-mcp`.
+
+### 2026-12-04, bug reports from screen recordings
+
+- `frames_at` takes `crop` ([left, top, right, bottom] fractions); the cropped part keeps its full resolution up to `REEL_LENS_FRAME_MAX_SIDE`.
+- MCP prompt `bug_report(path?, expected?)`: summary, environment, steps to reproduce with times, expected and actual behaviour, error messages verbatim, notes; private data replaced with `[redacted]`. Without a path it asks for one, so a path with spaces can also be given in a normal message.
+- Tested: offline tests incl. a real stdio client; self-made 1080p and 1440p recordings driven through the prompt, `watch_file` and `frames_at` with crop over stdio (also by an independent review, PR #7). Not yet tested: the prompt inside Claude Code and Claude Desktop themselves, and whether the model really redacts and zooms in there.
 
 ## Releasing
 

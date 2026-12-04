@@ -92,7 +92,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?)` | Fetch a link and return metadata, caption, transcript and still frames |
 | `watch_file(path, frames?, language?, transcribe?)` | The same for a video file on your computer, e.g. a screen recording |
-| `frames_at(path, seconds)` | Still frames at exact moments, to look closer at something |
+| `frames_at(path, seconds, crop?)` | Still frames at exact moments, to look closer at something; `crop` zooms into part of the picture, e.g. to read a small error message |
 
 Ideas for prompts:
 
@@ -103,6 +103,8 @@ Ideas for prompts:
 - *"Show me the moment at 0:42 again, what does the screen say?"*
 
 **Quick look without transcript:** for screen recordings or clips without speech, ask for a few frames and no transcript, for example *"Look at C:\Videos\bug.mp4 with 6 frames and no transcript."* It answers in seconds because Whisper does not run.
+
+**Bug reports from screen recordings:** the prompt `bug_report` turns a screen recording into a bug report: steps to reproduce with timestamps, expected and actual behaviour, and every visible error message word for word. Claude is asked to zoom in to read small text and to replace passwords, e-mail addresses and other private data with `[redacted]`. In Claude Code, type `/mcp__reel-lens__bug_report`; other apps that support MCP prompts list it under reel-lens. Without prompt support, just ask: *"Turn this screen recording into a bug report: C:\Users\me\Videos\bug.mp4"*.
 
 ## How fast is it?
 

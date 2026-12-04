@@ -94,7 +94,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?)` | 打开链接，返回元数据、说明文字、文字稿和静态画面 |
 | `watch_file(path, frames?, language?, transcribe?)` | 对你电脑上的视频文件做同样的事，例如屏幕录像 |
-| `frames_at(path, seconds)` | 获取指定时刻的静态画面，用来仔细查看细节 |
+| `frames_at(path, seconds, crop?)` | 获取指定时刻的静态画面，用来仔细查看细节；`crop` 可放大画面的一部分，例如用来看清很小的错误提示 |
 
 提问示例：
 
@@ -105,6 +105,8 @@ Work step by step and tell me in plain words what you are doing:
 - *“再给我看一下 0:42 那一刻，屏幕上写的是什么？”*
 
 **不生成文字稿的快速查看：** 对于屏幕录像或没有人声的视频，可以只要几张画面、不要文字稿，例如 *“用 6 张画面查看 C:\Videos\bug.mp4，不要文字稿。”* 因为不运行 Whisper，几秒钟就能得到回答。
+
+**从屏幕录像生成错误报告：** 提示词 `bug_report` 能把屏幕录像整理成错误报告：带时间戳的复现步骤、预期行为与实际行为，以及画面上出现的每条错误信息（逐字照录）。Claude 会按指示放大画面来读小字，并把密码、电子邮件地址和其他个人信息替换为 `[redacted]`。在 Claude Code 中输入 `/mcp__reel-lens__bug_report`；其他支持 MCP 提示词的应用会在 reel-lens 下列出它。如果应用不支持提示词，直接这样问即可：*“把这段屏幕录像整理成错误报告：C:\Users\me\Videos\bug.mp4”*。
 
 ## 速度如何？
 

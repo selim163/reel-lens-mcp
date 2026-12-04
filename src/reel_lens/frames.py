@@ -7,6 +7,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+# Part of the picture as fractions of its width and height: (left, top, right, bottom).
+Crop = tuple[float, float, float, float]
+
+
 @dataclass(frozen=True)
 class MediaInfo:
     duration: float
@@ -56,10 +60,20 @@ def sample_times(duration: float, count: int) -> list[float]:
     return [round(duration * (i + 0.5) / count, 2) for i in range(count)]
 
 
-def _fit(image, max_side: int):
+def _fit(image, max_side: int, crop: Crop | None = None):
     from PIL import Image
 
     image = image.convert("RGB")
+    if crop is not None:
+        left, top, right, bottom = crop
+        image = image.crop(
+            (
+                round(left * image.width),
+                round(top * image.height),
+                max(round(right * image.width), round(left * image.width) + 1),
+                max(round(bottom * image.height), round(top * image.height) + 1),
+            )
+        )
     longest = max(image.width, image.height)
     if longest > max_side:
         scale = max_side / longest
@@ -82,7 +96,8 @@ def _frame_at(container, stream, seconds: float):
     return last.to_image() if last is not None else None
 
 
-def extract_frames(path: Path, seconds: list[float], max_side: int) -> list[Frame]:
+def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop | None = None) -> list[Frame]:
+    """JPEG stills at the given seconds; `crop` keeps only that part of the picture, at full detail."""
     import av
 
     frames: list[Frame] = []
@@ -95,7 +110,7 @@ def extract_frames(path: Path, seconds: list[float], max_side: int) -> list[Fram
             image = _frame_at(container, stream, t)
             if image is None:
                 continue
-            image = _fit(image, max_side)
+            image = _fit(image, max_side, crop)
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=82, optimize=True)
             frames.append(Frame(seconds=t, jpeg=buffer.getvalue(), width=image.width, height=image.height))
