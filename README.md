@@ -195,3 +195,5 @@ reel-lens is made for understanding videos, not for collecting or redistributing
 ## Support
 
 reel-lens is free and stays free. If it saves you time, you can support its development on [GitHub Sponsors](https://github.com/sponsors/selim163). A star on GitHub helps too.
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->
