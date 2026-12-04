@@ -1,0 +1,88 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.selim163/reel-lens-mcp",
+  "title": "reel-lens",
+  "description": "Let Claude watch videos from TikTok, Instagram, YouTube, X or local files: frames and transcript.",
+  "repository": {
+    "url": "https://github.com/selim163/reel-lens-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/selim163/reel-lens-mcp",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/selim163/reel-lens-mcp/main/docs/icon.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "reel-lens-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "REEL_LENS_WHISPER_MODEL",
+          "description": "Whisper model for transcripts: tiny, base, small, medium or large-v3. Bigger is more accurate but slower.",
+          "default": "small",
+          "choices": ["tiny", "base", "small", "medium", "large-v3"]
+        },
+        {
+          "name": "REEL_LENS_WHISPER_DEVICE",
+          "description": "auto uses an NVIDIA GPU if its CUDA 12 libraries are installed, otherwise the CPU.",
+          "default": "auto",
+          "choices": ["auto", "cpu", "cuda"]
+        },
+        {
+          "name": "REEL_LENS_WHISPER_COMPUTE",
+          "description": "Precision for Whisper; int8 is fastest on the CPU.",
+          "default": "int8"
+        },
+        {
+          "name": "REEL_LENS_COOKIES_FROM_BROWSER",
+          "description": "Browser to read cookies from for sites that need a login, e.g. firefox."
+        },
+        {
+          "name": "REEL_LENS_COOKIES_FILE",
+          "description": "Path to a cookies.txt file instead.",
+          "format": "filepath"
+        },
+        {
+          "name": "REEL_LENS_KEEP_HOURS",
+          "description": "Downloaded videos are deleted after this many hours (0 keeps them).",
+          "format": "number",
+          "default": "24"
+        },
+        {
+          "name": "REEL_LENS_MAX_MINUTES",
+          "description": "Longer videos are refused.",
+          "format": "number",
+          "default": "20"
+        },
+        {
+          "name": "REEL_LENS_MAX_FILESIZE_MB",
+          "description": "Larger files are not downloaded.",
+          "format": "number",
+          "default": "500"
+        },
+        {
+          "name": "REEL_LENS_FRAME_MAX_SIDE",
+          "description": "Longest side of still frames in pixels.",
+          "format": "number",
+          "default": "1024"
+        },
+        {
+          "name": "REEL_LENS_CACHE",
+          "description": "Where videos, transcripts and models are kept (default ~/.cache/reel-lens).",
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}
