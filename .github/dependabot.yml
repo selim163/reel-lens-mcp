@@ -4,10 +4,20 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # New releases wait 7 days before Dependabot proposes them, so a hijacked or broken release
+    # is usually pulled before it reaches us. yt-dlp (and the yt-dlp-ejs it pins) come at once,
+    # because sites change often. Security updates never wait.
+    cooldown:
+      default-days: 7
+      exclude: ["yt-dlp", "yt-dlp-ejs"]
     groups:
+      yt-dlp:
+        patterns: ["yt-dlp", "yt-dlp-ejs"]
       python-dependencies:
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7

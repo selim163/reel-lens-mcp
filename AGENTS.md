@@ -20,6 +20,7 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/transcribe.py` | Audio decoding, faster-whisper, CPU fallback, transcript cache, `(unsure)` flag |
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
 | `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
+| `src/reel_lens/log.py` | `log()`: messages to stderr |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `README.md`, `README.*.md` | User docs: English is the reference, ten translations follow it; `tests/test_docs.py` checks that they match |
@@ -44,7 +45,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 
 ## Hard rules: a pull request that breaks one is not merged
 
-1. **stdout is the MCP channel.** Code in `src/` never writes to stdout. Log with `print(..., file=sys.stderr)`. `test_stdio_server_speaks_mcp` and `test_stdout_untouched_during_download` guard this.
+1. **stdout is the MCP channel.** Code in `src/` never writes to stdout. Log with `log()` from `src/reel_lens/log.py` (stderr). ruff's rule T20, run by `tests/test_lint.py`, rejects any other `print`; `test_stdio_server_speaks_mcp` and `test_stdout_untouched_during_download` guard this at run time.
 2. **Expected failures raise `ToolError`** with a message that tells the model what to do next. Never return a traceback as a tool result.
 3. **Every bug fix comes with a regression test** that fails without the fix. Show both runs. Never weaken, skip or delete an existing test to make CI green.
 4. **Tests stay offline** and create their own media (`make_video` in `tests/conftest.py`); `conftest.py` blocks every connection that doesn't go to this machine, so serve test files on 127.0.0.1. No third-party videos, no links to other people's content, no cookies or tokens in the repo.

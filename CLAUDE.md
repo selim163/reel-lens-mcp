@@ -13,6 +13,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `models.py`: downloads Whisper models from the Hugging Face Hub itself (resume with HTTP Range, stall detection, SHA-256 check) into `<cache>/models/<org>--<repo>`
 - `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
 - `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
+- `log.py`: `log()`, the one way to write messages (to stderr)
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
 - `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
 - `AGENTS.md`: rules and map for contributors' AI assistants; `CONTRIBUTING.md` has four ways to help with ready-made prompts. Keep AGENTS.md in line with the Rules and Decisions here.
@@ -21,7 +22,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 
 ## Rules
 
-- stdout belongs to the MCP stdio protocol. Never print to stdout; log to stderr. `test_stdout_untouched_during_download` and `test_stdio_server_speaks_mcp` guard this.
+- stdout belongs to the MCP stdio protocol. Never print to stdout; log with `reel_lens.log.log()`, which writes to stderr. ruff's rule T20 rejects any other `print` in `src/` (`tests/test_lint.py` runs ruff with the tests); `test_stdout_untouched_during_download` and `test_stdio_server_speaks_mcp` guard it at run time.
 - Expected failures raise `ToolError` with a message the model can act on.
 - Every bug fix gets a regression test that fails without the fix. Never weaken tests.
 - No cookies, tokens, third-party videos or links to other people's content in the repo.
@@ -46,6 +47,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: Python 3.11 or newer. Python 3.10 reached its end of life in October 2026, and the security fixes in Pillow 13.0.0 (42 advisories) and filelock 4.2.1+ (17) need 3.11, so `uv.lock` pinned the vulnerable versions for 3.10 (`pip-audit`: none left on 3.11, 3.13 and 3.14). CI tests 3.11 and 3.13; the onnxruntime constraint for 3.10 is gone. Older reel-lens releases stay installable on 3.10.
 - 2026-12-04: yt-dlp plugins are switched off (`YTDLP_NO_PLUGINS=1` in `download.import_yt_dlp`). Otherwise yt-dlp runs Python code from its config folders and from every folder on `sys.path` inside the server, and a plugin can change what a site returns. `test_yt_dlp_plugins_are_never_loaded` uses a probe plugin and first checks that plain yt-dlp still loads it.
 - 2026-12-04: The dependency is `yt-dlp[default]`, not plain `yt-dlp`. YouTube needs a JavaScript runtime (Deno, optional for users, enabled in yt-dlp by default) plus the solver scripts from `yt-dlp-ejs`, and yt-dlp accepts only the exact scripts it pins (SHA3 check), so a separate `yt-dlp-ejs` pin would break with the next yt-dlp. The extra also brings yt-dlp's recommended `requests`, `urllib3`, `certifi`, `brotli`, `websockets`, `mutagen` (GPL-2.0+) and `pycryptodomex`; with certifi installed yt-dlp uses Mozilla's CA bundle instead of the system store. `remote_components` stays off, so yt-dlp never downloads solver code at runtime; Deno runs the scripts without file or network permissions.
+- 2026-12-04: Supply chain checks. CI job `security`: zizmor (`--offline`) on the workflows and the Dependabot config, and pip-audit on the Python 3.11 and 3.13 branches of `uv.lock` (skipped on release tags: the lock is not part of the package, and a new advisory must not block a release). Dependabot waits 7 days before proposing a new release (`cooldown`), except for yt-dlp and yt-dlp-ejs, which follow sites that change often; security updates never wait. `.claude/settings.json` only denies (reading GitHub tokens or git credentials, deleting the repo), for Bash and PowerShell; such rules stop the usual command form, not every way to run a program. The pins of zizmor, uv and pip-audit in `ci.yml` are updated by hand.
 - 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
 
 ## Status
