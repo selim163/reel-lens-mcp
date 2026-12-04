@@ -22,13 +22,16 @@ REPO_URL = "https://github.com/selim163/reel-lens-mcp"
 
 
 def _icons() -> list[Icon]:
-    """The app icon as an inline data: URI (MCP 2025-11-25 serverInfo.icons), so no network is needed."""
-    try:
-        png = (Path(__file__).parent / "icon.png").read_bytes()
-    except OSError:
-        return []  # a missing icon must never stop the server
-    data = base64.b64encode(png).decode("ascii")
-    return [Icon(src=f"data:image/png;base64,{data}", mime_type="image/png", sizes=["64x64"])]
+    """The app icon as inline data: URIs (MCP 2025-11-25 serverInfo.icons), so no network is needed."""
+    icons = []
+    for name, size in (("icon-32.png", "32x32"), ("icon.png", "64x64")):
+        try:
+            png = (Path(__file__).parent / name).read_bytes()
+        except OSError:
+            continue  # a missing icon must never stop the server
+        data = base64.b64encode(png).decode("ascii")
+        icons.append(Icon(src=f"data:image/png;base64,{data}", mime_type="image/png", sizes=[size]))
+    return icons
 
 
 server = MCPServer(

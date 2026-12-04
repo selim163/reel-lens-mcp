@@ -146,12 +146,13 @@ def test_server_info_carries_name_link_and_icon(clip, cache_env):
     info = anyio.run(run)
     assert info.name == "reel-lens" and info.title == "reel-lens"
     assert info.website_url == "https://github.com/selim163/reel-lens-mcp"
-    icon = info.icons[0]
-    assert icon.mime_type == "image/png" and icon.sizes == ["64x64"]
+    assert [icon.sizes for icon in info.icons] == [["32x32"], ["64x64"]]
     prefix = "data:image/png;base64,"
-    assert icon.src.startswith(prefix)
-    picture = Image.open(io.BytesIO(base64.b64decode(icon.src[len(prefix):])))
-    assert picture.format == "PNG" and picture.size == (64, 64)
+    for icon in info.icons:
+        assert icon.mime_type == "image/png" and icon.src.startswith(prefix)
+        picture = Image.open(io.BytesIO(base64.b64decode(icon.src[len(prefix):])))
+        side = int(icon.sizes[0].split("x")[0])
+        assert picture.format == "PNG" and picture.size == (side, side)
 
 
 def test_missing_icon_does_not_stop_the_server(monkeypatch, tmp_path):
