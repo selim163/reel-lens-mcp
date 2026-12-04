@@ -1,0 +1,212 @@
+![reel-lens: lensa bercahaya mengubah video menjadi gambar diam, audio, dan transkrip dengan penanda waktu. Ajak Claude menonton video apa pun dari TikTok, Instagram, YouTube, X, atau berkas lokal, gratis di komputer Anda.](docs/banner.jpg)
+
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · **Bahasa Indonesia** · [اردو](README.ur.md)
+
+# reel-lens 🎬 — ajak Claude menonton video
+
+[![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+
+**Tempel tautan TikTok, Reel Instagram, video YouTube, atau postingan X, lalu tanyakan isinya kepada Claude.**
+reel-lens adalah server [MCP](https://modelcontextprotocol.io) lokal yang menyediakan informasi yang dibutuhkan Claude untuk memahami video.
+
+- 📝 **Apa yang diucapkan:** transkrip dengan penanda waktu yang dibuat di komputer Anda menggunakan [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **Apa yang terlihat:** satu gambar per adegan sepanjang video, ditambah gambar dari waktu yang Anda tentukan
+- 🏷️ **Konteks:** kreator, deskripsi postingan, tanggal, jumlah tayangan, dan jumlah suka
+
+Gratis, tanpa kunci API atau layanan cloud tambahan. Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda sendiri.
+
+> Ini terjemahan README bahasa Inggris. Jika ada perbedaan, [versi bahasa Inggris](README.md) yang berlaku.
+
+```text
+You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
+Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a streak counter.
+        At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
+```
+
+**Melihat sesuatu yang ingin Anda buat juga?** Tempel tautan tutorial pemrograman atau demo aplikasi dan minta Claude membuatnya untuk Anda. Anda juga bisa meminta Claude mencatat resep atau jadwal latihan. Claude melihat gambar, membaca transkrip, dan bisa memperbesar kode yang tampil di layar. Anda tidak perlu merekam layar atau mengunduh sendiri videonya.
+
+## Situs yang didukung
+
+**Sudah diuji** (Windows 11, Desember 2026) pada TikTok, Instagram Reels, YouTube, dan X. Di setiap situs, kami menguji pengunduhan, pengambilan gambar, dan transkripsi.
+
+**Didukung melalui yt-dlp, belum kami uji:** Facebook, Reddit, Vimeo, klip Twitch, Bilibili, dan [semua situs lain yang didukung yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Beberapa postingan hanya bisa dilihat setelah masuk ke akun, seperti salah satu video Reddit dalam pengujian kami. Lihat [Pemecahan masalah](#troubleshooting).
+
+Berkas video lokal juga bisa digunakan (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+## Mulai cepat
+
+Anda memerlukan [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). reel-lens sudah menyertakan ffmpeg.
+
+**Claude Code**
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+**Claude Desktop** — tambahkan konfigurasi berikut ke `claude_desktop_config.json` (Settings → Developer → Edit Config), lalu mulai ulang Claude Desktop.
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["reel-lens-mcp"]
+    }
+  }
+}
+```
+
+Jika Claude Desktop tidak menemukan `uvx`, gunakan jalur lengkapnya (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
+
+JSON yang sama bisa digunakan di Cursor, VS Code, Windsurf, dan klien MCP lainnya. Saat pertama kali dijalankan, uv memerlukan waktu sekitar satu menit untuk memasang semua komponen. Saat membuat transkrip pertama, reel-lens mengunduh model Whisper satu kali (`small` sekitar 480 MB). Jika koneksi terputus, unduhan dilanjutkan dari titik terakhir.
+
+> reel-lens adalah server lokal (stdio). Anda bisa menggunakannya di aplikasi desktop dan antarmuka baris perintah di komputer Anda. Aplikasi seluler Claude dan claude.ai di peramban tidak mendukungnya.
+
+## Pasang dengan bantuan asisten AI
+
+Tidak ingin mengetik perintah sendiri? Tempel prompt berikut ke Claude Code atau agen pemrograman lain. Agen akan memeriksa uv, menyiapkan reel-lens, meminta izin sebelum mengubah apa pun di luar proses pemasangan, lalu memberi tahu Anda apakah semuanya berfungsi.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
+## Alat
+
+| Alat | Fungsi |
+|---|---|
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Mengambil video dari tautan dan mengembalikan metadata, deskripsi, transkrip, dan gambar |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Melakukan hal yang sama untuk berkas video di komputer Anda, misalnya rekaman layar |
+| `frames_at(path, seconds, crop?)` | Mengambil gambar pada waktu yang Anda tentukan. Gunakan `crop` untuk memperbesar bagian tertentu, misalnya untuk membaca pesan kesalahan berukuran kecil |
+
+Contoh prompt:
+
+- *"Tonton reel ini dan buatkan aplikasi yang persis seperti yang ditampilkan."*
+- *"Ringkas TikTok ini dan buat daftar semua produk yang terlihat."*
+- *"Benarkah klaim dalam reel ini? Periksa transkripnya."*
+- *"Terjemahkan ucapan dalam video ini ke bahasa Inggris."*
+- *"Catat resep dari Short ini beserta takaran bahannya."*
+- *"Tampilkan lagi adegan pada 0:42. Apa tulisan di layar?"*
+
+**Lihat sekilas tanpa transkrip.** Untuk rekaman layar atau klip tanpa percakapan, minta beberapa gambar saja, misalnya *"Lihat C:\Videos\bug.mp4 dengan 6 gambar tanpa transkrip."* Hasilnya tersedia dalam hitungan detik karena Whisper tidak dijalankan.
+
+**Laporan bug dari rekaman layar.** Prompt `bug_report` mengubah rekaman layar menjadi laporan bug yang memuat langkah untuk mereproduksi masalah beserta penanda waktu, perilaku yang diharapkan dan yang terjadi, serta setiap pesan kesalahan persis seperti yang terlihat. Claude diminta memperbesar teks kecil dan mengganti kata sandi, alamat email, serta data pribadi lainnya dengan `[redacted]`. Di Claude Code, ketik `/mcp__reel-lens__bug_report`. Aplikasi lain yang mendukung prompt MCP menampilkannya di bawah reel-lens. Jika aplikasi Anda tidak mendukung prompt, cukup minta *"Buat laporan bug dari rekaman layar ini: C:\Users\me\Videos\bug.mp4"*.
+
+## Seberapa cepat?
+
+Pengukuran dilakukan di satu PC Windows 11, hanya menggunakan CPU dan model bawaan `small`.
+
+| Video | Unduh | Transkripsi |
+|---|---|---|
+| Reel Instagram berdurasi 16 detik | 3–5 s | 4 s |
+| Video X berdurasi 41 detik | 2–4 s | 4 s |
+| Video YouTube berdurasi 9 menit 38 detik (1080p) | 51 s | 130 s |
+
+Kami menguji suara sintetis berbahasa Jerman selama 53 detik, sekali dengan suara jernih dan sekali dengan derau keras. Persentase kata yang salah dikenali masing-masing 0 % dan 4 % untuk `small` serta 1 % dan 3 % untuk `medium`. Waktu pemrosesan `medium` mencapai 2,5 kali waktu model kecil, dengan ukuran unduhan 1,5 GB dibandingkan 480 MB. Karena itu, `small` menjadi pilihan bawaan. Coba `medium` untuk dialek, ucapan cepat, atau audio yang bising.
+
+<a name="configuration"></a>
+
+## Konfigurasi
+
+Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda.
+
+| Variabel | Nilai bawaan | Keterangan |
+|---|---|---|
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Model yang lebih besar lebih akurat, tetapi lebih lambat. |
+| `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` menggunakan GPU NVIDIA jika pustaka CUDA 12 terpasang. Jika tidak, CPU yang digunakan. Anda juga bisa memilih `cpu` atau `cuda`. |
+| `REEL_LENS_WHISPER_COMPUTE` | `int8` | Presisi komputasi. `int8` paling cepat di CPU |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Misalnya `firefox` untuk situs yang mengharuskan Anda masuk |
+| `REEL_LENS_COOKIES_FILE` | – | Sebagai alternatif, jalur ke berkas `cookies.txt` |
+| `REEL_LENS_KEEP_HOURS` | `24` | Jumlah jam sebelum video yang diunduh dihapus (`0` untuk menyimpannya) |
+| `REEL_LENS_MAX_MINUTES` | `20` | Video yang lebih panjang ditolak |
+| `REEL_LENS_MAX_FILESIZE_MB` | `500` | Berkas yang lebih besar tidak diunduh |
+| `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Panjang sisi terpanjang gambar dalam piksel |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Tempat menyimpan video, transkrip, dan model (Windows: `%USERPROFILE%\.cache\reel-lens`) |
+
+Contoh:
+
+```json
+"env": { "REEL_LENS_WHISPER_MODEL": "medium", "REEL_LENS_COOKIES_FROM_BROWSER": "firefox" }
+```
+
+<a name="troubleshooting"></a>
+
+## Pemecahan masalah
+
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Di Windows, yt-dlp sering tidak bisa membaca cookie Chrome. Anda juga bisa menyimpan video sendiri dan menggunakan `watch_file`. Cookie adalah kredensial. Jangan pernah membagikan `cookies.txt` atau memasukkannya ke dalam commit.
+
+**Situs tiba-tiba tidak berfungsi.** Situs sering berubah dan yt-dlp biasanya cepat menyesuaikan diri. Jika menggunakan uvx, jalankan `uvx --refresh reel-lens-mcp` sekali untuk mendapatkan versi terbaru.
+
+**Transkripsi lambat.** Gunakan `REEL_LENS_WHISPER_MODEL=base` atau GPU NVIDIA dengan `REEL_LENS_WHISPER_DEVICE=cuda` (memerlukan pustaka CUDA 12 dan cuDNN 9 dari NVIDIA).
+
+**Transkrip tidak masuk akal.** Saat hanya ada musik tanpa ucapan, Whisper terkadang mengarang kata-kata. reel-lens menandai baris tersebut dengan `(unsure)` dan meminta Claude mengacu pada gambar dan deskripsi postingan.
+
+## Cara kerja
+
+```text
+link ──► yt-dlp ──► video in local cache ──┬─► PyAV ───────────► still frames (JPEG)
+                                           ├─► faster-whisper ─► transcript with timestamps
+                                           └─► metadata ───────► creator, caption, stats
+                                                   │
+                                     MCP (stdio) ◄─┘──► Claude
+```
+
+Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda. Klien AI menerima gambar, transkrip, dan metadata, lalu mengirimkannya ke penyedia AI seperti isi percakapan lainnya. Secara default, video yang diunduh dihapus setelah 24 jam. Transkrip disimpan di cache agar pertanyaan lanjutan bisa langsung dijawab.
+
+Deskripsi dan ucapan dalam video berasal dari orang lain. reel-lens menandainya sebagai konten yang tidak tepercaya dan meminta AI melaporkan instruksi tersembunyi tanpa menjalankannya. Ini mengurangi risiko injeksi prompt, tetapi tidak menghilangkannya.
+
+## Privasi dan batasan
+
+- **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video dan mengunduh model Whisper satu kali, reel-lens tidak mengirim data ke mana pun.
+- **Ke penyedia AI:** klien AI meneruskan gambar, transkrip, metadata, dan jalur berkas lokal ke modelnya seperti isi percakapan lain. Jangan gunakan reel-lens untuk rekaman yang tidak ingin Anda bagikan dalam percakapan.
+- **Di disk:** video yang diunduh dihapus setelah 24 jam (`REEL_LENS_KEEP_HOURS`). Transkrip dan model Whisper tetap berada di folder cache sampai Anda menghapusnya.
+- **Batas:** secara default, durasi video maksimal 20 menit dan ukurannya maksimal 500 MB. Gambar dipilih saat tampilan berubah. Gambar yang hampir sama dilewati. Batas bawaan berkisar antara 4 dan 12 gambar per video. Anda juga bisa meminta gambar dengan selang waktu yang sama. Jika ada momen singkat yang terlewat, minta gambar dengan `frames_at`. Transkrip bisa keliru, terutama jika ada musik.
+- **Akses akun:** beberapa postingan hanya terlihat setelah Anda masuk. Jika dikonfigurasi, reel-lens bisa menggunakan sesi Anda sendiri di peramban (lihat [Konfigurasi](#configuration)). reel-lens tidak pernah melewati persyaratan masuk atau pembatasan konten berbayar.
+
+## Pengembangan
+
+```bash
+git clone https://github.com/selim163/reel-lens-mcp
+cd reel-lens-mcp
+uv sync
+uv run --extra dev pytest -q
+```
+
+Pengujian berjalan tanpa koneksi internet dan membuat klip uji sendiri. Lihat [CONTRIBUTING.md](CONTRIBUTING.md). Pull request sangat kami sambut!
+
+**Ingin berkontribusi dengan asisten AI?** Di [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant), pilih cara Anda ingin membantu (melaporkan masalah, menguji di komputer Anda, membuat perbaikan kecil, atau menambah fitur). Setiap pilihan dilengkapi prompt siap pakai. [AGENTS.md](AGENTS.md) membekali asisten pemrograman AI dengan petunjuk untuk bekerja di repositori ini.
+
+## Penggunaan yang bertanggung jawab
+
+reel-lens dibuat untuk memahami video. Jangan gunakan untuk mengoleksi atau menyebarluaskan video. Gunakan hanya untuk konten yang berhak Anda akses, hormati hak kreator dan ketentuan situs yang Anda gunakan, dan jangan bagikan materi yang diunduh. Anda bertanggung jawab atas cara Anda menggunakan reel-lens.
+
+## Lisensi
+
+[MIT](LICENSE). Setiap dependensi memiliki lisensi sendiri (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT). Berkas biner ffmpeg yang disertakan oleh imageio-ffmpeg menggunakan lisensi LGPL/GPL.
+
+## Dukungan
+
+reel-lens gratis dan akan tetap gratis. Jika reel-lens menghemat waktu Anda, Anda bisa mendukung pengembangannya melalui [GitHub Sponsors](https://github.com/sponsors/selim163). Memberi bintang di GitHub juga membantu.
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->

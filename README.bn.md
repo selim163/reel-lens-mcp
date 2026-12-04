@@ -1,0 +1,212 @@
+![reel-lens: একটি উজ্জ্বল লেন্স ভিডিও থেকে স্থিরচিত্র, অডিও ও সময়চিহ্নসহ কথার প্রতিলিপি তৈরি করছে। আপনার কম্পিউটারে বিনা খরচে Claude-কে যেকোনো ভিডিও দেখান, তা TikTok, Instagram, YouTube, X বা স্থানীয় ফাইলের ভিডিও হোক।](docs/banner.jpg)
+
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **বাংলা** · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md)
+
+# reel-lens 🎬 — Claude-কে ভিডিও দেখান
+
+[![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+
+**TikTok, Instagram Reel, YouTube ভিডিও বা X পোস্টের লিংক পেস্ট করে Claude-কে সেটি নিয়ে প্রশ্ন করুন।**
+reel-lens একটি স্থানীয় [MCP](https://modelcontextprotocol.io) সার্ভার। ভিডিও বুঝতে Claude-এর যা দরকার, তা এই সার্ভার সরবরাহ করে।
+
+- 📝 **কী বলা হয়েছে:** সময়চিহ্নসহ কথার প্রতিলিপি, যা আপনার কম্পিউটারে [faster-whisper](https://github.com/SYSTRAN/faster-whisper) দিয়ে তৈরি হয়
+- 🖼️ **কী দেখা যাচ্ছে:** পুরো ভিডিওর প্রতিটি দৃশ্য থেকে একটি করে স্থিরচিত্র এবং আপনার চাওয়া যেকোনো মুহূর্তের ছবি
+- 🏷️ **প্রাসঙ্গিক তথ্য:** নির্মাতা, পোস্টের ক্যাপশন, তারিখ, ভিউ ও লাইকের সংখ্যা
+
+ব্যবহার বিনামূল্যে। কোনো API কী বা বাড়তি ক্লাউড সেবার প্রয়োজন নেই। ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরি হয় আপনার নিজের কম্পিউটারেই।
+
+> এটি ইংরেজি README-এর অনুবাদ। কোনো অমিল থাকলে [ইংরেজি সংস্করণ](README.md) অনুসরণ করুন।
+
+```text
+You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
+Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a streak counter.
+        At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
+```
+
+**কিছু দেখে নিজেও তেমন কিছু বানাতে চান?** কোডিং টিউটোরিয়াল বা অ্যাপের ডেমোর লিংক পেস্ট করে Claude-কে একই জিনিস বানাতে বলুন। চাইলে রান্নার রেসিপি বা ব্যায়ামের পরিকল্পনাও লিখে নিতে পারেন। Claude ছবিগুলো দেখে, কথার প্রতিলিপি পড়ে এবং পর্দায় দেখানো কোড বড় করে দেখতে পারে। আপনাকে স্ক্রিন রেকর্ড করতে বা নিজে ভিডিও ডাউনলোড করতে হবে না।
+
+## যেসব সাইট সমর্থিত
+
+**পরীক্ষা করা হয়েছে** (Windows 11, ডিসেম্বর 2026) TikTok, Instagram Reels, YouTube ও X-এ। প্রতিটি সাইটেই ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরির সুবিধা পরীক্ষা করেছি।
+
+**yt-dlp সমর্থন করে, তবে আমরা পরীক্ষা করিনি:** Facebook, Reddit, Vimeo, Twitch ক্লিপ, Bilibili এবং [yt-dlp সমর্থিত অন্য সব সাইট](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)। কিছু পোস্ট দেখতে লগইন করতে হয়। আমাদের পরীক্ষায় Reddit-এর একটি ভিডিওতে এমনটি হয়েছিল। দেখুন [সমস্যার সমাধান](#troubleshooting)।
+
+কম্পিউটারে রাখা ভিডিও ফাইলও ব্যবহার করা যায় (mp4, mov, m4v, mkv, webm, avi, 3gp)।
+
+## দ্রুত শুরু করুন
+
+আপনার [uv](https://docs.astral.sh/uv/getting-started/installation/) লাগবে (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`)। reel-lens-এর সঙ্গেই ffmpeg দেওয়া আছে।
+
+**Claude Code**
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+**Claude Desktop** — নিচের অংশটি `claude_desktop_config.json` ফাইলে যোগ করুন (Settings → Developer → Edit Config)। তারপর Claude Desktop আবার চালু করুন।
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["reel-lens-mcp"]
+    }
+  }
+}
+```
+
+Claude Desktop যদি `uvx` খুঁজে না পায়, তাহলে পুরো পাথ লিখুন (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`)।
+
+একই JSON Cursor, VS Code, Windsurf এবং অন্যান্য MCP ক্লায়েন্টেও কাজ করে। প্রথমবার চালু হতে প্রায় এক মিনিট লাগে। এ সময় uv প্রয়োজনীয় সবকিছু ইনস্টল করে। প্রথম প্রতিলিপি তৈরির সময় একবার Whisper মডেলটি ডাউনলোড হয় (`small` প্রায় 480 MB)। সংযোগ আটকে গেলে ডাউনলোড যেখানে থেমেছিল সেখান থেকেই আবার শুরু হয়।
+
+> reel-lens একটি স্থানীয় সার্ভার (stdio)। এটি আপনার কম্পিউটারের ডেস্কটপ অ্যাপ ও কমান্ড লাইনে চলে। Claude-এর মোবাইল অ্যাপে বা ব্রাউজারে claude.ai-এ এটি চলে না।
+
+## AI সহকারী দিয়ে ইনস্টল করুন
+
+নিজে কমান্ড লিখতে চান না? নিচের প্রম্পটটি Claude Code বা অন্য কোনো কোডিং এজেন্টে পেস্ট করুন। এজেন্ট uv পরীক্ষা করে reel-lens সেট আপ করবে। সেটআপের বাইরে কিছু বদলানোর আগে আপনার অনুমতি চাইবে এবং শেষে সবকিছু কাজ করছে কি না জানাবে।
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
+## টুল
+
+| টুল | কী করে |
+|---|---|
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | লিংক থেকে ভিডিও এনে মেটাডেটা, ক্যাপশন, প্রতিলিপি ও স্থিরচিত্র ফেরত দেয় |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | আপনার কম্পিউটারে থাকা ভিডিও ফাইলের জন্য একই কাজ করে, যেমন স্ক্রিন রেকর্ডিং |
+| `frames_at(path, seconds, crop?)` | নির্দিষ্ট মুহূর্তের স্থিরচিত্র দেখায়। `crop` দিয়ে ছবির অংশবিশেষ বড় করে দেখা যায়, যেমন ছোট অক্ষরে লেখা ত্রুটির বার্তা পড়ার জন্য |
+
+প্রম্পটের উদাহরণ:
+
+- *"এই রিলটা দেখে ঠিক এতে দেখানো অ্যাপটির মতো একটা অ্যাপ বানিয়ে দাও।"*
+- *"এই TikTok ভিডিওর সারাংশ দাও আর এতে দেখানো সব পণ্যের তালিকা তৈরি করো।"*
+- *"এই রিলে যে দাবি করা হয়েছে তা কি সত্যি? প্রতিলিপি দেখে যাচাই করো।"*
+- *"এই ভিডিওতে যা বলা হয়েছে তা ইংরেজিতে অনুবাদ করো।"*
+- *"এই Short থেকে উপকরণের পরিমাণসহ রেসিপিটা লিখে দাও।"*
+- *"0:42-এর দৃশ্যটা আবার দেখাও। পর্দায় কী লেখা আছে?"*
+
+**প্রতিলিপি ছাড়া দ্রুত দেখে নিন।** স্ক্রিন রেকর্ডিং বা কথাবার্তাহীন ক্লিপের ক্ষেত্রে শুধু কয়েকটি ছবি চাইতে পারেন। যেমন *"C:\Videos\bug.mp4 থেকে 6টি ছবি নিয়ে ভিডিওটা দেখো। প্রতিলিপি লাগবে না।"* Whisper চলে না বলে কয়েক সেকেন্ডেই উত্তর পাওয়া যায়।
+
+**স্ক্রিন রেকর্ডিং থেকে বাগ রিপোর্ট।** `bug_report` প্রম্পটটি স্ক্রিন রেকর্ডিং থেকে বাগ রিপোর্ট তৈরি করে। এতে থাকে সময়চিহ্নসহ সমস্যাটি আবার ঘটানোর ধাপ, প্রত্যাশিত ও প্রকৃত আচরণ এবং পর্দায় দেখা প্রতিটি ত্রুটির বার্তা হুবহু। Claude-কে ছোট লেখা বড় করে পড়তে এবং পাসওয়ার্ড, ইমেল ঠিকানা ও অন্যান্য ব্যক্তিগত তথ্যের জায়গায় `[redacted]` বসাতে বলা হয়। Claude Code-এ `/mcp__reel-lens__bug_report` লিখুন। MCP প্রম্পট সমর্থন করে এমন অন্য অ্যাপে এটি reel-lens-এর অধীনে পাবেন। প্রম্পটের সুবিধা না থাকলে সরাসরি বলুন, *"এই স্ক্রিন রেকর্ডিং থেকে বাগ রিপোর্ট তৈরি করো: C:\Users\me\Videos\bug.mp4"*।
+
+## কত দ্রুত কাজ করে?
+
+Windows 11 চালিত একটি কম্পিউটারে শুধু CPU ও ডিফল্ট মডেল `small` ব্যবহার করে সময় মাপা হয়েছে।
+
+| ভিডিও | ডাউনলোড | প্রতিলিপি তৈরি |
+|---|---|---|
+| 16 সেকেন্ডের Instagram Reel | 3–5 s | 4 s |
+| 41 সেকেন্ডের X ভিডিও | 2–4 s | 4 s |
+| 9 মিনিট 38 সেকেন্ডের YouTube ভিডিও (1080p) | 51 s | 130 s |
+
+পরীক্ষায় কম্পিউটারে তৈরি 53 সেকেন্ডের জার্মান কথার অডিও ব্যবহার করা হয়েছে। একবার শব্দ ছিল পরিষ্কার, আরেকবার পেছনে জোরে গোলমাল ছিল। দুই ক্ষেত্রে `small` যথাক্রমে 0 % ও 4 % শব্দ ভুল শনাক্ত করেছে। `medium`-এর ক্ষেত্রে হার ছিল 1 % ও 3 %। `medium` মডেলটির সময় লেগেছে ছোট মডেলটির 2.5 গুণ। ডাউনলোডও 480 MB-এর বদলে 1.5 GB। এ কারণেই `small` ডিফল্ট। আঞ্চলিক ভাষা, দ্রুত বলা কথা বা কোলাহলপূর্ণ অডিওর জন্য `medium` ব্যবহার করে দেখুন।
+
+<a name="configuration"></a>
+
+## কনফিগারেশন
+
+আপনার MCP কনফিগারেশনের `env` ব্লকে এনভায়রনমেন্ট ভেরিয়েবলগুলো সেট করুন।
+
+| ভেরিয়েবল | ডিফল্ট | অর্থ |
+|---|---|---|
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`। বড় মডেল বেশি নির্ভুল হলেও সময় বেশি নেয়। |
+| `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` বেছে নিলে CUDA 12 লাইব্রেরি ইনস্টল করা থাকলে NVIDIA GPU ব্যবহৃত হয়, অন্যথায় CPU। চাইলে `cpu` বা `cuda` সেট করতে পারেন। |
+| `REEL_LENS_WHISPER_COMPUTE` | `int8` | গণনার প্রিসিশন। CPU-তে `int8` সবচেয়ে দ্রুত |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | যেমন `firefox`, যেসব সাইটে লগইন করা দরকার সেগুলোর জন্য |
+| `REEL_LENS_COOKIES_FILE` | – | বিকল্প হিসেবে `cookies.txt` ফাইলের পাথ |
+| `REEL_LENS_KEEP_HOURS` | `24` | ডাউনলোড করা ভিডিও কত ঘণ্টা পর মুছে ফেলা হবে (`0` দিলে রেখে দেওয়া হয়) |
+| `REEL_LENS_MAX_MINUTES` | `20` | এর চেয়ে দীর্ঘ ভিডিও গ্রহণ করা হয় না |
+| `REEL_LENS_MAX_FILESIZE_MB` | `500` | এর চেয়ে বড় ফাইল ডাউনলোড করা হয় না |
+| `REEL_LENS_FRAME_MAX_SIDE` | `1024` | স্থিরচিত্রের দীর্ঘতম বাহুর দৈর্ঘ্য, পিক্সেলে |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | ভিডিও, প্রতিলিপি ও মডেল রাখার স্থান (Windows: `%USERPROFILE%\.cache\reel-lens`) |
+
+উদাহরণ:
+
+```json
+"env": { "REEL_LENS_WHISPER_MODEL": "medium", "REEL_LENS_COOKIES_FROM_BROWSER": "firefox" }
+```
+
+<a name="troubleshooting"></a>
+
+## সমস্যার সমাধান
+
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox-এ সাইটটিতে লগইন করে `REEL_LENS_COOKIES_FROM_BROWSER=firefox` সেট করুন। Windows-এ yt-dlp প্রায়ই Chrome-এর কুকি পড়তে পারে না। চাইলে নিজে ভিডিও সেভ করে `watch_file` ব্যবহার করুন। কুকি দিয়ে আপনার অ্যাকাউন্টে প্রবেশ করা যায়। কখনো `cookies.txt` অন্যকে দেবেন না বা গিটে কমিট করবেন না।
+
+**কোনো সাইট হঠাৎ কাজ করা বন্ধ করেছে।** সাইটগুলো প্রায়ই বদলায়। yt-dlp-ও দ্রুত সেই অনুযায়ী আপডেট হয়। uvx ব্যবহার করলে সর্বশেষ সংস্করণ পেতে একবার `uvx --refresh reel-lens-mcp` চালান।
+
+**প্রতিলিপি তৈরি হতে অনেক সময় লাগছে।** `REEL_LENS_WHISPER_MODEL=base` ব্যবহার করুন অথবা NVIDIA GPU থাকলে `REEL_LENS_WHISPER_DEVICE=cuda` সেট করুন। এর জন্য NVIDIA-এর CUDA 12 ও cuDNN 9 লাইব্রেরি লাগবে।
+
+**প্রতিলিপির কোনো মানে হচ্ছে না।** কথা ছাড়া শুধু সংগীত থাকলে Whisper কখনো কখনো শব্দ বানিয়ে লেখে। reel-lens এমন লাইনে `(unsure)` চিহ্ন দেয় এবং Claude-কে স্থিরচিত্র ও ক্যাপশনের ওপর নির্ভর করতে বলে।
+
+## যেভাবে কাজ করে
+
+```text
+link ──► yt-dlp ──► video in local cache ──┬─► PyAV ───────────► still frames (JPEG)
+                                           ├─► faster-whisper ─► transcript with timestamps
+                                           └─► metadata ───────► creator, caption, stats
+                                                   │
+                                     MCP (stdio) ◄─┘──► Claude
+```
+
+ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরি আপনার কম্পিউটারেই হয়। আপনার AI ক্লায়েন্ট ছবি, প্রতিলিপি ও মেটাডেটা গ্রহণ করে এবং চ্যাটের অন্যান্য বিষয়বস্তুর মতো সেগুলোও AI সেবাদাতার কাছে পাঠায়। ডিফল্ট সেটিংসে ডাউনলোড করা ভিডিও 24 ঘণ্টা পর মুছে ফেলা হয়। প্রতিলিপি ক্যাশে থাকে বলে পরের প্রশ্নগুলোর উত্তর সঙ্গে সঙ্গে পাওয়া যায়।
+
+ক্যাপশন ও ভিডিওতে বলা কথা অন্যদের কাছ থেকে আসে। reel-lens এগুলোকে অবিশ্বস্ত বিষয়বস্তু হিসেবে চিহ্নিত করে এবং এর মধ্যে লুকানো নির্দেশ পালন না করে সেগুলোর কথা জানাতে AI-কে বলে। এতে প্রম্পট ইনজেকশনের ঝুঁকি কমে, তবে পুরোপুরি দূর হয় না।
+
+## গোপনীয়তা ও সীমাবদ্ধতা
+
+- **আপনার কম্পিউটারে যা হয়:** ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরি। ভিডিও ডাউনলোড এবং একবার Whisper মডেল ডাউনলোড করা ছাড়া reel-lens কোথাও কিছু পাঠায় না।
+- **AI সেবাদাতার কাছে যা যায়:** চ্যাটের অন্যান্য বিষয়বস্তুর মতো আপনার AI ক্লায়েন্ট ছবি, প্রতিলিপি, মেটাডেটা ও স্থানীয় ফাইলের পাথ মডেলের কাছে পাঠায়। যে রেকর্ডিং চ্যাটে শেয়ার করতে চান না, সেটির জন্য reel-lens ব্যবহার করবেন না।
+- **ডিস্কে যা থাকে:** ডাউনলোড করা ভিডিও 24 ঘণ্টা পর মুছে ফেলা হয় (`REEL_LENS_KEEP_HOURS`)। আপনি ক্যাশ ফোল্ডারটি না মোছা পর্যন্ত প্রতিলিপি ও Whisper মডেল সেখানে থাকে।
+- **সীমা:** ডিফল্টভাবে ভিডিও সর্বোচ্চ 20 মিনিটের এবং 500 MB পর্যন্ত হতে পারে। দৃশ্য বদলালে ছবি নেওয়া হয়। প্রায় একই রকম ছবি বাদ দেওয়া হয়। ডিফল্টভাবে ভিডিওভেদে ছবির সর্বোচ্চ সংখ্যা 4 থেকে 12। চাইলে সমান সময়ের ব্যবধানে ছবি চাইতে পারেন। ক্ষণিকের কোনো দৃশ্য বাদ পড়লে `frames_at` দিয়ে সেটি চেয়ে নিন। প্রতিলিপিতে ভুল থাকতে পারে, বিশেষ করে সংগীত থাকলে।
+- **লগইন:** কিছু পোস্ট দেখতে লগইন করতে হয়। সেটিংসে অনুমতি দিলে reel-lens ব্রাউজারে আপনার নিজের লগইন সেশন ব্যবহার করতে পারে (দেখুন [কনফিগারেশন](#configuration))। এটি কখনো লগইনের শর্ত বা পেওয়াল এড়িয়ে যায় না।
+
+## ডেভেলপমেন্ট
+
+```bash
+git clone https://github.com/selim163/reel-lens-mcp
+cd reel-lens-mcp
+uv sync
+uv run --extra dev pytest -q
+```
+
+টেস্টগুলো অফলাইনে চলে এবং প্রয়োজনীয় ভিডিও ক্লিপ নিজেরাই তৈরি করে। দেখুন [CONTRIBUTING.md](CONTRIBUTING.md)। পুল রিকোয়েস্ট স্বাগত!
+
+**AI সহকারী নিয়ে অবদান রাখতে চান?** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) থেকে বেছে নিন কীভাবে সাহায্য করবেন। সমস্যা জানানো, নিজের কম্পিউটারে পরীক্ষা করা, ছোটখাটো সংশোধন বা নতুন ফিচার যোগ করার জন্য আলাদা প্রম্পট তৈরি আছে। [AGENTS.md](AGENTS.md) ফাইলে যেকোনো AI কোডিং সহকারীর জন্য এই রিপোজিটরিতে কাজ করার নির্দেশনা রয়েছে।
+
+## দায়িত্বশীল ব্যবহার
+
+reel-lens ভিডিও বোঝার জন্য তৈরি। ভিডিও সংগ্রহ বা পুনর্বিতরণের জন্য এটি ব্যবহার করবেন না। শুধু সেই বিষয়বস্তু ব্যবহার করুন যা দেখার অনুমতি আপনার আছে। নির্মাতাদের অধিকার ও সংশ্লিষ্ট সাইটের শর্ত মেনে চলুন। ডাউনলোড করা উপকরণ অন্যদের সঙ্গে শেয়ার করবেন না। আপনি যেভাবে এটি ব্যবহার করেন তার দায়িত্ব আপনার।
+
+## লাইসেন্স
+
+[MIT](LICENSE)। নির্ভরশীল প্যাকেজগুলোর নিজস্ব লাইসেন্স আছে (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT)। imageio-ffmpeg-এর সঙ্গে দেওয়া ffmpeg বাইনারির লাইসেন্স LGPL/GPL।
+
+## সহায়তা
+
+reel-lens বিনামূল্যে ব্যবহার করা যায় এবং সবসময় তা-ই থাকবে। এটি আপনার সময় বাঁচালে [GitHub Sponsors](https://github.com/sponsors/selim163)-এর মাধ্যমে এর উন্নয়নে সহায়তা করতে পারেন। GitHub-এ স্টার দিলেও উপকার হয়।
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->

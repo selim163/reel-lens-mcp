@@ -1,6 +1,6 @@
 ![reel-lens: عدسة مضيئة تحوّل الفيديو إلى لقطات ثابتة وصوت ونص مفرّغ بطوابع زمنية. دع Claude يشاهد أي فيديو: TikTok وInstagram وYouTube وX والملفات المحلية، مجانًا وعلى جهازك.](docs/banner.jpg)
 
-🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · **العربية** · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · **العربية** · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md)
 
 # reel-lens 🎬 — دع Claude يشاهد الفيديوهات
 

@@ -1,0 +1,212 @@
+![reel-lens: ایک روشن عدسہ ویڈیو کو ساکن تصاویر، آواز اور وقت کے نشانات والی تحریری نقل میں بدلتا ہے۔ اپنے کمپیوٹر پر Claude کو TikTok، Instagram، YouTube، X یا مقامی فائل سے کوئی بھی ویڈیو مفت دکھائیں۔](docs/banner.jpg)
+
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · **اردو**
+
+# reel-lens 🎬 — Claude کو ویڈیوز دکھائیں
+
+[![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+
+**کسی TikTok، Instagram Reel، YouTube ویڈیو یا X پوسٹ کا لنک پیسٹ کریں اور Claude سے اس کے بارے میں پوچھیں۔**
+reel-lens ایک مقامی [MCP](https://modelcontextprotocol.io) سرور ہے جو Claude کو ویڈیو سمجھنے کے لیے ضروری معلومات فراہم کرتا ہے۔
+
+- 📝 **کیا کہا گیا:** وقت کے نشانات کے ساتھ گفتگو کی تحریری نقل، جو آپ کے کمپیوٹر پر [faster-whisper](https://github.com/SYSTRAN/faster-whisper) سے تیار ہوتی ہے
+- 🖼️ **کیا دکھایا گیا:** پوری ویڈیو کے ہر منظر سے ایک ساکن تصویر اور آپ کے بتائے ہوئے کسی بھی لمحے کی تصویر
+- 🏷️ **پس منظر:** تخلیق کار، پوسٹ کی تفصیل، تاریخ، ویوز اور لائکس کی تعداد
+
+یہ مفت ہے۔ کسی API کلید یا اضافی کلاؤڈ سروس کی ضرورت نہیں۔ ویڈیو ڈاؤن لوڈ کرنے، تصاویر نکالنے اور گفتگو کو تحریر میں منتقل کرنے کا کام آپ کے اپنے کمپیوٹر پر ہوتا ہے۔
+
+> یہ انگریزی README کا ترجمہ ہے۔ کسی اختلاف کی صورت میں [انگریزی نسخے](README.md) کو ترجیح دیں۔
+
+```text
+You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
+Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a streak counter.
+        At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
+```
+
+**کچھ ایسا دیکھا جو آپ بھی بنانا چاہتے ہیں؟** پروگرامنگ کے کسی سبق یا ایپ کے ڈیمو کا لنک پیسٹ کریں اور Claude سے ویسی ہی چیز بنانے کو کہیں۔ آپ اس سے کھانا پکانے کی ترکیب یا ورزش کا منصوبہ بھی لکھوا سکتے ہیں۔ Claude تصاویر دیکھتا ہے، گفتگو کی نقل پڑھتا ہے اور اسکرین پر دکھائے گئے کوڈ کو بڑا کر کے دیکھ سکتا ہے۔ آپ کو اسکرین ریکارڈ کرنے یا خود ویڈیو ڈاؤن لوڈ کرنے کی ضرورت نہیں۔
+
+## کن ویب سائٹس کے ساتھ کام کرتا ہے؟
+
+**ہم نے آزمایا ہے** (Windows 11، دسمبر 2026)۔ ہم نے TikTok، Instagram Reels، YouTube اور X میں سے ہر ایک پر ویڈیو ڈاؤن لوڈ کرنے، تصاویر نکالنے اور گفتگو کی نقل بنانے کی جانچ کی ہے۔
+
+**yt-dlp کے ذریعے دستیاب ہیں، لیکن ہم نے خود نہیں آزمائیں:** Facebook، Reddit، Vimeo، Twitch کے کلپس، Bilibili اور [باقی تمام سائٹس جنہیں yt-dlp سپورٹ کرتا ہے](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)۔ کچھ پوسٹس صرف لاگ اِن کرنے کے بعد دیکھی جا سکتی ہیں۔ ہماری جانچ میں Reddit کی ایک ویڈیو ایسی تھی۔ [مسائل کا حل](#troubleshooting) دیکھیں۔
+
+آپ اپنے کمپیوٹر پر موجود ویڈیو فائلیں بھی استعمال کر سکتے ہیں (mp4, mov, m4v, mkv, webm, avi, 3gp)۔
+
+## فوری آغاز
+
+آپ کو [uv](https://docs.astral.sh/uv/getting-started/installation/) کی ضرورت ہے (Windows پر `winget install astral-sh.uv` اور macOS پر `brew install uv`)۔ ffmpeg پہلے ہی reel-lens کے ساتھ شامل ہے۔
+
+**Claude Code**
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+**Claude Desktop** میں مندرجہ ذیل کنفیگریشن `claude_desktop_config.json` میں شامل کریں (Settings → Developer → Edit Config) اور Claude Desktop دوبارہ شروع کریں۔
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["reel-lens-mcp"]
+    }
+  }
+}
+```
+
+اگر Claude Desktop کو `uvx` نہ ملے تو اس کا مکمل پاتھ لکھیں (Windows پر `C:\\Users\\<you>\\.local\\bin\\uvx.exe`)۔
+
+یہی JSON، Cursor، VS Code، Windsurf اور دوسرے MCP کلائنٹس میں بھی کام کرتا ہے۔ پہلی بار شروع ہونے میں تقریباً ایک منٹ لگتا ہے کیونکہ uv تمام ضروری پیکیج انسٹال کرتا ہے۔ پہلی بار نقل بناتے وقت Whisper کا ماڈل ایک بار ڈاؤن لوڈ ہوتا ہے (`small` تقریباً 480 MB ہے)۔ اگر کنکشن رک جائے تو ڈاؤن لوڈ وہیں سے دوبارہ شروع ہوتا ہے جہاں رکا تھا۔
+
+> reel-lens ایک مقامی سرور (stdio) ہے۔ یہ آپ کے کمپیوٹر پر ڈیسک ٹاپ ایپس اور کمانڈ لائن میں کام کرتا ہے۔ آپ اسے Claude کی موبائل ایپ یا براؤزر میں claude.ai پر استعمال نہیں کر سکتے۔
+
+## اپنے AI اسسٹنٹ کی مدد سے انسٹال کریں
+
+خود کمانڈز نہیں لکھنا چاہتے؟ یہ پرامپٹ Claude Code یا کسی دوسرے کوڈنگ ایجنٹ میں پیسٹ کریں۔ ایجنٹ uv کی جانچ کرے گا اور reel-lens کو ترتیب دے گا۔ سیٹ اپ کے علاوہ کوئی بھی تبدیلی کرنے سے پہلے وہ آپ سے اجازت لے گا اور آخر میں بتائے گا کہ سب کچھ کام کر رہا ہے یا نہیں۔
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
+## ٹولز
+
+| ٹول | کام |
+|---|---|
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | لنک سے ویڈیو حاصل کر کے میٹا ڈیٹا، پوسٹ کی تفصیل، گفتگو کی نقل اور ساکن تصاویر فراہم کرتا ہے |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | یہی کام آپ کے کمپیوٹر پر موجود ویڈیو فائل کے لیے کرتا ہے، مثلاً اسکرین ریکارڈنگ |
+| `frames_at(path, seconds, crop?)` | آپ کے بتائے ہوئے عین وقت کی تصاویر دکھاتا ہے۔ `crop` سے تصویر کا کوئی حصہ بڑا کر سکتے ہیں، مثلاً باریک حروف میں لکھا ہوا خرابی کا پیغام پڑھنے کے لیے |
+
+پرامپٹس کی مثالیں:
+
+- *"یہ ریل دیکھو اور مجھے بالکل ویسی ہی ایپ بنا دو جیسی اس میں دکھائی گئی ہے۔"*
+- *"اس TikTok ویڈیو کا خلاصہ لکھو اور اس میں دکھائی گئی تمام مصنوعات کی فہرست بناؤ۔"*
+- *"کیا اس ریل میں کیا گیا دعویٰ درست ہے؟ گفتگو کی نقل دیکھ کر جانچو۔"*
+- *"اس ویڈیو میں جو کہا گیا ہے اس کا انگریزی میں ترجمہ کرو۔"*
+- *"اس Short سے کھانے کی ترکیب اجزا کی مقدار سمیت لکھ دو۔"*
+- *"مجھے 0:42 والا منظر دوبارہ دکھاؤ۔ اسکرین پر کیا لکھا ہے؟"*
+
+**گفتگو کی نقل کے بغیر ایک فوری نظر۔** اسکرین ریکارڈنگ یا ایسے کلپ کے لیے جس میں کوئی بولتا نہیں، صرف چند تصاویر مانگیں۔ مثال کے طور پر *"C:\Videos\bug.mp4 کو 6 تصاویر کی مدد سے دیکھو۔ گفتگو کی نقل مت بناؤ۔"* جواب چند سیکنڈ میں مل جاتا ہے کیونکہ Whisper نہیں چلتا۔
+
+**اسکرین ریکارڈنگ سے بگ رپورٹ۔** پرامپٹ `bug_report` اسکرین ریکارڈنگ سے بگ رپورٹ بناتا ہے۔ اس میں وقت کے نشانات کے ساتھ مسئلہ دوبارہ پیدا کرنے کے مراحل، متوقع اور اصل نتائج اور اسکرین پر نظر آنے والے خرابی کے تمام پیغامات لفظ بہ لفظ شامل ہوتے ہیں۔ Claude سے کہا جاتا ہے کہ باریک تحریر بڑی کر کے پڑھے اور پاس ورڈ، ای میل پتوں اور دیگر نجی معلومات کی جگہ `[redacted]` لکھے۔ Claude Code میں `/mcp__reel-lens__bug_report` لکھیں۔ MCP پرامپٹس کی سہولت دینے والی دوسری ایپس میں یہ reel-lens کے تحت درج ہے۔ اگر پرامپٹس کی سہولت نہیں تو بس کہیں، *"اس اسکرین ریکارڈنگ سے بگ رپورٹ بناؤ: C:\Users\me\Videos\bug.mp4"*۔
+
+## کتنا وقت لگتا ہے؟
+
+یہ وقت Windows 11 والے ایک کمپیوٹر پر صرف CPU اور ڈیفالٹ ماڈل `small` استعمال کر کے ناپا گیا۔
+
+| ویڈیو | ڈاؤن لوڈ | نقل تیار کرنا |
+|---|---|---|
+| Instagram Reel، دورانیہ 16 سیکنڈ | 3 سے 5 سیکنڈ | 4 سیکنڈ |
+| X ویڈیو، دورانیہ 41 سیکنڈ | 2 سے 4 سیکنڈ | 4 سیکنڈ |
+| YouTube ویڈیو، دورانیہ 9 منٹ 38 سیکنڈ (1080p) | 51 سیکنڈ | 130 سیکنڈ |
+
+ہم نے کمپیوٹر سے تیار کردہ جرمن زبان کی 53 سیکنڈ کی آواز دو مرتبہ آزمائی، ایک بار صاف اور ایک بار تیز شور کے ساتھ۔ `small` نے بالترتیب 0 % اور 4 % الفاظ غلط پہچانے، جبکہ `medium` نے 1 % اور 3 %۔ `medium` کو چھوٹے ماڈل کی نسبت 2.5 گنا وقت لگا اور اس کا ڈاؤن لوڈ 480 MB کی جگہ 1.5 GB ہے۔ اسی لیے `small` ڈیفالٹ ماڈل ہے۔ علاقائی بولیوں، تیز گفتگو یا شور والی ریکارڈنگ کے لیے `medium` آزمائیں۔
+
+<a name="configuration"></a>
+
+## ترتیب
+
+اپنی MCP کنفیگریشن کے `env` بلاک میں انوائرنمنٹ ویری ایبلز سیٹ کریں۔
+
+| ویری ایبل | ڈیفالٹ قدر | وضاحت |
+|---|---|---|
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`، `base`، `small`، `medium`، `large-v3`۔ بڑے ماڈل زیادہ درست ہوتے ہیں مگر زیادہ وقت لیتے ہیں۔ |
+| `REEL_LENS_WHISPER_DEVICE` | `auto` | اگر CUDA 12 کی لائبریریاں انسٹال ہوں تو `auto` میں NVIDIA کا GPU استعمال ہوتا ہے، ورنہ CPU۔ آپ خود `cpu` یا `cuda` بھی منتخب کر سکتے ہیں۔ |
+| `REEL_LENS_WHISPER_COMPUTE` | `int8` | حساب کی عددی دقت۔ CPU پر `int8` سب سے تیز ہے |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلاً `firefox`، ان سائٹس کے لیے جہاں لاگ اِن کرنا ضروری ہے |
+| `REEL_LENS_COOKIES_FILE` | – | متبادل طور پر `cookies.txt` فائل کا پاتھ |
+| `REEL_LENS_KEEP_HOURS` | `24` | ڈاؤن لوڈ کی گئی ویڈیوز کتنے گھنٹے بعد حذف ہوں گی (`0` پر محفوظ رہیں گی) |
+| `REEL_LENS_MAX_MINUTES` | `20` | اس سے زیادہ دورانیے کی ویڈیوز قبول نہیں ہوتیں |
+| `REEL_LENS_MAX_FILESIZE_MB` | `500` | اس سے بڑی فائلیں ڈاؤن لوڈ نہیں ہوتیں |
+| `REEL_LENS_FRAME_MAX_SIDE` | `1024` | ساکن تصویر کے طویل ترین ضلع کی لمبائی، پکسلز میں |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | ویڈیوز، گفتگو کی نقول اور ماڈل محفوظ کرنے کی جگہ (Windows پر `%USERPROFILE%\.cache\reel-lens`) |
+
+مثال:
+
+```json
+"env": { "REEL_LENS_WHISPER_MODEL": "medium", "REEL_LENS_COOKIES_FROM_BROWSER": "firefox" }
+```
+
+<a name="troubleshooting"></a>
+
+## مسائل کا حل
+
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox میں سائٹ پر لاگ اِن کریں اور `REEL_LENS_COOKIES_FROM_BROWSER=firefox` سیٹ کریں۔ Windows پر yt-dlp اکثر Chrome کی کوکیز نہیں پڑھ پاتا۔ آپ ویڈیو خود محفوظ کر کے `watch_file` بھی استعمال کر سکتے ہیں۔ کوکیز سے آپ کے اکاؤنٹ تک رسائی مل سکتی ہے۔ کبھی بھی `cookies.txt` کسی کے ساتھ شیئر نہ کریں اور نہ ہی اسے گٹ میں کمیٹ کریں۔
+
+**کوئی سائٹ اچانک کام کرنا چھوڑ دے۔** سائٹس اکثر بدلتی رہتی ہیں اور yt-dlp جلد ہی ان تبدیلیوں کے مطابق اپ ڈیٹ ہو جاتا ہے۔ اگر آپ uvx استعمال کرتے ہیں تو تازہ ترین ورژن حاصل کرنے کے لیے ایک بار `uvx --refresh reel-lens-mcp` چلائیں۔
+
+**نقل بننے میں دیر لگتی ہے۔** `REEL_LENS_WHISPER_MODEL=base` استعمال کریں یا NVIDIA کے GPU کے ساتھ `REEL_LENS_WHISPER_DEVICE=cuda` سیٹ کریں۔ اس کے لیے NVIDIA کی CUDA 12 اور cuDNN 9 لائبریریاں درکار ہیں۔
+
+**تحریری نقل بے معنی ہے۔** جب صرف موسیقی ہو اور کوئی بول نہ رہا ہو تو Whisper کبھی کبھار خود سے الفاظ گھڑ لیتا ہے۔ reel-lens ایسی سطروں پر `(unsure)` کا نشان لگاتا ہے اور Claude سے کہتا ہے کہ تصاویر اور پوسٹ کی تفصیل کو بنیاد بنائے۔
+
+## یہ کیسے کام کرتا ہے؟
+
+```text
+link ──► yt-dlp ──► video in local cache ──┬─► PyAV ───────────► still frames (JPEG)
+                                           ├─► faster-whisper ─► transcript with timestamps
+                                           └─► metadata ───────► creator, caption, stats
+                                                   │
+                                     MCP (stdio) ◄─┘──► Claude
+```
+
+ویڈیو ڈاؤن لوڈ کرنے، تصاویر نکالنے اور گفتگو کی نقل بنانے کا کام آپ کے کمپیوٹر پر ہوتا ہے۔ آپ کا AI کلائنٹ تصاویر، نقل اور میٹا ڈیٹا وصول کرتا ہے اور چیٹ کے باقی مواد کی طرح انہیں بھی اپنی AI سروس فراہم کرنے والی کمپنی کو بھیجتا ہے۔ ڈیفالٹ ترتیب میں ڈاؤن لوڈ کی گئی ویڈیوز 24 گھنٹے بعد حذف ہو جاتی ہیں۔ نقول کیش میں رہتی ہیں تاکہ مزید سوالات کے جواب فوراً مل سکیں۔
+
+پوسٹ کی تفصیل اور ویڈیو میں کہی گئی باتیں دوسرے لوگوں کی ہوتی ہیں۔ reel-lens انہیں غیر معتبر مواد کے طور پر نشان زد کرتا ہے اور AI سے کہتا ہے کہ ان میں چھپی ہدایات پر عمل کیے بغیر ان کے بارے میں بتائے۔ اس سے پرامپٹ انجیکشن کا خطرہ کم ہوتا ہے، مگر مکمل طور پر ختم نہیں ہوتا۔
+
+## رازداری اور حدود
+
+- **آپ کے کمپیوٹر پر:** ویڈیو ڈاؤن لوڈ کرنا، تصاویر نکالنا اور گفتگو کی نقل بنانا۔ ویڈیو اور ایک بار Whisper ماڈل ڈاؤن لوڈ کرنے کے علاوہ reel-lens کہیں کوئی ڈیٹا نہیں بھیجتا۔
+- **AI سروس فراہم کرنے والی کمپنی کو:** آپ کا AI کلائنٹ چیٹ کے باقی مواد کی طرح تصاویر، نقل، میٹا ڈیٹا اور مقامی فائل کا پاتھ اپنے ماڈل کو بھیجتا ہے۔ جس ریکارڈنگ کو آپ چیٹ میں شیئر نہیں کرنا چاہیں گے اس پر reel-lens استعمال نہ کریں۔
+- **ڈسک پر:** ڈاؤن لوڈ کی گئی ویڈیوز 24 گھنٹے بعد حذف ہو جاتی ہیں (`REEL_LENS_KEEP_HOURS`)۔ گفتگو کی نقول اور Whisper ماڈل اس وقت تک کیش فولڈر میں رہتے ہیں جب تک آپ اسے حذف نہ کریں۔
+- **حدود:** ڈیفالٹ ترتیب میں ویڈیو کا دورانیہ زیادہ سے زیادہ 20 منٹ اور سائز 500 MB ہو سکتا ہے۔ تصویر اس وقت منتخب ہوتی ہے جب منظر بدلتا ہے۔ تقریباً یکساں تصاویر چھوڑ دی جاتی ہیں۔ ڈیفالٹ ترتیب میں فی ویڈیو تصاویر کی بالائی حد 4 سے 12 تک ہوتی ہے۔ آپ چاہیں تو برابر وقفوں سے تصاویر مانگ سکتے ہیں۔ کوئی مختصر لمحہ چھوٹ جائے تو اسے `frames_at` سے دیکھیں۔ تحریری نقل میں غلطیاں ہو سکتی ہیں، خاص طور پر جب موسیقی چل رہی ہو۔
+- **لاگ اِن:** کچھ پوسٹس صرف لاگ اِن کرنے کے بعد دیکھی جا سکتی ہیں۔ اگر آپ یہ سہولت فعال کر دیں تو reel-lens براؤزر میں آپ کا اپنا لاگ اِن سیشن استعمال کر سکتا ہے (دیکھیے [ترتیب](#configuration))۔ یہ کبھی لاگ اِن یا ادائیگی کی شرط کو نظرانداز کر کے رسائی حاصل نہیں کرتا۔
+
+## ڈیولپمنٹ
+
+```bash
+git clone https://github.com/selim163/reel-lens-mcp
+cd reel-lens-mcp
+uv sync
+uv run --extra dev pytest -q
+```
+
+ٹیسٹ آف لائن چلتے ہیں اور اپنی آزمائشی ویڈیوز خود بناتے ہیں۔ [CONTRIBUTING.md](CONTRIBUTING.md) دیکھیں۔ پل ریکویسٹس کا خیرمقدم ہے!
+
+**AI اسسٹنٹ کے ساتھ مدد کرنا چاہتے ہیں؟** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) میں آپ مدد کا طریقہ منتخب کر سکتے ہیں، مثلاً مسئلہ بتانا، اپنے کمپیوٹر پر جانچ کرنا، معمولی اصلاح کرنا یا نیا فیچر شامل کرنا۔ ہر طریقے کے لیے ایک تیار پرامپٹ موجود ہے۔ [AGENTS.md](AGENTS.md) میں کسی بھی AI کوڈنگ اسسٹنٹ کے لیے اس ریپوزٹری میں کام کرنے کی ہدایات ہیں۔
+
+## ذمہ دارانہ استعمال
+
+reel-lens ویڈیوز کو سمجھنے کے لیے بنایا گیا ہے۔ اسے ویڈیوز جمع کرنے یا دوبارہ تقسیم کرنے کے لیے استعمال نہ کریں۔ صرف وہی مواد استعمال کریں جس تک رسائی کی آپ کو اجازت ہے۔ تخلیق کاروں کے حقوق اور متعلقہ سائٹس کی شرائط کا احترام کریں اور ڈاؤن لوڈ کیا گیا مواد شیئر نہ کریں۔ اس کے استعمال کی ذمہ داری آپ کی ہے۔
+
+## لائسنس
+
+[MIT](LICENSE)۔ ہر متعلقہ پیکیج کا اپنا لائسنس ہے (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT)۔ imageio-ffmpeg کے ساتھ فراہم کردہ ffmpeg بائنری کا لائسنس LGPL/GPL ہے۔
+
+## تعاون
+
+reel-lens مفت ہے اور ہمیشہ مفت رہے گا۔ اگر اس سے آپ کا وقت بچتا ہے تو آپ [GitHub Sponsors](https://github.com/sponsors/selim163) کے ذریعے اس کی ڈیولپمنٹ میں مالی تعاون کر سکتے ہیں۔ GitHub پر اسٹار دینے سے بھی مدد ملتی ہے۔
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->
