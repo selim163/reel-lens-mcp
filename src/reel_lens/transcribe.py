@@ -5,12 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sys
 import threading
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from .config import Settings
+from .log import log
 from .models import ensure_model
 
 _LANGUAGE = re.compile(r"^[a-z]{2,3}$")
@@ -79,7 +79,7 @@ def _model(settings: Settings):
             from faster_whisper import WhisperModel
 
             path = ensure_model(settings.whisper_model, settings.cache_dir / "models")
-            print(f"[reel-lens] loading Whisper model '{settings.whisper_model}'", file=sys.stderr)
+            log(f"loading Whisper model '{settings.whisper_model}'")
             _models[key] = WhisperModel(
                 str(path),
                 device=settings.whisper_device,
@@ -104,7 +104,7 @@ def _remember_gpu_unusable(exc: Exception) -> None:
     which is common on Windows (December 2026: 'cublas64_12.dll is not found'). Fall back to the CPU."""
     global _gpu_unusable
     _gpu_unusable = True
-    print(f"[reel-lens] GPU not usable ({exc}); using the CPU from now on", file=sys.stderr)
+    log(f"GPU not usable ({exc}); using the CPU from now on")
 
 
 def load_audio(media: Path):

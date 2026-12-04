@@ -86,3 +86,27 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+  security:
+    # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: pip-audit on the
+    # Python 3.11 and 3.13 branches of uv.lock, the versions Dependabot watches. Not on release
+    # tags: a new advisory must not block a release, and the lock is not part of the package.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install zizmor==1.33.1 uv==0.13.13
+      - name: Check the workflows and the Dependabot config
+        run: zizmor --offline --format plain .
+      - name: Audit the locked dependencies
+        if: github.ref_type != 'tag'
+        run: |
+          uv export --frozen --all-extras --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+          for py in 3.11 3.13; do
+            uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off
+          done

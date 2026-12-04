@@ -20,7 +20,8 @@ jobs:
   ci:
     # All tests on Windows and Linux, real Whisper, and the package build. Its "dist" artifact
     # is exactly what gets published.
-    uses: ./.github/workflows/ci.yml
+    # A local reusable workflow already runs from this same commit; the newer `$/` form isn't needed.
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
   pypi:
     needs: ci

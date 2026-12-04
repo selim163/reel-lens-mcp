@@ -15,7 +15,6 @@ import http.client
 import json
 import os
 import re
-import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +23,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from . import __version__
+from .log import log
 
 # The files faster_whisper.utils.download_model asks the Hub for.
 ALLOW_PATTERNS = ("config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*")
@@ -69,10 +69,6 @@ def repo_for(model: str) -> str:
 
 def model_dir(models_root: Path, repo: str) -> Path:
     return models_root / re.sub(r"[^A-Za-z0-9._-]", "--", repo)
-
-
-def _log(message: str) -> None:
-    print(f"[reel-lens] {message}", file=sys.stderr, flush=True)
 
 
 def _open(url: str, timeout: float, headers: dict[str, str] | None = None):
@@ -156,7 +152,7 @@ def fetch_file(url: str, dest: Path, size: int | None, sha256: str | None, polic
         except (_Stalled, URLError, OSError, http.client.HTTPException) as exc:
             last_error = exc
         done = part.stat().st_size if part.exists() else 0
-        _log(f"{dest.name}: attempt {attempt} interrupted ({last_error}); resuming at {done / 1e6:.0f} MB")
+        log(f"{dest.name}: attempt {attempt} interrupted ({last_error}); resuming at {done / 1e6:.0f} MB")
     else:
         raise ModelDownloadError(
             f"Downloading {dest.name} kept stalling ({last_error}). The connection to Hugging Face is "
@@ -184,7 +180,7 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
     sha, files = _listing(repo, policy.window_s)
     target.mkdir(parents=True, exist_ok=True)
     total = sum(f.get("size") or 0 for f in files)
-    _log(f"downloading Whisper model '{model}' ({total / 1e6:.0f} MB) to {target}")
+    log(f"downloading Whisper model '{model}' ({total / 1e6:.0f} MB) to {target}")
     started = time.monotonic()
     for item in files:
         name = item["rfilename"]
@@ -196,5 +192,5 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
         url = f"{endpoint()}/{quote(repo)}/resolve/{sha}/{quote(name)}"
         fetch_file(url, dest, size, lfs.get("sha256"), policy)
     (target / MARKER).write_text(json.dumps({"repo": repo, "sha": sha}), encoding="utf-8")
-    _log(f"Whisper model '{model}' ready after {time.monotonic() - started:.0f} s")
+    log(f"Whisper model '{model}' ready after {time.monotonic() - started:.0f} s")
     return target
