@@ -177,6 +177,12 @@ def test_watch_file_picks_one_frame_per_scene_by_default(clip, cache_env):
     assert "ask for more frames" not in report
 
 
+def test_report_grammar_for_a_single_frame(clip, cache_env):
+    result = call("watch_file", {"path": str(clip), "frames": 1, "transcribe": False})
+    assert len(images(result)) == 1
+    assert "1 still frame follows, at " in texts(result)[0]
+
+
 def test_scenes_false_gives_evenly_spaced_frames(clip, cache_env):
     result = call("watch_file", {"path": str(clip), "frames": 4, "transcribe": False, "scenes": False})
     assert len(images(result)) == 4

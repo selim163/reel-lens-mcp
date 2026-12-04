@@ -8,7 +8,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 
 - `src/reel_lens/server.py`: the three tools (`watch_video`, `watch_file`, `frames_at`), `ToolError` for expected failures
 - `download.py`: yt-dlp wrapper, cache in `<cache>/videos`, `cleanup_videos` deletes downloads older than `REEL_LENS_KEEP_HOURS` (default 24)
-- `frames.py`: probe and frame extraction with PyAV (no external ffmpeg)
+- `frames.py`: probe, scene selection (`pick_scenes`) and frame extraction with PyAV (no external ffmpeg)
 - `models.py`: downloads Whisper models from the Hugging Face Hub itself (resume with HTTP Range, stall detection, SHA-256 check) into `<cache>/models/<org>--<repo>`
 - `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
 - `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
@@ -37,6 +37,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: Default Whisper model stays `small`. On computer-generated German speech (53 s, clean and with noise at 5 dB SNR) `small` had 0 % and 3.7 % word error rate, `medium` 0.9 % and 2.8 %, but `medium` took 2.5x as long on the CPU (19 s vs 8 s) and is a 1.5 GB download instead of 0.46 GB.
 - 2026-12-04: Over music Whisper invents text. Segments with avg_logprob below -0.4 are marked `(unsure)` (measured: real speech -0.10 to -0.18, invented text -0.49 to -0.67); they are never dropped.
 - 2026-12-04: The server sends title, description, website and icons (32 and 64 px PNG as data: URIs) in serverInfo, as MCP 2025-11-25 allows. Whether Claude Desktop shows icons for servers from claude_desktop_config.json is unconfirmed (reports say only .mcpb extensions get icons); `docs/icon.png` (512 px) is the master for listings and a future .mcpb.
+- 2026-12-04: `watch_video` and `watch_file` pick still frames by scene by default (`scenes=true`), because it shows more of busy videos and fewer images of static ones at the same budget (4-12 by default, so never more images than evenly spaced frames). Method in `frames.py`: grey thumbnails (240 px), normalised for brightness and contrast so fades do not count; a pixel counts as changed above 24 grey levels; moments with under 0.1 % changed pixels are the same. Repeats and blank frames are left out; over budget the shortest, most similar scenes go first; the opening stays. Measured on self-made clips: a changed line in a dialog 0.12-0.36 %, a moving mouse pointer 0.02-0.05 %. Every frame is decoded up to about 90 s of 1080p30 (1.7 s for 20 s of 1080x1920 on a 4-core cloud VM); longer videos use keyframes only, and with fewer than two keyframes per frame wanted, or if the scan fails, evenly spaced frames. No new dependency.
 - 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
 
 ## Status
@@ -67,6 +68,12 @@ Open:
 - `.github/FUNDING.yml` points to GitHub Sponsors; the Sponsors profile was not live yet.
 - More topics on GitHub (15 in total).
 - The history of `main` was rewritten once so every commit carries the noreply address (backup bundle kept outside the repo). The old commits stay reachable through GitHub's read-only refs of PRs #2 to #4 until GitHub Support removes them.
+
+### 2026-12-04, scene selection
+
+- Still frames are picked by scene (see Decisions). 17 new offline tests on self-made clips (static, cut back to the same shot, dialog box and a changed line in it, moving pointer, fade from black, budget and opening, keyframe path, fallbacks); all 11 deliberate code mutations tried were caught by them.
+- Frame labels show tenths of a second when whole seconds would repeat ("0:00.1, 0:00.3" instead of "0:00, 0:00"), and one frame reads "1 still frame follows".
+- Not yet tested: scene mode on real platform videos and its speed on the Windows PC.
 
 ## After the first release (for reach)
 

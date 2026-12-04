@@ -13,7 +13,7 @@
 reel-lens es un servidor [MCP](https://modelcontextprotocol.io) local que le da a Claude lo que necesita para entender un vídeo:
 
 - 📝 **Lo que se dice:** una transcripción con marcas de tiempo, creada en tu equipo con [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **Lo que se ve:** fotogramas de todo el vídeo y de cualquier momento que pidas
+- 🖼️ **Lo que se ve:** un fotograma por escena de todo el vídeo y de cualquier momento que pidas
 - 🏷️ **El contexto:** autor, descripción, fecha, visualizaciones y «me gusta»
 
 Gratis, sin claves de API y sin servicios en la nube adicionales: la descarga, los fotogramas y la transcripción se hacen en tu propio ordenador.
@@ -92,8 +92,8 @@ Work step by step and tell me in plain words what you are doing:
 
 | Herramienta | Qué hace |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?)` | Abre un enlace y devuelve metadatos, descripción, transcripción y fotogramas |
-| `watch_file(path, frames?, language?, transcribe?)` | Lo mismo para un archivo de vídeo de tu ordenador, p. ej. una grabación de pantalla |
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Abre un enlace y devuelve metadatos, descripción, transcripción y fotogramas |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Lo mismo para un archivo de vídeo de tu ordenador, p. ej. una grabación de pantalla |
 | `frames_at(path, seconds)` | Fotogramas en momentos exactos, para mirar algo más de cerca |
 
 Ideas de peticiones:
@@ -170,7 +170,7 @@ Las descripciones y lo que se dice en un vídeo vienen de otras personas. reel-l
 - **Se queda en tu ordenador:** la descarga, los fotogramas y la transcripción. Aparte de la descarga del vídeo y de una única descarga del modelo de Whisper, reel-lens no envía nada a ningún sitio.
 - **Va a tu proveedor de IA:** tu cliente de IA pasa los fotogramas, la transcripción, los metadatos y la ruta del archivo local a su modelo, como cualquier otro contenido del chat. No uses reel-lens con grabaciones que no compartirías en un chat.
 - **Se queda en el disco:** los vídeos descargados se borran a las 24 horas (`REEL_LENS_KEEP_HOURS`). Las transcripciones y los modelos de Whisper se quedan en la carpeta de caché hasta que la borres.
-- **Límites:** por defecto, vídeos de hasta 20 minutos y 500 MB. Los fotogramas son muestras (por defecto, de 4 a 12 por vídeo), así que puede faltar un momento corto entre dos fotogramas; pídelo con `frames_at`. Las transcripciones pueden contener errores, sobre todo con música.
+- **Límites:** por defecto, vídeos de hasta 20 minutos y 500 MB. Los fotogramas se eligen donde cambia la imagen y se omiten los momentos casi idénticos (por defecto, como máximo de 4 a 12 por vídeo; si prefieres fotogramas repartidos de forma uniforme, pídelo). Aun así puede faltar un momento corto; pídelo con `frames_at`. Las transcripciones pueden contener errores, sobre todo con música.
 - **Inicios de sesión:** algunas publicaciones solo se ven con la sesión iniciada. reel-lens puede usar tu propia sesión del navegador si lo configuras (consulta [Configuración](#configuración)), pero nunca se salta inicios de sesión ni muros de pago.
 
 ## Desarrollo

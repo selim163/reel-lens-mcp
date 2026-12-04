@@ -129,7 +129,8 @@ def render(
     lines.append("")
     if frames:
         lines.append(
-            f"{len(frames)} still frames follow, at "
+            ("1 still frame follows" if len(frames) == 1 else f"{len(frames)} still frames follow")
+            + ", at "
             + ", ".join(moments([f.seconds for f in frames]))
             + "."
             + (f" {frames_note}" if frames_note else "")

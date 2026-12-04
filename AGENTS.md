@@ -14,7 +14,7 @@ A local MCP server (stdio, Python 3.10+, MCP SDK 2.x `MCPServer`) that lets an A
 |---|---|
 | `src/reel_lens/server.py` | The three MCP tools, argument checks, `ToolError` messages |
 | `src/reel_lens/download.py` | yt-dlp options, error hints, 24 h cleanup of downloads |
-| `src/reel_lens/frames.py` | Duration probe and still frames with PyAV |
+| `src/reel_lens/frames.py` | Duration probe, scene selection and still frames with PyAV |
 | `src/reel_lens/models.py` | Whisper model download (resume, stall detection, SHA-256 check) |
 | `src/reel_lens/transcribe.py` | Audio decoding, faster-whisper, CPU fallback, transcript cache, `(unsure)` flag |
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
