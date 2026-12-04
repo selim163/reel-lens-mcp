@@ -217,8 +217,18 @@ def test_scene_detection_falls_back_to_evenly_spaced_frames(clip, cache_env, mon
 def test_frame_labels_do_not_repeat_in_short_videos(clip, cache_env):
     """Regression: 16 frames of a 4 s clip were all labelled 0:00, 0:00, 0:01, ... ."""
     result = call("watch_file", {"path": str(clip), "frames": 16, "transcribe": False, "scenes": False})
-    labels = [t for t in texts(result)[1:] if t.startswith("Frame ")]
+    labels = [t.split(" at ")[1] for t in texts(result)[1:] if t.startswith("Frame ")]
     assert len(labels) == 16
     assert len(set(labels)) == 16
-    assert labels[0] == "Frame 1 at 0:00.1"
+    assert texts(result)[1] == "Frame 1 at 0:00.1"
     assert "at 0:00.1, 0:00.3, 0:00.6" in texts(result)[0]
+
+
+def test_slow_scene_scan_falls_back_to_evenly_spaced_frames(clip, cache_env, monkeypatch, capsys):
+    from reel_lens import frames as frames_module
+
+    monkeypatch.setattr(frames_module, "SCAN_SECONDS", 0.0)
+    result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False})
+    assert not result.is_error and len(images(result)) == 3
+    out, err = capsys.readouterr()
+    assert out == "" and "longer than" in err

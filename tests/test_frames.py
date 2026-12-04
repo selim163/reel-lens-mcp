@@ -201,3 +201,155 @@ def test_scenes_without_video_or_duration(tmp_path, clip):
     assert pick_scenes(clip, 0.0, 4) is None
     with pytest.raises(ValueError):
         pick_scenes(clip, 4.0, 0)
+
+
+def test_scenes_cover_a_long_video_from_start_to_end(tmp_path):
+    """A long, calm stretch followed by a busy ending: the calm part still gets frames, no big gaps."""
+    calm = _look(30)
+    pictures = []
+    for i in range(500):  # 50 s: a small shape drifts slowly, like a person talking
+        picture = calm.copy()
+        x = 100 + i // 2
+        ImageDraw.Draw(picture).ellipse((x, 120, x + 60, 220), fill=(225, 180, 150))
+        pictures.append(picture)
+    for n in range(10):  # 10 s outro: a new picture every second
+        pictures += [_look(40 + n)] * 10
+    path = _write(tmp_path / "talk.mp4", pictures)
+    selection = _scenes(path, count=6)
+    assert len(selection.times) == 6
+    edges = [0.0, *selection.times, 60.0]
+    assert max(b - a for a, b in zip(edges, edges[1:])) <= 2 * 60 / 6
+
+
+def _write_vp9(path, seconds: int = 6, fps: int = 10):
+    import av
+
+    if "libvpx-vp9" not in av.codecs_available:
+        pytest.skip("this PyAV build has no VP9 encoder")
+    pictures = _shots([(1.0, _look(50 + n)) for n in range(seconds)], fps)
+    with av.open(str(path), mode="w") as out:
+        stream = out.add_stream("libvpx-vp9", rate=fps, options={"g": str(fps), "deadline": "realtime"})
+        stream.width, stream.height = SIZE
+        stream.pix_fmt = "yuv420p"
+        for picture in pictures:
+            for packet in stream.encode(av.VideoFrame.from_image(picture)):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    return path
+
+
+def test_keyframe_path_decodes_only_keyframes_of_vp9(tmp_path):
+    """Regression: FFmpeg's VP9 decoder ignores skip_frame, so a 9:38 min video decoded every frame (25 s)."""
+    import av
+
+    path = _write_vp9(tmp_path / "clip.webm")
+    with av.open(str(path)) as container:
+        keyframe_packets = sum(1 for p in container.demux(video=0) if p.is_keyframe and p.size)
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        decoded = list(frames_module._keyframes(container, stream, offset=0.0, step=0.25))
+    assert 2 <= len(decoded) == keyframe_packets < 60
+    assert all(frame.key_frame for frame in decoded)
+
+
+def test_long_videos_take_the_keyframe_path(tmp_path, monkeypatch):
+    """Over the full-scan budget only keyframes are decoded; a short clip decodes every frame."""
+    path = _write_vp9(tmp_path / "clip.webm")
+    decoded = []
+    real = frames_module._keyframes
+
+    def counting(*args):
+        for frame in real(*args):
+            decoded.append(frame)
+            yield frame
+
+    monkeypatch.setattr(frames_module, "_keyframes", counting)
+    selection = _scenes(path, count=3)
+    assert decoded == [] and len(selection.times) == 3
+    monkeypatch.setattr(frames_module, "FULL_SCAN_PIXELS", 0)
+    selection = _scenes(path, count=3)
+    assert 6 <= len(decoded) < 60 and all(frame.key_frame for frame in decoded)
+    assert len(selection.times) == 3 and selection.times == sorted(set(selection.times))
+
+
+def test_slow_scan_gives_up(clip, monkeypatch):
+    monkeypatch.setattr(frames_module, "SCAN_SECONDS", 0.0)
+    with pytest.raises(TimeoutError, match="longer than"):
+        _scenes(clip)
+
+
+def test_budget_drops_short_near_copies_first(tmp_path):
+    """Four long, different shots, each followed by a short, slightly changed copy: the long shots stay."""
+    plan, shots = [], []
+    for n in range(4):
+        shot = _look(60 + n)
+        copy = shot.copy()
+        ImageDraw.Draw(copy).rectangle((40, 40, 140, 100), fill="white")
+        plan += [(2.0, f"shot {n}"), (0.5, f"copy {n}")]
+        shots += [(2.0, shot), (0.5, copy)]
+    path = _write(tmp_path / "copies.mp4", _shots(shots))
+    selection = _scenes(path, count=4)
+    assert selection.scenes == 8
+    assert _seconds_of(selection.times, plan) == ["shot 0", "shot 1", "shot 2", "shot 3"]
+
+
+def test_scenes_cover_a_continuous_pan(tmp_path):
+    """Every sample differs from the last one; the frames must still spread over the whole video."""
+    import numpy as np
+
+    strip = np.random.default_rng(7).integers(0, 255, (12, 120, 3), dtype=np.uint8)
+    wide = Image.fromarray(strip).resize((4000, SIZE[1]), Image.Resampling.BICUBIC)
+    pictures = [wide.crop((10 * i, 0, 10 * i + SIZE[0], SIZE[1])) for i in range(300)]
+    path = _write(tmp_path / "pan.mp4", pictures)
+    selection = _scenes(path, count=8)
+    edges = [0.0, *selection.times, 30.0]
+    assert len(selection.times) == 8
+    assert max(b - a for a, b in zip(edges, edges[1:])) <= 2 * 30 / 8
+
+
+def test_scenes_follow_a_slow_fade_in(tmp_path):
+    """A dialog fades in over 4 s: each step is small, but the end result must be shown."""
+    screen = _look(70)
+    dialog = screen.copy()
+    ImageDraw.Draw(dialog).rectangle((200, 100, 440, 260), fill="white", outline="black", width=3)
+    fade = [Image.blend(screen, dialog, k / 40) for k in range(40)]
+    path = _write(tmp_path / "fade_in.mp4", [screen] * 20 + fade + [dialog] * 20)
+    selection = _scenes(path)
+    assert selection.times[-1] >= 6.0
+
+
+def test_scene_times_land_on_the_sampled_frames(tmp_path):
+    """Times are rounded down, so extract_frames picks the sampled frame and not the one after it."""
+    path = _write(tmp_path / "six.mp4", _shots([(1.0, _look(80 + n)) for n in range(6)]))
+    for t in _scenes(path).times:
+        assert round(t, 1) - 0.011 < t <= round(t, 1) + 1e-9
+
+
+def test_scenes_of_a_clip_that_does_not_start_at_zero(tmp_path):
+    """Some files start at a later timestamp; scene times count from the first frame like sample_times."""
+    import av
+
+    colours = [(220, 30, 30), (30, 200, 30), (30, 30, 220)]
+    path = tmp_path / "late.mp4"
+    with av.open(str(path), mode="w") as out:
+        stream = out.add_stream("mpeg4", rate=10)
+        stream.width, stream.height = SIZE
+        stream.pix_fmt = "yuv420p"
+        for i in range(30):
+            frame = av.VideoFrame.from_image(Image.new("RGB", SIZE, colours[i // 10]))
+            frame.pts = 30 + i
+            for packet in stream.encode(frame):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    with av.open(str(path)) as container:
+        stream = container.streams.video[0]
+        assert float(stream.start_time * stream.time_base) >= 2.9
+    selection = _scenes(path)
+    assert all(0 <= t <= 3.0 for t in selection.times)
+    shown = []
+    for frame in extract_frames(path, selection.times, max_side=64):
+        r, g, b = Image.open(io.BytesIO(frame.jpeg)).convert("RGB").resize((1, 1)).getpixel((0, 0))
+        shown.append(["red", "green", "blue"][max(range(3), key=[r, g, b].__getitem__)])
+    assert shown == ["red", "green", "blue"]

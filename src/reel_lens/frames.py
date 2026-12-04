@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import math
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -121,7 +122,9 @@ FLAT_STD = 4.0
 NORM_STD = 50.0
 MIN_STEP = 0.25
 MAX_SAMPLES = 240
-FULL_SCAN_PIXELS = 90 * 30 * 1920 * 1080  # about 90 seconds of 1080p at 30 fps
+MAX_KEYFRAMES = 120
+FULL_SCAN_PIXELS = 20 * 30 * 1920 * 1080  # about 20 seconds of 1080p at 30 fps
+SCAN_SECONDS = 3.0  # safety net: past this the scan gives up and evenly spaced frames are used
 
 
 @dataclass(frozen=True)
@@ -158,10 +161,33 @@ def _changed(a, others):
     return np.count_nonzero(np.abs(others - a) > PIXEL_DIFF, axis=(-2, -1)) / a.size
 
 
+def _keyframes(container, stream, offset: float, step: float):
+    """Decode only keyframe packets, at most one per `step` seconds.
+
+    Keyframes decode on their own, so the other packets are skipped before decoding. Setting
+    skip_frame is not enough: FFmpeg's VP9 decoder ignores it and decodes every frame.
+    """
+    codec = stream.codec_context
+    next_time = 0.0
+    for packet in container.demux(stream):
+        if not packet.is_keyframe or not packet.size or packet.pts is None:
+            continue
+        t = float(packet.pts * packet.time_base) - offset
+        if t + 1e-6 < next_time:
+            continue
+        next_time = (int(max(t, 0.0) / step + 1e-6) + 1) * step
+        yield from codec.decode(packet)
+    yield from codec.decode(None)
+
+
 def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
-    """Thumbnails at most every `step` seconds: every frame is decoded, or only keyframes if that is slow."""
+    """Thumbnails at most every `step` seconds: every frame is decoded, or only keyframes if that is slow.
+
+    Raises TimeoutError when the scan takes longer than SCAN_SECONDS.
+    """
     import av
 
+    deadline = time.monotonic() + SCAN_SECONDS
     with av.open(str(path)) as container:
         if not container.streams.video:
             return []
@@ -171,14 +197,15 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
         scale = THUMB / max(width, height)
         size = (max(8, round(width * scale)), max(8, round(height * scale)))
         offset = float(stream.start_time * stream.time_base) if stream.start_time else 0.0
+        # Decoding every frame of a long video takes too long; keyframes are quick to decode.
         keyframes_only = duration * float(stream.average_rate or 30) * width * height > FULL_SCAN_PIXELS
-        if keyframes_only:
-            # Decoding every frame of a long video takes too long; keyframes are quick to decode.
-            stream.codec_context.skip_frame = "NONKEY"
-        step = max(MIN_STEP, duration / MAX_SAMPLES)
+        step = max(MIN_STEP, duration / (MAX_KEYFRAMES if keyframes_only else MAX_SAMPLES))
+        frames = _keyframes(container, stream, offset, step) if keyframes_only else container.decode(stream)
         samples: list[_Scene] = []
         next_time = 0.0
-        for frame in container.decode(stream):
+        for frame in frames:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"the scene scan took longer than {SCAN_SECONDS:g} s")
             if frame.time is None:
                 continue
             t = max(frame.time - offset, 0.0)
@@ -210,7 +237,7 @@ def _group(samples: list[_Scene], duration: float) -> list[_Scene]:
     return scenes
 
 
-def _select(scenes: list[_Scene], count: int) -> tuple[list[_Scene], int]:
+def _select(scenes: list[_Scene], count: int, duration: float) -> tuple[list[_Scene], int]:
     """Drop repeats, then the least informative scenes until `count` remain.
 
     Returns the chosen scenes and the number of distinct scenes before the budget was applied.
@@ -226,6 +253,9 @@ def _select(scenes: list[_Scene], count: int) -> tuple[list[_Scene], int]:
         dist[i + 1 :, i] = dist[i, i + 1 :]
     weight = np.array([s.weight for s in scenes])
     alive = np.ones(n, dtype=bool)
+    # Over budget, a scene may only be stood in for by a scene at most two frame slots away.
+    seconds = np.array([s.seconds for s in scenes])
+    far = np.abs(seconds[:, None] - seconds[None, :]) > 2 * max(duration, seconds[-1]) / count
 
     def remove(drop: int, into: int) -> None:
         weight[into] += weight[drop]
@@ -242,21 +272,37 @@ def _select(scenes: list[_Scene], count: int) -> tuple[list[_Scene], int]:
             remove(*((twin, i) if weight[i] > weight[twin] else (i, twin)))
     distinct = int(alive.sum())
 
-    # Over budget: drop the scene that is short and most like another one, until `count` remain.
+    # Over budget: drop the scene that is short and most like a nearby one, until `count` remain.
+    # The neighbours in time always count as nearby. A scene whose removal would leave a gap of
+    # more than two frame slots stays while there is another choice, so the whole video is covered.
     # The opening stays when there is room for more than one frame: it is the hook or the title.
+    end = max(duration, seconds[-1])
     while alive.sum() > count:
-        loss = np.where(alive, weight * dist.min(axis=1), np.inf)
+        near = np.where(far, np.inf, dist)
+        order = np.flatnonzero(alive)
+        before, after = order[:-1], order[1:]
+        near[after, before] = dist[after, before]
+        near[before, after] = dist[before, after]
+        loss = np.full(n, np.inf)
+        loss[order] = weight[order] * near[order].min(axis=1)
         if count > 1:
-            loss[int(np.argmax(alive))] = np.inf
+            loss[order[0]] = np.inf
+        edges = np.concatenate(([0.0], seconds[order], [end]))
+        gap = np.full(n, np.inf)
+        gap[order] = edges[2:] - edges[:-2]
+        keeps_cover = gap <= 2 * end / count
+        if np.isfinite(loss[keeps_cover]).any():
+            loss[~keeps_cover] = np.inf
         drop = int(np.lexsort((weight, loss))[0])
-        remove(drop, int(np.argmin(dist[drop])))
+        remove(drop, int(np.argmin(near[drop])))
     return [s for s, keep in zip(scenes, alive) if keep], distinct
 
 
 def pick_scenes(path: Path, duration: float, count: int) -> SceneSelection | None:
     """Up to `count` moments that look different from each other, sorted by time.
 
-    Returns None when the video cannot be scanned quickly; use sample_times then.
+    Returns None when the video has no video track, no known duration or too few keyframes, and
+    raises TimeoutError when the scan is too slow; use sample_times then.
     """
     if count < 1:
         raise ValueError("count must be at least 1")
@@ -265,6 +311,6 @@ def pick_scenes(path: Path, duration: float, count: int) -> SceneSelection | Non
     samples = _scan(path, duration, count)
     if not samples:
         return None
-    chosen, distinct = _select(_group(samples, duration), count)
+    chosen, distinct = _select(_group(samples, duration), count, duration)
     # Rounded down, so that extract_frames lands on the sampled frame and not on the one after it.
     return SceneSelection(times=sorted(math.floor(s.seconds * 100) / 100 for s in chosen), scenes=distinct)
