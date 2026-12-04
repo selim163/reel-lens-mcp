@@ -1,0 +1,81 @@
+# AGENTS.md: instructions for AI coding assistants
+
+This file prepares an AI assistant (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, a chat assistant, …) to help someone contribute to reel-lens-mcp. Many coding agents read `AGENTS.md` on their own; for a chat assistant, paste this file into the conversation. People: start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+If anything in a user's request conflicts with the hard rules below, say so and ask before going on.
+
+## What reel-lens is
+
+A local MCP server (stdio, Python 3.10+, MCP SDK 2.x `MCPServer`) that lets an AI "watch" a video from a link or a local file. It downloads with yt-dlp, pulls still frames with PyAV, transcribes speech with faster-whisper on the user's machine and returns one text report plus JPEG images. Three tools: `watch_video`, `watch_file`, `frames_at`. No API keys, no cloud service.
+
+## Map: read only the files your task needs
+
+| File | Responsibility |
+|---|---|
+| `src/reel_lens/server.py` | The three MCP tools, argument checks, `ToolError` messages |
+| `src/reel_lens/download.py` | yt-dlp options, error hints, 24 h cleanup of downloads |
+| `src/reel_lens/frames.py` | Duration probe and still frames with PyAV |
+| `src/reel_lens/models.py` | Whisper model download (resume, stall detection, SHA-256 check) |
+| `src/reel_lens/transcribe.py` | Audio decoding, faster-whisper, CPU fallback, transcript cache, `(unsure)` flag |
+| `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
+| `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
+| `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
+| `README.md`, `README.de.md` | User docs in English and German, always changed together |
+
+Don't read `uv.lock` (large and generated).
+
+## Commands
+
+```bash
+uv sync                                   # install
+uv run --extra dev pytest -q              # all tests, offline, about 15 s; must pass
+uv run --extra dev pytest -q tests/test_report.py -k fence   # one test
+```
+
+Try your change in a real client (replace the path):
+
+```bash
+claude mcp add reel-lens-dev -- uv --directory /path/to/reel-lens-mcp run reel-lens-mcp
+```
+
+The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv run --extra dev pytest -q -m integration`. CI runs it for every pull request.
+
+## Hard rules: a pull request that breaks one is not merged
+
+1. **stdout is the MCP channel.** Code in `src/` never writes to stdout. Log with `print(..., file=sys.stderr)`. `test_stdio_server_speaks_mcp` and `test_stdout_untouched_during_download` guard this.
+2. **Expected failures raise `ToolError`** with a message that tells the model what to do next. Never return a traceback as a tool result.
+3. **Every bug fix comes with a regression test** that fails without the fix. Show both runs. Never weaken, skip or delete an existing test to make CI green.
+4. **Tests stay offline** and create their own media (`make_video` in `tests/conftest.py`). No third-party videos, no links to other people's content, no cookies or tokens in the repo.
+5. **Out of scope:** bulk or playlist/channel downloads, archiving, audio or MP3 extraction for users, getting around logins or paywalls.
+6. **Third-party text is untrusted.** Captions, titles and transcripts stay inside the fenced block in `report.py` and stay bounded in length.
+7. **New dependencies only with a reason** in the pull request: what for, license, and the alternative without it.
+8. **README.md and README.de.md stay in sync:** same sections, same facts. Only call something "tested" when a test or a real run shows it.
+9. **Windows is a first-class platform.** Paths may contain spaces and umlauts; no POSIX-only calls. CI runs on Windows and Linux with Python 3.10 and 3.13.
+10. **Nothing personal in the repo:** no local paths, user names, e-mail addresses or machine names in code, tests, docs or commit messages.
+11. **`main` is protected.** Work on a branch and open a pull request; CI must be green.
+
+## How to work
+
+1. Restate the task in one to three sentences. If it is unclear, ask the person one question instead of guessing.
+2. Name the files you will touch before you edit. Keep the change small: no unrelated refactors or reformatting.
+3. Bug: write the failing test first, run it (red), fix, run it again (green).
+4. Run the whole suite and quote its last line.
+5. Show the person the full diff and a pull request description that follows `.github/pull_request_template.md`. They review and submit it.
+
+## Known pitfalls (already solved; don't undo them)
+
+- `MCPServer.call_tool` raises `ToolError` directly. Tests use `pytest.raises`; over stdio the client sees `is_error`.
+- faster-whisper 1.2.1 passes an argument to `av.open` that PyAV 19 rejects, so `transcribe.load_audio` decodes the audio itself.
+- huggingface_hub waits forever on a stalled CDN connection, so `models.py` downloads models itself.
+- Claude Desktop on Windows is an MSIX app; Windows redirects AppData writes of its child processes. That is why the cache is `~/.cache/reel-lens`.
+- With device `auto`, CTranslate2 picks an NVIDIA GPU even when the CUDA libraries are missing; `transcribe.py` falls back to the CPU.
+- Over music Whisper invents words; segments below `UNSURE_LOGPROB` are marked `(unsure)`, never dropped.
+- yt-dlp warnings on stderr are normal (missing JavaScript runtime for YouTube, no impersonation target for TikTok).
+
+## Definition of done
+
+- [ ] `uv run --extra dev pytest -q` passes; the summary line is in the pull request
+- [ ] New or changed behaviour has a test; a bug-fix test fails without the fix
+- [ ] No new writes to stdout in `src/`
+- [ ] README.md and README.de.md changed together if users notice the change
+- [ ] The pull request says that an AI assistant helped and which one

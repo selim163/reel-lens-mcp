@@ -144,6 +144,8 @@ uv run --extra dev pytest -q
 
 The test suite runs offline and creates its own test clips. See [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests are welcome!
 
+**Helping with an AI assistant?** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) lets you choose how to help (report a problem, test on your computer, small fix, new feature) and has a ready-made prompt for each. [AGENTS.md](AGENTS.md) prepares any AI coding assistant for this repository.
+
 ## Responsible use
 
 reel-lens is made for understanding videos, not for collecting or redistributing them. Only use it with content you are allowed to access, respect the creators' rights and the terms of the sites you use, and don't share downloaded material. You are responsible for how you use it.
