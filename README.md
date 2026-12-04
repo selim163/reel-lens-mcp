@@ -16,7 +16,7 @@ reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Cl
 - 🖼️ **What is shown:** still frames across the whole video, plus any moment you ask for
 - 🏷️ **The context:** creator, caption, date, views and likes
 
-Free, no API keys, no cloud service. Everything runs on your own computer.
+Free, no API keys, no extra cloud service: downloading, still frames and transcription run on your own computer.
 
 ```text
 You:    What's the trick in this reel? https://www.instagram.com/reel/...
@@ -60,6 +60,32 @@ The same JSON works in Cursor, VS Code, Windsurf and other MCP clients. The firs
 
 > reel-lens is a local (stdio) server: it works in desktop apps and CLIs on your computer, not in the Claude mobile app or on claude.ai in the browser.
 
+## Install with your AI assistant
+
+Prefer not to type commands? Paste this prompt into Claude Code or another coding agent. It checks uv, sets up reel-lens, asks before it changes anything outside the setup and tells you at the end whether everything works.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## Tools
 
 | Tool | What it does |
@@ -75,6 +101,8 @@ Ideas for prompts:
 - *"Translate what is said in this video into English."*
 - *"Write down the recipe from this Short with amounts."*
 - *"Show me the moment at 0:42 again, what does the screen say?"*
+
+**Quick look without transcript:** for screen recordings or clips without speech, ask for a few frames and no transcript, for example *"Look at C:\Videos\bug.mp4 with 6 frames and no transcript."* It answers in seconds because Whisper does not run.
 
 ## How fast is it?
 
@@ -131,9 +159,17 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Nothing leaves your machine except the download itself. Videos are cleaned up after 24 hours by default; transcripts are cached so follow-up questions are instant.
+Downloading, still frames and transcription run on your computer. Your AI client receives the frames, transcript and metadata and sends them to its AI provider, like everything else in the chat. Downloaded videos are deleted after 24 hours by default; transcripts are cached so follow-up questions are instant.
 
-Captions and transcripts come from strangers. reel-lens hands them to Claude inside a clearly marked block labelled as untrusted data, so that instructions hidden in a video are reported rather than followed.
+Captions and spoken words come from other people. reel-lens marks them as untrusted content and asks the AI to report instructions hidden in them instead of following them. This lowers the risk of prompt injection, but cannot rule it out.
+
+## Privacy and limitations
+
+- **Stays on your computer:** downloading, still frames and transcription. Apart from the video download and a one-time download of the Whisper model, reel-lens sends nothing anywhere.
+- **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
+- **Stays on disk:** downloaded videos are deleted after 24 hours (`REEL_LENS_KEEP_HOURS`). Transcripts and Whisper models stay in the cache folder until you delete it.
+- **Limits:** videos up to 20 minutes and 500 MB by default. Still frames are samples (by default 4 to 12 per video), so a short moment between two frames can be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music.
+- **Logins:** some posts can only be seen when logged in. reel-lens can use your own browser login if you set it up (see [Configuration](#configuration)), but it never gets around logins or paywalls.
 
 ## Development
 
@@ -155,3 +191,9 @@ reel-lens is made for understanding videos, not for collecting or redistributing
 ## License
 
 [MIT](LICENSE). Dependencies have their own licenses (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT); the ffmpeg binary shipped by imageio-ffmpeg is LGPL/GPL.
+
+## Support
+
+reel-lens is free and stays free. If it saves you time, you can support its development on [GitHub Sponsors](https://github.com/sponsors/selim163). A star on GitHub helps too.
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->

@@ -13,10 +13,10 @@
 reel-lens एक लोकल [MCP](https://modelcontextprotocol.io) सर्वर है, जो Claude को वीडियो समझने के लिए ज़रूरी सब कुछ देता है:
 
 - 📝 **क्या कहा गया:** टाइमस्टैम्प वाली ट्रांसक्रिप्ट, जो आपकी मशीन पर [faster-whisper](https://github.com/SYSTRAN/faster-whisper) से बनती है
-- 🖼️ **क्या दिखाया गया:** पूरे वीडियो से स्थिर फ़्रेम, और आप जो भी पल माँगें
+- 🖼️ **क्या दिखाया गया:** पूरे वीडियो के अलग-अलग हिस्सों के स्थिर फ़्रेम और आपके बताए किसी भी क्षण का फ़्रेम
 - 🏷️ **संदर्भ:** क्रिएटर, कैप्शन, तारीख, व्यूज़ और लाइक्स
 
-मुफ़्त, बिना API कुंजी और बिना क्लाउड सेवा के। सब कुछ आपके अपने कंप्यूटर पर चलता है।
+मुफ़्त, बिना API कुंजी और बिना किसी अतिरिक्त क्लाउड सेवा के: डाउनलोड, स्थिर फ़्रेम और ट्रांसक्रिप्ट आपके अपने कंप्यूटर पर बनते हैं।
 
 > यह अंग्रेज़ी README का अनुवाद है। अगर कुछ अलग हो, तो [अंग्रेज़ी संस्करण](README.md) मान्य है।
 
@@ -27,7 +27,7 @@ Claude: [watch_video] क्रिएटर दिखाता है कि ...
 
 ## समर्थित साइटें
 
-**टेस्ट की गईं** (Windows 11, दिसंबर 2026): TikTok, Instagram Reels, YouTube और X, हर एक में डाउनलोड, स्थिर फ़्रेम और ट्रांसक्रिप्ट के साथ।
+**टेस्ट की गईं** (Windows 11, दिसंबर 2026): TikTok, Instagram Reels, YouTube और X; हर साइट पर वीडियो डाउनलोड करने, स्थिर फ़्रेम निकालने और ट्रांसक्रिप्ट बनाने की जाँच की गई है।
 
 **yt-dlp के ज़रिए, हमने टेस्ट नहीं कीं:** Facebook, Reddit, Vimeo, Twitch क्लिप, Bilibili और [yt-dlp द्वारा समर्थित बाकी सभी साइटें](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)। कुछ पोस्ट सिर्फ़ लॉग इन करने पर दिखती हैं (हमारे टेस्ट में एक Reddit वीडियो); [समस्या समाधान](#समस्या-समाधान) देखें।
 
@@ -62,13 +62,39 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 
 > reel-lens एक लोकल (stdio) सर्वर है: यह आपके कंप्यूटर के डेस्कटॉप ऐप और कमांड लाइन में काम करता है, Claude मोबाइल ऐप या ब्राउज़र वाले claude.ai में नहीं।
 
+## अपने AI असिस्टेंट से इंस्टॉल कराएँ
+
+कमांड खुद टाइप नहीं करना चाहते? यह प्रॉम्प्ट Claude Code या किसी दूसरे कोडिंग एजेंट में चिपकाएँ। यह uv जाँचता है, reel-lens सेट करता है, सेटअप के बाहर कुछ भी बदलने से पहले पूछता है और आख़िर में बताता है कि सब कुछ ठीक चल रहा है या नहीं। प्रॉम्प्ट अंग्रेज़ी में ही है, ताकि हर जगह एक जैसा काम करे।
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## टूल
 
 | टूल | क्या करता है |
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?)` | लिंक खोलकर मेटाडेटा, कैप्शन, ट्रांसक्रिप्ट और स्थिर फ़्रेम लौटाता है |
 | `watch_file(path, frames?, language?, transcribe?)` | आपके कंप्यूटर की किसी वीडियो फ़ाइल के लिए यही काम, जैसे स्क्रीन रिकॉर्डिंग |
-| `frames_at(path, seconds)` | ठीक किसी पल के स्थिर फ़्रेम, ताकि किसी चीज़ को पास से देखा जा सके |
+| `frames_at(path, seconds)` | बताए गए सटीक समय के स्थिर फ़्रेम, ताकि बारीकियाँ देखी जा सकें |
 
 प्रॉम्प्ट के उदाहरण:
 
@@ -77,6 +103,8 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 - *"इस वीडियो में जो कहा गया है, उसका हिंदी में अनुवाद करो।"*
 - *"इस Short की रेसिपी मात्रा के साथ लिख दो।"*
 - *"0:42 वाला पल फिर से दिखाओ, स्क्रीन पर क्या लिखा है?"*
+
+**बिना ट्रांसक्रिप्ट के जल्दी देखना:** स्क्रीन रिकॉर्डिंग या बिना बोल वाली क्लिप के लिए कुछ ही फ़्रेम माँगें और ट्रांसक्रिप्ट नहीं, जैसे *"C:\Videos\bug.mp4 को 6 फ़्रेम के साथ, बिना ट्रांसक्रिप्ट के देखो।"* Whisper नहीं चलता, इसलिए जवाब कुछ ही सेकंड में आ जाता है।
 
 ## यह कितना तेज़ है?
 
@@ -102,7 +130,7 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | जैसे `firefox`, उन साइटों के लिए जहाँ लॉग इन ज़रूरी है |
 | `REEL_LENS_COOKIES_FILE` | – | इसकी जगह `cookies.txt` का पाथ |
 | `REEL_LENS_KEEP_HOURS` | `24` | डाउनलोड किए गए वीडियो इतने घंटों बाद हटा दिए जाते हैं (`0` = रखे रहें) |
-| `REEL_LENS_MAX_MINUTES` | `20` | इससे लंबे वीडियो मना कर दिए जाते हैं |
+| `REEL_LENS_MAX_MINUTES` | `20` | इससे अधिक अवधि वाले वीडियो स्वीकार नहीं किए जाते |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | इससे बड़ी फ़ाइलें डाउनलोड नहीं होतीं |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | स्थिर फ़्रेम की सबसे लंबी भुजा, पिक्सेल में |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | वीडियो, ट्रांसक्रिप्ट और मॉडल कहाँ रखे जाते हैं (Windows: `%USERPROFILE%\.cache\reel-lens`) |
@@ -117,9 +145,9 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 
 **"login required" या "rate-limit" (Instagram, X, Reddit, …)** Firefox में उस साइट पर लॉग इन करें और `REEL_LENS_COOKIES_FROM_BROWSER=firefox` सेट करें। Windows पर yt-dlp अक्सर Chrome की कुकीज़ नहीं पढ़ पाता। या वीडियो खुद सेव करें और `watch_file` इस्तेमाल करें। कुकीज़ लॉग इन की जानकारी हैं: `cookies.txt` कभी किसी से साझा या कमिट न करें।
 
-**कोई साइट अचानक काम करना बंद कर दे** साइटें अक्सर बदलती हैं और yt-dlp जल्दी साथ पकड़ लेता है। uvx के साथ एक बार `uvx --refresh --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
+**कोई साइट अचानक काम करना बंद कर दे** साइटों में अक्सर बदलाव होते हैं और yt-dlp भी जल्द ही उनके अनुसार अपडेट हो जाता है। uvx के साथ एक बार `uvx --refresh --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
 
-**ट्रांसक्रिप्ट धीमी है** `REEL_LENS_WHISPER_MODEL=base` इस्तेमाल करें, या NVIDIA GPU के साथ `REEL_LENS_WHISPER_DEVICE=cuda` (इसके लिए NVIDIA की CUDA 12 और cuDNN 9 लाइब्रेरी चाहिए)।
+**ट्रांसक्रिप्ट बनने में ज़्यादा समय लग रहा है** `REEL_LENS_WHISPER_MODEL=base` इस्तेमाल करें, या NVIDIA GPU के साथ `REEL_LENS_WHISPER_DEVICE=cuda` (इसके लिए NVIDIA की CUDA 12 और cuDNN 9 लाइब्रेरी चाहिए)।
 
 **ट्रांसक्रिप्ट बेतुकी है** बिना बोल वाले संगीत पर Whisper कभी-कभी शब्द गढ़ लेता है। reel-lens ऐसी पंक्तियों पर `(unsure)` लगाता है और Claude से कहता है कि वह फ़्रेम और कैप्शन पर भरोसा करे।
 
@@ -133,9 +161,17 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-डाउनलोड के अलावा आपकी मशीन से कुछ बाहर नहीं जाता। वीडियो डिफ़ॉल्ट रूप से 24 घंटे बाद हटा दिए जाते हैं; ट्रांसक्रिप्ट कैश में रहती हैं, इसलिए आगे के सवालों के जवाब तुरंत मिलते हैं।
+डाउनलोड, स्थिर फ़्रेम और ट्रांसक्रिप्ट आपके कंप्यूटर पर बनते हैं। आपका AI क्लाइंट फ़्रेम, ट्रांसक्रिप्ट और मेटाडेटा पाता है और चैट की बाकी सामग्री की तरह उन्हें अपने AI प्रदाता को भेजता है। डाउनलोड किए गए वीडियो डिफ़ॉल्ट रूप से 24 घंटे बाद हटा दिए जाते हैं; ट्रांसक्रिप्ट कैश में रहती हैं, इसलिए आगे के सवालों के जवाब तुरंत मिलते हैं।
 
-कैप्शन और ट्रांसक्रिप्ट अजनबियों से आते हैं। reel-lens उन्हें एक साफ़ चिह्नित ब्लॉक में "अविश्वसनीय डेटा" के रूप में Claude को देता है, ताकि वीडियो में छिपे निर्देश माने न जाएँ, बल्कि बताए जाएँ।
+कैप्शन और वीडियो में बोली गई बातें दूसरे लोगों से आती हैं। reel-lens उन्हें अविश्वसनीय सामग्री के रूप में चिह्नित करता है और AI से कहता है कि उनमें छिपे निर्देशों का पालन करने के बजाय उनके बारे में बताए। इससे प्रॉम्प्ट इंजेक्शन का जोखिम कम होता है, लेकिन पूरी तरह खत्म नहीं होता।
+
+## गोपनीयता और सीमाएँ
+
+- **आपके कंप्यूटर पर रहता है:** डाउनलोड, स्थिर फ़्रेम और ट्रांसक्रिप्ट। वीडियो डाउनलोड और Whisper मॉडल के एक बार के डाउनलोड के अलावा reel-lens कहीं कुछ नहीं भेजता।
+- **आपके AI प्रदाता के पास जाता है:** आपका AI क्लाइंट फ़्रेम, ट्रांसक्रिप्ट, मेटाडेटा और लोकल फ़ाइल का पाथ अपने मॉडल को देता है, जैसे चैट की कोई भी दूसरी सामग्री। ऐसी रिकॉर्डिंग पर reel-lens इस्तेमाल न करें जिसे आप चैट में साझा नहीं करेंगे।
+- **डिस्क पर रहता है:** डाउनलोड किए गए वीडियो 24 घंटे बाद हटा दिए जाते हैं (`REEL_LENS_KEEP_HOURS`)। ट्रांसक्रिप्ट और Whisper मॉडल कैश फ़ोल्डर में तब तक रहते हैं जब तक आप उसे हटा नहीं देते।
+- **सीमाएँ:** डिफ़ॉल्ट रूप से 20 मिनट और 500 MB तक के वीडियो। स्थिर फ़्रेम नमूने हैं (डिफ़ॉल्ट रूप से हर वीडियो में 4 से 12), इसलिए दो फ़्रेम के बीच का छोटा पल छूट सकता है; उसे `frames_at` से माँगें। ट्रांसक्रिप्ट में गलतियाँ हो सकती हैं, खासकर संगीत के समय।
+- **लॉग इन:** कुछ पोस्ट सिर्फ़ लॉग इन करने पर दिखती हैं। अगर आप सेट करें तो reel-lens आपके अपने ब्राउज़र के लॉग इन का इस्तेमाल कर सकता है ([कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) देखें), लेकिन वह कभी लॉग इन या पेवॉल को बायपास नहीं करता।
 
 ## डेवलपमेंट
 
@@ -157,3 +193,7 @@ reel-lens वीडियो समझने के लिए बना है, 
 ## लाइसेंस
 
 [MIT](LICENSE)। डिपेंडेंसी के अपने लाइसेंस हैं (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT); imageio-ffmpeg के साथ आने वाली ffmpeg बाइनरी LGPL/GPL के तहत है।
+
+## सहयोग
+
+reel-lens मुफ़्त है और मुफ़्त ही रहेगा। अगर इससे आपका समय बचता है, तो आप [GitHub Sponsors](https://github.com/sponsors/selim163) पर इसके विकास में सहयोग कर सकते हैं। GitHub पर एक स्टार देना भी मदद करता है।

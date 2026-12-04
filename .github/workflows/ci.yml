@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: ["**"]
   pull_request:
+  workflow_call: # the release workflow runs all of CI before it publishes
 
 permissions:
   contents: read
@@ -47,3 +49,40 @@ jobs:
         run: python -m pytest -q -m integration -rs
         env:
           REEL_LENS_INTEGRATION: "1"
+
+  package:
+    # Builds what goes to PyPI exactly as the release does, so a broken package shows up in the
+    # pull request, not on release day. The release workflow publishes the "dist" artifact.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Links on the PyPI page point to the released tag; in pull requests to the tested commit.
+      REF: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install build==1.6.1 twine==7.0.0 check-jsonschema==0.40.0
+      - name: Validate server.json against the MCP Registry schema
+        run: check-jsonschema --schemafile "$(jq -r '."$schema"' server.json)" server.json
+      - name: Point README links to GitHub for the PyPI page
+        run: python scripts/pypi_readme.py README.md --ref "$REF"
+      - name: Build sdist and wheel
+        run: |
+          python -m build
+          python -m twine check --strict dist/*
+      - name: Install the wheel in a clean environment and start the server
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/clean/bin/python" scripts/check_dist.py dist ${TAG:+--tag "$TAG"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

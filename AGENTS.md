@@ -20,6 +20,7 @@ A local MCP server (stdio, Python 3.10+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
 | `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
+| `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `README.md`, `README.*.md` | User docs: English is the reference, ten translations follow it; `tests/test_docs.py` checks that they match |
 
 Don't read `uv.lock` (large and generated).
@@ -70,6 +71,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - Claude Desktop on Windows is an MSIX app; Windows redirects AppData writes of its child processes. That is why the cache is `~/.cache/reel-lens`.
 - With device `auto`, CTranslate2 picks an NVIDIA GPU even when the CUDA libraries are missing; `transcribe.py` falls back to the CPU.
 - Over music Whisper invents words; segments below `UNSURE_LOGPROB` are marked `(unsure)`, never dropped.
+- README.md ends with a hidden `<!-- mcp-name: ... -->` line. The MCP Registry looks for it in the PyPI description; keep it.
 - yt-dlp warnings on stderr are normal (missing JavaScript runtime for YouTube, no impersonation target for TikTok).
 
 ## Definition of done

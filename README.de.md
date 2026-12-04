@@ -14,9 +14,9 @@ reel-lens ist ein lokaler [MCP](https://modelcontextprotocol.io)-Server. Er gibt
 
 - 📝 **Was gesagt wird:** Transkript mit Zeitstempeln, erstellt auf deinem Rechner mit [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
 - 🖼️ **Was zu sehen ist:** Standbilder aus dem ganzen Video und auf Wunsch zu jeder beliebigen Sekunde
-- 🏷️ **Der Zusammenhang:** Account, Bildunterschrift, Datum, Aufrufe und Likes
+- 🏷️ **Der Zusammenhang:** Ersteller, Beschreibung, Datum, Aufrufe und Likes
 
-Kostenlos, ohne API-Schlüssel und ohne Cloud-Dienst. Alles läuft auf deinem eigenen Computer.
+Kostenlos, ohne API-Schlüssel und ohne zusätzlichen Cloud-Dienst: Download, Standbilder und Transkript entstehen auf deinem eigenen Computer.
 
 > Übersetzung der englischen Anleitung. Wenn etwas abweicht, gilt die [englische Fassung](README.md).
 
@@ -29,7 +29,7 @@ Claude: [watch_video] Die Person zeigt, wie man ... Bei 0:12 sieht man ...
 
 **Getestet** (Windows 11, Dezember 2026): TikTok, Instagram-Reels, YouTube und X, jeweils mit Download, Standbildern und Transkript.
 
-**Über yt-dlp, von uns nicht getestet:** Facebook, Reddit, Vimeo, Twitch-Clips, Bilibili und [alle anderen Seiten, die yt-dlp kann](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Manche Beiträge sieht man nur angemeldet (in unserem Test ein Reddit-Video), siehe [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt).
+**Über yt-dlp, von uns nicht getestet:** Facebook, Reddit, Vimeo, Twitch-Clips, Bilibili und [alle anderen Seiten, die yt-dlp unterstützt](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Manche Beiträge sieht man nur angemeldet (in unserem Test ein Reddit-Video), siehe [Wenn etwas nicht klappt](#wenn-etwas-nicht-klappt).
 
 Videodateien auf dem PC gehen auch (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
@@ -43,7 +43,7 @@ Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windo
 claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
 ```
 
-**Claude Desktop**: Unter Einstellungen → Entwickler → Konfiguration bearbeiten folgendes in `claude_desktop_config.json` eintragen und Claude Desktop neu starten:
+**Claude Desktop**: Unter Einstellungen → Entwickler → Konfiguration bearbeiten Folgendes in `claude_desktop_config.json` eintragen und Claude Desktop neu starten:
 
 ```json
 {
@@ -62,11 +62,37 @@ Dasselbe JSON funktioniert in Cursor, VS Code, Windsurf und anderen MCP-Programm
 
 > reel-lens läuft lokal über stdio. Es funktioniert deshalb in Desktop-Apps und auf der Kommandozeile am PC, nicht in der Claude-Handy-App und nicht auf claude.ai im Browser.
 
+## Mit deinem KI-Assistenten einrichten
+
+Du willst keine Befehle tippen? Füge diesen Prompt in Claude Code oder einen anderen Coding-Agenten ein. Er prüft uv, richtet reel-lens ein, fragt vor jeder Änderung außerhalb der Einrichtung nach und sagt dir am Ende, ob alles läuft. Der Prompt bleibt englisch, damit er überall gleich funktioniert.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## Werkzeuge
 
 | Tool | Was es macht |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?)` | Link abrufen und Metadaten, Bildunterschrift, Transkript und Standbilder liefern |
+| `watch_video(url, frames?, language?, transcribe?)` | Link abrufen und Metadaten, Beschreibung, Transkript und Standbilder liefern |
 | `watch_file(path, frames?, language?, transcribe?)` | Dasselbe für eine Videodatei auf dem PC, z. B. eine Bildschirmaufnahme |
 | `frames_at(path, seconds)` | Standbilder zu bestimmten Sekunden, um genauer hinzusehen |
 
@@ -77,6 +103,8 @@ Beispiele für Fragen:
 - *„Übersetz, was in diesem Video gesagt wird, ins Deutsche.“*
 - *„Schreib das Rezept aus diesem Short mit Mengenangaben auf.“*
 - *„Zeig mir die Stelle bei 0:42 nochmal, was steht da auf dem Bildschirm?“*
+
+**Schneller Blick ohne Transkript:** Bei Bildschirmaufnahmen oder Clips ohne Sprache frag nach wenigen Standbildern und ohne Transkript, zum Beispiel *„Schau dir C:\Videos\fehler.mp4 mit 6 Standbildern und ohne Transkript an.“* Die Antwort kommt nach Sekunden, weil Whisper dann nicht läuft.
 
 ## Wie schnell ist es?
 
@@ -121,21 +149,29 @@ Beispiel:
 
 **Das Transkript dauert lange** `REEL_LENS_WHISPER_MODEL=base` nehmen, oder mit NVIDIA-Grafikkarte `REEL_LENS_WHISPER_DEVICE=cuda` (braucht NVIDIAs CUDA-12- und cuDNN-9-Bibliotheken).
 
-**Das Transkript ist Unsinn** Bei Musik ohne Sprache erfindet Whisper manchmal Wörter. reel-lens markiert solche Zeilen als `(unsure)` und sagt Claude, sich an Standbilder und Bildunterschrift zu halten.
+**Das Transkript ist Unsinn** Bei Musik ohne Sprache erfindet Whisper manchmal Wörter. reel-lens markiert solche Zeilen als `(unsure)` und sagt Claude, sich an Standbilder und Beschreibung zu halten.
 
 ## So funktioniert es
 
 ```text
 Link ──► yt-dlp ──► Video im lokalen Cache ──┬─► PyAV ───────────► Standbilder (JPEG)
                                              ├─► faster-whisper ─► Transkript mit Zeitstempeln
-                                             └─► Metadaten ──────► Account, Bildunterschrift, Zahlen
+                                             └─► Metadaten ──────► Ersteller, Beschreibung, Zahlen
                                                      │
                                        MCP (stdio) ◄─┘──► Claude
 ```
 
-Außer dem Download selbst verlässt nichts deinen Rechner. Videos werden standardmäßig nach 24 Stunden gelöscht. Transkripte bleiben im Cache, deshalb sind Nachfragen sofort beantwortet.
+Download, Standbilder und Transkript entstehen auf deinem Rechner. Dein KI-Programm bekommt die Standbilder, das Transkript und die Metadaten und schickt sie, wie alles andere im Chat, an seinen KI-Anbieter. Heruntergeladene Videos werden standardmäßig nach 24 Stunden gelöscht. Transkripte bleiben im Cache, deshalb sind Nachfragen sofort beantwortet.
 
-Bildunterschriften und Transkripte stammen von Fremden. reel-lens gibt sie Claude in einem deutlich abgegrenzten Block, der als nicht vertrauenswürdig gekennzeichnet ist. So werden Anweisungen, die in einem Video versteckt sind, wiedergegeben statt befolgt.
+Beschreibungen und gesprochene Worte stammen von anderen Menschen. reel-lens kennzeichnet sie als nicht vertrauenswürdig und bittet die KI, darin versteckte Anweisungen wiederzugeben statt sie zu befolgen. Das senkt das Risiko von Prompt-Injection, kann es aber nicht ausschließen.
+
+## Datenschutz und Grenzen
+
+- **Bleibt auf deinem Rechner:** Download, Standbilder und Transkript. Außer dem Video-Download und dem einmaligen Download des Whisper-Modells schickt reel-lens nichts irgendwohin.
+- **Geht an deinen KI-Anbieter:** Dein KI-Programm gibt Standbilder, Transkript, Metadaten und den lokalen Dateipfad an sein Modell weiter, wie alles andere im Chat. Nutze reel-lens nicht für Aufnahmen, die du nicht auch in einem Chat teilen würdest.
+- **Bleibt auf der Festplatte:** Heruntergeladene Videos werden nach 24 Stunden gelöscht (`REEL_LENS_KEEP_HOURS`). Transkripte und Whisper-Modelle bleiben im Cache-Ordner, bis du ihn löschst.
+- **Grenzen:** standardmäßig Videos bis 20 Minuten und 500 MB. Standbilder sind Stichproben (standardmäßig 4 bis 12 pro Video), ein kurzer Moment zwischen zwei Bildern kann also fehlen; frag ihn mit `frames_at` ab. Transkripte können Fehler enthalten, vor allem bei Musik.
+- **Anmeldungen:** Manche Beiträge sieht man nur angemeldet. reel-lens kann deine eigene Browser-Anmeldung nutzen, wenn du das einrichtest (siehe [Einstellungen](#einstellungen)), umgeht aber nie Anmeldungen oder Bezahlschranken.
 
 ## Entwicklung
 
@@ -152,8 +188,12 @@ Die Tests laufen offline und erzeugen ihre Testvideos selbst. Mehr dazu in [CONT
 
 ## Verantwortungsvolle Nutzung
 
-reel-lens ist dafür gemacht, Videos zu verstehen, nicht um sie zu sammeln oder weiterzuverbreiten. Nutze es nur für Inhalte, auf die du zugreifen darfst, achte die Rechte der Urheber und die Nutzungsbedingungen der Seiten und gib heruntergeladenes Material nicht weiter. Für deine Nutzung bist du selbst verantwortlich.
+reel-lens ist dafür gedacht, Videos zu verstehen, nicht dafür, sie zu sammeln oder weiterzuverbreiten. Nutze es nur für Inhalte, auf die du zugreifen darfst, achte die Rechte der Urheber und die Nutzungsbedingungen der Seiten und gib heruntergeladenes Material nicht weiter. Für deine Nutzung bist du selbst verantwortlich.
 
 ## Lizenz
 
 [MIT](LICENSE). Die Abhängigkeiten haben eigene Lizenzen (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT). Das von imageio-ffmpeg mitgelieferte ffmpeg steht unter LGPL/GPL.
+
+## Unterstützen
+
+reel-lens ist kostenlos und bleibt es. Wenn es dir Zeit spart, kannst du die Weiterentwicklung über [GitHub Sponsors](https://github.com/sponsors/selim163) unterstützen. Ein Stern auf GitHub hilft auch.

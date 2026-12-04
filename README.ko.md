@@ -1,4 +1,4 @@
-![reel-lens: 빛나는 렌즈가 동영상을 정지 이미지, 오디오, 타임스탬프가 있는 자막으로 바꿉니다. Claude가 어떤 동영상이든 보게 하세요: TikTok, Instagram, YouTube, X, 로컬 파일, 무료이며 내 PC에서 실행됩니다.](docs/banner.jpg)
+![reel-lens: 빛나는 렌즈가 동영상을 정지 이미지, 오디오, 타임스탬프가 포함된 전사문으로 바꿉니다. Claude가 어떤 동영상이든 보게 하세요: TikTok, Instagram, YouTube, X, 로컬 파일, 무료이며 내 PC에서 실행됩니다.](docs/banner.jpg)
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · **한국어**
 
@@ -12,11 +12,11 @@
 **TikTok, Instagram 릴스, YouTube 동영상, X 게시물 링크를 붙여 넣고 Claude에게 물어보세요.**
 reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하는 로컬 [MCP](https://modelcontextprotocol.io) 서버입니다:
 
-- 📝 **말하는 내용:** 타임스탬프가 있는 자막. 내 컴퓨터에서 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 만듭니다
-- 🖼️ **보이는 내용:** 동영상 전체에서 뽑은 정지 이미지, 그리고 원하는 어느 순간이든
+- 📝 **말하는 내용:** 타임스탬프가 포함된 전사문. 내 컴퓨터에서 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 만듭니다
+- 🖼️ **보이는 내용:** 동영상 전체에서 추출한 정지 이미지와 원하는 시점의 정지 이미지
 - 🏷️ **맥락:** 작성자, 캡션, 날짜, 조회수, 좋아요 수
 
-무료이고, API 키도 클라우드 서비스도 필요 없습니다. 모든 것이 내 컴퓨터에서 실행됩니다.
+무료이고, API 키도 별도의 클라우드 서비스도 필요 없습니다. 다운로드, 정지 이미지 추출, 전사가 모두 내 컴퓨터에서 이루어집니다.
 
 > 이 문서는 영어 README의 번역입니다. 내용이 다를 경우 [영어 원문](README.md)이 우선합니다.
 
@@ -27,7 +27,7 @@ Claude: [watch_video] 작성자는 ... 방법을 보여 줍니다. 0:12에서 ..
 
 ## 지원 사이트
 
-**테스트 완료** (Windows 11, 2026년 12월): TikTok, Instagram 릴스, YouTube, X. 각각 다운로드, 정지 이미지, 자막을 확인했습니다.
+**테스트 완료** (Windows 11, 2026년 12월): TikTok, Instagram 릴스, YouTube, X. 각각 다운로드, 정지 이미지, 전사문을 확인했습니다.
 
 **yt-dlp를 통해 지원, 직접 테스트하지 않음:** Facebook, Reddit, Vimeo, Twitch 클립, Bilibili, 그리고 [yt-dlp가 지원하는 다른 모든 사이트](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). 일부 게시물은 로그인해야 볼 수 있습니다(테스트에서는 Reddit 동영상이 그랬습니다). [문제 해결](#문제-해결)을 참고하세요.
 
@@ -58,31 +58,59 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 
 Claude Desktop이 `uvx`를 찾지 못하면 전체 경로를 적으세요(Windows: `C:\\Users\\<사용자 이름>\\.local\\bin\\uvx.exe`).
 
-같은 JSON이 Cursor, VS Code, Windsurf 및 다른 MCP 클라이언트에서도 작동합니다. 처음 시작할 때는 uv가 모든 것을 설치하느라 1분 정도 걸립니다. 첫 자막을 만들 때 Whisper 모델을 한 번 내려받습니다(`small`: 약 480 MB). 연결이 멈추면 멈춘 지점부터 다시 내려받습니다.
+같은 JSON이 Cursor, VS Code, Windsurf 및 다른 MCP 클라이언트에서도 작동합니다. 처음 시작할 때는 uv가 모든 것을 설치하느라 1분 정도 걸립니다. 처음 전사할 때 Whisper 모델을 한 번 내려받습니다(`small`: 약 480 MB). 연결이 멈추면 멈춘 지점부터 다시 내려받습니다.
 
 > reel-lens는 로컬(stdio) 서버입니다. 내 컴퓨터의 데스크톱 앱과 명령줄에서 작동하며, Claude 모바일 앱이나 브라우저의 claude.ai에서는 작동하지 않습니다.
+
+## AI 어시스턴트로 설치하기
+
+명령어를 직접 입력하고 싶지 않나요? 이 프롬프트를 Claude Code나 다른 코딩 에이전트에 붙여 넣으세요. uv를 확인하고 reel-lens를 설정하며, 설치 외의 변경을 하기 전에는 먼저 묻고, 마지막에 모두 잘 작동하는지 알려 줍니다. 어디서나 똑같이 작동하도록 프롬프트는 영어로 두었습니다.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
 
 ## 도구
 
 | 도구 | 하는 일 |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?)` | 링크를 열어 메타데이터, 캡션, 자막, 정지 이미지를 반환 |
+| `watch_video(url, frames?, language?, transcribe?)` | 링크를 열어 메타데이터, 캡션, 전사문, 정지 이미지를 반환 |
 | `watch_file(path, frames?, language?, transcribe?)` | 내 컴퓨터의 동영상 파일(예: 화면 녹화)에 대해 같은 일을 수행 |
 | `frames_at(path, seconds)` | 정확한 순간의 정지 이미지로 무언가를 자세히 보기 |
 
 질문 예시:
 
 - *"이 TikTok을 요약하고 나온 제품을 모두 나열해 줘."*
-- *"이 릴스의 주장이 사실이야? 자막을 확인해 줘."*
+- *"이 릴스의 주장이 사실이야? 전사문을 확인해 줘."*
 - *"이 동영상에서 하는 말을 한국어로 번역해 줘."*
 - *"이 Short에 나온 레시피를 분량과 함께 적어 줘."*
 - *"0:42 장면을 다시 보여 줘. 화면에 뭐라고 쓰여 있어?"*
+
+**전사 없이 빠르게 보기:** 화면 녹화나 말소리가 없는 영상은 정지 이미지 몇 장만, 전사 없이 요청하세요. 예: *"C:\Videos\bug.mp4를 정지 이미지 6장으로, 전사 없이 봐 줘."* Whisper가 실행되지 않으므로 몇 초 만에 답이 옵니다.
 
 ## 얼마나 빠른가요?
 
 Windows 11 PC 한 대에서, CPU만 사용하고 기본 모델 `small`로 측정했습니다:
 
-| 동영상 | 다운로드 | 자막 |
+| 동영상 | 다운로드 | 전사 |
 |---|---|---|
 | 16초짜리 Instagram 릴스 | 3–5초 | 4초 |
 | 41초짜리 X 동영상 | 2–4초 | 4초 |
@@ -105,7 +133,7 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다.
 | `REEL_LENS_MAX_MINUTES` | `20` | 이보다 긴 동영상은 거부 |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | 이보다 큰 파일은 내려받지 않음 |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | 정지 이미지 긴 변의 픽셀 수 |
-| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | 동영상, 자막, 모델을 저장하는 위치(Windows: `%USERPROFILE%\.cache\reel-lens`) |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | 동영상, 전사문, 모델을 저장하는 위치(Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 예시:
 
@@ -119,23 +147,31 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다.
 
 **사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --refresh --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
 
-**자막 생성이 느릴 때** `REEL_LENS_WHISPER_MODEL=base`를 쓰거나, NVIDIA GPU에서 `REEL_LENS_WHISPER_DEVICE=cuda`를 쓰세요(NVIDIA의 CUDA 12와 cuDNN 9 라이브러리 필요).
+**전사가 느릴 때** `REEL_LENS_WHISPER_MODEL=base`를 쓰거나, NVIDIA GPU에서 `REEL_LENS_WHISPER_DEVICE=cuda`를 쓰세요(NVIDIA의 CUDA 12와 cuDNN 9 라이브러리 필요).
 
-**자막이 엉터리일 때** 말소리 없이 음악만 있으면 Whisper가 가끔 없는 말을 지어냅니다. reel-lens는 그런 줄에 `(unsure)` 표시를 하고, 정지 이미지와 캡션을 믿으라고 Claude에게 알려 줍니다.
+**전사문이 엉터리일 때** 말소리 없이 음악만 있으면 Whisper가 가끔 없는 말을 지어냅니다. reel-lens는 그런 줄에 `(unsure)` 표시를 하고, 정지 이미지와 캡션을 믿으라고 Claude에게 알려 줍니다.
 
 ## 작동 방식
 
 ```text
 링크 ──► yt-dlp ──► 로컬 캐시의 동영상 ──┬─► PyAV ───────────► 정지 이미지(JPEG)
-                                         ├─► faster-whisper ─► 타임스탬프가 있는 자막
+                                         ├─► faster-whisper ─► 타임스탬프가 포함된 전사문
                                          └─► 메타데이터 ─────► 작성자, 캡션, 통계
                                                  │
                                    MCP (stdio) ◄─┘──► Claude
 ```
 
-다운로드 자체를 빼면 내 컴퓨터 밖으로 나가는 것은 없습니다. 동영상은 기본적으로 24시간 뒤 삭제되고, 자막은 캐시에 남아 이어지는 질문에 바로 답할 수 있습니다.
+다운로드, 정지 이미지 추출, 전사는 내 컴퓨터에서 이루어집니다. AI 클라이언트는 정지 이미지, 전사문, 메타데이터를 받아 채팅의 다른 내용과 마찬가지로 AI 제공업체에 보냅니다. 내려받은 동영상은 기본적으로 24시간 뒤 삭제되고, 전사문은 캐시에 남아 이어지는 질문에 바로 답할 수 있습니다.
 
-캡션과 자막은 낯선 사람이 쓴 것입니다. reel-lens는 이를 "신뢰할 수 없는 데이터"로 분명히 표시한 블록에 넣어 Claude에게 전달하므로, 동영상에 숨겨진 지시는 실행되지 않고 내용으로만 전달됩니다.
+캡션과 전사문의 내용은 제3자에게서 비롯된 정보입니다. reel-lens는 이를 신뢰할 수 없는 콘텐츠로 표시하고, 그 안에 숨겨진 지시를 따르지 말고 보고하라고 AI에게 요청합니다. 이렇게 하면 프롬프트 인젝션 위험이 줄어들지만 완전히 막을 수는 없습니다.
+
+## 개인정보와 제한 사항
+
+- **내 컴퓨터에 남는 것:** 다운로드, 정지 이미지 추출, 전사. 동영상 다운로드와 Whisper 모델의 최초 1회 다운로드를 제외하면 reel-lens는 아무것도 어디로도 보내지 않습니다.
+- **AI 제공업체로 가는 것:** AI 클라이언트는 정지 이미지, 전사문, 메타데이터, 로컬 파일 경로를 채팅의 다른 내용과 마찬가지로 모델에 전달합니다. 채팅에서 공유하지 않을 녹화물에는 reel-lens를 쓰지 마세요.
+- **디스크에 남는 것:** 내려받은 동영상은 24시간 뒤 삭제됩니다(`REEL_LENS_KEEP_HOURS`). 전사문과 Whisper 모델은 캐시 폴더를 지울 때까지 남아 있습니다.
+- **제한:** 기본적으로 20분, 500 MB 이하의 동영상만 처리합니다. 정지 이미지는 표본(기본적으로 동영상당 4~12장)이므로 두 이미지 사이의 짧은 순간은 빠질 수 있습니다. 그럴 때는 `frames_at`으로 요청하세요. 전사문에는 특히 음악이 나올 때 오류가 있을 수 있습니다.
+- **로그인:** 일부 게시물은 로그인해야 볼 수 있습니다. 설정하면 reel-lens는 브라우저에 로그인된 내 계정을 사용할 수 있지만([설정](#설정) 참고), 로그인이나 유료 장벽을 우회하지는 않습니다.
 
 ## 개발
 
@@ -148,7 +184,7 @@ uv run --extra dev pytest -q
 
 테스트는 오프라인으로 실행되며 테스트용 영상도 스스로 만듭니다. 자세한 내용은 [CONTRIBUTING.md](CONTRIBUTING.md)(영어)를 보세요. 풀 리퀘스트를 환영합니다!
 
-**AI 어시스턴트와 함께 돕고 싶나요?** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant)에서 돕는 방법(문제 보고, 내 컴퓨터에서 테스트, 작은 수정, 새 기능)을 고를 수 있고, 방법마다 바로 쓸 수 있는 프롬프트가 있습니다. [AGENTS.md](AGENTS.md)는 어떤 AI 코딩 어시스턴트든 이 저장소에 맞게 준비시켜 줍니다.
+**AI 어시스턴트와 함께 돕고 싶나요?** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant)에서 돕는 방법(문제 보고, 내 컴퓨터에서 테스트, 작은 수정, 새 기능)을 고를 수 있고, 방법마다 바로 쓸 수 있는 프롬프트가 있습니다. [AGENTS.md](AGENTS.md)에는 AI 코딩 어시스턴트가 이 저장소에서 작업하는 데 필요한 지침이 담겨 있습니다.
 
 ## 책임 있는 사용
 
@@ -157,3 +193,7 @@ reel-lens는 동영상을 이해하기 위한 도구이지, 수집하거나 재�
 ## 라이선스
 
 [MIT](LICENSE). 의존성마다 고유한 라이선스가 있습니다(yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT). imageio-ffmpeg에 포함된 ffmpeg 바이너리는 LGPL/GPL입니다.
+
+## 후원
+
+reel-lens는 무료이며 앞으로도 무료입니다. 시간을 아껴 주었다면 [GitHub Sponsors](https://github.com/sponsors/selim163)에서 개발을 후원할 수 있습니다. GitHub에서 별을 눌러 주는 것도 큰 도움이 됩니다.
