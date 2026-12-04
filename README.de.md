@@ -14,7 +14,7 @@
 reel-lens ist ein lokaler [MCP](https://modelcontextprotocol.io)-Server. Er gibt Claude alles, was es braucht, um ein Video zu verstehen:
 
 - 📝 **Was gesagt wird:** Transkript mit Zeitstempeln, erstellt auf deinem Rechner mit [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **Was zu sehen ist:** Standbilder aus dem ganzen Video und auf Wunsch zu jeder beliebigen Sekunde
+- 🖼️ **Was zu sehen ist:** ein Standbild pro Szene aus dem ganzen Video und auf Wunsch zu jeder beliebigen Sekunde
 - 🏷️ **Der Zusammenhang:** Ersteller, Beschreibung, Datum, Aufrufe und Likes
 
 Kostenlos, ohne API-Schlüssel und ohne zusätzlichen Cloud-Dienst: Download, Standbilder und Transkript entstehen auf deinem eigenen Computer.
@@ -93,8 +93,8 @@ Work step by step and tell me in plain words what you are doing:
 
 | Tool | Was es macht |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?)` | Link abrufen und Metadaten, Beschreibung, Transkript und Standbilder liefern |
-| `watch_file(path, frames?, language?, transcribe?)` | Dasselbe für eine Videodatei auf dem PC, z. B. eine Bildschirmaufnahme |
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Link abrufen und Metadaten, Beschreibung, Transkript und Standbilder liefern |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Dasselbe für eine Videodatei auf dem PC, z. B. eine Bildschirmaufnahme |
 | `frames_at(path, seconds, crop?)` | Standbilder zu bestimmten Sekunden, um genauer hinzusehen; `crop` vergrößert einen Bildausschnitt, z. B. um eine kleine Fehlermeldung zu lesen |
 
 Beispiele für Fragen:
@@ -173,7 +173,7 @@ Beschreibungen und gesprochene Worte stammen von anderen Menschen. reel-lens ken
 - **Bleibt auf deinem Rechner:** Download, Standbilder und Transkript. Außer dem Video-Download und dem einmaligen Download des Whisper-Modells schickt reel-lens nichts irgendwohin.
 - **Geht an deinen KI-Anbieter:** Dein KI-Programm gibt Standbilder, Transkript, Metadaten und den lokalen Dateipfad an sein Modell weiter, wie alles andere im Chat. Nutze reel-lens nicht für Aufnahmen, die du nicht auch in einem Chat teilen würdest.
 - **Bleibt auf der Festplatte:** Heruntergeladene Videos werden nach 24 Stunden gelöscht (`REEL_LENS_KEEP_HOURS`). Transkripte und Whisper-Modelle bleiben im Cache-Ordner, bis du ihn löschst.
-- **Grenzen:** standardmäßig Videos bis 20 Minuten und 500 MB. Standbilder sind Stichproben (standardmäßig 4 bis 12 pro Video), ein kurzer Moment zwischen zwei Bildern kann also fehlen; frag ihn mit `frames_at` ab. Transkripte können Fehler enthalten, vor allem bei Musik.
+- **Grenzen:** standardmäßig Videos bis 20 Minuten und 500 MB. Standbilder werden dort gewählt, wo sich das Bild ändert, fast gleiche Momente fallen weg (standardmäßig höchstens 4 bis 12 pro Video; wer lieber gleichmäßig verteilte Bilder möchte, fragt danach). Ein kurzer Moment kann trotzdem fehlen; frag ihn mit `frames_at` ab. Transkripte können Fehler enthalten, vor allem bei Musik.
 - **Anmeldungen:** Manche Beiträge sieht man nur angemeldet. reel-lens kann deine eigene Browser-Anmeldung nutzen, wenn du das einrichtest (siehe [Einstellungen](#einstellungen)), umgeht aber nie Anmeldungen oder Bezahlschranken.
 
 ## Entwicklung

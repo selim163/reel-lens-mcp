@@ -14,7 +14,7 @@
 reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为 Claude 提供理解视频所需的一切：
 
 - 📝 **说了什么：** 带时间戳的文字稿，在你的电脑上用 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 生成
-- 🖼️ **画面内容：** 覆盖整个视频的静态画面，也可以截取你指定的任意时刻
+- 🖼️ **画面内容：** 整个视频中每个场景一张静态画面，也可以截取你指定的任意时刻
 - 🏷️ **背景信息：** 作者、说明文字、日期、播放量和点赞数
 
 免费，无需 API 密钥，也不需要额外的云服务：下载、截取画面和生成文字稿都在你自己的电脑上完成。
@@ -93,8 +93,8 @@ Work step by step and tell me in plain words what you are doing:
 
 | 工具 | 作用 |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?)` | 打开链接，返回元数据、说明文字、文字稿和静态画面 |
-| `watch_file(path, frames?, language?, transcribe?)` | 对你电脑上的视频文件做同样的事，例如屏幕录像 |
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | 打开链接，返回元数据、说明文字、文字稿和静态画面 |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | 对你电脑上的视频文件做同样的事，例如屏幕录像 |
 | `frames_at(path, seconds, crop?)` | 获取指定时刻的静态画面，用来仔细查看细节；`crop` 可放大画面的一部分，例如用来看清很小的错误提示 |
 
 提问示例：
@@ -173,7 +173,7 @@ Work step by step and tell me in plain words what you are doing:
 - **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频和一次性下载 Whisper 模型之外，reel-lens 不会向任何地方发送数据。
 - **会发给你的 AI 服务商的：** 你的 AI 客户端会把画面、文字稿、元数据和本地文件路径交给它的模型，就像聊天中的其他内容一样。不要用 reel-lens 处理你不愿在聊天中分享的录像。
 - **留在磁盘上的：** 下载的视频在 24 小时后删除（`REEL_LENS_KEEP_HOURS`）。文字稿和 Whisper 模型会一直保存在缓存文件夹中，直到你删除它。
-- **限制：** 默认只处理 20 分钟、500 MB 以内的视频。静态画面是抽样（默认每个视频 4 到 12 张），两张画面之间的短暂瞬间可能会漏掉；可以用 `frames_at` 指定时刻查看。文字稿可能有错，尤其是在有音乐的时候。
+- **限制：** 默认只处理 20 分钟、500 MB 以内的视频。静态画面选在画面发生变化的地方，几乎相同的瞬间会被省略（默认每个视频最多 4 到 12 张；如果想要等间隔的画面，直接说一声即可）。短暂的瞬间仍可能漏掉；可以用 `frames_at` 指定时刻查看。文字稿可能有错，尤其是在有音乐的时候。
 - **登录：** 有些帖子需要登录才能查看。如果你进行设置，reel-lens 可以使用你自己浏览器里的登录状态（见[配置](#配置)），但它绝不会绕过登录或付费墙。
 
 ## 开发

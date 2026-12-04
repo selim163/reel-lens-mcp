@@ -183,6 +183,8 @@ def test_prompt_without_path_asks_for_it():
 def test_prompt_tells_the_model_how_to_look_and_what_to_hide():
     text = bug_report_prompt("rec.mp4")
     assert "watch_file" in text and "frames_at" in text
+    # Steps to reproduce need the pointer between screen changes, which scene selection leaves out.
+    assert "frames=24 and scenes=false" in text
     assert "crop" in text and "[0.5, 0.5, 1, 1]" in text
     assert "[unreadable]" in text
     assert "[redacted]" in text and "passwords" in text

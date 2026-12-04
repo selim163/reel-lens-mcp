@@ -14,7 +14,7 @@
 reel-lens est un serveur [MCP](https://modelcontextprotocol.io) local qui donne à Claude ce dont il a besoin pour comprendre une vidéo :
 
 - 📝 **Ce qui est dit :** une transcription horodatée, créée sur votre machine avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **Ce qui est montré :** des images fixes de toute la vidéo, et de n'importe quel moment sur demande
+- 🖼️ **Ce qui est montré :** une image fixe par scène sur toute la vidéo, et n'importe quel moment sur demande
 - 🏷️ **Le contexte :** auteur, légende, date, vues et « j'aime »
 
 Gratuit, sans clé d'API ni service cloud supplémentaire : le téléchargement, les images fixes et la transcription se font sur votre propre ordinateur.
@@ -93,8 +93,8 @@ Work step by step and tell me in plain words what you are doing:
 
 | Outil | Ce qu'il fait |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?)` | Ouvre un lien et renvoie métadonnées, légende, transcription et images fixes |
-| `watch_file(path, frames?, language?, transcribe?)` | La même chose pour un fichier vidéo sur votre ordinateur, p. ex. un enregistrement d'écran |
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Ouvre un lien et renvoie métadonnées, légende, transcription et images fixes |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | La même chose pour un fichier vidéo sur votre ordinateur, p. ex. un enregistrement d'écran |
 | `frames_at(path, seconds, crop?)` | Images fixes à des moments précis, pour regarder quelque chose de plus près ; `crop` agrandit une partie de l'image, p. ex. pour lire un petit message d'erreur |
 
 Idées de demandes :
@@ -173,7 +173,7 @@ Les légendes et les paroles d'une vidéo viennent d'autres personnes. reel-lens
 - **Reste sur votre ordinateur :** le téléchargement, les images fixes et la transcription. À part le téléchargement de la vidéo et un téléchargement unique du modèle Whisper, reel-lens n'envoie rien nulle part.
 - **Part chez votre fournisseur d'IA :** votre client IA transmet les images, la transcription, les métadonnées et le chemin du fichier local à son modèle, comme tout autre contenu de la conversation. N'utilisez pas reel-lens avec des enregistrements que vous ne partageriez pas dans une conversation.
 - **Reste sur le disque :** les vidéos téléchargées sont supprimées au bout de 24 heures (`REEL_LENS_KEEP_HOURS`). Les transcriptions et les modèles Whisper restent dans le dossier de cache jusqu'à ce que vous le supprimiez.
-- **Limites :** par défaut, vidéos jusqu'à 20 minutes et 500 Mo. Les images fixes sont des échantillons (par défaut 4 à 12 par vidéo) : un court moment entre deux images peut donc manquer ; demandez-le avec `frames_at`. Les transcriptions peuvent contenir des erreurs, surtout sur de la musique.
+- **Limites :** par défaut, vidéos jusqu'à 20 minutes et 500 Mo. Les images fixes sont choisies là où l'image change, et les moments presque identiques sont omis (par défaut 4 à 12 images au maximum par vidéo ; demandez des images réparties uniformément si vous préférez). Un court moment peut tout de même manquer ; demandez-le avec `frames_at`. Les transcriptions peuvent contenir des erreurs, surtout sur de la musique.
 - **Connexions :** certains posts ne sont visibles qu'une fois connecté. reel-lens peut utiliser votre propre connexion du navigateur si vous la configurez (voir [Configuration](#configuration)), mais il ne contourne jamais les connexions ni les paywalls.
 
 ## Développement

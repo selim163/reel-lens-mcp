@@ -19,9 +19,10 @@ EXPECTED_HELP = "Optional: what should have happened instead."
 _STEPS = """\
 Work in this order:
 
-1. Call watch_file with the path above and frames=24 to see the whole recording (for a recording shorter \
-than 12 seconds, two frames per second are enough). If someone speaks in it, the transcript tells you \
-what they do and what they expected.
+1. Call watch_file with the path above, frames=24 and scenes=false to see the whole recording at even \
+intervals, including where the mouse pointer goes (for a recording shorter than 12 seconds, two frames \
+per second are enough). If someone speaks in it, the transcript tells you what they do and what they \
+expected.
 2. Find the moments that matter: every action (click, typing, scrolling, switching windows or pages) \
 and the moment the problem shows. Look closer with frames_at, e.g. one frame every 0.5 seconds \
 around the problem.

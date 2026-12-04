@@ -26,6 +26,14 @@ def timestamp(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
 
 
+def moments(seconds: list[float]) -> list[str]:
+    """Timestamps for a list of frames, with tenths of a second when whole seconds would repeat."""
+    labels = [timestamp(t) for t in seconds]
+    if len(set(labels)) == len(labels):
+        return labels
+    return [f"{timestamp(t)}.{int(max(t, 0) * 10) % 10}" for t in seconds]
+
+
 def _date(raw: str | None) -> str | None:
     if raw and len(raw) == 8 and raw.isdigit():
         return f"{raw[:4]}-{raw[4:6]}-{raw[6:]}"
@@ -41,6 +49,7 @@ def render(
     transcript: Transcript | None = None,
     transcript_note: str | None = None,
     local_path: str | None = None,
+    frames_note: str | None = None,
 ) -> str:
     lines = [f"Source: {source}"]
     if meta:
@@ -120,9 +129,12 @@ def render(
     lines.append("")
     if frames:
         lines.append(
-            f"{len(frames)} still frames follow, at "
-            + ", ".join(timestamp(f.seconds) for f in frames)
-            + ". Use frames_at with the local file for other moments."
+            ("1 still frame follows" if len(frames) == 1 else f"{len(frames)} still frames follow")
+            + ", at "
+            + ", ".join(moments([f.seconds for f in frames]))
+            + "."
+            + (f" {frames_note}" if frames_note else "")
+            + " Use frames_at with the local file for other moments."
         )
     else:
         lines.append("No still frames (the file has no video track).")

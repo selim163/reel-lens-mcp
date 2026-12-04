@@ -2,7 +2,7 @@ from pathlib import Path
 
 from reel_lens.download import VideoMeta
 from reel_lens.frames import Frame, MediaInfo
-from reel_lens.report import CAPTION_LIMIT, render, timestamp
+from reel_lens.report import CAPTION_LIMIT, moments, render, timestamp
 from reel_lens.transcribe import Segment, Transcript
 
 
@@ -11,6 +11,12 @@ def test_timestamp():
     assert timestamp(65.9) == "1:05"
     assert timestamp(3725) == "1:02:05"
     assert timestamp(-3) == "0:00"
+
+
+def test_moments_show_tenths_only_when_seconds_repeat():
+    assert moments([1.0, 5.5, 62.0]) == ["0:01", "0:05", "1:02"]
+    assert moments([0.12, 0.38, 1.0]) == ["0:00.1", "0:00.3", "0:01.0"]
+    assert moments([]) == []
 
 
 def test_render_full_report():

@@ -14,7 +14,7 @@
 reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Claude what it needs to understand a video:
 
 - 📝 **What is said:** a timestamped transcript, made on your machine with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **What is shown:** still frames across the whole video, plus any moment you ask for
+- 🖼️ **What is shown:** one still frame per scene across the whole video, plus any moment you ask for
 - 🏷️ **The context:** creator, caption, date, views and likes
 
 Free, no API keys, no extra cloud service: downloading, still frames and transcription run on your own computer.
@@ -91,8 +91,8 @@ Work step by step and tell me in plain words what you are doing:
 
 | Tool | What it does |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?)` | Fetch a link and return metadata, caption, transcript and still frames |
-| `watch_file(path, frames?, language?, transcribe?)` | The same for a video file on your computer, e.g. a screen recording |
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Fetch a link and return metadata, caption, transcript and still frames |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | The same for a video file on your computer, e.g. a screen recording |
 | `frames_at(path, seconds, crop?)` | Still frames at exact moments, to look closer at something; `crop` zooms into part of the picture, e.g. to read a small error message |
 
 Ideas for prompts:
@@ -171,7 +171,7 @@ Captions and spoken words come from other people. reel-lens marks them as untrus
 - **Stays on your computer:** downloading, still frames and transcription. Apart from the video download and a one-time download of the Whisper model, reel-lens sends nothing anywhere.
 - **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
 - **Stays on disk:** downloaded videos are deleted after 24 hours (`REEL_LENS_KEEP_HOURS`). Transcripts and Whisper models stay in the cache folder until you delete it.
-- **Limits:** videos up to 20 minutes and 500 MB by default. Still frames are samples (by default 4 to 12 per video), so a short moment between two frames can be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music.
+- **Limits:** videos up to 20 minutes and 500 MB by default. Still frames are picked where the picture changes and near-identical moments are left out (by default at most 4 to 12 per video; ask for evenly spaced frames if you prefer them). A short moment can still be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music.
 - **Logins:** some posts can only be seen when logged in. reel-lens can use your own browser login if you set it up (see [Configuration](#configuration)), but it never gets around logins or paywalls.
 
 ## Development
