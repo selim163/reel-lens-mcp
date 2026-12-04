@@ -16,7 +16,7 @@ O reel-lens é um servidor [MCP](https://modelcontextprotocol.io) local que dá 
 - 🖼️ **O que aparece:** quadros do vídeo inteiro e de qualquer momento que você pedir
 - 🏷️ **O contexto:** autor, legenda, data, visualizações e curtidas
 
-Grátis, sem chave de API e sem serviço em nuvem. Tudo roda no seu próprio computador.
+Grátis, sem chave de API e sem serviço em nuvem extra: o download, os quadros e a transcrição acontecem no seu próprio computador.
 
 > Esta é uma tradução do README em inglês. Se algo divergir, vale a [versão em inglês](README.md).
 
@@ -62,6 +62,32 @@ O mesmo JSON funciona no Cursor, VS Code, Windsurf e em outros clientes MCP. A p
 
 > O reel-lens é um servidor local (stdio): funciona em apps de desktop e na linha de comando do seu computador, não no app do Claude para celular nem no claude.ai pelo navegador.
 
+## Instale com o seu assistente de IA
+
+Prefere não digitar comandos? Cole este prompt no Claude Code ou em outro agente de programação. Ele verifica o uv, configura o reel-lens, pergunta antes de mudar qualquer coisa fora da instalação e diz no final se tudo funciona. O prompt fica em inglês para funcionar igual em qualquer lugar.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## Ferramentas
 
 | Ferramenta | O que faz |
@@ -78,6 +104,8 @@ Ideias de pedidos:
 - *"Anote a receita deste Short com as quantidades."*
 - *"Mostre de novo o momento 0:42, o que está escrito na tela?"*
 
+**Olhada rápida sem transcrição:** para gravações de tela ou clipes sem fala, peça poucos quadros e nenhuma transcrição, por exemplo *"Veja C:\Videos\erro.mp4 com 6 quadros e sem transcrição."* A resposta vem em segundos porque o Whisper não roda.
+
 ## Qual é a velocidade?
 
 Medido em um PC com Windows 11, só com a CPU, com o modelo padrão `small`:
@@ -88,7 +116,7 @@ Medido em um PC com Windows 11, só com a CPU, com o modelo padrão `small`:
 | Vídeo do X de 41 s | 2–4 s | 4 s |
 | Vídeo do YouTube de 9:38 min (1080p) | 51 s | 130 s |
 
-Com uma fala de teste em alemão gerada por computador (53 s, uma vez limpa e outra com muito ruído), o `small` errou 0 % e 4 % das palavras, o `medium` 1 % e 3 %. O `medium` levou 2,5 vezes mais tempo e tem 1,5 GB para baixar em vez de 480 MB. Por isso o `small` é o padrão. Experimente o `medium` para sotaques, fala rápida ou áudio com ruído.
+Com uma fala de teste em alemão gerada por computador (53 s, uma vez limpa e outra com muito ruído), o `small` errou 0 % e 4 % das palavras, o `medium` 1 % e 3 %. O `medium` levou 2,5 vezes o tempo do `small` e exige um download de 1,5 GB em vez de 480 MB. Por isso o `small` é o padrão. Experimente o `medium` para dialetos, fala rápida ou áudio com ruído.
 
 ## Configuração
 
@@ -133,9 +161,17 @@ link ──► yt-dlp ──► vídeo no cache local ──┬─► PyAV ─�
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Nada sai do seu computador além do próprio download. Por padrão, os vídeos são apagados depois de 24 horas; as transcrições ficam em cache, então perguntas seguintes têm resposta imediata.
+O download, os quadros e a transcrição acontecem no seu computador. O seu cliente de IA recebe os quadros, a transcrição e os metadados e os envia ao provedor de IA dele, como todo o resto do chat. Por padrão, os vídeos baixados são apagados depois de 24 horas; as transcrições ficam em cache, então perguntas seguintes têm resposta imediata.
 
-Legendas e transcrições vêm de desconhecidos. O reel-lens as entrega ao Claude dentro de um bloco claramente marcado como dados não confiáveis, para que instruções escondidas em um vídeo sejam relatadas em vez de seguidas.
+As legendas e o que é dito no vídeo vêm de outras pessoas. O reel-lens marca esse conteúdo como não confiável e pede à IA que relate instruções escondidas nele em vez de segui-las. Isso reduz o risco de injeção de prompt, mas não pode eliminá-lo.
+
+## Privacidade e limites
+
+- **Fica no seu computador:** o download, os quadros e a transcrição. Além do download do vídeo e de um único download do modelo do Whisper, o reel-lens não envia nada para lugar nenhum.
+- **Vai para o seu provedor de IA:** o seu cliente de IA repassa os quadros, a transcrição, os metadados e o caminho do arquivo local ao modelo dele, como qualquer outro conteúdo do chat. Não use o reel-lens com gravações que você não compartilharia em um chat.
+- **Fica no disco:** vídeos baixados são apagados depois de 24 horas (`REEL_LENS_KEEP_HOURS`). Transcrições e modelos do Whisper ficam na pasta de cache até você apagá-la.
+- **Limites:** por padrão, vídeos de até 20 minutos e 500 MB. Os quadros são amostras (por padrão, de 4 a 12 por vídeo), então um momento curto entre dois quadros pode ficar de fora; peça por ele com `frames_at`. Transcrições podem ter erros, principalmente com música.
+- **Logins:** alguns posts só aparecem para quem está logado. O reel-lens pode usar o seu próprio login do navegador se você configurar isso (veja [Configuração](#configuração)), mas nunca contorna logins ou paywalls.
 
 ## Desenvolvimento
 
@@ -157,3 +193,7 @@ O reel-lens foi feito para entender vídeos, não para colecioná-los nem redist
 ## Licença
 
 [MIT](LICENSE). As dependências têm licenças próprias (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT); o binário do ffmpeg incluído pelo imageio-ffmpeg é LGPL/GPL.
+
+## Apoie
+
+O reel-lens é gratuito e vai continuar assim. Se ele economiza o seu tempo, você pode apoiar o desenvolvimento pelo [GitHub Sponsors](https://github.com/sponsors/selim163). Uma estrela no GitHub também ajuda.

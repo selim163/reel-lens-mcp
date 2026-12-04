@@ -16,7 +16,7 @@ reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为
 - 🖼️ **画面内容：** 覆盖整个视频的静态画面，也可以截取你指定的任意时刻
 - 🏷️ **背景信息：** 作者、说明文字、日期、播放量和点赞数
 
-免费，无需 API 密钥，不依赖云服务。一切都在你自己的电脑上运行。
+免费，无需 API 密钥，也不需要额外的云服务：下载、截取画面和生成文字稿都在你自己的电脑上完成。
 
 > 本文是英文 README 的翻译。如有出入，以[英文版](README.md)为准。
 
@@ -62,6 +62,32 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 
 > reel-lens 是本地（stdio）服务器：它可以在你电脑上的桌面应用和命令行中使用，不能在 Claude 手机应用或浏览器中的 claude.ai 上使用。
 
+## 让 AI 助手帮你安装
+
+不想自己输入命令？把下面的提示词粘贴到 Claude Code 或其他编程助手中。它会检查 uv、安装 reel-lens，在修改安装以外的任何内容之前先征求你的同意，最后告诉你是否一切正常。提示词保留英文，以便在任何地方都能同样使用。
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## 工具
 
 | 工具 | 作用 |
@@ -77,6 +103,8 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 - *“把这个视频里说的话翻译成中文。”*
 - *“把这个 Short 里的菜谱连同用量写下来。”*
 - *“再给我看一下 0:42 那一刻，屏幕上写的是什么？”*
+
+**不生成文字稿的快速查看：** 对于屏幕录像或没有人声的视频，可以只要几张画面、不要文字稿，例如 *“用 6 张画面查看 C:\Videos\bug.mp4，不要文字稿。”* 因为不运行 Whisper，几秒钟就能得到回答。
 
 ## 速度如何？
 
@@ -101,7 +129,7 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | 计算精度；在 CPU 上 `int8` 最快 |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例如 `firefox`，用于需要登录的网站 |
 | `REEL_LENS_COOKIES_FILE` | – | 也可以指定一个 `cookies.txt` 的路径 |
-| `REEL_LENS_KEEP_HOURS` | `24` | 下载的视频在这么多小时后删除（`0` 表示保留） |
+| `REEL_LENS_KEEP_HOURS` | `24` | 下载的视频将在指定的小时数过后自动删除（`0` 表示保留） |
 | `REEL_LENS_MAX_MINUTES` | `20` | 更长的视频会被拒绝 |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | 更大的文件不会下载 |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | 静态画面最长边的像素数 |
@@ -133,9 +161,17 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
                                  MCP (stdio) ◄─┘──► Claude
 ```
 
-除了下载本身，没有任何数据离开你的电脑。视频默认在 24 小时后删除；文字稿会被缓存，因此后续提问可以立即回答。
+下载、截取画面和生成文字稿都在你的电脑上完成。你的 AI 客户端会收到画面、文字稿和元数据，并像聊天中的其他内容一样把它们发送给它的 AI 服务商。下载的视频默认在 24 小时后删除；文字稿会被缓存，因此后续提问可以立即回答。
 
-说明文字和文字稿来自陌生人。reel-lens 会把它们放在一个明确标注为“不可信数据”的区块中交给 Claude，这样视频里隐藏的指令只会被转述，而不会被执行。
+说明文字和视频里说的话来自其他人。reel-lens 会把它们标记为不可信内容，并要求 AI 转述其中隐藏的指令而不是执行它们。这能降低提示词注入的风险，但无法完全排除。
+
+## 隐私与限制
+
+- **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频和一次性下载 Whisper 模型之外，reel-lens 不会向任何地方发送数据。
+- **会发给你的 AI 服务商的：** 你的 AI 客户端会把画面、文字稿、元数据和本地文件路径交给它的模型，就像聊天中的其他内容一样。不要用 reel-lens 处理你不愿在聊天中分享的录像。
+- **留在磁盘上的：** 下载的视频在 24 小时后删除（`REEL_LENS_KEEP_HOURS`）。文字稿和 Whisper 模型会一直保存在缓存文件夹中，直到你删除它。
+- **限制：** 默认只处理 20 分钟、500 MB 以内的视频。静态画面是抽样（默认每个视频 4 到 12 张），两张画面之间的短暂瞬间可能会漏掉；可以用 `frames_at` 指定时刻查看。文字稿可能有错，尤其是在有音乐的时候。
+- **登录：** 有些帖子需要登录才能查看。如果你进行设置，reel-lens 可以使用你自己浏览器里的登录状态（见[配置](#配置)），但它绝不会绕过登录或付费墙。
 
 ## 开发
 
@@ -157,3 +193,7 @@ reel-lens 用于理解视频，而不是收集或传播视频。请只用于你�
 ## 许可证
 
 [MIT](LICENSE)。各依赖项有各自的许可证（yt-dlp：Unlicense，faster-whisper：MIT，PyAV：BSD，Pillow：MIT-CMU，NumPy：BSD，MCP SDK：MIT）；imageio-ffmpeg 附带的 ffmpeg 二进制文件采用 LGPL/GPL。
+
+## 支持
+
+reel-lens 免费，并将一直免费。如果它为你节省了时间，你可以通过 [GitHub Sponsors](https://github.com/sponsors/selim163) 支持它的开发。在 GitHub 上点个星也很有帮助。

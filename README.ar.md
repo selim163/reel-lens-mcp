@@ -16,7 +16,7 @@ reel-lens خادم [MCP](https://modelcontextprotocol.io) محلي يمنح Clau
 - 🖼️ **ما يظهر:** لقطات ثابتة من الفيديو كله، ومن أي لحظة تطلبها
 - 🏷️ **السياق:** صاحب المحتوى، والوصف، والتاريخ، وعدد المشاهدات والإعجابات
 
-مجاني، بلا مفاتيح API وبلا خدمة سحابية. كل شيء يعمل على حاسوبك.
+مجاني، بلا مفاتيح API وبلا خدمة سحابية إضافية: التنزيل واستخراج اللقطات والتفريغ النصي تجري كلها على حاسوبك.
 
 > هذه ترجمة لملف README الإنجليزي. عند أي اختلاف تُعتمد [النسخة الإنجليزية](README.md).
 
@@ -27,7 +27,7 @@ Claude: [watch_video] يوضّح صاحب الفيديو كيف ... وعند 0:1
 
 ## المواقع المدعومة
 
-**جرى اختبارها** (Windows 11، ديسمبر 2026): TikTok وInstagram Reels وYouTube وX، ولكلٍّ منها التنزيل واللقطات الثابتة والنص المفرّغ.
+**جرى اختبارها** (Windows 11، ديسمبر 2026): TikTok وInstagram Reels وYouTube وX، وقد اختبرنا تنزيل الفيديو واستخراج اللقطات الثابتة وتفريغ الصوت نصيًا على كل منصة منها.
 
 **عبر yt-dlp، ولم نختبرها بأنفسنا:** Facebook وReddit وVimeo ومقاطع Twitch وBilibili و[كل المواقع الأخرى التي يدعمها yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). بعض المنشورات لا تظهر إلا بعد تسجيل الدخول (في اختبارنا كان ذلك فيديو من Reddit)؛ راجع [حل المشكلات](#حل-المشكلات).
 
@@ -56,11 +56,37 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 }
 ```
 
-إذا لم يعثر Claude Desktop على `uvx`، فاكتب مساره الكامل (في Windows: ‏`C:\\Users\\<اسمك>\\.local\\bin\\uvx.exe`).
+إذا لم يعثر Claude Desktop على `uvx`، فاكتب مساره الكامل (في Windows: ‏`C:\\Users\\<username>\\.local\\bin\\uvx.exe`).
 
 يعمل ملف JSON نفسه في Cursor وVS Code وWindsurf وغيرها من عملاء MCP. يستغرق التشغيل الأول دقيقة تقريبًا ريثما يثبّت uv كل شيء. وعند أول تفريغ نصي يُنزَّل نموذج Whisper مرة واحدة (`small`: نحو 480 MB)؛ وإذا تعثّر الاتصال، يُستأنف التنزيل من حيث توقف.
 
 > reel-lens خادم محلي (stdio): يعمل في تطبيقات سطح المكتب وسطر الأوامر على حاسوبك، ولا يعمل في تطبيق Claude للهاتف ولا في claude.ai عبر المتصفح.
+
+## التثبيت بمساعدة مساعد الذكاء الاصطناعي
+
+لا تريد كتابة الأوامر بنفسك؟ الصق هذا الطلب في Claude Code أو في أي وكيل برمجة آخر. سيتحقق من uv، ويثبّت reel-lens، ويسألك قبل تغيير أي شيء خارج عملية التثبيت، ويخبرك في النهاية إن كان كل شيء يعمل. يبقى الطلب بالإنجليزية ليعمل بالطريقة نفسها في كل مكان.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
 
 ## الأدوات
 
@@ -78,17 +104,19 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
 - *«اكتب الوصفة من هذا الـ Short مع المقادير.»*
 - *«أرني اللحظة 0:42 مرة أخرى، ماذا مكتوب على الشاشة؟»*
 
+**نظرة سريعة دون تفريغ نصي:** لتسجيلات الشاشة أو المقاطع الخالية من الكلام، اطلب بضع لقطات دون تفريغ نصي، مثلًا *«شاهد C:\Videos\bug.mp4 بست لقطات ودون تفريغ نصي.»* تأتي الإجابة خلال ثوانٍ لأن Whisper لا يعمل.
+
 ## ما مدى سرعته؟
 
 جرى القياس على حاسوب واحد بنظام Windows 11، باستخدام المعالج فقط، مع النموذج الافتراضي `small`:
 
 | الفيديو | التنزيل | التفريغ النصي |
 |---|---|---|
-| Reel من Instagram مدته 16 ثانية | 3–5 ثوانٍ | 4 ثوانٍ |
-| فيديو من X مدته 41 ثانية | 2–4 ثوانٍ | 4 ثوانٍ |
+| Reel من Instagram مدته 16 ثانية | من 3 إلى 5 ثوانٍ | 4 ثوانٍ |
+| فيديو من X مدته 41 ثانية | من 2 إلى 4 ثوانٍ | 4 ثوانٍ |
 | فيديو من YouTube مدته 9:38 دقيقة (1080p) | 51 ثانية | 130 ثانية |
 
-على كلام ألماني تجريبي مولَّد بالحاسوب (53 ثانية، مرة نظيفًا ومرة مع ضجيج عالٍ) أخطأ `small` في 0 % و4 % من الكلمات، و`medium` في 1 % و3 %. استغرق `medium` وقتًا أطول بمقدار 2.5 مرة، وحجم تنزيله 1.5 GB بدلًا من 480 MB. لهذا يكون `small` هو الافتراضي. جرّب `medium` مع اللهجات أو الكلام السريع أو الصوت المليء بالضجيج.
+على كلام ألماني تجريبي مولَّد بالحاسوب (53 ثانية، مرة نظيفًا ومرة مع ضجيج عالٍ) أخطأ `small` في 0 % و4 % من الكلمات، و`medium` في 1 % و3 %. استغرق `medium` وقتًا يعادل 2.5 ضعف الوقت الذي استغرقه `small`، وحجم تنزيله 1.5 GB بدلًا من 480 MB. لهذا يكون `small` هو الافتراضي. جرّب `medium` مع اللهجات أو الكلام السريع أو الصوت المليء بالضجيج.
 
 ## الإعدادات
 
@@ -133,9 +161,17 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-لا يغادر جهازك شيء سوى عملية التنزيل نفسها. تُحذف الفيديوهات افتراضيًا بعد 24 ساعة، وتبقى النصوص المفرّغة في ذاكرة التخزين المؤقت لتأتي إجابات الأسئلة التالية فورًا.
+يجري التنزيل واستخراج اللقطات والتفريغ النصي على حاسوبك. يتلقى عميل الذكاء الاصطناعي اللقطات والنص المفرّغ والبيانات الوصفية ويرسلها إلى مزوّد الذكاء الاصطناعي الخاص به، مثل أي محتوى آخر في المحادثة. تُحذف الفيديوهات المنزّلة افتراضيًا بعد 24 ساعة، وتبقى النصوص المفرّغة في ذاكرة التخزين المؤقت لتأتي إجابات الأسئلة التالية فورًا.
 
-الأوصاف والنصوص المفرّغة يكتبها غرباء. يسلّمها reel-lens إلى Claude داخل كتلة مميزة بوضوح على أنها بيانات غير موثوقة، حتى يُبلَّغ عن التعليمات المخفية في الفيديو بدلًا من تنفيذها.
+تأتي الأوصاف ومحتوى النصوص المفرّغة من أشخاص لا تعرفهم. يضع reel-lens عليها علامة محتوى غير موثوق، ويطلب من الذكاء الاصطناعي الإبلاغ عن التعليمات المخفية فيها بدلًا من تنفيذها. هذا يقلّل خطر حقن الأوامر (prompt injection)، لكنه لا يستبعده تمامًا.
+
+## الخصوصية والحدود
+
+- **يبقى على حاسوبك:** التنزيل واستخراج اللقطات والتفريغ النصي. باستثناء تنزيل الفيديو وتنزيل نموذج Whisper مرة واحدة، لا يرسل reel-lens أي شيء إلى أي مكان.
+- **يذهب إلى مزوّد الذكاء الاصطناعي:** يمرّر عميل الذكاء الاصطناعي اللقطات والنص المفرّغ والبيانات الوصفية ومسار الملف المحلي إلى نموذجه، مثل أي محتوى آخر في المحادثة. لا تستخدم reel-lens مع تسجيلات لن تشاركها في محادثة.
+- **يبقى على القرص:** تُحذف الفيديوهات المنزّلة بعد 24 ساعة (`REEL_LENS_KEEP_HOURS`). تبقى النصوص المفرّغة ونماذج Whisper في مجلد التخزين المؤقت حتى تحذفه.
+- **الحدود:** افتراضيًا فيديوهات حتى 20 دقيقة و500 MB. اللقطات الثابتة عيّنات (افتراضيًا من 4 إلى 12 لكل فيديو)، لذا قد تفوت لحظة قصيرة بين لقطتين؛ اطلبها باستخدام `frames_at`. قد تحتوي النصوص المفرّغة على أخطاء، خاصة مع الموسيقى.
+- **تسجيل الدخول:** بعض المنشورات لا تظهر إلا بعد تسجيل الدخول. يمكن لـ reel-lens استخدام تسجيل دخولك في متصفحك إذا ضبطت ذلك (راجع [الإعدادات](#الإعدادات))، لكنه لا يتجاوز أبدًا تسجيل الدخول أو جدران الدفع.
 
 ## التطوير
 
@@ -157,3 +193,7 @@ uv run --extra dev pytest -q
 ## الترخيص
 
 [MIT](LICENSE). للاعتماديات تراخيصها الخاصة (yt-dlp: ‏Unlicense، وfaster-whisper: ‏MIT، وPyAV: ‏BSD، وPillow: ‏MIT-CMU، وNumPy: ‏BSD، وMCP SDK: ‏MIT)؛ أما ملف ffmpeg التنفيذي الذي يأتي مع imageio-ffmpeg فمرخَّص بموجب LGPL/GPL.
+
+## الدعم
+
+reel-lens مجاني وسيبقى مجانيًا. إذا وفّر عليك الوقت، يمكنك دعم تطويره عبر [GitHub Sponsors](https://github.com/sponsors/selim163). ونجمة على GitHub تساعد أيضًا.
