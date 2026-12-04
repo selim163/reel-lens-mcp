@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ipaddress
+import socket
 from fractions import Fraction
 from pathlib import Path
 
@@ -84,3 +86,85 @@ def clip(tmp_path_factory) -> Path:
 @pytest.fixture(scope="session")
 def silent_clip(tmp_path_factory) -> Path:
     return make_video(tmp_path_factory.mktemp("media") / "silent.mp4", with_audio=False)
+
+
+class NetworkBlocked(RuntimeError):
+    """A test tried to reach another machine. Tests stay offline; serve what they need on 127.0.0.1."""
+
+
+def _is_local(host) -> bool:
+    if host in (None, "", "localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(str(host).split("%")[0]).is_loopback
+    except ValueError:
+        return False
+
+
+PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+
+
+class NetworkGuard:
+    """Lets tests connect to this machine only. Attempts are recorded, so a test that swallows the
+    error still fails. Proxy settings are removed first: a proxy on 127.0.0.1 would otherwise
+    fetch any URL for a test.
+
+    Limits: it sees Python sockets in this process only. Servers that tests start as subprocesses,
+    C libraries with their own networking (FFmpeg inside PyAV opening a URL) and UDP sendto are
+    not guarded; reel-lens passes only local files to PyAV.
+    """
+
+    def __init__(self, monkeypatch):
+        self.attempts: list[str] = []
+        for name in PROXY_VARIABLES:
+            monkeypatch.delenv(name, raising=False)
+        real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
+        real_getaddrinfo = socket.getaddrinfo
+        real_gethostbyname, real_gethostbyname_ex = socket.gethostbyname, socket.gethostbyname_ex
+
+        def check(sock, address):
+            if sock.family in (socket.AF_INET, socket.AF_INET6) and not _is_local(address[0]):
+                self.attempts.append(f"connect to {address[0]}:{address[1]}")
+                raise NetworkBlocked(f"test tried to connect to {address[0]}:{address[1]}")
+
+        def connect(sock, address):
+            check(sock, address)
+            return real_connect(sock, address)
+
+        def connect_ex(sock, address):
+            check(sock, address)
+            return real_connect_ex(sock, address)
+
+        def getaddrinfo(host, *args, **kwargs):
+            name = host.decode() if isinstance(host, bytes) else host
+            if not _is_local(name):
+                self.attempts.append(f"name lookup of {name}")
+                raise NetworkBlocked(f"test tried to look up {name}")
+            return real_getaddrinfo(host, *args, **kwargs)
+
+        def lookup(real):
+            def guarded(host):
+                if not _is_local(host):
+                    self.attempts.append(f"name lookup of {host}")
+                    raise NetworkBlocked(f"test tried to look up {host}")
+                return real(host)
+
+            return guarded
+
+        monkeypatch.setattr(socket, "gethostbyname", lookup(real_gethostbyname))
+        monkeypatch.setattr(socket, "gethostbyname_ex", lookup(real_gethostbyname_ex))
+        monkeypatch.setattr(socket.socket, "connect", connect)
+        monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+        monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+@pytest.fixture(autouse=True)
+def offline(request, monkeypatch):
+    """Every test runs without internet, except tests marked integration (they fetch a real model)."""
+    if request.node.get_closest_marker("integration"):
+        yield None
+        return
+    guard = NetworkGuard(monkeypatch)
+    yield guard
+    if guard.attempts:
+        pytest.fail("tests must stay offline, but this one tried: " + "; ".join(guard.attempts), pytrace=False)
