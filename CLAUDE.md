@@ -27,7 +27,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - No cookies, tokens, third-party videos or links to other people's content in the repo.
 - This file is public: nothing personal in it or anywhere in the repo except the GitHub name selim163 (no machine names, local paths or e-mail addresses). Commits use GitHub's noreply address, set per repo.
 - Run `uv run --extra dev pytest -q` before every commit.
-- Tests can't reach the internet: an autouse fixture in `tests/conftest.py` lets them connect only to this machine (tests marked `integration` excepted) and fails a test that tried, even if it swallowed the error. Serve what a test needs on 127.0.0.1, as `test_download.py` and `test_models.py` do.
+- Tests can't reach the internet: an autouse fixture in `tests/conftest.py` removes proxy settings, lets them connect only to this machine (tests marked `integration` excepted) and fails a test that tried, even if it swallowed the error. It sees Python sockets in this process only. Serve what a test needs on 127.0.0.1, as `test_download.py` and `test_models.py` do.
 - Squash-merge with `gh pr merge <n> --squash --author-email 234211765+selim163@users.noreply.github.com`, then check `git log -1 --format=%ae origin/main`: it must be the noreply address.
 
 ## Decisions

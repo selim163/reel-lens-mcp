@@ -101,14 +101,26 @@ def _is_local(host) -> bool:
         return False
 
 
+PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
+
+
 class NetworkGuard:
     """Lets tests connect to this machine only. Attempts are recorded, so a test that swallows the
-    error still fails. Covers this process; servers that tests start as subprocesses are not guarded."""
+    error still fails. Proxy settings are removed first: a proxy on 127.0.0.1 would otherwise
+    fetch any URL for a test.
+
+    Limits: it sees Python sockets in this process only. Servers that tests start as subprocesses,
+    C libraries with their own networking (FFmpeg inside PyAV opening a URL) and UDP sendto are
+    not guarded; reel-lens passes only local files to PyAV.
+    """
 
     def __init__(self, monkeypatch):
         self.attempts: list[str] = []
+        for name in PROXY_VARIABLES:
+            monkeypatch.delenv(name, raising=False)
         real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
         real_getaddrinfo = socket.getaddrinfo
+        real_gethostbyname, real_gethostbyname_ex = socket.gethostbyname, socket.gethostbyname_ex
 
         def check(sock, address):
             if sock.family in (socket.AF_INET, socket.AF_INET6) and not _is_local(address[0]):
@@ -130,6 +142,17 @@ class NetworkGuard:
                 raise NetworkBlocked(f"test tried to look up {name}")
             return real_getaddrinfo(host, *args, **kwargs)
 
+        def lookup(real):
+            def guarded(host):
+                if not _is_local(host):
+                    self.attempts.append(f"name lookup of {host}")
+                    raise NetworkBlocked(f"test tried to look up {host}")
+                return real(host)
+
+            return guarded
+
+        monkeypatch.setattr(socket, "gethostbyname", lookup(real_gethostbyname))
+        monkeypatch.setattr(socket, "gethostbyname_ex", lookup(real_gethostbyname_ex))
         monkeypatch.setattr(socket.socket, "connect", connect)
         monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
         monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
