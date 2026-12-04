@@ -16,7 +16,7 @@ reel-lens はローカルで動く [MCP](https://modelcontextprotocol.io) サー
 - 🖼️ **映っている内容：** 動画全体からの静止画と、指定した任意の瞬間の静止画
 - 🏷️ **文脈：** 投稿者、キャプション、日付、再生数、いいね数
 
-無料で、API キーもクラウドサービスも不要。すべてあなた自身のコンピューターで動きます。
+無料で、API キーも追加のクラウドサービスも不要。ダウンロード、静止画の抽出、文字起こしはすべてあなた自身のコンピューターで行われます。
 
 > これは英語版 README の翻訳です。内容に違いがある場合は[英語版](README.md)が優先されます。
 
@@ -62,6 +62,32 @@ Claude Desktop が `uvx` を見つけられない場合は、フルパスを書�
 
 > reel-lens はローカル（stdio）サーバーです。お使いのコンピューター上のデスクトップアプリやコマンドラインで動作し、Claude のモバイルアプリやブラウザーの claude.ai では動作しません。
 
+## AI アシスタントにインストールしてもらう
+
+コマンドを入力したくない場合は、このプロンプトを Claude Code などのコーディングエージェントに貼り付けてください。uv を確認して reel-lens をセットアップし、セットアップ以外の変更をする前には確認を取り、最後にすべて動作しているかを教えてくれます。どこでも同じように動くよう、プロンプトは英語のままにしています。
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## ツール
 
 | ツール | 機能 |
@@ -77,6 +103,8 @@ Claude Desktop が `uvx` を見つけられない場合は、フルパスを書�
 - *「この動画で話している内容を日本語に訳して。」*
 - *「この Short のレシピを分量付きで書き出して。」*
 - *「0:42 の場面をもう一度見せて。画面には何と書いてある？」*
+
+**文字起こしなしでさっと確認：** 画面録画や話し声のない動画では、静止画を数枚だけ、文字起こしなしで頼みましょう。例：*「C:\Videos\bug.mp4 を静止画 6 枚、文字起こしなしで見て。」* Whisper が動かないので、数秒で答えが返ってきます。
 
 ## 速さは？
 
@@ -133,9 +161,17 @@ MCP 設定の `env` ブロックで環境変数を設定します。
                                            MCP (stdio) ◄─┘──► Claude
 ```
 
-ダウンロードそのもの以外、あなたのマシンから外に出るものはありません。動画はデフォルトで 24 時間後に削除され、文字起こしはキャッシュされるので、続けての質問にもすぐ答えられます。
+ダウンロード、静止画の抽出、文字起こしはあなたのコンピューターで行われます。AI クライアントは静止画、文字起こし、メタデータを受け取り、チャットのほかの内容と同じように、それらを AI プロバイダーに送ります。ダウンロードした動画はデフォルトで 24 時間後に削除され、文字起こしはキャッシュされるので、続けての質問にもすぐ答えられます。
 
-キャプションや文字起こしは見知らぬ人が書いたものです。reel-lens はそれらを「信頼できないデータ」とはっきり示したブロックに入れて Claude に渡すので、動画に隠された指示は実行されず、内容として報告されます。
+キャプションや文字起こしの内容は、第三者に由来する情報です。reel-lens はそれらを信頼できないコンテンツとして示し、そこに隠された指示には従わずに報告するよう AI に求めます。これによりプロンプトインジェクションのリスクは下がりますが、完全には防げません。
+
+## プライバシーと制限
+
+- **コンピューター内に残るもの：** ダウンロード、静止画の抽出、文字起こし。動画のダウンロードと Whisper モデルの初回ダウンロードを除き、reel-lens はどこにも何も送りません。
+- **AI プロバイダーに送られるもの：** AI クライアントは、静止画、文字起こし、メタデータ、ローカルファイルのパスを、チャットのほかの内容と同じようにモデルへ渡します。チャットで共有したくない録画には reel-lens を使わないでください。
+- **ディスクに残るもの：** ダウンロードした動画は 24 時間後に削除されます（`REEL_LENS_KEEP_HOURS`）。文字起こしと Whisper モデルは、キャッシュフォルダーを削除するまで残ります。
+- **制限：** デフォルトでは 20 分・500 MB までの動画が対象です。静止画はサンプリング（デフォルトで 1 本あたり 4〜12 枚）なので、2 枚の間の短い瞬間は写らないことがあります。その場合は `frames_at` で指定してください。文字起こしには、特に音楽が流れている部分で誤りが含まれることがあります。
+- **ログイン：** ログインしないと見られない投稿もあります。設定すれば reel-lens はブラウザーでのあなた自身のログインを使えます（[設定](#設定)を参照）が、ログインやペイウォールを回避することは決してありません。
 
 ## 開発
 
@@ -148,7 +184,7 @@ uv run --extra dev pytest -q
 
 テストはオフラインで動き、テスト用の動画も自分で作ります。詳しくは [CONTRIBUTING.md](CONTRIBUTING.md)（英語）をご覧ください。プルリクエスト歓迎です！
 
-**AI アシスタントと一緒に手伝いたい？** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) で手伝い方（問題の報告、自分の PC でのテスト、小さな修正、新機能）を選べ、それぞれにすぐ使えるプロンプトがあります。[AGENTS.md](AGENTS.md) は、どんな AI コーディングアシスタントでもこのリポジトリに対応できるよう準備します。
+**AI アシスタントと一緒に手伝いたい？** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) で手伝い方（問題の報告、自分の PC でのテスト、小さな修正、新機能）を選べ、それぞれにすぐ使えるプロンプトがあります。[AGENTS.md](AGENTS.md) には、AI コーディングアシスタントがこのリポジトリで作業するために必要な情報がまとめられています。
 
 ## 責任ある利用
 
@@ -157,3 +193,7 @@ reel-lens は動画を理解するためのもので、収集や再配布のた�
 ## ライセンス
 
 [MIT](LICENSE)。依存関係にはそれぞれ独自のライセンスがあります（yt-dlp：Unlicense、faster-whisper：MIT、PyAV：BSD、Pillow：MIT-CMU、NumPy：BSD、MCP SDK：MIT）。imageio-ffmpeg に同梱される ffmpeg バイナリは LGPL/GPL です。
+
+## 支援
+
+reel-lens は無料で、これからも無料です。時間の節約になったら、[GitHub Sponsors](https://github.com/sponsors/selim163) で開発を支援していただけます。GitHub でスターを付けていただくのも励みになります。

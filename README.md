@@ -60,6 +60,32 @@ The same JSON works in Cursor, VS Code, Windsurf and other MCP clients. The firs
 
 > reel-lens is a local (stdio) server: it works in desktop apps and CLIs on your computer, not in the Claude mobile app or on claude.ai in the browser.
 
+## Install with your AI assistant
+
+Prefer not to type commands? Paste this prompt into Claude Code or another coding agent. It checks uv, sets up reel-lens, asks before it changes anything outside the setup and tells you at the end whether everything works.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## Tools
 
 | Tool | What it does |
@@ -165,3 +191,7 @@ reel-lens is made for understanding videos, not for collecting or redistributing
 ## License
 
 [MIT](LICENSE). Dependencies have their own licenses (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT); the ffmpeg binary shipped by imageio-ffmpeg is LGPL/GPL.
+
+## Support
+
+reel-lens is free and stays free. If it saves you time, you can support its development on [GitHub Sponsors](https://github.com/sponsors/selim163). A star on GitHub helps too.

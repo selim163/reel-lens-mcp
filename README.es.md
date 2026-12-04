@@ -16,7 +16,7 @@ reel-lens es un servidor [MCP](https://modelcontextprotocol.io) local que le da 
 - 🖼️ **Lo que se ve:** fotogramas de todo el vídeo y de cualquier momento que pidas
 - 🏷️ **El contexto:** autor, descripción, fecha, visualizaciones y «me gusta»
 
-Gratis, sin claves de API y sin servicio en la nube. Todo se ejecuta en tu propio ordenador.
+Gratis, sin claves de API y sin servicios en la nube adicionales: la descarga, los fotogramas y la transcripción se hacen en tu propio ordenador.
 
 > Esta es una traducción del README en inglés. Si algo no coincide, vale la [versión en inglés](README.md).
 
@@ -62,6 +62,32 @@ El mismo JSON funciona en Cursor, VS Code, Windsurf y otros clientes MCP. El pri
 
 > reel-lens es un servidor local (stdio): funciona en aplicaciones de escritorio y en la línea de comandos de tu ordenador, no en la app móvil de Claude ni en claude.ai en el navegador.
 
+## Instálalo con tu asistente de IA
+
+¿Prefieres no escribir comandos? Pega este prompt en Claude Code o en otro agente de programación. Comprueba uv, configura reel-lens, pregunta antes de cambiar cualquier cosa fuera de la instalación y al final te dice si todo funciona. El prompt está en inglés para que funcione igual en todas partes.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
 ## Herramientas
 
 | Herramienta | Qué hace |
@@ -72,11 +98,13 @@ El mismo JSON funciona en Cursor, VS Code, Windsurf y otros clientes MCP. El pri
 
 Ideas de peticiones:
 
-- *«Resume este TikTok y enumera todos los productos que aparecen.»*
-- *«¿Es cierta la afirmación de este reel? Revisa la transcripción.»*
-- *«Traduce al español lo que se dice en este vídeo.»*
-- *«Apunta la receta de este Short con las cantidades.»*
+- *«Resume este TikTok y enumera todos los productos que aparecen».*
+- *«¿Es cierta la afirmación de este reel? Revisa la transcripción».*
+- *«Traduce al español lo que se dice en este vídeo».*
+- *«Apunta la receta de este Short con las cantidades».*
 - *«Enséñame otra vez el momento 0:42, ¿qué pone en la pantalla?»*
+
+**Vistazo rápido sin transcripción:** para grabaciones de pantalla o clips sin voz, pide pocos fotogramas y ninguna transcripción, por ejemplo *«Mira C:\Videos\error.mp4 con 6 fotogramas y sin transcripción».* Responde en segundos porque Whisper no se ejecuta.
 
 ## ¿Qué tan rápido es?
 
@@ -88,7 +116,7 @@ Medido en un PC con Windows 11, solo con la CPU y con el modelo predeterminado `
 | Vídeo de X de 41 s | 2–4 s | 4 s |
 | Vídeo de YouTube de 9:38 min (1080p) | 51 s | 130 s |
 
-Con voz de prueba en alemán generada por ordenador (53 s, una vez limpia y otra con mucho ruido), `small` falló el 0 % y el 4 % de las palabras, `medium` el 1 % y el 3 %. `medium` tardó 2,5 veces más y es una descarga de 1,5 GB en lugar de 480 MB. Por eso `small` es el predeterminado. Prueba `medium` para dialectos, habla rápida o audio con ruido.
+Con voz de prueba en alemán generada por ordenador (53 s, una vez limpia y otra con mucho ruido), `small` falló el 0 % y el 4 % de las palabras, `medium` el 1 % y el 3 %. `medium` tardó 2,5 veces lo que tardó `small` y requiere una descarga de 1,5 GB en lugar de 480 MB. Por eso `small` es el predeterminado. Prueba `medium` para dialectos, habla rápida o audio con ruido.
 
 ## Configuración
 
@@ -96,7 +124,7 @@ Define las variables de entorno en el bloque `env` de tu configuración MCP.
 
 | Variable | Predeterminado | Significado |
 |---|---|---|
-| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Más grande es más preciso, pero más lento. |
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Cuanto mayor es el modelo, más preciso es, pero también más lento. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` usa una GPU NVIDIA si sus bibliotecas CUDA 12 están instaladas; si no, la CPU. O pon `cpu` o `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precisión; `int8` es lo más rápido en CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | p. ej. `firefox`, para sitios que exigen iniciar sesión |
@@ -133,9 +161,17 @@ enlace ──► yt-dlp ──► vídeo en caché local ──┬─► PyAV �
                                        MCP (stdio) ◄─┘──► Claude
 ```
 
-Nada sale de tu equipo salvo la propia descarga. Por defecto, los vídeos se borran a las 24 horas; las transcripciones se guardan en caché para que las preguntas siguientes sean instantáneas.
+La descarga, los fotogramas y la transcripción se hacen en tu ordenador. Tu cliente de IA recibe los fotogramas, la transcripción y los metadatos y los envía a su proveedor de IA, como todo lo demás del chat. Por defecto, los vídeos descargados se borran a las 24 horas; las transcripciones se guardan en caché para que las preguntas siguientes sean instantáneas.
 
-Las descripciones y transcripciones vienen de desconocidos. reel-lens se las entrega a Claude dentro de un bloque claramente marcado como datos no fiables, para que las instrucciones escondidas en un vídeo se comuniquen en lugar de seguirse.
+Las descripciones y lo que se dice en un vídeo vienen de otras personas. reel-lens los marca como contenido no fiable y pide a la IA que comunique las instrucciones escondidas en ellos en lugar de seguirlas. Esto reduce el riesgo de inyección de prompts, pero no puede descartarlo.
+
+## Privacidad y límites
+
+- **Se queda en tu ordenador:** la descarga, los fotogramas y la transcripción. Aparte de la descarga del vídeo y de una única descarga del modelo de Whisper, reel-lens no envía nada a ningún sitio.
+- **Va a tu proveedor de IA:** tu cliente de IA pasa los fotogramas, la transcripción, los metadatos y la ruta del archivo local a su modelo, como cualquier otro contenido del chat. No uses reel-lens con grabaciones que no compartirías en un chat.
+- **Se queda en el disco:** los vídeos descargados se borran a las 24 horas (`REEL_LENS_KEEP_HOURS`). Las transcripciones y los modelos de Whisper se quedan en la carpeta de caché hasta que la borres.
+- **Límites:** por defecto, vídeos de hasta 20 minutos y 500 MB. Los fotogramas son muestras (por defecto, de 4 a 12 por vídeo), así que puede faltar un momento corto entre dos fotogramas; pídelo con `frames_at`. Las transcripciones pueden contener errores, sobre todo con música.
+- **Inicios de sesión:** algunas publicaciones solo se ven con la sesión iniciada. reel-lens puede usar tu propia sesión del navegador si lo configuras (consulta [Configuración](#configuración)), pero nunca se salta inicios de sesión ni muros de pago.
 
 ## Desarrollo
 
@@ -157,3 +193,7 @@ reel-lens está hecho para entender vídeos, no para coleccionarlos ni redistrib
 ## Licencia
 
 [MIT](LICENSE). Las dependencias tienen sus propias licencias (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT); el binario de ffmpeg que incluye imageio-ffmpeg es LGPL/GPL.
+
+## Apoyo
+
+reel-lens es gratis y lo seguirá siendo. Si te ahorra tiempo, puedes apoyar su desarrollo en [GitHub Sponsors](https://github.com/sponsors/selim163). Una estrella en GitHub también ayuda.
