@@ -13,6 +13,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
 - `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
+- `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
 - `AGENTS.md`: rules and map for contributors' AI assistants; `CONTRIBUTING.md` has four ways to help with ready-made prompts. Keep AGENTS.md in line with the Rules and Decisions here.
 
 The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides it).
@@ -38,6 +39,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: Over music Whisper invents text. Segments with avg_logprob below -0.4 are marked `(unsure)` (measured: real speech -0.10 to -0.18, invented text -0.49 to -0.67); they are never dropped.
 - 2026-12-04: The server sends title, description, website and icons (32 and 64 px PNG as data: URIs) in serverInfo, as MCP 2025-11-25 allows. Whether Claude Desktop shows icons for servers from claude_desktop_config.json is unconfirmed (reports say only .mcpb extensions get icons); `docs/icon.png` (512 px) is the master for listings and a future .mcpb.
 - 2026-12-04: `watch_video` and `watch_file` pick still frames by scene by default (`scenes=true`), because it shows more of busy videos and fewer images of static ones at the same budget (4-12 by default, so never more images than evenly spaced frames). Method in `frames.py`: grey thumbnails (240 px), normalised for brightness and contrast so fades do not count; a pixel counts as changed above 24 grey levels; moments with under 0.1 % changed pixels are the same. Repeats and blank frames are left out; over budget the shortest, most similar scenes go first; the opening stays. Measured on self-made clips: a changed line in a dialog 0.12-0.36 %, a moving mouse pointer 0.02-0.05 %. Every frame is decoded up to about 90 s of 1080p30 (1.7 s for 20 s of 1080x1920 on a 4-core cloud VM); longer videos use keyframes only, and with fewer than two keyframes per frame wanted, or if the scan fails, evenly spaced frames. No new dependency.
+- 2026-12-04: Releases go to PyPI from GitHub Actions with trusted publishing (no token anywhere, PEP 740 attestations) and to the official MCP Registry as `io.github.selim163/reel-lens-mcp` (GitHub OIDC login). The registry only accepts the package if its PyPI description contains `mcp-name: io.github.selim163/reel-lens-mcp`, so README.md ends with that line as a hidden HTML comment; never remove it. PyPI can't follow relative links, so the release build points them to the tag on GitHub (`scripts/pypi_readme.py`); the README in the repo keeps relative links.
 - 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
 
 ## Status
@@ -69,11 +71,30 @@ Open:
 - More topics on GitHub (15 in total).
 - The history of `main` was rewritten once so every commit carries the noreply address (backup bundle kept outside the repo). The old commits stay reachable through GitHub's read-only refs of PRs #2 to #4 until GitHub Support removes them.
 
+### 2026-12-04, PyPI and MCP Registry (in progress)
+
+- Release workflow, `server.json` and package checks added. Built in a clean environment: `twine check --strict` passed, `server.json` matches the registry schema (2025-12-11), and the installed wheel's `reel-lens-mcp` command answered over MCP stdio with its three tools.
+- Not published yet: waiting for the PyPI trusted publisher and the maintainer's OK for tag `v0.1.0`. Afterwards the README install commands switch to `uvx reel-lens-mcp`.
+
 ### 2026-12-04, scene selection
 
 - Still frames are picked by scene (see Decisions). 17 new offline tests on self-made clips (static, cut back to the same shot, dialog box and a changed line in it, moving pointer, fade from black, budget and opening, keyframe path, fallbacks); all 11 deliberate code mutations tried were caught by them.
 - Frame labels show tenths of a second when whole seconds would repeat ("0:00.1, 0:00.3" instead of "0:00, 0:00"), and one frame reads "1 still frame follows".
 - Not yet tested: scene mode on real platform videos and its speed on the Windows PC.
+
+## Releasing
+
+Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
+
+1. Raise the version in `pyproject.toml`, `src/reel_lens/__init__.py` and `server.json` (twice); `tests/test_release.py` checks they agree. Run `uv lock`, because `uv.lock` records the project's own version. Merge that through a pull request.
+2. Tag the merged commit on `main` as `vX.Y.Z` and push the tag.
+3. `release.yml` runs all of CI (tests, Whisper, package build and checks), uploads the `dist` files to PyPI, creates the GitHub release and publishes `server.json` to the MCP Registry.
+
+If a step fails after the PyPI upload, re-run only the failed job. If the package itself is broken, release the next patch version.
+
+Dependabot doesn't follow `MCP_PUBLISHER_VERSION` in `release.yml`; update it by hand (the cosign check uses the same tag).
+
+One-time setup (done by the maintainer on pypi.org): trusted publisher for project `reel-lens-mcp`, owner `selim163`, repository `reel-lens-mcp`, workflow `release.yml`, environment `pypi`.
 
 ## After the first release (for reach)
 
