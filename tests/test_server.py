@@ -29,7 +29,7 @@ def test_tools_are_registered():
 
 
 def test_watch_file_without_transcript(clip, cache_env):
-    result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False})
+    result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False, "scenes": False})
     assert not result.is_error
     report = texts(result)[0]
     assert "Transcript: skipped on request" in report
@@ -44,7 +44,7 @@ def test_watch_file_without_transcript(clip, cache_env):
 def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
     fake = Transcript("de", 0.99, "small", [Segment(0.2, 1.8, "Das ist ein Test")])
     monkeypatch.setattr(srv, "transcribe", lambda path, settings, language: fake)
-    result = call("watch_file", {"path": str(clip)})
+    result = call("watch_file", {"path": str(clip), "scenes": False})
     report = texts(result)[0]
     assert "[0:00–0:01] Das ist ein Test" in report
     assert len(images(result)) == 4
@@ -158,3 +158,61 @@ def test_server_info_carries_name_link_and_icon(clip, cache_env):
 def test_missing_icon_does_not_stop_the_server(monkeypatch, tmp_path):
     monkeypatch.setattr(srv, "__file__", str(tmp_path / "server.py"))
     assert srv._icons() == []
+
+
+def _colour(image_block) -> str:
+    picture = Image.open(io.BytesIO(base64.b64decode(image_block.data))).convert("RGB")
+    r, _, b = picture.resize((1, 1)).getpixel((0, 0))
+    return "red" if r > b else "blue"
+
+
+def test_watch_file_picks_one_frame_per_scene_by_default(clip, cache_env):
+    """The clip is red, then blue: two scenes, so two frames although four would fit."""
+    result = call("watch_file", {"path": str(clip), "transcribe": False})
+    assert not result.is_error
+    assert [_colour(p) for p in images(result)] == ["red", "blue"]
+    report = texts(result)[0]
+    assert "2 still frames follow" in report
+    assert "picked where the picture changes" in report
+    assert "ask for more frames" not in report
+
+
+def test_scenes_false_gives_evenly_spaced_frames(clip, cache_env):
+    result = call("watch_file", {"path": str(clip), "frames": 4, "transcribe": False, "scenes": False})
+    assert len(images(result)) == 4
+    assert "picked where the picture changes" not in texts(result)[0]
+
+
+def test_report_says_when_there_is_more_to_see(clip, cache_env, monkeypatch):
+    from reel_lens.frames import SceneSelection
+
+    monkeypatch.setattr(srv, "pick_scenes", lambda path, duration, count: SceneSelection([1.0, 3.0], scenes=7))
+    result = call("watch_file", {"path": str(clip), "frames": 2, "transcribe": False})
+    assert "ask for more frames (up to 24)" in texts(result)[0]
+
+
+@pytest.mark.parametrize("failure", ["crash", "too slow"])
+def test_scene_detection_falls_back_to_evenly_spaced_frames(clip, cache_env, monkeypatch, capsys, failure):
+    def broken(*_args):
+        if failure == "crash":
+            raise RuntimeError("decoder broke")
+        return None  # what pick_scenes says when the video cannot be scanned quickly
+
+    monkeypatch.setattr(srv, "pick_scenes", broken)
+    result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False})
+    assert not result.is_error
+    assert len(images(result)) == 3
+    assert "picked where the picture changes" not in texts(result)[0]
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert ("scene detection failed" in err) == (failure == "crash")
+
+
+def test_frame_labels_do_not_repeat_in_short_videos(clip, cache_env):
+    """Regression: 16 frames of a 4 s clip were all labelled 0:00, 0:00, 0:01, ... ."""
+    result = call("watch_file", {"path": str(clip), "frames": 16, "transcribe": False, "scenes": False})
+    labels = [t for t in texts(result)[1:] if t.startswith("Frame ")]
+    assert len(labels) == 16
+    assert len(set(labels)) == 16
+    assert labels[0] == "Frame 1 at 0:00.1"
+    assert "at 0:00.1, 0:00.3, 0:00.6" in texts(result)[0]

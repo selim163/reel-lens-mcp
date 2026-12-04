@@ -13,8 +13,8 @@ from mcp.types import Icon, ToolAnnotations
 from . import __version__
 from .config import Settings
 from .download import DownloadError, VideoMeta, cleanup_videos, download
-from .frames import auto_frame_count, extract_frames, probe, sample_times
-from .report import render, timestamp
+from .frames import auto_frame_count, extract_frames, pick_scenes, probe, sample_times
+from .report import moments, render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".3gp"}
@@ -65,6 +65,22 @@ def _frame_count(requested: int | None, duration: float, settings: Settings) -> 
     return requested
 
 
+def _frame_times(media_path: Path, duration: float, count: int, scenes: bool, settings: Settings):
+    """Moments for the still frames, and a note for the report on how they were chosen."""
+    if scenes:
+        try:
+            selection = pick_scenes(media_path, duration, count)
+        except Exception as exc:
+            print(f"[reel-lens] scene detection failed, using evenly spaced frames: {exc!r}", file=sys.stderr)
+            selection = None
+        if selection is not None:
+            note = "They were picked where the picture changes; near-identical moments were left out."
+            if selection.scenes > len(selection.times) and count < settings.max_frames:
+                note += f" The video changes more often: ask for more frames (up to {settings.max_frames})."
+            return selection.times, note
+    return sample_times(duration, count), None
+
+
 def _local_video(path: str) -> Path:
     candidate = Path(path.strip().strip('"')).expanduser()
     if not candidate.is_file():
@@ -95,6 +111,7 @@ def _analyse(
     frames: int | None,
     language: str | None,
     with_transcript: bool,
+    scenes: bool = True,
     meta: VideoMeta | None = None,
 ) -> list[str | Image]:
     language = _language(language)
@@ -104,9 +121,11 @@ def _analyse(
         raise ToolError(f"Could not read the video file: {exc}") from exc
 
     still_frames = []
+    frames_note: str | None = None
     if info.has_video:
         count = _frame_count(frames, info.duration, settings)
-        still_frames = extract_frames(media_path, sample_times(info.duration, count), settings.frame_max_side)
+        times, frames_note = _frame_times(media_path, info.duration, count, scenes, settings)
+        still_frames = extract_frames(media_path, times, settings.frame_max_side)
 
     transcript: Transcript | None = None
     note: str | None = None
@@ -129,10 +148,12 @@ def _analyse(
         transcript=transcript,
         transcript_note=note,
         local_path=str(media_path),
+        frames_note=frames_note if still_frames else None,
     )
     content: list[str | Image] = [text]
-    for index, frame in enumerate(still_frames, start=1):
-        content.append(f"Frame {index} at {timestamp(frame.seconds)}")
+    labels = moments([frame.seconds for frame in still_frames])
+    for index, (frame, label) in enumerate(zip(still_frames, labels), start=1):
+        content.append(f"Frame {index} at {label}")
         content.append(Image(data=frame.jpeg, format="jpeg"))
     return content
 
@@ -150,6 +171,7 @@ def watch_video(
     frames: int | None = None,
     language: str | None = None,
     transcribe: bool = True,
+    scenes: bool = True,
 ) -> list[str | Image]:
     """Download a video from a link and return caption, metadata, a timestamped transcript and still frames.
 
@@ -158,9 +180,11 @@ def watch_video(
 
     Args:
         url: The full link, e.g. https://www.instagram.com/reel/<id>/
-        frames: How many evenly spaced still frames to return (default: about one per 4 seconds, 4-12).
+        frames: At most this many still frames (default: about one per 4 seconds, 4-12).
         language: Spoken language as a code like "de" or "en". Leave empty to detect it.
         transcribe: Set to false to skip speech recognition (faster).
+        scenes: Pick frames where the picture changes and leave out near-identical ones (default).
+            Set to false for evenly spaced frames.
     """
     settings = _settings()
     try:
@@ -174,6 +198,7 @@ def watch_video(
         frames=frames,
         language=language,
         with_transcript=transcribe,
+        scenes=scenes,
         meta=meta,
     )
 
@@ -191,6 +216,7 @@ def watch_file(
     frames: int | None = None,
     language: str | None = None,
     transcribe: bool = True,
+    scenes: bool = True,
 ) -> list[str | Image]:
     """Analyse a video file on this computer, e.g. a saved Reel or a screen recording.
 
@@ -198,9 +224,11 @@ def watch_file(
 
     Args:
         path: Full path to the file, e.g. C:\\Users\\me\\Videos\\reel.mp4
-        frames: How many evenly spaced still frames to return (default: about one per 4 seconds, 4-12).
+        frames: At most this many still frames (default: about one per 4 seconds, 4-12).
         language: Spoken language as a code like "de" or "en". Leave empty to detect it.
         transcribe: Set to false to skip speech recognition (faster).
+        scenes: Pick frames where the picture changes and leave out near-identical ones (default).
+            Set to false for evenly spaced frames.
     """
     settings = _settings()
     media_path = _local_video(path)
@@ -211,6 +239,7 @@ def watch_file(
         frames=frames,
         language=language,
         with_transcript=transcribe,
+        scenes=scenes,
     )
 
 
