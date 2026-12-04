@@ -1,0 +1,159 @@
+![reel-lens : une lentille lumineuse transforme une vidéo en images fixes, en audio et en transcription horodatée. Laissez Claude regarder n'importe quelle vidéo : TikTok, Instagram, YouTube, X et fichiers locaux, gratuit et sur votre PC.](docs/banner.jpg)
+
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · **Français** · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
+# reel-lens 🎬 — laissez Claude regarder des vidéos
+
+[![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+
+**Collez le lien d'un TikTok, d'un Reel Instagram, d'une vidéo YouTube ou d'un post X et posez votre question à Claude.**
+reel-lens est un serveur [MCP](https://modelcontextprotocol.io) local qui donne à Claude ce dont il a besoin pour comprendre une vidéo :
+
+- 📝 **Ce qui est dit :** une transcription horodatée, créée sur votre machine avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **Ce qui est montré :** des images fixes de toute la vidéo, et de n'importe quel moment sur demande
+- 🏷️ **Le contexte :** auteur, légende, date, vues et « j'aime »
+
+Gratuit, sans clé d'API, sans service cloud. Tout s'exécute sur votre propre ordinateur.
+
+> Ceci est une traduction du README anglais. En cas de différence, la [version anglaise](README.md) fait foi.
+
+```text
+Vous :  Quelle est l'astuce dans ce reel ? https://www.instagram.com/reel/...
+Claude: [watch_video] L'auteur montre comment ... À 0:12, on voit ...
+```
+
+## Sites pris en charge
+
+**Testés** (Windows 11, décembre 2026) : TikTok, Reels Instagram, YouTube et X, chacun avec téléchargement, images fixes et transcription.
+
+**Via yt-dlp, non testés par nous :** Facebook, Reddit, Vimeo, clips Twitch, Bilibili et [tous les autres sites pris en charge par yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Certains posts ne sont visibles qu'une fois connecté (dans notre test, une vidéo Reddit) ; voir [Dépannage](#dépannage).
+
+Les fichiers vidéo locaux fonctionnent aussi (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+## Démarrage rapide
+
+Il vous faut [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows : `winget install astral-sh.uv`, macOS : `brew install uv`). ffmpeg est fourni avec reel-lens.
+
+**Claude Code**
+
+```bash
+claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+```
+
+**Claude Desktop** : ajoutez ceci à `claude_desktop_config.json` (Settings → Developer → Edit Config) et redémarrez Claude Desktop :
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/selim163/reel-lens-mcp", "reel-lens-mcp"]
+    }
+  }
+}
+```
+
+Si Claude Desktop ne trouve pas `uvx`, indiquez son chemin complet (Windows : `C:\\Users\\<vous>\\.local\\bin\\uvx.exe`).
+
+Le même JSON fonctionne dans Cursor, VS Code, Windsurf et d'autres clients MCP. Le premier démarrage prend une minute, le temps qu'uv installe tout. La première transcription télécharge une seule fois le modèle Whisper (`small` : environ 480 Mo) ; si la connexion se bloque, le téléchargement reprend là où il s'est arrêté.
+
+> reel-lens est un serveur local (stdio) : il fonctionne dans les applications de bureau et en ligne de commande sur votre ordinateur, pas dans l'application mobile Claude ni sur claude.ai dans le navigateur.
+
+## Outils
+
+| Outil | Ce qu'il fait |
+|---|---|
+| `watch_video(url, frames?, language?, transcribe?)` | Ouvre un lien et renvoie métadonnées, légende, transcription et images fixes |
+| `watch_file(path, frames?, language?, transcribe?)` | La même chose pour un fichier vidéo sur votre ordinateur, p. ex. un enregistrement d'écran |
+| `frames_at(path, seconds)` | Images fixes à des moments précis, pour regarder quelque chose de plus près |
+
+Idées de demandes :
+
+- *« Résume ce TikTok et liste tous les produits montrés. »*
+- *« L'affirmation de ce reel est-elle vraie ? Vérifie la transcription. »*
+- *« Traduis en français ce qui est dit dans cette vidéo. »*
+- *« Écris la recette de ce Short avec les quantités. »*
+- *« Remontre-moi le moment à 0:42 : qu'est-ce qui est écrit à l'écran ? »*
+
+## Quelle est la vitesse ?
+
+Mesuré sur un PC Windows 11, uniquement avec le processeur, avec le modèle par défaut `small` :
+
+| Vidéo | Téléchargement | Transcription |
+|---|---|---|
+| Reel Instagram de 16 s | 3–5 s | 4 s |
+| Vidéo X de 41 s | 2–4 s | 4 s |
+| Vidéo YouTube de 9:38 min (1080p) | 51 s | 130 s |
+
+Sur une voix de test allemande générée par ordinateur (53 s, une fois propre et une fois avec un fort bruit), `small` s'est trompé sur 0 % et 4 % des mots, `medium` sur 1 % et 3 %. `medium` a mis 2,5 fois plus de temps et pèse 1,5 Go au lieu de 480 Mo. C'est pourquoi `small` est le modèle par défaut. Essayez `medium` pour les accents régionaux, un débit rapide ou un son bruité.
+
+## Configuration
+
+Définissez les variables d'environnement dans le bloc `env` de votre configuration MCP.
+
+| Variable | Défaut | Signification |
+|---|---|---|
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Plus grand est plus précis, mais plus lent. |
+| `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` utilise un GPU NVIDIA si ses bibliothèques CUDA 12 sont installées, sinon le processeur. Ou bien `cpu` ou `cuda`. |
+| `REEL_LENS_WHISPER_COMPUTE` | `int8` | Précision ; `int8` est le plus rapide sur processeur |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | p. ex. `firefox`, pour les sites qui exigent d'être connecté |
+| `REEL_LENS_COOKIES_FILE` | – | Chemin vers un `cookies.txt` à la place |
+| `REEL_LENS_KEEP_HOURS` | `24` | Les vidéos téléchargées sont supprimées après ce nombre d'heures (`0` les conserve) |
+| `REEL_LENS_MAX_MINUTES` | `20` | Les vidéos plus longues sont refusées |
+| `REEL_LENS_MAX_FILESIZE_MB` | `500` | Les fichiers plus gros ne sont pas téléchargés |
+| `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Plus grand côté des images fixes, en pixels |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Emplacement des vidéos, transcriptions et modèles (Windows : `%USERPROFILE%\.cache\reel-lens`) |
+
+Exemple :
+
+```json
+"env": { "REEL_LENS_WHISPER_MODEL": "medium", "REEL_LENS_COOKIES_FROM_BROWSER": "firefox" }
+```
+
+## Dépannage
+
+**« login required » ou « rate-limit » (Instagram, X, Reddit, …)** Connectez-vous au site dans Firefox et définissez `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Sous Windows, yt-dlp n'arrive souvent pas à lire les cookies de Chrome. Ou enregistrez la vidéo vous-même et utilisez `watch_file`. Les cookies sont des identifiants : ne partagez ni ne publiez jamais un `cookies.txt`.
+
+**Un site ne fonctionne soudain plus** Les sites changent souvent et yt-dlp suit rapidement. Avec uvx, lancez une fois `uvx --refresh --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp` pour obtenir la version la plus récente.
+
+**La transcription est lente** Utilisez `REEL_LENS_WHISPER_MODEL=base`, ou un GPU NVIDIA avec `REEL_LENS_WHISPER_DEVICE=cuda` (nécessite les bibliothèques CUDA 12 et cuDNN 9 de NVIDIA).
+
+**La transcription n'a aucun sens** Sur de la musique sans paroles, Whisper invente parfois des mots. reel-lens marque ces lignes `(unsure)` et dit à Claude de se fier aux images et à la légende.
+
+## Fonctionnement
+
+```text
+lien ──► yt-dlp ──► vidéo en cache local ──┬─► PyAV ───────────► images fixes (JPEG)
+                                           ├─► faster-whisper ─► transcription horodatée
+                                           └─► métadonnées ────► auteur, légende, statistiques
+                                                   │
+                                     MCP (stdio) ◄─┘──► Claude
+```
+
+Rien ne quitte votre machine, à part le téléchargement lui-même. Par défaut, les vidéos sont supprimées au bout de 24 heures ; les transcriptions restent en cache pour que les questions suivantes soient instantanées.
+
+Les légendes et transcriptions viennent d'inconnus. reel-lens les transmet à Claude dans un bloc clairement délimité et marqué comme données non fiables, afin que les instructions cachées dans une vidéo soient signalées plutôt que suivies.
+
+## Développement
+
+```bash
+git clone https://github.com/selim163/reel-lens-mcp
+cd reel-lens-mcp
+uv sync
+uv run --extra dev pytest -q
+```
+
+Les tests s'exécutent hors ligne et créent leurs propres clips. Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais). Les pull requests sont les bienvenues !
+
+**Vous voulez aider avec un assistant IA ?** Dans [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant), vous choisissez comment aider (signaler un problème, tester sur votre ordinateur, petite correction, nouvelle fonctionnalité) et trouvez un prompt prêt à l'emploi pour chaque cas. [AGENTS.md](AGENTS.md) prépare n'importe quel assistant de programmation IA à ce dépôt.
+
+## Usage responsable
+
+reel-lens sert à comprendre des vidéos, pas à les collectionner ni à les redistribuer. Utilisez-le uniquement avec des contenus auxquels vous avez le droit d'accéder, respectez les droits des auteurs et les conditions des sites utilisés, et ne partagez pas le contenu téléchargé. Vous êtes responsable de votre utilisation.
+
+## Licence
+
+[MIT](LICENSE). Les dépendances ont leurs propres licences (yt-dlp : Unlicense, faster-whisper : MIT, PyAV : BSD, Pillow : MIT-CMU, NumPy : BSD, MCP SDK : MIT) ; le binaire ffmpeg fourni par imageio-ffmpeg est sous LGPL/GPL.

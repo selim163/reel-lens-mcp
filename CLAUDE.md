@@ -1,6 +1,6 @@
 # reel-lens-mcp
 
-Local MCP server (Python, MCP SDK 2.x `MCPServer`) that lets Claude watch videos from TikTok, Instagram, YouTube, X and every other site yt-dlp supports, or local files: yt-dlp download, PyAV still frames, faster-whisper transcript. README.md (English) is the main page, README.de.md the German version. Keep both in sync.
+Local MCP server (Python, MCP SDK 2.x `MCPServer`) that lets Claude watch videos from TikTok, Instagram, YouTube, X and every other site yt-dlp supports, or local files: yt-dlp download, PyAV still frames, faster-whisper transcript. README.md (English) is the main page and the reference; README.de.md and nine more translations (zh-CN, es, hi, ar, pt-BR, fr, ru, ja, ko) follow it. `tests/test_docs.py` keeps their sections, tables, commands and links in line.
 
 Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp.
 
@@ -35,6 +35,7 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: With `REEL_LENS_WHISPER_DEVICE=auto`, a GPU without CUDA 12/cuDNN 9 libraries falls back to the CPU instead of failing.
 - 2026-12-04: Default Whisper model stays `small`. On computer-generated German speech (53 s, clean and with noise at 5 dB SNR) `small` had 0 % and 3.7 % word error rate, `medium` 0.9 % and 2.8 %, but `medium` took 2.5x as long on the CPU (19 s vs 8 s) and is a 1.5 GB download instead of 0.46 GB.
 - 2026-12-04: Over music Whisper invents text. Segments with avg_logprob below -0.4 are marked `(unsure)` (measured: real speech -0.10 to -0.18, invented text -0.49 to -0.67); they are never dropped.
+- 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
 
 ## Status
 
@@ -55,6 +56,7 @@ Open:
 - Public repo created, first commit pushed; CI green on all five jobs (Windows and Linux with Python 3.10 and 3.13, real Whisper transcription).
 - The README install command (`uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp`) was started from the public repo with an MCP client and answered a tool call.
 - Added AGENTS.md, an AI section in CONTRIBUTING.md and a pull request template.
+- README translated into nine more languages with a language bar in every README; `tests/test_docs.py` checks them.
 - Banner `docs/banner.jpg` (1280x640, made by the maintainer with an image AI) at the top of both READMEs; the same file is the GitHub social preview, which only the maintainer can upload (Settings > General > Social preview).
 
 ## After the first release (for reach)

@@ -1,0 +1,110 @@
+"""The README translations keep the structure, commands and links of the English README.
+
+English (README.md) is the reference. A translation may word things differently, but it must have
+the same sections and tables, byte-identical commands and config snippets, working links, a
+language bar that reaches every other README, and a note that the English version wins.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGLISH = ROOT / "README.md"
+TRANSLATIONS = sorted(ROOT.glob("README.*.md"))
+ALL = [ENGLISH, *TRANSLATIONS]
+FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.M | re.S)
+LINK = re.compile(r"\]\(([^)\s]+)\)")
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def prose(text: str) -> str:
+    return FENCE.sub("", text)
+
+
+def sections(text: str) -> list[str]:
+    return [line for line in prose(text).splitlines() if line.startswith("## ")]
+
+
+def code(text: str) -> list[tuple[str, str]]:
+    """Commands and config must not change between languages; ```text blocks are translated."""
+    return [(lang, body) for lang, body in FENCE.findall(text) if lang != "text"]
+
+
+def table_shape(text: str) -> list[int]:
+    return [line.count("|") for line in prose(text).splitlines() if line.startswith("|")]
+
+
+def slug(heading: str) -> str:
+    """GitHub's heading anchor: lower case, letters/marks/digits/_/-/space kept, spaces to dashes."""
+    text = heading.lstrip("#").strip().lower()
+    kept = "".join(
+        ch for ch in text if ch in "-_ " or unicodedata.category(ch)[0] in "LMN"
+    )
+    return kept.replace(" ", "-")
+
+
+def anchors(text: str) -> set[str]:
+    return {slug(line) for line in prose(text).splitlines() if line.startswith("#")}
+
+
+def names(paths):
+    return [p.name for p in paths]
+
+
+def test_translations_exist():
+    assert len(TRANSLATIONS) >= 10, names(TRANSLATIONS)
+
+
+@pytest.mark.parametrize("path", TRANSLATIONS, ids=names(TRANSLATIONS))
+def test_same_sections_as_english(path):
+    assert len(sections(read(path))) == len(sections(read(ENGLISH)))
+
+
+@pytest.mark.parametrize("path", TRANSLATIONS, ids=names(TRANSLATIONS))
+def test_commands_and_config_are_identical(path):
+    assert code(read(path)) == code(read(ENGLISH))
+
+
+@pytest.mark.parametrize("path", TRANSLATIONS, ids=names(TRANSLATIONS))
+def test_tables_have_the_same_shape(path):
+    assert table_shape(read(path)) == table_shape(read(ENGLISH))
+
+
+@pytest.mark.parametrize("path", TRANSLATIONS, ids=names(TRANSLATIONS))
+def test_translation_says_the_english_version_wins(path):
+    notes = [line for line in read(path).splitlines() if line.startswith(">") and "(README.md)" in line]
+    assert notes, "add a '> …(README.md)' note near the top"
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_language_bar_reaches_every_other_readme(path):
+    links = set(LINK.findall(read(path)))
+    missing = {p.name for p in ALL if p != path} - links
+    assert not missing
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_local_links_and_anchors_resolve(path):
+    for target in LINK.findall(read(path)):
+        if target.startswith(("http://", "https://")):
+            continue
+        file, _, anchor = target.partition("#")
+        doc = ROOT / file if file else path
+        assert doc.is_file(), f"{path.name}: {target} does not exist"
+        if anchor:
+            assert anchor in anchors(read(doc)), f"{path.name}: anchor {target} not found"
+
+
+def test_slug_matches_github():
+    assert slug("## Troubleshooting") == "troubleshooting"
+    assert slug("## Wenn etwas nicht klappt") == "wenn-etwas-nicht-klappt"
+    assert slug("## How fast is it?") == "how-fast-is-it"
+    assert slug("## समस्या समाधान") == "समस्या-समाधान"
