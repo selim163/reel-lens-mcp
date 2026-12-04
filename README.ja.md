@@ -94,7 +94,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?, scenes?)` | リンクを開き、メタデータ、キャプション、文字起こし、静止画を返す |
 | `watch_file(path, frames?, language?, transcribe?, scenes?)` | コンピューター上の動画ファイル（画面録画など）に対して同じことを行う |
-| `frames_at(path, seconds)` | 指定した瞬間の静止画を返し、細部をよく見られるようにする |
+| `frames_at(path, seconds, crop?)` | 指定した瞬間の静止画を返し、細部をよく見られるようにする。`crop` で画面の一部を拡大でき、小さなエラーメッセージも読める |
 
 質問の例：
 
@@ -105,6 +105,8 @@ Work step by step and tell me in plain words what you are doing:
 - *「0:42 の場面をもう一度見せて。画面には何と書いてある？」*
 
 **文字起こしなしでさっと確認：** 画面録画や話し声のない動画では、静止画を数枚だけ、文字起こしなしで頼みましょう。例：*「C:\Videos\bug.mp4 を静止画 6 枚、文字起こしなしで見て。」* Whisper が動かないので、数秒で答えが返ってきます。
+
+**画面録画からバグレポート:** プロンプト `bug_report` は画面録画をバグレポートにまとめます。タイムスタンプ付きの再現手順、期待される動作と実際の動作、画面に表示されたすべてのエラーメッセージ（原文どおり）が含まれます。Claude には、小さな文字は拡大して読み、パスワードやメールアドレスなどの個人情報を `[redacted]` に置き換えるよう指示されます。Claude Code では `/mcp__reel-lens__bug_report` と入力します。MCP プロンプトに対応した他のアプリでは reel-lens の下に表示されます。プロンプトに対応していない場合は、*「この画面録画からバグレポートを作って: C:\Users\me\Videos\bug.mp4」* と頼むだけで構いません。
 
 ## 速さは？
 

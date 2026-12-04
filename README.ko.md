@@ -94,7 +94,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?, scenes?)` | 링크를 열어 메타데이터, 캡션, 전사문, 정지 이미지를 반환 |
 | `watch_file(path, frames?, language?, transcribe?, scenes?)` | 내 컴퓨터의 동영상 파일(예: 화면 녹화)에 대해 같은 일을 수행 |
-| `frames_at(path, seconds)` | 정확한 순간의 정지 이미지로 무언가를 자세히 보기 |
+| `frames_at(path, seconds, crop?)` | 정확한 순간의 정지 이미지로 무언가를 자세히 보기. `crop`으로 화면 일부를 확대해 작은 오류 메시지도 읽을 수 있음 |
 
 질문 예시:
 
@@ -105,6 +105,8 @@ Work step by step and tell me in plain words what you are doing:
 - *"0:42 장면을 다시 보여 줘. 화면에 뭐라고 쓰여 있어?"*
 
 **전사 없이 빠르게 보기:** 화면 녹화나 말소리가 없는 영상은 정지 이미지 몇 장만, 전사 없이 요청하세요. 예: *"C:\Videos\bug.mp4를 정지 이미지 6장으로, 전사 없이 봐 줘."* Whisper가 실행되지 않으므로 몇 초 만에 답이 옵니다.
+
+**화면 녹화로 버그 리포트 만들기:** 프롬프트 `bug_report`는 화면 녹화를 버그 리포트로 바꿉니다. 타임스탬프가 붙은 재현 단계, 예상 동작과 실제 동작, 화면에 보이는 모든 오류 메시지(원문 그대로)가 들어갑니다. Claude는 작은 글자를 확대해서 읽고 비밀번호, 이메일 주소 및 기타 개인 정보를 `[redacted]`로 바꾸도록 지시받습니다. Claude Code에서는 `/mcp__reel-lens__bug_report`를 입력하세요. MCP 프롬프트를 지원하는 다른 앱에서는 reel-lens 아래에 표시됩니다. 프롬프트를 지원하지 않는 앱에서는 이렇게 요청하면 됩니다: *"이 화면 녹화로 버그 리포트를 만들어 줘: C:\Users\me\Videos\bug.mp4"*.
 
 ## 얼마나 빠른가요?
 

@@ -38,6 +38,11 @@ Issues = "https://github.com/selim163/reel-lens-mcp/issues"
 [project.scripts]
 reel-lens-mcp = "reel_lens.server:main"
 
+[tool.uv]
+# onnxruntime 1.24.1 to 1.24.3 claim Python 3.10 support but ship no cp310 wheels, so uv locked a
+# version that `uv sync` can't install on 3.10 (tests/test_lock.py). pip skips it on its own.
+constraint-dependencies = ["onnxruntime<1.24; python_full_version < '3.11'"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/reel_lens"]
 
