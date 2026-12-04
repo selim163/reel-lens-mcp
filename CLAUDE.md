@@ -72,10 +72,13 @@ Open:
 - More topics on GitHub (15 in total).
 - The history of `main` was rewritten once so every commit carries the noreply address (backup bundle kept outside the repo). The old commits stay reachable through GitHub's read-only refs of PRs #2 to #4 until GitHub Support removes them.
 
-### 2026-12-04, PyPI and MCP Registry (in progress)
+### 2026-12-04, PyPI and MCP Registry
 
-- Release workflow, `server.json` and package checks added. Built in a clean environment: `twine check --strict` passed, `server.json` matches the registry schema (2025-12-11), and the installed wheel's `reel-lens-mcp` command answered over MCP stdio with its three tools.
-- Not published yet: waiting for the PyPI trusted publisher and the maintainer's OK for tag `v0.1.0`. Afterwards the README install commands switch to `uvx reel-lens-mcp`.
+- Version 0.1.0 released from tag `v0.1.0`: on PyPI as `reel-lens-mcp` (wheel and sdist with attestations from `release.yml`, environment `pypi`), as a GitHub release, and in the official MCP Registry as `io.github.selim163/reel-lens-mcp` (status active).
+- `uvx reel-lens-mcp`, `uvx --refresh reel-lens-mcp` and `uvx --isolated --refresh reel-lens-mcp` started 0.1.0 straight from PyPI on Linux, listed the three tools and returned two frames of a self-made clip over MCP stdio. Not yet tried from PyPI on Windows or inside the Claude apps.
+- Version 0.2.0 prepared, because 0.1.0 was tagged before `crop` and the `bug_report` prompt (#7) were merged and the README describes them. It is released right after the pull request that switches the README to PyPI.
+- The README install commands in all eleven languages now use `uvx reel-lens-mcp`; a PyPI badge was added. `main` also requires the `package` check, and the `pypi` environment only accepts tags `v*`.
+- `uv.lock` keeps onnxruntime below 1.24 on Python 3.10 (1.24.1 to 1.24.3 have no cp310 wheels); `tests/test_lock.py` checks wheel-only packages against the oldest Python of their range.
 
 ### 2026-12-04, bug reports from screen recordings
 
@@ -101,6 +104,6 @@ One-time setup (done by the maintainer on pypi.org): trusted publisher for proje
 
 - Done 2026-12-04: GitHub description, topics (mcp, mcp-server, claude, tiktok, instagram, youtube, whisper, yt-dlp), `main` protected (PR + all five CI checks, admins included), private vulnerability reporting on
 - A short demo GIF at the top of the README (link in, answer out), made with a self-made video
-- Publish to PyPI with trusted publishing, so `uvx reel-lens-mcp` works without the git URL; then update the README commands
-- List the server in the official MCP Registry and on MCP directories (mcp.so, glama.ai, Smithery)
+- Done 2026-12-04: PyPI with trusted publishing (`uvx reel-lens-mcp`), README commands updated, official MCP Registry entry
+- List the server on MCP directories (mcp.so, glama.ai, Smithery); many read the official registry on their own
 - Optional: a one-click Claude Desktop extension (.mcpb)
