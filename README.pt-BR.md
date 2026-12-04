@@ -6,6 +6,7 @@
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
@@ -40,7 +41,7 @@ Você precisa do [uv](https://docs.astral.sh/uv/getting-started/installation/) (
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
 **Claude Desktop**: adicione isto ao `claude_desktop_config.json` (Settings → Developer → Edit Config) e reinicie o Claude Desktop:
@@ -50,7 +51,7 @@ claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/selim163/reel-lens-mcp", "reel-lens-mcp"]
+      "args": ["reel-lens-mcp"]
     }
   }
 }
@@ -76,7 +77,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -147,7 +148,7 @@ Exemplo:
 
 **"login required" ou "rate-limit" (Instagram, X, Reddit, …)** Faça login no site pelo Firefox e defina `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. No Windows, o yt-dlp muitas vezes não consegue ler os cookies do Chrome. Ou salve o vídeo você mesmo e use `watch_file`. Cookies são credenciais: nunca compartilhe nem faça commit de um `cookies.txt`.
 
-**Um site para de funcionar de repente** Os sites mudam com frequência e o yt-dlp acompanha rápido. Com o uvx, rode uma vez `uvx --refresh --from git+https://github.com/selim163/reel-lens-mcp reel-lens-mcp` para pegar a versão mais nova.
+**Um site para de funcionar de repente** Os sites mudam com frequência e o yt-dlp acompanha rápido. Com o uvx, rode uma vez `uvx --refresh reel-lens-mcp` para pegar a versão mais nova.
 
 **A transcrição está lenta** Use `REEL_LENS_WHISPER_MODEL=base`, ou uma GPU NVIDIA com `REEL_LENS_WHISPER_DEVICE=cuda` (precisa das bibliotecas CUDA 12 e cuDNN 9 da NVIDIA).
 
