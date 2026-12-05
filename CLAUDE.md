@@ -89,7 +89,7 @@ Open:
 - Version 0.1.0 released from tag `v0.1.0`: on PyPI as `reel-lens-mcp` (wheel and sdist with attestations from `release.yml`, environment `pypi`), as a GitHub release, and in the official MCP Registry as `io.github.selim163/reel-lens-mcp` (status active).
 - `uvx reel-lens-mcp`, `uvx --refresh reel-lens-mcp` and `uvx --isolated --refresh reel-lens-mcp` started 0.1.0 straight from PyPI on Linux, listed the three tools and returned two frames of a self-made clip over MCP stdio. Not yet tried from PyPI on Windows or inside the Claude apps.
 - Version 0.2.0 released from tag `v0.2.0` (PyPI serves it), because 0.1.0 was tagged before `crop` and the `bug_report` prompt (#7) were merged and the README describes them.
-- Version 0.3.0 prepared, because the README describes `scenes` (#9) and 0.2.0 doesn't have it. Tagged only after the maintainer's OK.
+- Version 0.3.0 released from tag `v0.3.0`, because the README describes `scenes` (#9) and 0.2.0 doesn't have it.
 - The README install commands in every language use `uvx reel-lens-mcp`; a PyPI badge was added. `main` also requires the `package` check, and the `pypi` environment only accepts tags `v*`.
 - `uv.lock` kept onnxruntime below 1.24 on Python 3.10 (1.24.1 to 1.24.3 have no cp310 wheels) until 3.10 was dropped; `tests/test_lock.py` checks wheel-only packages against the oldest Python of their range.
 
@@ -123,7 +123,17 @@ Open (not blocking, from the reviews):
 - Checked in the cloud: manifest valid against the official MCPB 0.4 schema and with the official CLI 2.1.2 (`validate`, `info`, `unpack`; its own `pack` gives the same files byte for byte); the packed extension, unpacked into a folder with spaces and umlauts and started from another folder like Claude Desktop does, installed reel-lens 0.3.0 from PyPI with a cold uv cache and answered over MCP stdio with the three tools and `bug_report`.
 - Windows 11 PC, Claude Desktop (interim): the icon shows in the install dialog and in the connectors menu; the extension starts in 2.8 s; Claude Desktop starts the `uv.exe` from PATH (no own uv); `.venv` and `uv.lock` land in the extension folder under `%LOCALAPPDATA%`; Claude Desktop starts the extension twice in parallel (uv locks the environment). README and manifest now say that uv is needed, with a Linux one-liner next to Windows and macOS.
 - Not yet tested: the settings form and whether its values reach the server, tool calls from the chat, macOS (apps started from the Dock may not see `~/.local/bin`).
-- The README links to `releases/latest/download/reel-lens.mcpb`, which exists only from the next release on.
+- The README links to `releases/latest/download/reel-lens.mcpb`; it resolves since release 0.4.0.
+
+### 2026-12-05, release 0.4.0
+
+- Released from tag `v0.4.0` (#23): the Claude Desktop extension (#19), `reel-lens-mcp setup chatgpt` (#21) and the guide for other MCP apps (#20). `release.yml` passed every job: PyPI with attestations for wheel and sdist, the GitHub release with `reel-lens.mcpb` attached, the MCP Registry entry 0.4.0 (latest).
+- Checked in the cloud after the release: `releases/latest/download/reel-lens.mcpb` redirects to the v0.4.0 file; that file, started like Claude Desktop does with a cold uv cache (`scripts/check_mcpb.py` without `--wheel`), installed reel-lens 0.4.0 from PyPI and listed the three tools and `bug_report`; `uvx reel-lens-mcp==0.4.0 setup chatgpt --dry-run` printed its plan and wrote nothing.
+- Not yet tested: installing the released extension in Claude Desktop itself, and `setup chatgpt` in the ChatGPT desktop app.
+
+Open:
+
+- `models.py` retries an HTTP 429 from Hugging Face right away, 12 times in under 2 s, then gives up. The CI `whisper` job failed that way when the push and pull_request runs of one commit started together; a user behind a rate limit would hit the same on the first transcript. It should wait (Retry-After or growing pauses) before the next attempt.
 
 ## Releasing
 
@@ -145,4 +155,4 @@ One-time setup (done by the maintainer on pypi.org): trusted publisher for proje
 - A short demo GIF at the top of the README (link in, answer out), made with a self-made video
 - Done 2026-12-04: PyPI with trusted publishing (`uvx reel-lens-mcp`), README commands updated, official MCP Registry entry
 - List the server on MCP directories (mcp.so, glama.ai, Smithery); many read the official registry on their own
-- One-click Claude Desktop extension (.mcpb): built (see Decisions); ships with the next release
+- Done 2026-12-05: one-click Claude Desktop extension (.mcpb), attached to every release since 0.4.0
