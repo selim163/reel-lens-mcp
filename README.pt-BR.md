@@ -39,7 +39,7 @@ Arquivos de vídeo locais também funcionam (mp4, mov, m4v, mkv, webm, avi, 3gp)
 
 ## Início rápido
 
-Você precisa do [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). O ffmpeg já vem com o reel-lens.
+Você precisa do [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). O ffmpeg já vem com o reel-lens.
 
 Opcional, para o YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). O yt-dlp usa o Deno para resolver os desafios de JavaScript do YouTube. Sem ele o YouTube continua funcionando, mas com menos formatos de vídeo, e o yt-dlp prevê que isso vai piorar. Os outros sites não precisam dele.
 
@@ -49,7 +49,7 @@ Opcional, para o YouTube: [Deno](https://deno.com) (Windows: `winget install Den
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop como extensão**: baixe o [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e clique duas vezes nele ou arraste-o para a janela do Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). O Claude Desktop mostra o reel-lens com o ícone dele e pergunta antes de instalar; as opções de [Configuração](#configuração) viram um formulário. Use a extensão ou o arquivo de configuração abaixo, não os dois, senão cada ferramenta aparece duas vezes.
+**Claude Desktop como extensão**: instale o uv antes (veja acima; o Claude Desktop inicia o reel-lens com ele) e depois baixe o [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e clique duas vezes nele ou arraste-o para a janela do Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). O Claude Desktop mostra o reel-lens com o ícone dele e pergunta antes de instalar; as opções de [Configuração](#configuração) viram um formulário. Use a extensão ou o arquivo de configuração abaixo, não os dois, senão cada ferramenta aparece duas vezes.
 
 **Claude Desktop com o arquivo de configuração**: adicione isto ao `claude_desktop_config.json` (Settings → Developer → Edit Config) e reinicie o Claude Desktop:
 

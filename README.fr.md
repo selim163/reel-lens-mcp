@@ -39,7 +39,7 @@ Les fichiers vidéo locaux fonctionnent aussi (mp4, mov, m4v, mkv, webm, avi, 3g
 
 ## Démarrage rapide
 
-Il vous faut [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows : `winget install astral-sh.uv`, macOS : `brew install uv`). ffmpeg est fourni avec reel-lens.
+Il vous faut [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows : `winget install astral-sh.uv`, macOS : `brew install uv`, Linux : `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg est fourni avec reel-lens.
 
 Facultatif, pour YouTube : [Deno](https://deno.com) (Windows : `winget install DenoLand.Deno`, macOS : `brew install deno`). yt-dlp s'en sert pour résoudre les défis JavaScript de YouTube. Sans lui, YouTube fonctionne encore, mais avec moins de formats vidéo, et yt-dlp s'attend à ce que cela empire. Les autres sites n'en ont pas besoin.
 
@@ -49,7 +49,7 @@ Facultatif, pour YouTube : [Deno](https://deno.com) (Windows : `winget install D
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop en extension** : téléchargez [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) puis double-cliquez dessus ou faites-le glisser dans la fenêtre de Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop affiche reel-lens avec son icône et demande votre accord avant l'installation ; les réglages de la section [Configuration](#configuration) deviennent un formulaire. Utilisez l'extension ou le fichier de configuration ci-dessous, pas les deux, sinon chaque outil apparaît en double.
+**Claude Desktop en extension** : installez d'abord uv (voir plus haut, Claude Desktop lance reel-lens avec), puis téléchargez [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) puis double-cliquez dessus ou faites-le glisser dans la fenêtre de Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop affiche reel-lens avec son icône et demande votre accord avant l'installation ; les réglages de la section [Configuration](#configuration) deviennent un formulaire. Utilisez l'extension ou le fichier de configuration ci-dessous, pas les deux, sinon chaque outil apparaît en double.
 
 **Claude Desktop avec le fichier de configuration** : ajoutez ceci à `claude_desktop_config.json` (Settings → Developer → Edit Config) et redémarrez Claude Desktop :
 

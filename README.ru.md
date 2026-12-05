@@ -39,7 +39,7 @@ Claude: [watch_video] В ролике показан трекер привыче
 
 ## Быстрый старт
 
-Нужен [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg уже входит в reel-lens.
+Нужен [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg уже входит в reel-lens.
 
 Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
 
@@ -49,7 +49,7 @@ Claude: [watch_video] В ролике показан трекер привыче
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop как расширение**: скачайте [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и откройте его двойным щелчком или перетащите в окно Claude Desktop (или Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop покажет reel-lens с его значком и спросит перед установкой; параметры из раздела [Настройка](#настройка) станут формой. Используйте либо расширение, либо файл конфигурации ниже, но не оба сразу, иначе каждый инструмент появится дважды.
+**Claude Desktop как расширение**: сначала установите uv (см. выше, Claude Desktop запускает reel-lens через него), затем скачайте [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и откройте его двойным щелчком или перетащите в окно Claude Desktop (или Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop покажет reel-lens с его значком и спросит перед установкой; параметры из раздела [Настройка](#настройка) станут формой. Используйте либо расширение, либо файл конфигурации ниже, но не оба сразу, иначе каждый инструмент появится дважды.
 
 **Claude Desktop через файл конфигурации**: добавьте это в `claude_desktop_config.json` (Settings → Developer → Edit Config) и перезапустите Claude Desktop:
 

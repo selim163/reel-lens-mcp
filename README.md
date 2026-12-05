@@ -37,7 +37,7 @@ Local video files work too (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg ships with reel-lens.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg ships with reel-lens.
 
 Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp uses it to solve YouTube's JavaScript challenges. Without it YouTube still works, but with fewer video formats, and yt-dlp expects that to get worse. Other sites don't need it.
 
@@ -47,7 +47,7 @@ Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLa
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop as an extension**: download [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it or drag it into the Claude Desktop window (or Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop shows reel-lens with its icon and asks before it installs; the settings from [Configuration](#configuration) become a form. Use either the extension or the config file below, not both, or every tool shows up twice.
+**Claude Desktop as an extension**: install uv first (see above, Claude Desktop starts reel-lens with it), then download [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it or drag it into the Claude Desktop window (or Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop shows reel-lens with its icon and asks before it installs; the settings from [Configuration](#configuration) become a form. Use either the extension or the config file below, not both, or every tool shows up twice.
 
 **Claude Desktop with the config file**: add this to `claude_desktop_config.json` (Settings → Developer → Edit Config) and restart Claude Desktop:
 

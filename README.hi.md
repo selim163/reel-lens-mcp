@@ -39,7 +39,7 @@ Claude: [watch_video] इस reel में एक हैबिट ट्रै�
 
 ## जल्दी शुरू करें
 
-आपको [uv](https://docs.astral.sh/uv/getting-started/installation/) चाहिए (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`)। ffmpeg, reel-lens के साथ ही आता है।
+आपको [uv](https://docs.astral.sh/uv/getting-started/installation/) चाहिए (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`)। ffmpeg, reel-lens के साथ ही आता है।
 
 YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। yt-dlp इससे YouTube की JavaScript चुनौतियाँ हल करता है। इसके बिना भी YouTube चलता है, लेकिन कम वीडियो फ़ॉर्मैट मिलते हैं, और yt-dlp के अनुसार आगे यह और बिगड़ेगा। बाकी साइटों को इसकी ज़रूरत नहीं है।
 
@@ -49,7 +49,7 @@ YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Win
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**एक्सटेंशन के रूप में Claude Desktop**: [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें या उसे Claude Desktop की विंडो में खींचकर छोड़ें (या Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop, reel-lens को उसके आइकन के साथ दिखाता है और इंस्टॉल करने से पहले पूछता है; [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) की सेटिंग्स एक फ़ॉर्म के रूप में दिखती हैं। एक्सटेंशन या नीचे दी गई कॉन्फ़िग फ़ाइल में से कोई एक ही इस्तेमाल करें, दोनों नहीं, वरना हर टूल दो बार दिखेगा।
+**एक्सटेंशन के रूप में Claude Desktop**: पहले uv इंस्टॉल करें (ऊपर देखें, Claude Desktop इसी से reel-lens शुरू करता है), फिर [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें या उसे Claude Desktop की विंडो में खींचकर छोड़ें (या Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop, reel-lens को उसके आइकन के साथ दिखाता है और इंस्टॉल करने से पहले पूछता है; [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) की सेटिंग्स एक फ़ॉर्म के रूप में दिखती हैं। एक्सटेंशन या नीचे दी गई कॉन्फ़िग फ़ाइल में से कोई एक ही इस्तेमाल करें, दोनों नहीं, वरना हर टूल दो बार दिखेगा।
 
 **कॉन्फ़िग फ़ाइल के साथ Claude Desktop**: इसे `claude_desktop_config.json` (Settings → Developer → Edit Config) में जोड़ें और Claude Desktop को फिर से शुरू करें:
 

@@ -39,7 +39,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 
 ## দ্রুত শুরু করুন
 
-আপনার [uv](https://docs.astral.sh/uv/getting-started/installation/) লাগবে (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`)। reel-lens-এর সঙ্গেই ffmpeg দেওয়া আছে।
+আপনার [uv](https://docs.astral.sh/uv/getting-started/installation/) লাগবে (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`)। reel-lens-এর সঙ্গেই ffmpeg দেওয়া আছে।
 
 YouTube-এর জন্য চাইলে [Deno](https://deno.com) ইনস্টল করতে পারেন (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। YouTube-এর JavaScript চ্যালেঞ্জ সমাধান করতে yt-dlp এটি ব্যবহার করে। Deno ছাড়াও YouTube কাজ করে, তবে কম ভিডিও ফরম্যাট পাওয়া যায়। yt-dlp দলের ধারণা, ভবিষ্যতে এই সীমাবদ্ধতা আরও বাড়বে। অন্য সাইটের জন্য এটি লাগে না।
 
@@ -49,7 +49,7 @@ YouTube-এর জন্য চাইলে [Deno](https://deno.com) ইনস�
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**এক্সটেনশন হিসেবে Claude Desktop** — [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ডাউনলোড করে ডাবল-ক্লিক করুন, অথবা Claude Desktop-এর উইন্ডোতে টেনে আনুন (অথবা Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop আইকনসহ reel-lens দেখায় এবং ইনস্টল করার আগে অনুমতি চায়; [কনফিগারেশন](#configuration) অংশের সেটিংস একটি ফর্ম হিসেবে দেখা যায়। এক্সটেনশন অথবা নিচের কনফিগ ফাইল, যেকোনো একটি ব্যবহার করুন, দুটো একসঙ্গে নয়; না হলে প্রতিটি টুল দুবার দেখা যাবে।
+**এক্সটেনশন হিসেবে Claude Desktop** — আগে uv ইনস্টল করুন (উপরে দেখুন, Claude Desktop এটি দিয়েই reel-lens চালায়), তারপর [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ডাউনলোড করে ডাবল-ক্লিক করুন, অথবা Claude Desktop-এর উইন্ডোতে টেনে আনুন (অথবা Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop আইকনসহ reel-lens দেখায় এবং ইনস্টল করার আগে অনুমতি চায়; [কনফিগারেশন](#configuration) অংশের সেটিংস একটি ফর্ম হিসেবে দেখা যায়। এক্সটেনশন অথবা নিচের কনফিগ ফাইল, যেকোনো একটি ব্যবহার করুন, দুটো একসঙ্গে নয়; না হলে প্রতিটি টুল দুবার দেখা যাবে।
 
 **কনফিগ ফাইল দিয়ে Claude Desktop** — নিচের অংশটি `claude_desktop_config.json` ফাইলে যোগ করুন (Settings → Developer → Edit Config)। তারপর Claude Desktop আবার চালু করুন।
 

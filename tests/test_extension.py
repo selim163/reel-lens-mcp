@@ -95,6 +95,16 @@ def test_manifest_matches_server_and_registry_entry():
     assert "email" not in MANIFEST["author"]  # nothing personal in the repo
 
 
+def test_description_says_uv_is_needed():
+    """Claude Desktop starts the uv it finds on PATH; it brings none of its own (Windows 11 test)."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    (line,) = [line for line in readme.splitlines() if line.startswith("You need [uv]")]
+    commands = re.findall(r"`([^`]+)`", line)
+    assert len(commands) == 3  # Windows, macOS, Linux
+    for command in commands:
+        assert f"`{command}`" in MANIFEST["long_description"]
+
+
 def test_manifest_lists_the_tools_the_server_has():
     tools = sorted(tool.name for tool in anyio.run(srv.server.list_tools))
     assert sorted(tool["name"] for tool in MANIFEST["tools"]) == tools

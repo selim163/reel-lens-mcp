@@ -39,7 +39,7 @@ Claude: [watch_video] 这个 reel 展示了一个习惯打卡应用，带周视�
 
 ## 快速开始
 
-你需要安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)（Windows：`winget install astral-sh.uv`，macOS：`brew install uv`）。reel-lens 自带 ffmpeg。
+你需要安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)（Windows：`winget install astral-sh.uv`，macOS：`brew install uv`，Linux：`curl -LsSf https://astral.sh/uv/install.sh | sh`）。reel-lens 自带 ffmpeg。
 
 YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`，macOS：`brew install deno`）。yt-dlp 用它来解决 YouTube 的 JavaScript 验证。没有它 YouTube 也能用，但可用的视频格式更少，而且 yt-dlp 预计情况会越来越差。其他网站不需要它。
 
@@ -49,7 +49,7 @@ YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.D
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop（扩展）**：下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。
+**Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。
 
 **Claude Desktop（配置文件）**：把下面的内容加入 `claude_desktop_config.json`（Settings → Developer → Edit Config），然后重启 Claude Desktop：
 
