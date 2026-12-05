@@ -136,6 +136,8 @@ def test_backup_keeps_the_file_from_before_the_first_run(home):
     assert setup() == 0
     assert setup("--remove") == 0
     assert marketplace(home).with_name("marketplace.json.reel-lens-backup").read_bytes() == original
+    # The user's own catalog stays, even with no plugins left in it.
+    assert read_json(marketplace(home)) == {"name": "mine", "plugins": []}
 
 
 def symlink_or_skip(link: Path, target: Path) -> None:
@@ -164,10 +166,15 @@ def test_linked_marketplace_stays_a_link(home, tmp_path, content):
     assert marketplace(home).is_symlink() and read_json(dotfiles) == before
 
 
-def test_warns_when_another_marketplace_in_home_gets_hidden(home, capsys):
+# Listed here, not taken from the installer, so a file dropped there fails its case here.
+@pytest.mark.parametrize(
+    "other",
+    [".agents/plugins/api_marketplace.json", ".claude-plugin/marketplace.json", ".cursor-plugin/marketplace.json"],
+)
+def test_warns_when_another_marketplace_in_home_gets_hidden(home, capsys, other):
     """Codex reads only the first marketplace file it finds in the home folder."""
-    claude = home / ".claude-plugin" / "marketplace.json"
-    claude.parent.mkdir()
+    claude = home / other
+    claude.parent.mkdir(parents=True)
     claude.write_text('{"name": "mine", "plugins": []}', encoding="utf-8")
     assert setup() == 0
     notes = [line for line in capsys.readouterr().err.splitlines() if "will be hidden" in line]
