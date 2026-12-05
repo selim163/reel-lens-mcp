@@ -16,6 +16,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `log.py`: `log()`, the one way to write messages (to stderr)
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
 - `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
+- `extension/`: the Claude Desktop extension (MCPB manifest 0.4, server type `uv`); `pyproject.toml` pins the PyPI release, `server/main.py` starts it. `scripts/build_mcpb.py` packs `reel-lens.mcpb` (plus `docs/icon.png` and `LICENSE`), `scripts/check_mcpb.py` checks and starts it; CI job `extension`
 - `AGENTS.md`: rules and map for contributors' AI assistants; `CONTRIBUTING.md` has four ways to help with ready-made prompts. Keep AGENTS.md in line with the Rules and Decisions here.
 
 The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides it).
@@ -50,6 +51,8 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: Supply chain checks. CI job `security`: zizmor (`--offline`) on the workflows and the Dependabot config, and pip-audit on the Python 3.11 and 3.13 branches of `uv.lock` (skipped on release tags: the lock is not part of the package, and a new advisory must not block a release). Dependabot waits 7 days before proposing a new release (`cooldown`), except for yt-dlp and yt-dlp-ejs, which follow sites that change often; security updates never wait. `.claude/settings.json` only denies (reading GitHub tokens or git credentials, deleting the repo), for Bash and PowerShell; such rules stop the usual command form, not every way to run a program. The pins of zizmor, uv and pip-audit in `ci.yml` are updated by hand.
 - 2026-12-05: The README is available in 14 languages. Keep existing translations and cover the ten most spoken languages worldwide (first- and second-language speakers combined, [Ethnologue 2026](https://www.ethnologue.com/insights/ethnologue200/)) plus the main languages of the ten countries with the most GitHub developers ([Octoverse 2026](https://github.blog/news-insights/octoverse/octoverse-commits-pushes-reach-new-highs-in-2026-as-developers-build-with-agents/), September totals). This added Bengali (`README.bn.md`), Indonesian (`README.id.md`) and Urdu (`README.ur.md`). Native-speaker review is still outstanding, especially for Bengali and Urdu.
 - Each translation gives English precedence. Keep sections, tables, commands and configuration aligned with English (`tests/test_docs.py`). Older translations localize some text blocks. The three new translations preserve all fenced blocks, including the diagram and dialogue. Keep the leading U+200F marks in Urdu blocks that start with Latin text so GitHub displays them right to left.
+
+- 2026-12-05: Claude Desktop extension (`.mcpb`), because Claude Desktop shows icons only for extensions and directory connectors, not for servers from `claude_desktop_config.json`. MCPB manifest 0.4 with server type `uv`: the bundle holds only the manifest, a pyproject that pins `reel-lens-mcp==<version>` from PyPI, a two-line launcher, the icon and the license, and the host runs `uv run --directory ${__dirname} server/main.py`, which installs everything on the first start like `uvx`. So the bundle ships no third-party code (no ffmpeg, mutagen or certifi files and no license duties for them), and every reinstall resolves the dependencies afresh. No `uv.lock` in the bundle, so yt-dlp is as new as the install. Every `REEL_LENS_*` setting is a form field with the same default as `server.json` (an MCPB host leaves `${user_config.x}` in place when there is no default; config.py treats empty values as unset). The `bug_report` prompt is not listed in the manifest (a manifest prompt needs fixed text) but announced with `prompts_generated`. Packed by `scripts/build_mcpb.py` with Python's zipfile, reproducible; not with `@anthropic-ai/mcpb` 2.1.2 (MIT, published by Anthropic, a year old), because its locked dependency tree has three high advisories (tmp, zod without a fix in zod 3) that would show up as Dependabot alerts here; its official JSON schema, pinned to the commit of v2.1.2, validates the manifest in CI, and the CLI's `validate`, `info` and `pack` gave the same result in a one-off check.
 
 ## Status
 
@@ -112,13 +115,20 @@ Open (not blocking, from the reviews):
 
 - Every file in the whole history, all branches and tags, the images (no EXIF, XMP or text chunks), the PyPI packages 0.1.0 and 0.2.0 and the registry entries were checked for personal data (e-mail addresses, real local paths, machine names, tokens, cookies): none in the repo files. Pull request texts no longer name a machine.
 
+### 2026-12-05, Claude Desktop extension
+
+- `extension/` and `reel-lens.mcpb` (see Decisions). 17 offline tests (`tests/test_extension.py`): manifest, version pin, launcher, icon, tools against the server, every setting a form field whose default gives the default settings, number limits equal to what the server accepts, reproducible archive, tampered archives rejected.
+- Checked in the cloud: manifest valid against the official MCPB 0.4 schema and with the official CLI 2.1.2 (`validate`, `info`, `unpack`; its own `pack` gives the same files byte for byte); the packed extension, unpacked into a folder with spaces and umlauts and started from another folder like Claude Desktop does, installed reel-lens 0.3.0 from PyPI with a cold uv cache and answered over MCP stdio with the three tools and `bug_report`.
+- Not yet tested: installing it in Claude Desktop itself (icon, settings form, whether Claude Desktop brings its own uv, first-start time), and macOS.
+- The README links to `releases/latest/download/reel-lens.mcpb`, which exists only from the next release on.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
 
-1. Raise the version in `pyproject.toml`, `src/reel_lens/__init__.py` and `server.json` (twice); `tests/test_release.py` checks they agree. Run `uv lock`, because `uv.lock` records the project's own version. Merge that through a pull request.
+1. Raise the version in `pyproject.toml`, `src/reel_lens/__init__.py`, `server.json` (twice), `extension/manifest.json` and `extension/pyproject.toml` (twice: version and pin); `tests/test_release.py` checks they agree. Run `uv lock`, because `uv.lock` records the project's own version. Merge that through a pull request.
 2. Tag the merged commit on `main` as `vX.Y.Z` and push the tag.
-3. `release.yml` runs all of CI (tests, Whisper, package build and checks), uploads the `dist` files to PyPI, creates the GitHub release and publishes `server.json` to the MCP Registry.
+3. `release.yml` runs all of CI (tests, Whisper, package build and checks, the extension), uploads the `dist` files to PyPI, creates the GitHub release with `reel-lens.mcpb` attached (the README links to `releases/latest/download/reel-lens.mcpb`) and publishes `server.json` to the MCP Registry.
 
 If a step fails after the PyPI upload, re-run only the failed job. If the package itself is broken, release the next patch version.
 
@@ -132,4 +142,4 @@ One-time setup (done by the maintainer on pypi.org): trusted publisher for proje
 - A short demo GIF at the top of the README (link in, answer out), made with a self-made video
 - Done 2026-12-04: PyPI with trusted publishing (`uvx reel-lens-mcp`), README commands updated, official MCP Registry entry
 - List the server on MCP directories (mcp.so, glama.ai, Smithery); many read the official registry on their own
-- Optional: a one-click Claude Desktop extension (.mcpb)
+- One-click Claude Desktop extension (.mcpb): built (see Decisions); ships with the next release
