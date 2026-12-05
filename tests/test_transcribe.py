@@ -70,6 +70,30 @@ def test_fresh_transcript_is_written_to_cache(tmp_path, clip, monkeypatch):
     assert tr.cache_path(settings, clip, "en").is_file()
 
 
+@pytest.mark.parametrize("failure", ["directory", "replace"])
+def test_cache_write_failure_keeps_transcript(tmp_path, clip, monkeypatch, capsys, failure):
+    from types import SimpleNamespace
+
+    settings = Settings(cache_dir=tmp_path)
+    target = tr.cache_path(settings, clip, None)
+    if failure == "directory":
+        target.parent.write_text("occupied", encoding="utf-8")
+    else:
+        target.mkdir(parents=True)  # a directory cannot be replaced by the temporary file
+    segment = SimpleNamespace(start=0, end=1, text="still available")
+    info = SimpleNamespace(language="en", language_probability=1.0)
+    monkeypatch.setattr(tr, "_run", lambda *_: ([segment], info))
+
+    result = tr.transcribe(clip, settings)
+
+    assert result.segments[0].text == "still available"
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "could not cache transcript" in captured.err
+    if failure == "replace":
+        assert list(target.parent.iterdir()) == [target]
+
+
 def test_model_is_loaded_from_the_resumable_download(tmp_path, monkeypatch):
     """Regression (Windows, Dec 2026): huggingface_hub's own download hung forever on a stalled
     connection. The model must come from models.ensure_model and be opened as a local folder."""
