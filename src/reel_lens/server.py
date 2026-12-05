@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -190,7 +191,9 @@ def _analyse(
 @server.tool(
     annotations=ToolAnnotations(
         title="Watch a video from a link",
-        destructive_hint=False,
+        # Read-only: it fetches a public video into reel-lens's own cache and changes nothing
+        # else. Clients such as the ChatGPT desktop app ask before every call of other tools.
+        read_only_hint=True,
         idempotent_hint=True,
         open_world_hint=True,
     )
@@ -324,6 +327,10 @@ def bug_report(
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["setup"]:
+        from .installer import main as setup
+
+        raise SystemExit(setup(sys.argv[2:]))
     try:
         cleanup_videos(Settings.from_env())
     except (ValueError, OSError) as exc:
