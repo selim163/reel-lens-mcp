@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · **Français** · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — laissez Claude regarder des vidéos
+# reel-lens 🎬 — laissez Claude et d'autres assistants IA regarder des vidéos
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**Collez le lien d'un TikTok, d'un Reel Instagram, d'une vidéo YouTube ou d'un post X et posez votre question à Claude.**
-reel-lens est un serveur [MCP](https://modelcontextprotocol.io) local qui donne à Claude ce dont il a besoin pour comprendre une vidéo :
-
-- 📝 **Ce qui est dit :** une transcription horodatée, créée sur votre machine avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **Ce qui est montré :** une image fixe par scène sur toute la vidéo, et n'importe quel moment sur demande
-- 🏷️ **Le contexte :** auteur, légende, date, vues et « j'aime »
-
-Gratuit, sans clé d'API ni service cloud supplémentaire : le téléchargement, les images fixes et la transcription se font sur votre propre ordinateur.
+**Collez le lien d'une vidéo. Votre assistant IA la regarde et se met au travail.**
+Transformez des TikToks, des Reels Instagram, des vidéos YouTube et des enregistrements d'écran en code, en rapports de bug, en recettes et en notes. Gratuit et open source, sans clé d'API : le téléchargement, les images fixes et la transcription se font sur votre propre ordinateur.
 
 > Ceci est une traduction du README anglais. En cas de différence, la [version anglaise](README.md) fait foi.
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 Vous :  Regarde ce reel et crée-moi exactement l'appli qu'il montre : https://www.instagram.com/reel/...
@@ -27,15 +23,37 @@ Claude: [watch_video] Le reel montre un suivi d'habitudes avec une grille hebdom
         À 0:12, une habitude est ajoutée ; à 0:27, le mode sombre s'active. Voici l'appli : ...
 ```
 
-**Vous avez vu quelque chose que vous voulez aussi ?** Collez le lien d'un tutoriel de code ou d'une démo d'application et demandez à Claude de faire la même chose, ou de vous écrire une recette ou un programme d'entraînement. Claude voit les images, lit ce qui est dit et peut zoomer sur le code affiché à l'écran. Pas d'enregistrement d'écran, pas de vidéo à télécharger vous-même.
+## Ce que vous pouvez en faire
 
-## Sites pris en charge
+- 🛠️ **Construire ce que montre une vidéo :** collez la démo d'une application ou un tutoriel de code et demandez *« Regarde ça et fais-moi la même application. »* Claude voit ce qui se passe à l'écran et peut zoomer sur le code.
+- 🐞 **Transformer un enregistrement d'écran en rapport de bug :** les étapes pour reproduire le problème, avec leur horodatage, et chaque message d'erreur mot pour mot.
+- 🍳 **Tirer l'essentiel d'un reel :** une recette avec les quantités, un programme d'entraînement, un résumé, une traduction ou une vérification des faits.
+
+reel-lens est un serveur [MCP](https://modelcontextprotocol.io) local qui donne à Claude ce dont il a besoin pour comprendre une vidéo :
+
+- 📝 **Ce qui est dit :** une transcription horodatée, créée sur votre machine avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **Ce qui est montré :** une image fixe par scène sur toute la vidéo, et n'importe quel moment sur demande
+- 🏷️ **Le contexte :** auteur, légende, date, vues et « j'aime »
+
+## Installation en une commande
+
+Si [uv](https://docs.astral.sh/uv/getting-started/installation/) est installé sur votre ordinateur, cette commande ajoute reel-lens à Claude Code :
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop : téléchargez l'[extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) et double-cliquez dessus ([détails](#démarrage-rapide)). Pour l'application de bureau ChatGPT, Cursor, VS Code et les autres applications, suivez le [guide d'installation](docs/clients.md) (en anglais).
+
+## Compatible avec
 
 **Testés** (Windows 11, décembre 2026) : TikTok, Reels Instagram, YouTube et X, chacun avec téléchargement, images fixes et transcription.
 
 **Via yt-dlp, non testés par nous :** Facebook, Reddit, Vimeo, clips Twitch, Bilibili et [tous les autres sites pris en charge par yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Certains posts ne sont visibles qu'une fois connecté (dans notre test, une vidéo Reddit) ; voir [Dépannage](#dépannage).
 
 Les fichiers vidéo locaux fonctionnent aussi (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+**Applications d'IA :** testé dans Claude Code et Claude Desktop (Windows 11). Toute application capable de lancer un serveur MCP local peut utiliser reel-lens. Le [guide d'installation](docs/clients.md) (en anglais) en couvre une vingtaine, dont l'application de bureau ChatGPT (Codex), Cursor, GitHub Copilot dans VS Code, Gemini CLI, Windsurf, Zed et LM Studio. Nous les avons configurées d'après la documentation officielle de chaque éditeur, sans les avoir encore testées nous-mêmes.
 
 ## Démarrage rapide
 

@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · **Tiếng Việt** · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — cho Claude xem video
+# reel-lens 🎬 — cho Claude và các trợ lý AI khác xem video
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**Dán đường dẫn đến một video TikTok, Reel trên Instagram, video YouTube hoặc bài đăng trên X rồi hỏi Claude về nội dung đó.**
-reel-lens là máy chủ [MCP](https://modelcontextprotocol.io) chạy cục bộ, cung cấp cho Claude những thông tin cần thiết để hiểu video.
-
-- 📝 **Lời nói:** bản chép lời có mốc thời gian, được tạo ngay trên máy của bạn bằng [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **Hình ảnh:** một khung hình cho mỗi cảnh trong toàn bộ video và khung hình tại bất kỳ thời điểm nào bạn yêu cầu
-- 🏷️ **Thông tin liên quan:** người tạo nội dung, mô tả bài đăng, ngày đăng, lượt xem và lượt thích
-
-Miễn phí, không cần khóa API hay dịch vụ đám mây bổ sung. Việc tải video, trích xuất khung hình và chép lời đều diễn ra trên máy tính của bạn.
+**Dán đường dẫn video. Trợ lý AI của bạn sẽ xem rồi bắt tay vào việc.**
+Biến video TikTok, Reel trên Instagram, video YouTube và bản quay màn hình thành mã nguồn, báo cáo lỗi, công thức nấu ăn và ghi chú. Miễn phí, mã nguồn mở, không cần khóa API: việc tải video, trích xuất khung hình và chép lời đều diễn ra trên máy tính của bạn.
 
 > Đây là bản dịch README tiếng Anh. Nếu có khác biệt, hãy lấy [bản tiếng Anh](README.md) làm chuẩn.
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -27,15 +23,39 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
         At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
 
-**Bạn thấy thứ gì hay và muốn tự làm theo?** Dán đường dẫn đến một video hướng dẫn lập trình hoặc giới thiệu ứng dụng rồi nhờ Claude làm theo. Bạn cũng có thể nhờ Claude ghi lại công thức nấu ăn hoặc lịch tập luyện. Claude xem các khung hình, đọc bản chép lời và có thể phóng to đoạn mã trên màn hình. Bạn không cần quay màn hình hay tự tải video.
+## Bạn có thể làm gì với reel-lens
 
-## Các trang được hỗ trợ
+- 🛠️ **Làm ra thứ mà video giới thiệu:** dán video demo ứng dụng hoặc hướng dẫn lập trình rồi yêu cầu *"Xem video này và làm cho tôi một ứng dụng y hệt."* Claude thấy những gì diễn ra trên màn hình và có thể phóng to đoạn mã.
+- 🐞 **Biến bản quay màn hình thành báo cáo lỗi:** các bước tái hiện lỗi kèm mốc thời gian và từng thông báo lỗi nguyên văn.
+- 🍳 **Lấy phần hữu ích từ một reel:** công thức nấu ăn kèm định lượng, lịch tập luyện, bản tóm tắt, bản dịch hoặc kiểm chứng thông tin.
+
+reel-lens là máy chủ [MCP](https://modelcontextprotocol.io) chạy cục bộ, cung cấp cho Claude những thông tin cần thiết để hiểu video.
+
+- 📝 **Lời nói:** bản chép lời có mốc thời gian, được tạo ngay trên máy của bạn bằng [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **Hình ảnh:** một khung hình cho mỗi cảnh trong toàn bộ video và khung hình tại bất kỳ thời điểm nào bạn yêu cầu
+- 🏷️ **Thông tin liên quan:** người tạo nội dung, mô tả bài đăng, ngày đăng, lượt xem và lượt thích
+
+## Cài đặt bằng một lệnh
+
+Khi máy tính đã có [uv](https://docs.astral.sh/uv/getting-started/installation/), lệnh này sẽ thêm reel-lens vào Claude Code:
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop: tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)). Với ứng dụng ChatGPT trên máy tính, Cursor, VS Code và các ứng dụng khác, hãy làm theo [hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh).
+
+## Dùng được với
 
 **Đã kiểm thử** trên Windows 11 vào tháng 12 năm 2026 với TikTok, Instagram Reels, YouTube và X. Trên mỗi trang, chúng tôi đều đã thử tải video, trích xuất khung hình và chép lời.
 
 **Được yt-dlp hỗ trợ nhưng chúng tôi chưa kiểm thử:** Facebook, Reddit, Vimeo, clip trên Twitch, Bilibili và [tất cả các trang khác mà yt-dlp hỗ trợ](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Một số bài đăng chỉ xem được sau khi đăng nhập, chẳng hạn như một video Reddit trong lần thử của chúng tôi. Xem [Khắc phục sự cố](#troubleshooting).
 
 Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+**Ứng dụng AI:** đã thử nghiệm trên Claude Code và Claude Desktop (Windows 11). Mọi ứng dụng có thể khởi chạy máy chủ MCP cục bộ đều dùng được reel-lens. [Hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh) đề cập khoảng 20 ứng dụng, trong đó có ứng dụng ChatGPT trên máy tính (Codex), Cursor, GitHub Copilot trong VS Code, Gemini CLI, Windsurf, Zed và LM Studio. Chúng tôi thiết lập các ứng dụng này theo tài liệu chính thức của nhà phát triển và chưa tự thử nghiệm.
+
+<a name="quick-start"></a>
 
 ## Bắt đầu nhanh
 

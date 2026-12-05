@@ -2,7 +2,7 @@
 
 🌐 **English** · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — let Claude watch videos
+# reel-lens 🎬 — let Claude and other AI assistants watch videos
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,14 +10,10 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**Paste a link to a TikTok, Instagram Reel, YouTube video or X post and ask Claude about it.**
-reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Claude what it needs to understand a video:
+**Paste a video link. Your AI assistant watches it and gets to work.**
+Turn TikToks, Instagram Reels, YouTube videos and screen recordings into code, bug reports, recipes and notes. Free and open source, no API keys: download, still frames and transcript run on your own computer.
 
-- 📝 **What is said:** a timestamped transcript, made on your machine with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **What is shown:** one still frame per scene across the whole video, plus any moment you ask for
-- 🏷️ **The context:** creator, caption, date, views and likes
-
-Free, no API keys, no extra cloud service: downloading, still frames and transcription run on your own computer.
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -25,15 +21,37 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
         At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
 
-**Seen something you want too?** Paste the link to a coding tutorial or an app demo and ask Claude to build the same thing, or let it write down a recipe or a workout plan. Claude sees the frames and reads what is said, and it can zoom in on code shown on screen. No screen recording, no downloading the video yourself.
+## What you can do with it
 
-## Supported sites
+- 🛠️ **Build what a video shows:** paste an app demo or a coding tutorial and ask *"Watch this and build me the same app."* Claude sees what happens on screen and can zoom in on code.
+- 🐞 **Turn a screen recording into a bug report:** steps to reproduce with timestamps and every error message word for word.
+- 🍳 **Get the useful part out of a reel:** a recipe with amounts, a workout plan, a summary, a translation or a fact check.
+
+reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Claude what it needs to understand a video:
+
+- 📝 **What is said:** a timestamped transcript, made on your machine with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **What is shown:** one still frame per scene across the whole video, plus any moment you ask for
+- 🏷️ **The context:** creator, caption, date, views and likes
+
+## Install in one command
+
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) on your computer, this command adds reel-lens to Claude Code:
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop: download the [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it ([details](#quick-start)). For the ChatGPT desktop app, Cursor, VS Code and other apps, follow the [setup guide](docs/clients.md).
+
+## Works with
 
 **Tested** (Windows 11, December 2026): TikTok, Instagram Reels, YouTube and X, each with download, still frames and transcript.
 
 **Through yt-dlp, not tested by us:** Facebook, Reddit, Vimeo, Twitch clips, Bilibili and [every other site yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Some posts can only be seen when logged in (in our test a Reddit video); see [Troubleshooting](#troubleshooting).
 
 Local video files work too (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+**AI apps:** tested in Claude Code and Claude Desktop (Windows 11). Every app that can start a local MCP server can use reel-lens. The [setup guide](docs/clients.md) covers about 20 of them, including the ChatGPT desktop app (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed and LM Studio. We set those up from the vendors' documentation and haven't tested them ourselves yet.
 
 ## Quick start
 

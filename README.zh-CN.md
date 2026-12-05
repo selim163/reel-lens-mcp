@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · **简体中文** · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — 让 Claude 看视频
+# reel-lens 🎬 — 让 Claude 和其他 AI 助手看视频
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**粘贴 TikTok、Instagram Reel、YouTube 视频或 X 帖子的链接，然后向 Claude 提问。**
-reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为 Claude 提供理解视频所需的一切：
-
-- 📝 **说了什么：** 带时间戳的文字稿，在你的电脑上用 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 生成
-- 🖼️ **画面内容：** 整个视频中每个场景一张静态画面，也可以截取你指定的任意时刻
-- 🏷️ **背景信息：** 作者、说明文字、日期、播放量和点赞数
-
-免费，无需 API 密钥，也不需要额外的云服务：下载、截取画面和生成文字稿都在你自己的电脑上完成。
+**粘贴视频链接，你的 AI 助手就会看完视频并开始干活。**
+把 TikTok、Instagram Reel、YouTube 视频和录屏变成代码、错误报告、菜谱和笔记。免费开源，无需 API 密钥：下载、截取画面和生成文字稿都在你自己的电脑上完成。
 
 > 本文是英文 README 的翻译。如有出入，以[英文版](README.md)为准。
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 你：     看看这个 reel，照着做一个一模一样的应用：https://www.instagram.com/reel/...
@@ -27,15 +23,37 @@ Claude: [watch_video] 这个 reel 展示了一个习惯打卡应用，带周视�
         0:12 添加了一个习惯，0:27 打开了深色模式。应用如下：……
 ```
 
-**看到想要的东西了？** 粘贴编程教程或应用演示的链接，让 Claude 做一个一样的；也可以让它把菜谱或健身动作整理成文字和计划。Claude 能看到画面、读到视频里说的话，还能放大屏幕上的代码。不用录屏，也不用自己下载视频。
+## 能用它做什么
 
-## 支持的网站
+- 🛠️ **做出视频里展示的东西：** 粘贴应用演示或编程教程的链接，然后说 *“看看这个，给我做一个一样的应用。”* Claude 能看到屏幕上发生的事，还能放大代码。
+- 🐞 **把录屏变成错误报告：** 带时间点的复现步骤，以及逐字照录的每条错误信息。
+- 🍳 **从短视频里提取有用的内容：** 带用量的菜谱、训练计划、摘要、翻译或事实核查。
+
+reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为 Claude 提供理解视频所需的一切：
+
+- 📝 **说了什么：** 带时间戳的文字稿，在你的电脑上用 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 生成
+- 🖼️ **画面内容：** 整个视频中每个场景一张静态画面，也可以截取你指定的任意时刻
+- 🏷️ **背景信息：** 作者、说明文字、日期、播放量和点赞数
+
+## 一条命令完成安装
+
+电脑上装好 [uv](https://docs.astral.sh/uv/getting-started/installation/) 后，这条命令就能把 reel-lens 添加到 Claude Code：
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。ChatGPT 桌面应用、Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
+
+## 支持的应用和网站
 
 **已测试**（Windows 11，2026 年 12 月）：TikTok、Instagram Reels、YouTube 和 X，均测试了下载、静态画面和文字稿。
 
 **通过 yt-dlp 支持，我们未测试：** Facebook、Reddit、Vimeo、Twitch 剪辑、哔哩哔哩，以及 [yt-dlp 支持的所有其他网站](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。有些帖子需要登录才能查看（我们测试中的一个 Reddit 视频就是如此）；请参阅[常见问题](#常见问题)。
 
 本地视频文件同样可用（mp4、mov、m4v、mkv、webm、avi、3gp）。
+
+**AI 应用：** 已在 Claude Code 和 Claude Desktop（Windows 11）上测试。任何能启动本地 MCP 服务器的应用都可以使用 reel-lens。[配置指南](docs/clients.md)（英文）介绍了约 20 款应用，包括 ChatGPT 桌面应用（Codex）、Cursor、VS Code 中的 GitHub Copilot、Gemini CLI、Windsurf、Zed 和 LM Studio。这些应用是我们按照各厂商的官方文档配置的，尚未亲自测试。
 
 ## 快速开始
 

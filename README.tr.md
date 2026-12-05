@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · **Türkçe** · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — Claude'a video izlet
+# reel-lens 🎬 — Claude'a ve diğer yapay zekâ asistanlarına video izlet
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**Bir TikTok videosunun, Instagram Reels videosunun, YouTube videosunun veya X gönderisinin bağlantısını yapıştır ve Claude'a içerikle ilgili sorular sor.**
-reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur.
-
-- 📝 **Ne söyleniyor?** Bilgisayarında [faster-whisper](https://github.com/SYSTRAN/faster-whisper) ile oluşturulan zaman damgalı konuşma dökümü
-- 🖼️ **Ne gösteriliyor?** Video boyunca her sahneden bir kare ve istediğin anlara ait ek kareler
-- 🏷️ **Bağlam:** İçerik üreticisi, gönderi açıklaması, tarih, görüntülenme ve beğeni sayıları
-
-Ücretsizdir. API anahtarı veya ek bir bulut hizmeti gerektirmez. Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri kendi bilgisayarında yapılır.
+**Bir video bağlantısı yapıştır. Yapay zekâ asistanın videoyu izlesin ve işe koyulsun.**
+TikTok videolarını, Instagram Reels videolarını, YouTube videolarını ve ekran kayıtlarını koda, hata raporlarına, tariflere ve notlara dönüştür. Ücretsiz ve açık kaynaklıdır, API anahtarı gerekmez: videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri kendi bilgisayarında yapılır.
 
 > Bu belge İngilizce README'nin çevirisidir. Farklılık olması durumunda [İngilizce sürüm](README.md) esas alınır.
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -27,15 +23,39 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
         At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
 
-**Görüp de yapmak istediğin bir şey mi var?** Bir kodlama dersinin veya uygulama demosunun bağlantısını yapıştırıp Claude'dan aynısını yapmasını iste. Yemek tarifini ya da antrenman programını da yazdırabilirsin. Claude kareleri görür, konuşma dökümünü okur ve ekrandaki kodu büyütebilir. Ekran kaydı almana veya videoyu kendin indirmene gerek yok.
+## Neler yapabilirsin?
 
-## Desteklenen siteler
+- 🛠️ **Videoda gösterileni yap:** bir uygulama demosunun veya kodlama dersinin bağlantısını yapıştır ve *"Bunu izle ve bana aynı uygulamayı yap."* de. Claude ekranda olanları görür ve kodu büyütebilir.
+- 🐞 **Ekran kaydından hata raporu çıkar:** sorunu yeniden oluşturma adımları zaman damgalarıyla, her hata mesajı da kelimesi kelimesine.
+- 🍳 **Bir videodaki işe yarar kısmı al:** ölçüleriyle bir tarif, bir antrenman programı, bir özet, bir çeviri veya bir doğruluk kontrolü.
+
+reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur.
+
+- 📝 **Ne söyleniyor?** Bilgisayarında [faster-whisper](https://github.com/SYSTRAN/faster-whisper) ile oluşturulan zaman damgalı konuşma dökümü
+- 🖼️ **Ne gösteriliyor?** Video boyunca her sahneden bir kare ve istediğin anlara ait ek kareler
+- 🏷️ **Bağlam:** İçerik üreticisi, gönderi açıklaması, tarih, görüntülenme ve beğeni sayıları
+
+## Tek komutla kurulum
+
+Bilgisayarında [uv](https://docs.astral.sh/uv/getting-started/installation/) kuruluysa bu komut reel-lens'i Claude Code'a ekler:
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop: [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). ChatGPT masaüstü uygulaması, Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
+
+## Neyle çalışır?
 
 **Test ettik** (Windows 11, Aralık 2026). TikTok, Instagram Reels, YouTube ve X'in her birinde video indirmeyi, kare çıkarmayı ve konuşmayı yazıya dökmeyi denedik.
 
 **yt-dlp üzerinden desteklenen ancak test etmediğimiz siteler:** Facebook, Reddit, Vimeo, Twitch klipleri, Bilibili ve [yt-dlp'nin desteklediği diğer tüm siteler](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Bazı gönderileri görmek için oturum açmak gerekir. Testimizde bir Reddit videosunda bu durumla karşılaştık. [Sorun giderme](#troubleshooting) bölümüne bak.
 
 Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+**Yapay zekâ uygulamaları:** Claude Code ve Claude Desktop'ta test edildi (Windows 11). Yerel bir MCP sunucusu başlatabilen her uygulama reel-lens'i kullanabilir. [Kurulum kılavuzu](docs/clients.md) (İngilizce) bunlardan yaklaşık 20'sini anlatıyor; aralarında ChatGPT masaüstü uygulaması (Codex), Cursor, VS Code'da GitHub Copilot, Gemini CLI, Windsurf, Zed ve LM Studio var. Bunları üreticilerin resmî belgelerine göre kurduk, henüz kendimiz test etmedik.
+
+<a name="quick-start"></a>
 
 ## Hızlı başlangıç
 

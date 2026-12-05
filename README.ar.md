@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · **العربية** · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# ‏reel-lens 🎬 — دع Claude يشاهد الفيديوهات
+# ‏reel-lens 🎬 — دع Claude ومساعدي الذكاء الاصطناعي الآخرين يشاهدون الفيديوهات
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**الصق رابط فيديو من TikTok أو Reel من Instagram أو فيديو من YouTube أو منشور من X، واسأل Claude عنه.**
-reel-lens خادم [MCP](https://modelcontextprotocol.io) محلي يمنح Claude ما يحتاجه لفهم الفيديو:
-
-- 📝 **ما يُقال:** نص مفرّغ بطوابع زمنية، يُنشأ على جهازك باستخدام [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **ما يظهر:** لقطة ثابتة لكل مشهد من الفيديو كله، ومن أي لحظة تطلبها
-- 🏷️ **السياق:** صاحب المحتوى، والوصف، والتاريخ، وعدد المشاهدات والإعجابات
-
-مجاني، بلا مفاتيح API وبلا خدمة سحابية إضافية: التنزيل واستخراج اللقطات والتفريغ النصي تجري كلها على حاسوبك.
+**الصق رابط فيديو، وسيشاهده مساعد الذكاء الاصطناعي ويبدأ العمل.**
+حوّل مقاطع TikTok ومقاطع Reels من Instagram وفيديوهات YouTube وتسجيلات الشاشة إلى كود وتقارير أخطاء ووصفات وملاحظات. مجاني ومفتوح المصدر وبلا مفاتيح API: التنزيل واستخراج اللقطات والتفريغ النصي تجري كلها على حاسوبك.
 
 > هذه ترجمة لملف README الإنجليزي. عند أي اختلاف تُعتمد [النسخة الإنجليزية](README.md).
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 أنت:    شاهد هذا الـ reel وابنِ لي التطبيق الذي يعرضه تمامًا: https://www.instagram.com/reel/...
@@ -27,15 +23,37 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
         عند 0:12 تُضاف عادة، وعند 0:27 يُفعَّل الوضع الداكن. إليك التطبيق: ...
 ```
 
-**رأيت شيئًا تريده أنت أيضًا؟** الصق رابط درس برمجة أو عرض لتطبيق واطلب من Claude أن يبني الشيء نفسه، أو أن يكتب لك وصفة أو خطة تمارين. يرى Claude اللقطات ويقرأ ما يُقال، ويمكنه تكبير الكود الظاهر على الشاشة. لا حاجة لتسجيل الشاشة ولا لتنزيل الفيديو بنفسك.
+## ماذا يمكنك أن تفعل به
 
-## المواقع المدعومة
+- 🛠️ **ابنِ ما يعرضه الفيديو:** الصق عرضًا لتطبيق أو درسًا في البرمجة واطلب *«شاهد هذا وابنِ لي التطبيق نفسه.»* يرى Claude ما يحدث على الشاشة ويمكنه تكبير الكود.
+- 🐞 **حوّل تسجيل الشاشة إلى تقرير خطأ:** خطوات إعادة المشكلة مع أوقاتها، وكل رسالة خطأ بنصها الحرفي.
+- 🍳 **استخرج المفيد من المقطع:** وصفة بالمقادير، أو خطة تمارين، أو ملخص، أو ترجمة، أو تحقق من صحة المعلومات.
+
+‏reel-lens خادم [MCP](https://modelcontextprotocol.io) محلي يمنح Claude ما يحتاجه لفهم الفيديو:
+
+- 📝 **ما يُقال:** نص مفرّغ بطوابع زمنية، يُنشأ على جهازك باستخدام [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **ما يظهر:** لقطة ثابتة لكل مشهد من الفيديو كله، ومن أي لحظة تطلبها
+- 🏷️ **السياق:** صاحب المحتوى، والوصف، والتاريخ، وعدد المشاهدات والإعجابات
+
+## التثبيت بأمر واحد
+
+إذا كان [uv](https://docs.astral.sh/uv/getting-started/installation/) مثبتًا على حاسوبك، فهذا الأمر يضيف reel-lens إلى Claude Code:
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+في Claude Desktop: نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)). أما تطبيق ChatGPT لسطح المكتب وCursor وVS Code والتطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
+
+## يعمل مع
 
 **جرى اختبارها** (Windows 11، ديسمبر 2026): TikTok وInstagram Reels وYouTube وX، وقد اختبرنا تنزيل الفيديو واستخراج اللقطات الثابتة وتفريغ الصوت نصيًا على كل منصة منها.
 
 **عبر yt-dlp، ولم نختبرها بأنفسنا:** Facebook وReddit وVimeo ومقاطع Twitch وBilibili و[كل المواقع الأخرى التي يدعمها yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). بعض المنشورات لا تظهر إلا بعد تسجيل الدخول (في اختبارنا كان ذلك فيديو من Reddit)؛ راجع [حل المشكلات](#حل-المشكلات).
 
 ملفات الفيديو المحلية تعمل أيضًا (mp4 وmov وm4v وmkv وwebm وavi و3gp).
+
+**تطبيقات الذكاء الاصطناعي:** مُختبَر في Claude Code وClaude Desktop (Windows 11). يمكن لأي تطبيق قادر على تشغيل خادم MCP محلي أن يستخدم reel-lens. يغطي [دليل الإعداد](docs/clients.md) (بالإنجليزية) نحو 20 تطبيقًا، من بينها تطبيق ChatGPT لسطح المكتب (Codex) وCursor وGitHub Copilot في VS Code وGemini CLI وWindsurf وZed وLM Studio. أعددناها وفق التوثيق الرسمي لكل جهة مطوّرة، ولم نختبرها بأنفسنا بعد.
 
 ## البدء السريع
 
