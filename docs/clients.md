@@ -54,7 +54,7 @@ uvx --refresh reel-lens-mcp < /dev/null
 
 **Your model has to see images.** reel-lens sends still frames as images. With a model that only reads text, which is common for small local models in LM Studio, Jan or AnythingLLM, only the transcript and the video details help.
 
-**Where it can't run.** reel-lens runs on your computer, so it needs an app on your computer that starts it. It does not work in claude.ai in the browser or in the Claude mobile app, and not in ChatGPT in the browser or on the phone (see [below](#chatgpt-in-the-browser-and-on-the-phone)).
+**Where it runs.** reel-lens runs on your computer, so it needs an app on your computer that starts it. It does not work in claude.ai in the browser or in the Claude mobile app. ChatGPT in the browser and on the phone can reach it only through a tunnel, with tight limits (see [below](#chatgpt-in-the-browser-and-on-the-phone)).
 
 ## Overview
 
@@ -62,7 +62,7 @@ uvx --refresh reel-lens-mcp < /dev/null
 |---|---|---|
 | Claude Code | `claude mcp add` | command |
 | Claude Desktop | `claude_desktop_config.json` | JSON, `mcpServers` |
-| ChatGPT desktop app, Codex app, CLI and IDE extension | Settings → MCP servers, `codex mcp add` or `~/.codex/config.toml` | TOML, `[mcp_servers.reel-lens]` |
+| ChatGPT desktop app (Codex, local Work), Codex CLI and IDE extension | Settings → MCP servers, `codex mcp add` or `~/.codex/config.toml` | TOML, `[mcp_servers.reel-lens]` |
 | Cursor | `~/.cursor/mcp.json` | JSON, `mcpServers` |
 | GitHub Copilot (VS Code, Copilot CLI) | `~/.copilot/mcp-config.json` or `copilot mcp add` | JSON, `mcpServers` |
 | Visual Studio | `%USERPROFILE%\.mcp.json` | JSON, `servers` |
@@ -129,7 +129,11 @@ Source: [Connect to local MCP servers](https://modelcontextprotocol.io/docs/deve
 
 ## ChatGPT desktop app and Codex
 
-The ChatGPT desktop app, the Codex app, the Codex CLI and the Codex IDE extension share one configuration file, `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`). Add reel-lens once and it is there in all of them.
+Since 9 July 2026 the Codex app is part of the new ChatGPT desktop app for Windows and macOS, which has Chat, Work and Codex on every plan, including Free. The previous desktop app, now called ChatGPT Classic, has neither Work nor Codex, so use the new one.
+
+reel-lens works in the chats that run on your computer: Codex, and Work chats that run locally. Chat, and Work chats that run in the cloud, can't start it.
+
+The desktop app, the Codex CLI and the Codex IDE extension share one configuration file, `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`). Add reel-lens once and it is there in all of them.
 
 **In the app:** Settings → MCP servers → Add server (some versions show it under Plugins → MCPs → Add → Add MCP server). Name: `reel-lens`, type: STDIO, command: `uvx`, argument: `reel-lens-mcp`. Save, then select Restart.
 
@@ -151,13 +155,23 @@ tool_timeout_sec = 600
 
 If the app wrote `enabled = true` into the table, keep it. When Codex builds the tool list of a new chat, it waits only about a second for servers that are still starting (`mcp_optional_startup_grace_ms`), so download everything first (see [Before you start](#before-you-start)), or reel-lens may be missing from the first chat. Check the result with `codex mcp list`, or type `/mcp` in the app or in the Codex terminal UI. With a full path on Windows, use single quotes: `command = 'C:\Users\<you>\.local\bin\uvx.exe'`.
 
-Sources: [Model Context Protocol (Codex)](https://developers.openai.com/codex/mcp), [Model Context Protocol (ChatGPT desktop app)](https://learn.chatgpt.com/docs/extend/mcp), [Configuration reference](https://developers.openai.com/codex/config-reference)
+**From your phone:** the Remote tab of the ChatGPT mobile app opens Codex chats that run in the desktop app, so reel-lens still runs on your computer. Not tested with reel-lens yet.
+
+Sources: [Model Context Protocol (Codex)](https://developers.openai.com/codex/mcp), [Model Context Protocol (ChatGPT desktop app)](https://learn.chatgpt.com/docs/extend/mcp), [Configuration reference](https://developers.openai.com/codex/config-reference), [ChatGPT Work and Codex](https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex), [Moving to the new ChatGPT desktop app](https://help.openai.com/en/articles/20001276-moving-to-the-new-chatgpt-desktop-app), [Desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only), [launch post, 9 July 2026](https://openai.com/index/chatgpt-for-your-most-ambitious-work)
 
 ## ChatGPT in the browser and on the phone
 
-Not possible. ChatGPT in the browser and in the mobile app connects only to remote MCP servers on the internet. OpenAI's Secure MCP Tunnel can connect a server on your own computer to supported OpenAI products, but it needs extra setup, and reel-lens has not been tried with it. Use the [ChatGPT desktop app](#chatgpt-desktop-app-and-codex) instead.
+Possible, but complicated, limited and not tested with reel-lens. Use the [desktop app](#chatgpt-desktop-app-and-codex) if you can; on the phone, its Remote tab reaches Codex chats on your computer.
 
-Source: [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) ("Can I connect to a local MCP server?")
+ChatGPT in the browser and in the mobile app only talks to MCP servers over the internet, not directly to a program on your computer. reel-lens speaks only stdio, so the way in is OpenAI's Secure MCP Tunnel:
+
+1. On the OpenAI Platform (platform.openai.com), create a tunnel under the organization's tunnel settings and a runtime API key for it.
+2. On your computer, install `tunnel-client`, set it up for that tunnel with `uvx reel-lens-mcp` as its MCP command, and keep it running. It starts reel-lens and passes ChatGPT's requests to it.
+3. In ChatGPT: Plugins → + → Add custom MCP server, Connection: Tunnel, select the tunnel. Whether you can add custom MCP servers depends on your plan and workspace permissions.
+
+The tunnel gives every request 120 seconds from start to answer, so long videos fail (a 9:38 min video took about 3 minutes, see [Before you start](#before-you-start)), and each answer may be at most 10 MiB. The other way, a public HTTPS address, would need a bridge from HTTP to stdio, which reel-lens doesn't include.
+
+Sources: [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) ("Can I connect to a local MCP server?"), [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
 
 ## Cursor
 
