@@ -15,7 +15,7 @@ TikTok、Instagram リール、YouTube 動画、画面録画から、コード�
 
 > これは英語版 README の翻訳です。内容に違いがある場合は[英語版](README.md)が優先されます。
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![動画の2秒地点で、CSVのエクスポート時に一瞬だけ表示されたエラーメッセージをreel-lensが拡大します。エクスポートするには、列を少なくとも1つ選択する必要があります。](docs/demo.gif)
 
 ```text
 あなた: このリールを見て、紹介されているアプリをそっくりそのまま作って。 https://www.instagram.com/reel/...

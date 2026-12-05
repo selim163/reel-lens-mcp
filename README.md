@@ -13,7 +13,7 @@
 **Paste a video link. Your AI assistant watches it and gets to work.**
 Turn TikToks, Instagram Reels, YouTube videos and screen recordings into code, bug reports, recipes and notes. Free and open source, no API keys: download, still frames and transcript run on your own computer.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![At 0:02, reel-lens zooms in on a brief CSV export error. Select at least one column before exporting.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

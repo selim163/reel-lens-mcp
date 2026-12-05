@@ -96,6 +96,12 @@ def test_rtl_paragraphs_start_right_to_left(lang):
 
 
 @pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_demo_has_alt_text(path):
+    descriptions = re.findall(r"^!\[([^\]\n]*)\]\(docs/demo\.gif\)$", prose(read(path)), re.M)
+    assert len(descriptions) == 1 and descriptions[0].strip()
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
 def test_language_bar_itself_lists_each_other_readme_once(path):
     (bar,) = [line for line in read(path).splitlines() if line.startswith("🌐")]
     assert sorted(LINK.findall(bar)) == sorted(p.name for p in ALL if p != path)

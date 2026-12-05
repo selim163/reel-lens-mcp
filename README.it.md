@@ -15,7 +15,7 @@ Trasforma TikTok, Reel di Instagram, video di YouTube e registrazioni dello sche
 
 > Questa è una traduzione del README in inglese. In caso di discrepanze fa fede la [versione inglese](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![A 0:02 reel-lens ingrandisce il messaggio di errore che appare per un attimo durante l’esportazione in CSV. Prima di esportare occorre selezionare almeno una colonna.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

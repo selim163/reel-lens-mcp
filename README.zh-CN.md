@@ -15,7 +15,7 @@
 
 > 本文是英文 README 的翻译。如有出入，以[英文版](README.md)为准。
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![在视频的第 2 秒，reel-lens 放大了导出 CSV 时一闪而过的报错信息。导出前需要至少选择一列。](docs/demo.gif)
 
 ```text
 你：     看看这个 reel，照着做一个一模一样的应用：https://www.instagram.com/reel/...

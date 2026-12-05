@@ -15,7 +15,7 @@ Maak van TikToks, Instagram Reels, YouTube-video's en schermopnames code, bugrap
 
 > Dit is een vertaling van de Engelse README. Bij verschillen is de [Engelse versie](README.md) leidend.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![Op 0:02 vergroot reel-lens de foutmelding die bij het exporteren naar CSV kort in beeld verschijnt. Selecteer eerst minstens één kolom.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

@@ -15,7 +15,7 @@
 
 > هذه ترجمة لملف README الإنجليزي. عند أي اختلاف تُعتمد [النسخة الإنجليزية](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![بعد ثانيتين من بدء التسجيل، تكبّر أداة reel-lens رسالة خطأ تظهر للحظة عند تصدير ملف CSV. يجب اختيار عمود واحد على الأقل قبل التصدير.](docs/demo.gif)
 
 ```text
 أنت:    شاهد هذا الـ reel وابنِ لي التطبيق الذي يعرضه تمامًا: https://www.instagram.com/reel/...

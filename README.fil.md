@@ -15,7 +15,7 @@ Gawing code, bug report, resipe at notes ang mga TikTok, Instagram Reel, video s
 
 > Salin ito ng README sa Ingles. Kung may pagkakaiba, sundin ang [bersiyon sa Ingles](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![Sa 0:02, pinalalaki ng reel-lens ang mensahe ng error na saglit na lumitaw habang nag-e-export ng CSV. Pumili muna ng kahit isang column bago mag-export.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

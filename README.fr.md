@@ -15,7 +15,7 @@ Transformez des TikToks, des Reels Instagram, des vidéos YouTube et des enregis
 
 > Ceci est une traduction du README anglais. En cas de différence, la [version anglaise](README.md) fait foi.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![À 0:02, reel-lens agrandit le message d’erreur qui s’affiche brièvement lors de l’export CSV. Il faut sélectionner au moins une colonne avant l’export.](docs/demo.gif)
 
 ```text
 Vous :  Regarde ce reel et crée-moi exactement l'appli qu'il montre : https://www.instagram.com/reel/...

@@ -15,7 +15,7 @@
 
 > یہ انگریزی README کا ترجمہ ہے۔ کسی اختلاف کی صورت میں [انگریزی نسخے](README.md) کو ترجیح دیں۔
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![ویڈیو میں دو سیکنڈ کے مقام پر reel-lens اس پیغام کو بڑا کر کے دکھاتا ہے جو CSV ایکسپورٹ کرتے وقت لمحہ بھر کے لیے ظاہر ہوتا ہے۔ ایکسپورٹ کرنے سے پہلے کم از کم ایک کالم منتخب کرنا ضروری ہے۔](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
