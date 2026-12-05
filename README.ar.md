@@ -53,7 +53,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 
 ملفات الفيديو المحلية تعمل أيضًا (mp4 وmov وm4v وmkv وwebm وavi و3gp).
 
-**تطبيقات الذكاء الاصطناعي:** مُختبَر في Claude Code وClaude Desktop (Windows 11). يمكن لأي تطبيق قادر على تشغيل خادم MCP محلي أن يستخدم reel-lens. يغطي [دليل الإعداد](docs/clients.md) (بالإنجليزية) نحو 20 تطبيقًا، من بينها تطبيق ChatGPT لسطح المكتب (Codex) وCursor وGitHub Copilot في VS Code وGemini CLI وWindsurf وZed وLM Studio. أعددناها وفق التوثيق الرسمي لكل جهة مطوّرة، ولم نختبرها بأنفسنا بعد.
+**تطبيقات الذكاء الاصطناعي:** مُختبَر في Claude Code وClaude Desktop (Windows 11). يمكن لأي تطبيق قادر على تشغيل خادم MCP محلي أن يستخدم reel-lens. يغطي [دليل الإعداد](docs/clients.md) (بالإنجليزية) نحو 20 تطبيقًا، من بينها تطبيق ChatGPT لسطح المكتب (Codex) وCursor وGitHub Copilot في VS Code وGemini CLI وWindsurf وZed وLM Studio. في محادثة على تطبيق Codex لسطح المكتب بنظام Windows، تحقّقنا من عرض إطارات فيديو محلي وتكبير أجزاء منها. تستند بقية تعليمات الإعداد إلى وثائق المطوّرين ولم نختبرها بعد.
 
 ## البدء السريع
 

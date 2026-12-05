@@ -53,7 +53,7 @@ Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.
 
 Puwede rin ang mga video file sa computer mo (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Mga AI app:** nasubukan sa Claude Code at Claude Desktop (Windows 11). Magagamit ang reel-lens ng anumang app na kayang magpatakbo ng lokal na MCP server. Saklaw ng [gabay sa pag-set up](docs/clients.md) (nasa Ingles) ang mga 20 sa mga ito, kabilang ang ChatGPT desktop app (Codex), Cursor, GitHub Copilot sa VS Code, Gemini CLI, Windsurf, Zed at LM Studio. Inayos namin ang mga ito ayon sa opisyal na dokumentasyon ng gumawa at hindi pa namin mismo nasusubukan.
+**Mga AI app:** nasubukan sa Claude Code at Claude Desktop (Windows 11). Magagamit ang reel-lens ng anumang app na kayang magpatakbo ng lokal na MCP server. Saklaw ng [gabay sa pag-set up](docs/clients.md) (nasa Ingles) ang mga 20 sa mga ito, kabilang ang ChatGPT desktop app (Codex), Cursor, GitHub Copilot sa VS Code, Gemini CLI, Windsurf, Zed at LM Studio. Sa isang chat sa Codex desktop app sa Windows, nasubukan naming tingnan ang mga frame ng lokal na video at palakihin ang mga bahagi nito. Batay sa dokumentasyon ng mga gumawa ang iba pang setup at hindi pa namin nasusubukan ang mga ito.
 
 <a name="quick-start"></a>
 

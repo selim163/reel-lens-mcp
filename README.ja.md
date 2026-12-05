@@ -53,7 +53,7 @@ Claude Desktop（こちらも uv が必要）：[拡張機能](https://github.co
 
 ローカルの動画ファイルも使えます（mp4、mov、m4v、mkv、webm、avi、3gp）。
 
-**AI アプリ：** Claude Code と Claude Desktop（Windows 11）でテスト済み。ローカルの MCP サーバーを起動できるアプリなら、どれでも reel-lens を使えます。[セットアップガイド](docs/clients.md)（英語）では、ChatGPT デスクトップアプリ（Codex）、Cursor、VS Code の GitHub Copilot、Gemini CLI、Windsurf、Zed、LM Studio など約 20 のアプリを紹介しています。これらは各社の公式ドキュメントに沿って設定したもので、私たち自身ではまだテストしていません。
+**AI アプリ：** Claude Code と Claude Desktop（Windows 11）でテスト済み。ローカルの MCP サーバーを起動できるアプリなら、どれでも reel-lens を使えます。[セットアップガイド](docs/clients.md)（英語）では、ChatGPT デスクトップアプリ（Codex）、Cursor、VS Code の GitHub Copilot、Gemini CLI、Windsurf、Zed、LM Studio など約 20 のアプリを紹介しています。Windows 版 Codex デスクトップアプリのチャットで、ローカル動画のフレーム表示と部分拡大を確認しました。その他の設定は各社の公式ドキュメントに基づくもので、動作は未確認です。
 
 ## クイックスタート
 

@@ -53,7 +53,7 @@ Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.
 
 Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Ứng dụng AI:** đã thử nghiệm trên Claude Code và Claude Desktop (Windows 11). Mọi ứng dụng có thể khởi chạy máy chủ MCP cục bộ đều dùng được reel-lens. [Hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh) đề cập khoảng 20 ứng dụng, trong đó có ứng dụng ChatGPT trên máy tính (Codex), Cursor, GitHub Copilot trong VS Code, Gemini CLI, Windsurf, Zed và LM Studio. Chúng tôi thiết lập các ứng dụng này theo tài liệu chính thức của nhà phát triển và chưa tự thử nghiệm.
+**Ứng dụng AI:** đã thử nghiệm trên Claude Code và Claude Desktop (Windows 11). Mọi ứng dụng có thể khởi chạy máy chủ MCP cục bộ đều dùng được reel-lens. [Hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh) đề cập khoảng 20 ứng dụng, trong đó có ứng dụng ChatGPT trên máy tính (Codex), Cursor, GitHub Copilot trong VS Code, Gemini CLI, Windsurf, Zed và LM Studio. Trong một cuộc trò chuyện trên ứng dụng Codex dành cho Windows, chúng tôi đã kiểm tra việc xem khung hình của video cục bộ và phóng to từng vùng. Các cấu hình còn lại dựa trên tài liệu của nhà phát triển và chưa được chúng tôi kiểm thử.
 
 <a name="quick-start"></a>
 
