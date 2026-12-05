@@ -14,6 +14,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
 - `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
 - `log.py`: `log()`, the one way to write messages (to stderr)
+- `installer.py`: `reel-lens-mcp setup chatgpt [--dry-run] [--remove]` writes the plugin for the ChatGPT desktop app and Codex; `server.main` hands over when the first argument is `setup`, otherwise it starts the MCP server as before
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
 - `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
 - `extension/`: the Claude Desktop extension (MCPB manifest 0.4, server type `uv`); `pyproject.toml` pins the PyPI release, `server/main.py` starts it. `scripts/build_mcpb.py` packs `reel-lens.mcpb` (plus `docs/icon.png` and `LICENSE`), `scripts/check_mcpb.py` checks and starts it; CI job `extension`
@@ -116,6 +117,7 @@ Open (not blocking, from the reviews):
 ### 2026-12-04, privacy check
 
 - Every file in the whole history, all branches and tags, the images (no EXIF, XMP or text chunks), the PyPI packages 0.1.0 and 0.2.0 and the registry entries were checked for personal data (e-mail addresses, real local paths, machine names, tokens, cookies): none in the repo files. Pull request texts no longer name a machine.
+- 2026-12-05: ChatGPT gets reel-lens through a plugin for the ChatGPT desktop app (which includes Codex), written by `uvx reel-lens-mcp@latest setup chatgpt`, not through OpenAI's Secure MCP Tunnel (a Platform tunnel, a runtime key and a running tunnel client, 120 s per request), ngrok (account), Cloudflare quick tunnels or third-party relays. The command writes `~/.codex/plugins/reel-lens` (`.codex-plugin/plugin.json`, `.mcp.json`, icon, marker file) and one entry in the personal marketplace `~/.agents/plugins/marketplace.json`, in the format of `codex-rs/core-plugins`. The plugin's `.mcp.json` raises Codex's limits (10 s to start, 60 s per call) to 120 s and 600 s; the newer root `plugin.json` + `mcp.json` (Agent Plugins schema) has no field for them. `uvx` goes in by full path, links kept (Homebrew and winget link into a folder per uv version). Codex reads only the first marketplace file in the home folder, so setup warns when it would hide another one, writes through a link, backs up the first file once, and `--remove` deletes only what it wrote. The plugin version is the package version; Codex refreshes its installed copy when that changes. `watch_video` is `readOnlyHint` like the other tools, because Codex asks before every call of a tool that is open-world and not read-only. Local plugins run only in chats on the computer (Codex, local Work), not in Chat, on the web or on the phone; the tunnel way for those is deferred by the maintainer. `@latest` in the docs, because an older reel-lens in uv's cache doesn't know `setup` and would start the server instead.
 
 ### 2026-12-05, Claude Desktop extension
 
@@ -134,6 +136,12 @@ Open (not blocking, from the reviews):
 Open:
 
 - `models.py` retries an HTTP 429 from Hugging Face right away, 12 times in under 2 s, then gives up. The CI `whisper` job failed that way when the push and pull_request runs of one commit started together; a user behind a rate limit would hit the same on the first transcript. It should wait (Retry-After or growing pauses) before the next attempt.
+
+### 2026-12-05, ChatGPT desktop app setup
+
+- `reel-lens-mcp setup chatgpt` (#21, in 0.4.0) and its guide in `docs/clients.md` (#25). 26 offline tests in `tests/test_installer.py` (fresh setup, other entries and unknown keys kept, refresh, broken or foreign files left alone, dry run, remove, links, first backup kept, hidden marketplaces, full uvx path, stdout empty, CLI hand-over, read-only tools); `tests/test_clients.py` runs every documented setup line through the real parser with `--dry-run`. 18 builder mutations and 23 + 11 review mutations: all relevant ones caught after three review rounds.
+- Checked against the Codex source and OpenAI's plugin docs (marketplace and manifest format, `.mcp.json` fields, home folder lookup, approval rule); `uvx reel-lens-mcp@latest setup chatgpt` from PyPI 0.4.0 on Linux with a cold uv cache: setup, `--remove` and `--dry-run` exit 0, nothing on stdout.
+- Not yet tested: the ChatGPT desktop app itself (plugin list, install, a tool call, the raised limits), Windows and macOS outside CI, the Remote tab on the phone.
 
 ## Releasing
 
