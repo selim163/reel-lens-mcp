@@ -70,6 +70,25 @@ def test_translations_exist():
     assert {f"README.{lang}.md" for lang in REQUIRED} <= set(names(TRANSLATIONS))
 
 
+def test_urdu_paragraphs_start_right_to_left():
+    # GitHub uses dir="auto". The first strong character sets the direction,
+    # even when the paragraph starts with a product name in bold.
+    body = prose(read(ROOT / "README.ur.md"))
+    wrong = []
+    for block in body.split("\n\n"):
+        if block.startswith(("|", "![", "🌐")):
+            continue
+        # GitHub sets direction on the whole tight list, not on each item.
+        visible = LINK.sub("]", block)
+        directions = [unicodedata.bidirectional(c) for c in visible]
+        if directions.count("AL") <= directions.count("L"):
+            continue
+        first = next(d for d in directions if d in {"L", "R", "AL"})
+        if first == "L":
+            wrong.append(block[:45])
+    assert not wrong, f"Start Urdu text with Urdu or U+200F after Markdown markers: {wrong}"
+
+
 @pytest.mark.parametrize("path", ALL, ids=names(ALL))
 def test_language_bar_itself_lists_each_other_readme_once(path):
     (bar,) = [line for line in read(path).splitlines() if line.startswith("🌐")]

@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · **اردو**
 
-# reel-lens 🎬 — Claude کو ویڈیوز دکھائیں
+# ‏reel-lens 🎬 — Claude کو ویڈیوز دکھائیں
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -33,7 +33,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 
 **ہم نے آزمایا ہے** (Windows 11، دسمبر 2026)۔ ہم نے TikTok، Instagram Reels، YouTube اور X میں سے ہر ایک پر ویڈیو ڈاؤن لوڈ کرنے، تصاویر نکالنے اور گفتگو کی نقل بنانے کی جانچ کی ہے۔
 
-**yt-dlp کے ذریعے دستیاب ہیں، لیکن ہم نے خود نہیں آزمائیں:** Facebook، Reddit، Vimeo، Twitch کے کلپس، Bilibili اور [باقی تمام سائٹس جنہیں yt-dlp سپورٹ کرتا ہے](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)۔ کچھ پوسٹس صرف لاگ اِن کرنے کے بعد دیکھی جا سکتی ہیں۔ ہماری جانچ میں Reddit کی ایک ویڈیو ایسی تھی۔ [مسائل کا حل](#troubleshooting) دیکھیں۔
+**‏yt-dlp کے ذریعے دستیاب ہیں، لیکن ہم نے خود نہیں آزمائیں:** Facebook، Reddit، Vimeo، Twitch کے کلپس، Bilibili اور [باقی تمام سائٹس جنہیں yt-dlp سپورٹ کرتا ہے](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)۔ کچھ پوسٹس صرف لاگ اِن کرنے کے بعد دیکھی جا سکتی ہیں۔ ہماری جانچ میں Reddit کی ایک ویڈیو ایسی تھی۔ [مسائل کا حل](#troubleshooting) دیکھیں۔
 
 آپ اپنے کمپیوٹر پر موجود ویڈیو فائلیں بھی استعمال کر سکتے ہیں (mp4, mov, m4v, mkv, webm, avi, 3gp)۔
 
@@ -41,7 +41,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 
 آپ کو [uv](https://docs.astral.sh/uv/getting-started/installation/) کی ضرورت ہے (Windows پر `winget install astral-sh.uv` اور macOS پر `brew install uv`)۔ ffmpeg پہلے ہی reel-lens کے ساتھ شامل ہے۔
 
-YouTube کے لیے آپ چاہیں تو [Deno](https://deno.com) بھی انسٹال کر سکتے ہیں (Windows پر `winget install DenoLand.Deno` اور macOS پر `brew install deno`)۔ yt-dlp اسے YouTube کے JavaScript چیلنج حل کرنے کے لیے استعمال کرتا ہے۔ اس کے بغیر بھی YouTube کام کرتا ہے مگر ویڈیو کے کم فارمیٹ دستیاب ہوتے ہیں۔ yt-dlp کی ٹیم کے مطابق یہ پابندی مزید بڑھ سکتی ہے۔ دوسری سائٹس کو اس کی ضرورت نہیں۔
+‏YouTube کے لیے آپ چاہیں تو [Deno](https://deno.com) بھی انسٹال کر سکتے ہیں (Windows پر `winget install DenoLand.Deno` اور macOS پر `brew install deno`)۔ yt-dlp اسے YouTube کے JavaScript چیلنج حل کرنے کے لیے استعمال کرتا ہے۔ اس کے بغیر بھی YouTube کام کرتا ہے مگر ویڈیو کے کم فارمیٹ دستیاب ہوتے ہیں۔ yt-dlp کی ٹیم کے مطابق یہ پابندی مزید بڑھ سکتی ہے۔ دوسری سائٹس کو اس کی ضرورت نہیں۔
 
 **Claude Code**
 
@@ -66,7 +66,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 
 یہی JSON، Cursor، VS Code، Windsurf اور دوسرے MCP کلائنٹس میں بھی کام کرتا ہے۔ پہلی بار شروع ہونے میں تقریباً ایک منٹ لگتا ہے کیونکہ uv تمام ضروری پیکیج انسٹال کرتا ہے۔ پہلی بار نقل بناتے وقت Whisper کا ماڈل ایک بار ڈاؤن لوڈ ہوتا ہے (`small` تقریباً 480 MB ہے)۔ اگر کنکشن رک جائے تو ڈاؤن لوڈ وہیں سے دوبارہ شروع ہوتا ہے جہاں رکا تھا۔
 
-> reel-lens ایک مقامی سرور (stdio) ہے۔ یہ آپ کے کمپیوٹر پر ڈیسک ٹاپ ایپس اور کمانڈ لائن میں کام کرتا ہے۔ آپ اسے Claude کی موبائل ایپ یا براؤزر میں claude.ai پر استعمال نہیں کر سکتے۔
+> ‏reel-lens ایک مقامی سرور (stdio) ہے۔ یہ آپ کے کمپیوٹر پر ڈیسک ٹاپ ایپس اور کمانڈ لائن میں کام کرتا ہے۔ آپ اسے Claude کی موبائل ایپ یا براؤزر میں claude.ai پر استعمال نہیں کر سکتے۔
 
 ## اپنے AI اسسٹنٹ کی مدد سے انسٹال کریں
 
@@ -156,11 +156,11 @@ Work step by step and tell me in plain words what you are doing:
 
 ## مسائل کا حل
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox میں سائٹ پر لاگ اِن کریں اور `REEL_LENS_COOKIES_FROM_BROWSER=firefox` سیٹ کریں۔ Windows پر yt-dlp اکثر Chrome کی کوکیز نہیں پڑھ پاتا۔ آپ ویڈیو خود محفوظ کر کے `watch_file` بھی استعمال کر سکتے ہیں۔ کوکیز سے آپ کے اکاؤنٹ تک رسائی مل سکتی ہے۔ کبھی بھی `cookies.txt` کسی کے ساتھ شیئر نہ کریں اور نہ ہی اسے گٹ میں کمیٹ کریں۔
+**‏"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox میں سائٹ پر لاگ اِن کریں اور `REEL_LENS_COOKIES_FROM_BROWSER=firefox` سیٹ کریں۔ Windows پر yt-dlp اکثر Chrome کی کوکیز نہیں پڑھ پاتا۔ آپ ویڈیو خود محفوظ کر کے `watch_file` بھی استعمال کر سکتے ہیں۔ کوکیز سے آپ کے اکاؤنٹ تک رسائی مل سکتی ہے۔ کبھی بھی `cookies.txt` کسی کے ساتھ شیئر نہ کریں اور نہ ہی اسے گٹ میں کمیٹ کریں۔
 
 **کوئی سائٹ اچانک کام کرنا چھوڑ دے۔** سائٹس اکثر بدلتی رہتی ہیں اور yt-dlp جلد ہی ان تبدیلیوں کے مطابق اپ ڈیٹ ہو جاتا ہے۔ اگر آپ uvx استعمال کرتے ہیں تو تازہ ترین ورژن حاصل کرنے کے لیے ایک بار `uvx --refresh reel-lens-mcp` چلائیں۔
 
-**yt-dlp خبردار کرتا ہے کہ JavaScript رن ٹائم دستیاب نہیں (YouTube)۔** [Deno](https://deno.com) انسٹال کریں اور اپنا MCP کلائنٹ دوبارہ شروع کریں تاکہ اسے `deno` مل جائے۔
+**‏yt-dlp خبردار کرتا ہے کہ JavaScript رن ٹائم دستیاب نہیں (YouTube)۔** [Deno](https://deno.com) انسٹال کریں اور اپنا MCP کلائنٹ دوبارہ شروع کریں تاکہ اسے `deno` مل جائے۔
 
 **نقل بننے میں دیر لگتی ہے۔** `REEL_LENS_WHISPER_MODEL=base` استعمال کریں یا NVIDIA کے GPU کے ساتھ `REEL_LENS_WHISPER_DEVICE=cuda` سیٹ کریں۔ اس کے لیے NVIDIA کی CUDA 12 اور cuDNN 9 لائبریریاں درکار ہیں۔
 
@@ -199,11 +199,11 @@ uv run --extra dev pytest -q
 
 ٹیسٹ آف لائن چلتے ہیں اور اپنی آزمائشی ویڈیوز خود بناتے ہیں۔ [CONTRIBUTING.md](CONTRIBUTING.md) دیکھیں۔ پل ریکویسٹس کا خیرمقدم ہے!
 
-**AI اسسٹنٹ کے ساتھ مدد کرنا چاہتے ہیں؟** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) میں آپ مدد کا طریقہ منتخب کر سکتے ہیں، مثلاً مسئلہ بتانا، اپنے کمپیوٹر پر جانچ کرنا، معمولی اصلاح کرنا یا نیا فیچر شامل کرنا۔ ہر طریقے کے لیے ایک تیار پرامپٹ موجود ہے۔ [AGENTS.md](AGENTS.md) میں کسی بھی AI کوڈنگ اسسٹنٹ کے لیے اس ریپوزٹری میں کام کرنے کی ہدایات ہیں۔
+**‏AI اسسٹنٹ کے ساتھ مدد کرنا چاہتے ہیں؟** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) میں آپ مدد کا طریقہ منتخب کر سکتے ہیں، مثلاً مسئلہ بتانا، اپنے کمپیوٹر پر جانچ کرنا، معمولی اصلاح کرنا یا نیا فیچر شامل کرنا۔ ہر طریقے کے لیے ایک تیار پرامپٹ موجود ہے۔ [AGENTS.md](AGENTS.md) میں کسی بھی AI کوڈنگ اسسٹنٹ کے لیے اس ریپوزٹری میں کام کرنے کی ہدایات ہیں۔
 
 ## ذمہ دارانہ استعمال
 
-reel-lens ویڈیوز کو سمجھنے کے لیے بنایا گیا ہے۔ اسے ویڈیوز جمع کرنے یا دوبارہ تقسیم کرنے کے لیے استعمال نہ کریں۔ صرف وہی مواد استعمال کریں جس تک رسائی کی آپ کو اجازت ہے۔ تخلیق کاروں کے حقوق اور متعلقہ سائٹس کی شرائط کا احترام کریں اور ڈاؤن لوڈ کیا گیا مواد شیئر نہ کریں۔ اس کے استعمال کی ذمہ داری آپ کی ہے۔
+‏reel-lens ویڈیوز کو سمجھنے کے لیے بنایا گیا ہے۔ اسے ویڈیوز جمع کرنے یا دوبارہ تقسیم کرنے کے لیے استعمال نہ کریں۔ صرف وہی مواد استعمال کریں جس تک رسائی کی آپ کو اجازت ہے۔ تخلیق کاروں کے حقوق اور متعلقہ سائٹس کی شرائط کا احترام کریں اور ڈاؤن لوڈ کیا گیا مواد شیئر نہ کریں۔ اس کے استعمال کی ذمہ داری آپ کی ہے۔
 
 ## لائسنس
 
@@ -211,6 +211,6 @@ reel-lens ویڈیوز کو سمجھنے کے لیے بنایا گیا ہے۔ ا
 
 ## تعاون
 
-reel-lens مفت ہے اور ہمیشہ مفت رہے گا۔ اگر اس سے آپ کا وقت بچتا ہے تو آپ [GitHub Sponsors](https://github.com/sponsors/selim163) کے ذریعے اس کی ڈیولپمنٹ میں مالی تعاون کر سکتے ہیں۔ GitHub پر اسٹار دینے سے بھی مدد ملتی ہے۔
+‏reel-lens مفت ہے اور ہمیشہ مفت رہے گا۔ اگر اس سے آپ کا وقت بچتا ہے تو آپ [GitHub Sponsors](https://github.com/sponsors/selim163) کے ذریعے اس کی ڈیولپمنٹ میں مالی تعاون کر سکتے ہیں۔ GitHub پر اسٹار دینے سے بھی مدد ملتی ہے۔
 
 <!-- mcp-name: io.github.selim163/reel-lens-mcp -->
