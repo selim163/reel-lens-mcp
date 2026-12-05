@@ -22,6 +22,7 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
 | `src/reel_lens/log.py` | `log()`: messages to stderr |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
+| `extension/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py` | Claude Desktop extension (.mcpb): manifest, pinned PyPI release, launcher; pack and check |
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `README.md`, `README.*.md` | User docs: English is the reference, ten translations follow it; `tests/test_docs.py` checks that they match |
 

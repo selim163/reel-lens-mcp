@@ -34,6 +34,12 @@ def test_one_version_everywhere():
     assert reel_lens.__version__ == version
     assert SERVER["version"] == version
     assert [p["version"] for p in SERVER["packages"]] == [version]
+    # The Claude Desktop extension: its manifest and the PyPI release it installs.
+    manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    extension = (ROOT / "extension" / "pyproject.toml").read_text(encoding="utf-8")
+    assert manifest["version"] == version
+    assert re.search(r'^version = "([^"]+)"$', extension, re.M).group(1) == version
+    assert f'"reel-lens-mcp=={version}"' in extension
 
 
 def test_server_json_points_to_the_pypi_package():

@@ -95,7 +95,9 @@ Sources: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/
 
 ## Claude Desktop
 
-Open Settings → Developer → Edit Config. That opens `claude_desktop_config.json` and creates it if it doesn't exist. Add reel-lens under `mcpServers` and keep everything else that is already in the file:
+The quickest way is the one-click extension with the reel-lens icon: see [Quick start](../README.md#quick-start) (it needs uv too). Use either the extension or the config file below, not both, or every tool shows up twice.
+
+With the config file: open Settings → Developer → Edit Config. That opens `claude_desktop_config.json` and creates it if it doesn't exist. Add reel-lens under `mcpServers` and keep everything else that is already in the file:
 
 ```json
 {
