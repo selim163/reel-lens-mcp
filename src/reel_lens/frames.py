@@ -95,7 +95,15 @@ def _frame_at(container, stream, seconds: float):
         last = frame
         if frame.time is not None and frame.time >= wanted:
             break
-    return last.to_image() if last is not None else None
+    if last is None:
+        return None
+    image = last.to_image()
+    # Phone recordings often store landscape pixels with a display rotation.
+    # Apply quarter turns before interpreting crop coordinates in the displayed picture.
+    rotation = getattr(last, "rotation", 0) % 360  # older PyAV lacks VideoFrame.rotation
+    if rotation in (90, 180, 270):
+        image = image.rotate(rotation, expand=True)
+    return image
 
 
 def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop | None = None) -> list[Frame]:
