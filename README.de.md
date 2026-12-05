@@ -172,7 +172,9 @@ Beispiel:
 
 ## Wenn etwas nicht klappt
 
-**„login required“ oder „rate-limit“ (Instagram, X, Reddit …)** In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` setzen. Chrome-Cookies kann yt-dlp unter Windows oft nicht lesen. Oder das Video selbst speichern und `watch_file` nutzen. Cookies sind Zugangsdaten: eine `cookies.txt` nie weitergeben oder committen.
+**„login required“ oder „rate-limit“ (Instagram, X, Reddit …)** Bei HTTP 429 oder einem Anfragelimit warte vor dem nächsten Versuch. Die folgenden Schritte sind nur nötig, wenn die Website eine Anmeldung verlangt.
+
+In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` setzen. Chrome-Cookies kann yt-dlp unter Windows oft nicht lesen. Oder das Video selbst speichern und `watch_file` nutzen. Cookies sind Zugangsdaten: eine `cookies.txt` nie weitergeben oder committen.
 
 **Eine Seite funktioniert plötzlich nicht mehr** Die Seiten ändern sich oft, yt-dlp zieht schnell nach. Mit uvx holst du einmal mit `uvx --refresh reel-lens-mcp` die neueste Version.
 

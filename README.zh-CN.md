@@ -172,7 +172,9 @@ Work step by step and tell me in plain words what you are doing:
 
 ## 常见问题
 
-**出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
+**出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 如果出现 HTTP 429 错误或请求次数达到上限，请稍后重试。只有在网站要求登录时，才需要执行以下步骤。
+
+在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
 
 **某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --refresh reel-lens-mcp` 即可获取最新版本。
 
