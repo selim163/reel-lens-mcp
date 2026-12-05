@@ -17,6 +17,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
 - `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
 - `extension/`: the Claude Desktop extension (MCPB manifest 0.4, server type `uv`); `pyproject.toml` pins the PyPI release, `server/main.py` starts it. `scripts/build_mcpb.py` packs `reel-lens.mcpb` (plus `docs/icon.png` and `LICENSE`), `scripts/check_mcpb.py` checks and starts it; CI job `extension`
+- `docs/clients.md`: setup in about 20 MCP apps besides Claude (ChatGPT/Codex, Cursor, Copilot, Gemini CLI, Zed, LM Studio, …), each with its vendor source; only Claude Code and Claude Desktop are tested by us. `tests/test_clients.py` parses every snippet, checks it starts `uvx reel-lens-mcp` as `reel-lens` and holds it to its app's schema (where the entry sits, required keys, timeout units and ranges, the `mcp add` form)
 - `AGENTS.md`: rules and map for contributors' AI assistants; `CONTRIBUTING.md` has four ways to help with ready-made prompts. Keep AGENTS.md in line with the Rules and Decisions here.
 
 The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides it).
