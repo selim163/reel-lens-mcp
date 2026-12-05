@@ -126,7 +126,8 @@ SHAPES: dict[str, list[Shape]] = {
 # How each CLI's `mcp add` takes the command, from the vendor pages linked in the guide.
 AFTER_DASHES = {"claude", "codex", "copilot", "cline", "opencode"}  # NAME [options] -- uvx …
 AFTER_NAME = {"gemini", "qwen"}  # [options] NAME uvx reel-lens-mcp
-AS_OPTIONS = {"jan", "kiro-cli"}  # --command uvx --arg(s) reel-lens-mcp
+# --command uvx --arg(s) reel-lens-mcp; the name follows `add` (None) or this option
+AS_OPTIONS: dict[str, str | None] = {"jan": None, "kiro-cli": "--name"}
 # Options a CLI needs for reel-lens: a number in a range, or None for a plain switch.
 CLI_OPTIONS: dict[str, dict[str, tuple[int, int] | None]] = {
     "copilot": {"--timeout": (600_000, 4_294_967_295)},  # milliseconds, default 30000
@@ -335,7 +336,9 @@ def test_mcp_add_follows_its_cli(heading, line):
         options = tokens[:start]
     elif cli in AS_OPTIONS:
         options = tokens
-        after = tokens.index("--name") if "--name" in tokens else tokens.index("add")
+        flag = AS_OPTIONS[cli]
+        assert flag is None or flag in tokens, (heading, line, flag)
+        after = tokens.index(flag) if flag else tokens.index("add")
         assert tokens[after + 1] == NAME, (heading, line)
     else:
         pytest.fail(f"{cli}: add it to AFTER_DASHES, AFTER_NAME or AS_OPTIONS")
@@ -348,7 +351,7 @@ def test_mcp_add_follows_its_cli(heading, line):
 
 def test_every_cli_with_rules_is_in_the_guide():
     clis = {shlex.split(line)[0] for _, line in shell_lines() if " mcp add " in line}
-    assert clis == AFTER_DASHES | AFTER_NAME | AS_OPTIONS
+    assert clis == AFTER_DASHES | AFTER_NAME | set(AS_OPTIONS)
     assert set(CLI_OPTIONS) <= clis
 
 
