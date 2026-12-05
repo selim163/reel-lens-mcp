@@ -129,7 +129,7 @@ Source: [Connect to local MCP servers](https://modelcontextprotocol.io/docs/deve
 
 ## ChatGPT desktop app and Codex
 
-Since 9 July 2026 the Codex app is part of the new ChatGPT desktop app for Windows and macOS, which has Chat, Work and Codex on every plan, including Free. The previous desktop app, now called ChatGPT Classic, has neither Work nor Codex, so use the new one.
+Since 9 July 2026 the Codex app is part of the new ChatGPT desktop app for Windows and macOS, which has Chat, Work and Codex on every plan, including Free. The previous desktop app, now called ChatGPT Classic, doesn't include Codex, and some new agent features are only in the new app, so use the new one.
 
 reel-lens works in the chats that run on your computer: Codex, and Work chats that run locally. Chat, and Work chats that run in the cloud, can't start it.
 
