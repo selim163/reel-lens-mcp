@@ -49,7 +49,9 @@ Opcional, para o YouTube: [Deno](https://deno.com) (Windows: `winget install Den
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**: adicione isto ao `claude_desktop_config.json` (Settings → Developer → Edit Config) e reinicie o Claude Desktop:
+**Claude Desktop como extensão**: baixe o [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e clique duas vezes nele ou arraste-o para a janela do Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). O Claude Desktop mostra o reel-lens com o ícone dele e pergunta antes de instalar; as opções de [Configuração](#configuração) viram um formulário. Use a extensão ou o arquivo de configuração abaixo, não os dois, senão cada ferramenta aparece duas vezes.
+
+**Claude Desktop com o arquivo de configuração**: adicione isto ao `claude_desktop_config.json` (Settings → Developer → Edit Config) e reinicie o Claude Desktop:
 
 ```json
 {
@@ -129,7 +131,7 @@ Com uma fala de teste em alemão gerada por computador (53 s, uma vez limpa e ou
 
 ## Configuração
 
-Defina as variáveis de ambiente no bloco `env` da sua configuração MCP.
+Defina as variáveis de ambiente no bloco `env` da sua configuração MCP. A extensão do Claude Desktop mostra as mesmas opções como um formulário.
 
 | Variável | Padrão | Significado |
 |---|---|---|

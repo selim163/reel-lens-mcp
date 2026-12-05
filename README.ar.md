@@ -49,7 +49,9 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**: أضف ما يلي إلى `claude_desktop_config.json` ‏(Settings → Developer → Edit Config) ثم أعد تشغيل Claude Desktop:
+**تطبيق Claude Desktop كإضافة**: نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين.
+
+**تطبيق Claude Desktop مع ملف الإعدادات**: أضف ما يلي إلى `claude_desktop_config.json` ‏(Settings → Developer → Edit Config) ثم أعد تشغيل Claude Desktop:
 
 ```json
 {
@@ -129,7 +131,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## الإعدادات
 
-اضبط متغيرات البيئة في كتلة `env` ضمن إعدادات MCP لديك.
+اضبط متغيرات البيئة في كتلة `env` ضمن إعدادات MCP لديك. أما في إضافة Claude Desktop فتظهر الإعدادات نفسها في نموذج.
 
 | المتغير | الافتراضي | المعنى |
 |---|---|---|

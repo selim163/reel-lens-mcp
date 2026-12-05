@@ -49,7 +49,9 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** میں مندرجہ ذیل کنفیگریشن `claude_desktop_config.json` میں شامل کریں (Settings → Developer → Edit Config) اور Claude Desktop دوبارہ شروع کریں۔
+**ایکسٹینشن کے طور پر Claude Desktop:** [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کریں اور اس پر ڈبل کلک کریں یا اسے Claude Desktop کی ونڈو میں گھسیٹ کر چھوڑ دیں (یا ‏Settings → Extensions → Advanced settings → Install Extension…)۔ Claude Desktop آئیکن کے ساتھ reel-lens دکھاتا ہے اور انسٹال کرنے سے پہلے اجازت مانگتا ہے؛ [ترتیب](#configuration) والی سیٹنگز ایک فارم کی صورت میں آ جاتی ہیں۔ ایکسٹینشن یا نیچے والی کنفیگ فائل میں سے صرف ایک استعمال کریں، دونوں نہیں، ورنہ ہر ٹول دو بار نظر آئے گا۔
+
+**کنفیگ فائل کے ساتھ Claude Desktop:** مندرجہ ذیل کنفیگریشن `claude_desktop_config.json` میں شامل کریں (Settings → Developer → Edit Config) اور Claude Desktop دوبارہ شروع کریں۔
 
 ```json
 {
@@ -131,7 +133,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## ترتیب
 
-اپنی MCP کنفیگریشن کے `env` بلاک میں انوائرنمنٹ ویری ایبلز سیٹ کریں۔
+اپنی MCP کنفیگریشن کے `env` بلاک میں انوائرنمنٹ ویری ایبلز سیٹ کریں۔ Claude Desktop ایکسٹینشن میں یہی سیٹنگز ایک فارم میں ملتی ہیں۔
 
 | ویری ایبل | ڈیفالٹ قدر | وضاحت |
 |---|---|---|

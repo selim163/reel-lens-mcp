@@ -50,8 +50,13 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Create the GitHub release with the same files
-        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "reel-lens $TAG"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcpb
+          path: mcpb/
+      - name: Create the GitHub release with the same files and the Claude Desktop extension
+        # The README links to releases/latest/download/reel-lens.mcpb, so the name stays fixed.
+        run: gh release create "$TAG" dist/* mcpb/reel-lens.mcpb --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "reel-lens $TAG"
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

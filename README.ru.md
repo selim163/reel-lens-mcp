@@ -49,7 +49,9 @@ Claude: [watch_video] В ролике показан трекер привыче
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**: добавьте это в `claude_desktop_config.json` (Settings → Developer → Edit Config) и перезапустите Claude Desktop:
+**Claude Desktop как расширение**: скачайте [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и откройте его двойным щелчком или перетащите в окно Claude Desktop (или Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop покажет reel-lens с его значком и спросит перед установкой; параметры из раздела [Настройка](#настройка) станут формой. Используйте либо расширение, либо файл конфигурации ниже, но не оба сразу, иначе каждый инструмент появится дважды.
+
+**Claude Desktop через файл конфигурации**: добавьте это в `claude_desktop_config.json` (Settings → Developer → Edit Config) и перезапустите Claude Desktop:
 
 ```json
 {
@@ -129,7 +131,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## Настройка
 
-Переменные окружения задаются в блоке `env` вашей MCP-конфигурации.
+Переменные окружения задаются в блоке `env` вашей MCP-конфигурации. В расширении Claude Desktop те же параметры задаются через форму.
 
 | Переменная | По умолчанию | Значение |
 |---|---|---|

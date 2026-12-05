@@ -49,7 +49,9 @@ YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
+**Claude Desktop(확장 프로그램)**: [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다.
+
+**Claude Desktop(설정 파일)**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
 
 ```json
 {
@@ -129,7 +131,7 @@ Windows 11 PC 한 대에서, CPU만 사용하고 기본 모델 `small`로 측정
 
 ## 설정
 
-MCP 설정의 `env` 블록에서 환경 변수를 설정합니다.
+MCP 설정의 `env` 블록에서 환경 변수를 설정합니다. Claude Desktop 확장 프로그램에서는 같은 설정을 입력 양식에서 바꿀 수 있습니다.
 
 | 변수 | 기본값 | 의미 |
 |---|---|---|

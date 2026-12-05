@@ -49,7 +49,9 @@ YouTube-এর জন্য চাইলে [Deno](https://deno.com) ইনস�
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — নিচের অংশটি `claude_desktop_config.json` ফাইলে যোগ করুন (Settings → Developer → Edit Config)। তারপর Claude Desktop আবার চালু করুন।
+**এক্সটেনশন হিসেবে Claude Desktop** — [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ডাউনলোড করে ডাবল-ক্লিক করুন, অথবা Claude Desktop-এর উইন্ডোতে টেনে আনুন (অথবা Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop আইকনসহ reel-lens দেখায় এবং ইনস্টল করার আগে অনুমতি চায়; [কনফিগারেশন](#configuration) অংশের সেটিংস একটি ফর্ম হিসেবে দেখা যায়। এক্সটেনশন অথবা নিচের কনফিগ ফাইল, যেকোনো একটি ব্যবহার করুন, দুটো একসঙ্গে নয়; না হলে প্রতিটি টুল দুবার দেখা যাবে।
+
+**কনফিগ ফাইল দিয়ে Claude Desktop** — নিচের অংশটি `claude_desktop_config.json` ফাইলে যোগ করুন (Settings → Developer → Edit Config)। তারপর Claude Desktop আবার চালু করুন।
 
 ```json
 {
@@ -131,7 +133,7 @@ Windows 11 চালিত একটি কম্পিউটারে শুধ
 
 ## কনফিগারেশন
 
-আপনার MCP কনফিগারেশনের `env` ব্লকে এনভায়রনমেন্ট ভেরিয়েবলগুলো সেট করুন।
+আপনার MCP কনফিগারেশনের `env` ব্লকে এনভায়রনমেন্ট ভেরিয়েবলগুলো সেট করুন। Claude Desktop এক্সটেনশনে একই সেটিংস একটি ফর্মে পাওয়া যায়।
 
 | ভেরিয়েবল | ডিফল্ট | অর্থ |
 |---|---|---|

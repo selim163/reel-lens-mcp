@@ -49,7 +49,9 @@ YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Win
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**: इसे `claude_desktop_config.json` (Settings → Developer → Edit Config) में जोड़ें और Claude Desktop को फिर से शुरू करें:
+**एक्सटेंशन के रूप में Claude Desktop**: [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें या उसे Claude Desktop की विंडो में खींचकर छोड़ें (या Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop, reel-lens को उसके आइकन के साथ दिखाता है और इंस्टॉल करने से पहले पूछता है; [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) की सेटिंग्स एक फ़ॉर्म के रूप में दिखती हैं। एक्सटेंशन या नीचे दी गई कॉन्फ़िग फ़ाइल में से कोई एक ही इस्तेमाल करें, दोनों नहीं, वरना हर टूल दो बार दिखेगा।
+
+**कॉन्फ़िग फ़ाइल के साथ Claude Desktop**: इसे `claude_desktop_config.json` (Settings → Developer → Edit Config) में जोड़ें और Claude Desktop को फिर से शुरू करें:
 
 ```json
 {
@@ -129,7 +131,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## कॉन्फ़िगरेशन
 
-एनवायरनमेंट वेरिएबल अपनी MCP कॉन्फ़िग के `env` ब्लॉक में सेट करें।
+एनवायरनमेंट वेरिएबल अपनी MCP कॉन्फ़िग के `env` ब्लॉक में सेट करें। Claude Desktop एक्सटेंशन में यही सेटिंग्स एक फ़ॉर्म में मिलती हैं।
 
 | वेरिएबल | डिफ़ॉल्ट | मतलब |
 |---|---|---|

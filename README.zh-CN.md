@@ -49,7 +49,9 @@ YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.D
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**：把下面的内容加入 `claude_desktop_config.json`（Settings → Developer → Edit Config），然后重启 Claude Desktop：
+**Claude Desktop（扩展）**：下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。
+
+**Claude Desktop（配置文件）**：把下面的内容加入 `claude_desktop_config.json`（Settings → Developer → Edit Config），然后重启 Claude Desktop：
 
 ```json
 {
@@ -129,7 +131,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## 配置
 
-在 MCP 配置的 `env` 块中设置环境变量。
+在 MCP 配置的 `env` 块中设置环境变量。在 Claude Desktop 扩展中，同样的选项以表单形式提供。
 
 | 变量 | 默认值 | 含义 |
 |---|---|---|

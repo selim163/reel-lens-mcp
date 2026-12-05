@@ -49,7 +49,9 @@ Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLa
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**: Unter Einstellungen → Entwickler → Konfiguration bearbeiten Folgendes in `claude_desktop_config.json` eintragen und Claude Desktop neu starten:
+**Claude Desktop als Erweiterung**: [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelklicken oder in das Fenster von Claude Desktop ziehen (oder Einstellungen → Erweiterungen → Erweiterte Einstellungen → Erweiterung installieren…). Claude Desktop zeigt reel-lens mit seinem Icon und fragt vor der Installation nach; die [Einstellungen](#einstellungen) erscheinen als Formular. Nimm entweder die Erweiterung oder die Konfigurationsdatei unten, nicht beides, sonst erscheint jedes Tool doppelt.
+
+**Claude Desktop mit Konfigurationsdatei**: Unter Einstellungen → Entwickler → Konfiguration bearbeiten Folgendes in `claude_desktop_config.json` eintragen und Claude Desktop neu starten:
 
 ```json
 {
@@ -129,7 +131,7 @@ Bei computererzeugter deutscher Testsprache (53 s, einmal sauber und einmal mit 
 
 ## Einstellungen
 
-Umgebungsvariablen setzt du im `env`-Block deiner MCP-Konfiguration.
+Umgebungsvariablen setzt du im `env`-Block deiner MCP-Konfiguration. Die Claude-Desktop-Erweiterung zeigt dieselben Einstellungen stattdessen als Formular.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|

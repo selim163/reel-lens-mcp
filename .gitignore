@@ -18,3 +18,4 @@ cookies.txt
 *.part
 *cookies*.txt
 .cache/
+*.mcpb

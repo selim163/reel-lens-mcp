@@ -87,6 +87,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  extension:
+    # The Claude Desktop extension (.mcpb): manifest checked against the official MCPB 0.4 schema
+    # (pinned to the commit of @anthropic-ai/mcpb v2.1.2), packed by scripts/build_mcpb.py, then
+    # unpacked into a folder with spaces and umlauts and started the way Claude Desktop does,
+    # with this commit's wheel. The release workflow attaches the "mcpb" artifact to the release.
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      MCPB_SCHEMA: https://raw.githubusercontent.com/modelcontextprotocol/mcpb/2a788100a60db19a6b1c018fb1cf84ae85de9537/schemas/mcpb-manifest-v0.4.schema.json
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - run: python -m pip install check-jsonschema==0.40.0 uv==0.13.13 dist/*.whl
+      - name: Validate the manifest against the MCPB schema
+        run: check-jsonschema --schemafile "$MCPB_SCHEMA" extension/manifest.json
+      - name: Pack the extension
+        run: python scripts/build_mcpb.py build/reel-lens.mcpb
+      - name: Check the archive and start it like Claude Desktop
+        run: python scripts/check_mcpb.py build/reel-lens.mcpb --wheel dist/*.whl ${TAG:+--tag "$TAG"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: mcpb
+          path: build/reel-lens.mcpb
+          if-no-files-found: error
+          retention-days: 14
+
   security:
     # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: pip-audit on the
     # Python 3.11 and 3.13 branches of uv.lock, the versions Dependabot watches. Not on release
