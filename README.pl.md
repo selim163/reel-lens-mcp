@@ -1,0 +1,216 @@
+![reel-lens: Świecąca soczewka zamienia film w kadry, dźwięk i transkrypcję ze znacznikami czasu. Pokaż Claude dowolny film z TikToka, Instagrama, YouTube, serwisu X lub z pliku lokalnego, bezpłatnie na własnym komputerze.](docs/banner.jpg)
+
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · **Polski** · [Italiano](README.it.md)
+
+# reel-lens 🎬 — pozwól Claude oglądać filmy
+
+[![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+
+**Wklej link do filmu z TikToka, rolki z Instagrama, filmu z YouTube lub wpisu w serwisie X i zapytaj Claude o jego treść.**
+reel-lens to lokalny serwer [MCP](https://modelcontextprotocol.io), który dostarcza Claude informacji potrzebnych do zrozumienia filmu.
+
+- 📝 **Co słychać:** transkrypcja ze znacznikami czasu, tworzona na Twoim komputerze za pomocą [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **Co widać:** po jednym kadrze z każdej sceny w całym filmie oraz kadry z dowolnie wybranych chwil
+- 🏷️ **Kontekst:** autor, opis wpisu, data, liczba wyświetleń i polubień
+
+Bezpłatnie, bez kluczy API i dodatkowych usług w chmurze. Pobieranie filmu, wyodrębnianie kadrów i transkrypcja odbywają się na Twoim komputerze.
+
+> To tłumaczenie angielskiego pliku README. W razie rozbieżności obowiązuje [wersja angielska](README.md).
+
+```text
+You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
+Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a streak counter.
+        At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
+```
+
+**Chcesz zrobić coś podobnego do tego, co widzisz na filmie?** Wklej link do poradnika programistycznego lub prezentacji aplikacji i poproś Claude o odtworzenie tego, co pokazano. Możesz też poprosić o spisanie przepisu lub planu treningowego. Claude ogląda kadry, czyta transkrypcję i może powiększyć kod widoczny na ekranie. Nie musisz nagrywać ekranu ani samodzielnie pobierać filmu.
+
+## Obsługiwane serwisy
+
+**Przetestowaliśmy** (Windows 11, grudzień 2026) TikToka, rolki na Instagramie, YouTube i X. W każdym serwisie sprawdziliśmy pobieranie, wyodrębnianie kadrów i transkrypcję.
+
+**Obsługiwane przez yt-dlp, ale przez nas nieprzetestowane:** Facebook, Reddit, Vimeo, klipy z Twitcha, Bilibili i [wszystkie pozostałe serwisy obsługiwane przez yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Niektóre wpisy są widoczne dopiero po zalogowaniu. W naszym teście dotyczyło to jednego filmu z Reddita. Zobacz [Rozwiązywanie problemów](#troubleshooting).
+
+Możesz też korzystać z lokalnych plików wideo (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+## Szybki start
+
+Potrzebujesz [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg jest dołączony do reel-lens.
+
+Do obsługi YouTube możesz dodatkowo zainstalować [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp używa go do rozwiązywania zadań JavaScript stawianych przez YouTube. Bez Deno YouTube nadal działa, ale dostępnych jest mniej formatów wideo. Zespół yt-dlp spodziewa się dalszych ograniczeń. Inne serwisy nie wymagają Deno.
+
+**Claude Code**
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+**Claude Desktop** — dodaj poniższą konfigurację do pliku `claude_desktop_config.json` (Settings → Developer → Edit Config) i uruchom ponownie Claude Desktop.
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["reel-lens-mcp"]
+    }
+  }
+}
+```
+
+Jeśli Claude Desktop nie znajduje `uvx`, podaj pełną ścieżkę (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
+
+Ten sam JSON działa w Cursorze, VS Code, Windsurfie i innych klientach MCP. Pierwsze uruchomienie trwa około minuty, ponieważ uv instaluje wszystkie potrzebne składniki. Przy pierwszej transkrypcji pobierany jest jednorazowo model Whisper (`small` zajmuje około 480 MB). Jeśli połączenie się zawiesi, pobieranie zostanie wznowione od miejsca przerwania.
+
+> reel-lens to lokalny serwer (stdio). Działa w aplikacjach komputerowych i w wierszu poleceń na Twoim komputerze. Nie działa w aplikacji mobilnej Claude ani na stronie claude.ai w przeglądarce.
+
+## Instalacja z pomocą asystenta AI
+
+Wolisz nie wpisywać poleceń ręcznie? Wklej poniższy prompt do Claude Code lub innego agenta programistycznego. Agent sprawdzi uv, skonfiguruje reel-lens, poprosi o zgodę przed wprowadzeniem zmian wykraczających poza konfigurację, a na koniec poinformuje, czy wszystko działa.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
+## Narzędzia
+
+| Narzędzie | Działanie |
+|---|---|
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Pobiera film z podanego linku i zwraca metadane, opis, transkrypcję i kadry |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Robi to samo dla pliku wideo na komputerze, np. nagrania ekranu |
+| `frames_at(path, seconds, crop?)` | Zwraca kadry z dokładnie wskazanych chwil. Parametr `crop` powiększa fragment obrazu, np. mały komunikat o błędzie |
+
+Przykładowe prompty:
+
+- *"Obejrzyj tę rolkę i zbuduj dla mnie dokładnie taką aplikację, jaką w niej pokazano."*
+- *"Streść ten film z TikToka i wymień wszystkie pokazane produkty."*
+- *"Czy stwierdzenie z tej rolki jest prawdziwe? Sprawdź transkrypcję."*
+- *"Przetłumacz na angielski to, co powiedziano w tym filmie."*
+- *"Spisz przepis z tego Shorta i podaj ilości składników."*
+- *"Pokaż jeszcze raz kadr z 0:42. Co jest napisane na ekranie?"*
+
+**Szybki podgląd bez transkrypcji.** W przypadku nagrań ekranu lub klipów bez mowy poproś o kilka kadrów bez transkrypcji, np. *„Obejrzyj C:\Videos\bug.mp4 na podstawie 6 kadrów, bez transkrypcji”.* Odpowiedź otrzymasz w kilka sekund, bo Whisper się nie uruchamia.
+
+**Zgłoszenie błędu na podstawie nagrania ekranu.** Prompt `bug_report` tworzy zgłoszenie zawierające kroki potrzebne do odtworzenia błędu wraz ze znacznikami czasu, oczekiwane i rzeczywiste zachowanie oraz dokładną treść wszystkich widocznych komunikatów o błędach. Claude otrzymuje polecenie powiększenia drobnego tekstu oraz zastąpienia haseł, adresów e-mail i innych prywatnych danych znacznikiem `[redacted]`. W Claude Code wpisz `/mcp__reel-lens__bug_report`. W innych aplikacjach obsługujących prompty MCP znajdziesz go w sekcji reel-lens. Jeśli aplikacja nie obsługuje promptów, po prostu poproś: *„Przygotuj zgłoszenie błędu na podstawie tego nagrania ekranu: C:\Users\me\Videos\bug.mp4”*.
+
+## Jak szybko to działa?
+
+Pomiary wykonano na jednym komputerze z Windows 11, wyłącznie na CPU, z domyślnym modelem `small`.
+
+| Film | Pobieranie | Transkrypcja |
+|---|---|---|
+| Rolka z Instagrama, 16 s | 3–5 s | 4 s |
+| Film z serwisu X, 41 s | 2–4 s | 4 s |
+| Film z YouTube, 9 min 38 s (1080p) | 51 s | 130 s |
+
+W teście użyliśmy 53 s syntetycznej mowy w języku niemieckim, najpierw bez zakłóceń, a następnie z głośnym szumem. Model `small` błędnie rozpoznał odpowiednio 0% i 4% słów, a `medium` 1% i 3%. Przetwarzanie z użyciem modelu `medium` trwało 2,5 raza tak długo jak w przypadku mniejszego modelu. Do pobrania jest 1,5 GB zamiast 480 MB. Dlatego domyślnie używamy `small`. W przypadku dialektów, szybkiej mowy lub zaszumionych nagrań wypróbuj `medium`.
+
+<a name="configuration"></a>
+
+## Konfiguracja
+
+Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP.
+
+| Zmienna | Wartość domyślna | Znaczenie |
+|---|---|---|
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Większe modele są dokładniejsze, ale wolniejsze. |
+| `REEL_LENS_WHISPER_DEVICE` | `auto` | Przy ustawieniu `auto` program używa karty NVIDIA, jeśli zainstalowano biblioteki CUDA 12. W przeciwnym razie używa CPU. Możesz też ustawić `cpu` lub `cuda`. |
+| `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precyzja obliczeń. Na CPU najszybciej działa `int8` |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Np. `firefox` dla serwisów wymagających logowania |
+| `REEL_LENS_COOKIES_FILE` | – | Zamiast tego możesz podać ścieżkę do pliku `cookies.txt` |
+| `REEL_LENS_KEEP_HOURS` | `24` | Liczba godzin, po których pobrane filmy są usuwane (`0` zachowuje je bezterminowo) |
+| `REEL_LENS_MAX_MINUTES` | `20` | Dłuższe filmy są odrzucane |
+| `REEL_LENS_MAX_FILESIZE_MB` | `500` | Większe pliki nie są pobierane |
+| `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Długość dłuższego boku kadru w pikselach |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Miejsce przechowywania filmów, transkrypcji i modeli (Windows: `%USERPROFILE%\.cache\reel-lens`) |
+
+Przykład:
+
+```json
+"env": { "REEL_LENS_WHISPER_MODEL": "medium", "REEL_LENS_COOKIES_FROM_BROWSER": "firefox" }
+```
+
+<a name="troubleshooting"></a>
+
+## Rozwiązywanie problemów
+
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. W systemie Windows yt-dlp często nie może odczytać ciasteczek Chrome. Możesz też samodzielnie zapisać film i użyć `watch_file`. Ciasteczka umożliwiają dostęp do konta. Nigdy nie udostępniaj pliku `cookies.txt` ani nie dodawaj go do commitu.
+
+**Serwis nagle przestał działać.** Serwisy często się zmieniają, a yt-dlp szybko się do nich dostosowuje. Jeśli używasz uvx, uruchom raz `uvx --refresh reel-lens-mcp`, aby pobrać najnowszą wersję.
+
+**yt-dlp ostrzega o braku środowiska uruchomieniowego JavaScript (YouTube).** Zainstaluj [Deno](https://deno.com) i uruchom ponownie klienta MCP, aby mógł znaleźć `deno`.
+
+**Transkrypcja trwa długo.** Ustaw `REEL_LENS_WHISPER_MODEL=base` lub użyj karty NVIDIA z ustawieniem `REEL_LENS_WHISPER_DEVICE=cuda` (wymaga bibliotek CUDA 12 i cuDNN 9 firmy NVIDIA).
+
+**Transkrypcja nie ma sensu.** Gdy słychać tylko muzykę, Whisper czasami wymyśla słowa. reel-lens oznacza takie wiersze jako `(unsure)` i prosi Claude, by opierał się na kadrach i opisie wpisu.
+
+## Jak to działa?
+
+```text
+link ──► yt-dlp ──► video in local cache ──┬─► PyAV ───────────► still frames (JPEG)
+                                           ├─► faster-whisper ─► transcript with timestamps
+                                           └─► metadata ───────► creator, caption, stats
+                                                   │
+                                     MCP (stdio) ◄─┘──► Claude
+```
+
+Pobieranie, wyodrębnianie kadrów i transkrypcja odbywają się na Twoim komputerze. Klient AI otrzymuje kadry, transkrypcję i metadane, po czym wysyła je do dostawcy AI tak jak pozostałą treść rozmowy. Domyślnie pobrane filmy są usuwane po 24 godzinach. Transkrypcje trafiają do pamięci podręcznej, dzięki czemu od razu otrzymujesz odpowiedzi na kolejne pytania.
+
+Opisy wpisów i wypowiedzi pochodzą od innych osób. reel-lens oznacza je jako niezaufane i prosi AI o zrelacjonowanie ukrytych w nich instrukcji bez ich wykonywania. Zmniejsza to ryzyko ataku typu prompt injection, ale go nie wyklucza.
+
+## Prywatność i ograniczenia
+
+- **Na Twoim komputerze:** pobieranie, wyodrębnianie kadrów i transkrypcja. Poza pobraniem filmu i jednorazowym pobraniem modelu Whisper reel-lens nigdzie nie wysyła danych.
+- **Do dostawcy AI:** klient AI przekazuje modelowi kadry, transkrypcję, metadane i lokalną ścieżkę pliku tak jak pozostałą treść rozmowy. Nie używaj reel-lens do nagrań, których nie chcesz udostępniać na czacie.
+- **Na dysku:** pobrane filmy są usuwane po 24 godzinach (`REEL_LENS_KEEP_HOURS`). Transkrypcje i modele Whisper pozostają w folderze pamięci podręcznej, dopóki go nie usuniesz.
+- **Limity:** domyślnie do 20 minut i 500 MB na film. Kadry są wybierane przy zmianach obrazu, a niemal identyczne ujęcia są pomijane. Domyślny limit wynosi od 4 do 12 kadrów zależnie od filmu. Możesz też poprosić o kadry w równych odstępach czasu. Krótki fragment może zostać pominięty. Poproś o niego za pomocą `frames_at`. Transkrypcje mogą zawierać błędy, zwłaszcza gdy słychać muzykę.
+- **Logowanie:** niektóre wpisy widać tylko po zalogowaniu. Po odpowiednim skonfigurowaniu reel-lens może użyć Twojej sesji w przeglądarce (zobacz [Konfiguracja](#configuration)). Nigdy nie omija wymogu logowania ani opłat za dostęp.
+
+## Rozwój projektu
+
+```bash
+git clone https://github.com/selim163/reel-lens-mcp
+cd reel-lens-mcp
+uv sync
+uv run --extra dev pytest -q
+```
+
+Testy działają offline i same tworzą klipy testowe. Zobacz [CONTRIBUTING.md](CONTRIBUTING.md). Zachęcamy do przesyłania pull requestów!
+
+**Chcesz pomóc z użyciem asystenta AI?** W [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) możesz wybrać formę pomocy (zgłoszenie problemu, test na swoim komputerze, drobna poprawka lub nowa funkcja). Dla każdej znajdziesz gotowy prompt. [AGENTS.md](AGENTS.md) zawiera instrukcje dla dowolnego asystenta programistycznego AI pracującego z tym repozytorium.
+
+## Odpowiedzialne korzystanie
+
+reel-lens służy do rozumienia filmów. Nie używaj go do ich gromadzenia ani rozpowszechniania. Korzystaj wyłącznie z treści, do których masz prawo dostępu. Szanuj prawa twórców i regulaminy serwisów. Nie udostępniaj pobranych materiałów. Odpowiadasz za sposób korzystania z narzędzia.
+
+## Licencja
+
+[MIT](LICENSE). Zależności mają własne licencje (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT). Plik binarny ffmpeg dołączony do imageio-ffmpeg jest dostępny na licencji LGPL/GPL.
+
+## Wsparcie
+
+reel-lens jest i pozostanie bezpłatny. Jeśli oszczędza Ci czas, możesz wesprzeć jego rozwój przez [GitHub Sponsors](https://github.com/sponsors/selim163). Pomaga też gwiazdka na GitHubie.
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->

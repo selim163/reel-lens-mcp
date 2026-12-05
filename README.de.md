@@ -1,6 +1,6 @@
 ![reel-lens: Eine leuchtende Linse macht aus einem Video Standbilder, Ton und ein Transkript mit Zeitstempeln. Claude schaut jedes Video: TikTok, Instagram, YouTube, X und lokale Dateien, kostenlos auf deinem PC.](docs/banner.jpg)
 
-🌐 [English](README.md) · **Deutsch** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md)
+🌐 [English](README.md) · **Deutsch** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
 # reel-lens 🎬 – Claude schaut Videos
 

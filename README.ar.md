@@ -1,8 +1,8 @@
 ![reel-lens: عدسة مضيئة تحوّل الفيديو إلى لقطات ثابتة وصوت ونص مفرّغ بطوابع زمنية. دع Claude يشاهد أي فيديو: TikTok وInstagram وYouTube وX والملفات المحلية، مجانًا وعلى جهازك.](docs/banner.jpg)
 
-🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · **العربية** · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md)
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · **العربية** · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — دع Claude يشاهد الفيديوهات
+# ‏reel-lens 🎬 — دع Claude يشاهد الفيديوهات
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -66,7 +66,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 
 يعمل ملف JSON نفسه في Cursor وVS Code وWindsurf وغيرها من عملاء MCP. يستغرق التشغيل الأول دقيقة تقريبًا ريثما يثبّت uv كل شيء. وعند أول تفريغ نصي يُنزَّل نموذج Whisper مرة واحدة (`small`: نحو 480 MB)؛ وإذا تعثّر الاتصال، يُستأنف التنزيل من حيث توقف.
 
-> reel-lens خادم محلي (stdio): يعمل في تطبيقات سطح المكتب وسطر الأوامر على حاسوبك، ولا يعمل في تطبيق Claude للهاتف ولا في claude.ai عبر المتصفح.
+> ‏reel-lens خادم محلي (stdio): يعمل في تطبيقات سطح المكتب وسطر الأوامر على حاسوبك، ولا يعمل في تطبيق Claude للهاتف ولا في claude.ai عبر المتصفح.
 
 ## التثبيت بمساعدة مساعد الذكاء الاصطناعي
 
@@ -207,4 +207,4 @@ uv run --extra dev pytest -q
 
 ## الدعم
 
-reel-lens مجاني وسيبقى مجانيًا. إذا وفّر عليك الوقت، يمكنك دعم تطويره عبر [GitHub Sponsors](https://github.com/sponsors/selim163). ونجمة على GitHub تساعد أيضًا.
+‏reel-lens مجاني وسيبقى مجانيًا. إذا وفّر عليك الوقت، يمكنك دعم تطويره عبر [GitHub Sponsors](https://github.com/sponsors/selim163). ونجمة على GitHub تساعد أيضًا.

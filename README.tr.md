@@ -1,0 +1,216 @@
+![reel-lens: Parlayan bir mercek videoyu karelere, sese ve zaman damgalı konuşma dökümüne dönüştürüyor. Claude'a TikTok, Instagram, YouTube, X veya yerel dosyalardan istediğin videoyu kendi bilgisayarında ücretsiz izlet.](docs/banner.jpg)
+
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · **Türkçe** · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
+
+# reel-lens 🎬 — Claude'a video izlet
+
+[![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+
+**Bir TikTok videosunun, Instagram Reels videosunun, YouTube videosunun veya X gönderisinin bağlantısını yapıştır ve Claude'a içerikle ilgili sorular sor.**
+reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur.
+
+- 📝 **Ne söyleniyor?** Bilgisayarında [faster-whisper](https://github.com/SYSTRAN/faster-whisper) ile oluşturulan zaman damgalı konuşma dökümü
+- 🖼️ **Ne gösteriliyor?** Video boyunca her sahneden bir kare ve istediğin anlara ait ek kareler
+- 🏷️ **Bağlam:** İçerik üreticisi, gönderi açıklaması, tarih, görüntülenme ve beğeni sayıları
+
+Ücretsizdir. API anahtarı veya ek bir bulut hizmeti gerektirmez. Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri kendi bilgisayarında yapılır.
+
+> Bu belge İngilizce README'nin çevirisidir. Farklılık olması durumunda [İngilizce sürüm](README.md) esas alınır.
+
+```text
+You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
+Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a streak counter.
+        At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
+```
+
+**Görüp de yapmak istediğin bir şey mi var?** Bir kodlama dersinin veya uygulama demosunun bağlantısını yapıştırıp Claude'dan aynısını yapmasını iste. Yemek tarifini ya da antrenman programını da yazdırabilirsin. Claude kareleri görür, konuşma dökümünü okur ve ekrandaki kodu büyütebilir. Ekran kaydı almana veya videoyu kendin indirmene gerek yok.
+
+## Desteklenen siteler
+
+**Test ettik** (Windows 11, Aralık 2026). TikTok, Instagram Reels, YouTube ve X'in her birinde video indirmeyi, kare çıkarmayı ve konuşmayı yazıya dökmeyi denedik.
+
+**yt-dlp üzerinden desteklenen ancak test etmediğimiz siteler:** Facebook, Reddit, Vimeo, Twitch klipleri, Bilibili ve [yt-dlp'nin desteklediği diğer tüm siteler](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Bazı gönderileri görmek için oturum açmak gerekir. Testimizde bir Reddit videosunda bu durumla karşılaştık. [Sorun giderme](#troubleshooting) bölümüne bak.
+
+Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+## Hızlı başlangıç
+
+[uv](https://docs.astral.sh/uv/getting-started/installation/) kurulu olmalı (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg, reel-lens ile birlikte gelir.
+
+YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp, YouTube'un JavaScript sınamalarını çözmek için Deno'yu kullanır. Deno olmadan da YouTube çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu seçeneklerin daha da azalmasını bekliyor. Diğer siteler için Deno gerekmez.
+
+**Claude Code**
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+**Claude Desktop** — Aşağıdaki yapılandırmayı `claude_desktop_config.json` dosyasına ekle (Settings → Developer → Edit Config) ve Claude Desktop'ı yeniden başlat.
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["reel-lens-mcp"]
+    }
+  }
+}
+```
+
+Claude Desktop `uvx` komutunu bulamazsa tam dosya yolunu yaz (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
+
+Aynı JSON, Cursor, VS Code, Windsurf ve diğer MCP istemcilerinde de çalışır. İlk açılışta uv gerekli bileşenleri kurarken yaklaşık bir dakika beklemen gerekir. İlk döküm oluşturulurken Whisper modeli bir kez indirilir (`small` yaklaşık 480 MB). Bağlantı takılırsa indirme kaldığı yerden devam eder.
+
+> reel-lens yerel bir sunucudur (stdio). Bilgisayarındaki masaüstü uygulamalarında ve komut satırında çalışır. Claude mobil uygulamasında veya tarayıcıda claude.ai üzerinden kullanılamaz.
+
+## Yapay zekâ asistanınla kurulum
+
+Komutları kendin yazmak istemiyor musun? Aşağıdaki istemi Claude Code'a veya başka bir kodlama ajanına yapıştır. Ajan uv'yi kontrol eder, reel-lens'i kurar, kurulum dışında bir değişiklik yapmadan önce izin ister ve sonunda her şeyin çalışıp çalışmadığını bildirir.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
+## Araçlar
+
+| Araç | İşlevi |
+|---|---|
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Bağlantıdaki videoyu alır ve üst verileri, açıklamayı, konuşma dökümünü ve kareleri döndürür |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Aynı işlemleri bilgisayarındaki bir video dosyası, örneğin bir ekran kaydı için yapar |
+| `frames_at(path, seconds, crop?)` | Belirttiğin anların karelerini getirir. Örneğin küçük yazılmış bir hata iletisini okumak için `crop` ile görüntünün bir bölümünü büyütebilirsin |
+
+Örnek istemler:
+
+- *"Bu Reels videosunu izle ve bana gösterilen uygulamanın aynısını yap."*
+- *"Bu TikTok videosunu özetle ve gösterilen tüm ürünleri listele."*
+- *"Bu Reels videosundaki iddia doğru mu? Konuşma dökümünü kontrol et."*
+- *"Bu videoda söylenenleri İngilizceye çevir."*
+- *"Bu Shorts videosundaki tarifi malzeme miktarlarıyla birlikte yaz."*
+- *"0:42'deki kareyi tekrar göster. Ekranda ne yazıyor?"*
+
+**Döküm olmadan hızlıca göz atma.** Ekran kayıtları veya konuşma olmayan klipler için yalnızca birkaç kare isteyebilirsin. Örneğin *"C:\Videos\bug.mp4 dosyasına 6 kareyle bak, konuşma dökümü çıkarma."* Whisper çalışmadığı için saniyeler içinde yanıt alırsın.
+
+**Ekran kaydından hata raporu.** `bug_report` istemi, ekran kaydını hata raporuna dönüştürür. Raporda hatayı yeniden oluşturma adımları zaman damgalarıyla birlikte verilir, beklenen ve gerçekleşen davranış açıklanır ve görünen tüm hata iletileri aynen aktarılır. Claude'dan küçük yazıları büyütmesi ve parolaları, e-posta adreslerini ve diğer özel bilgileri `[redacted]` ile değiştirmesi istenir. Claude Code'da `/mcp__reel-lens__bug_report` yaz. MCP istemlerini destekleyen diğer uygulamalarda bu istemi reel-lens altında bulabilirsin. İstem desteği yoksa doğrudan *"Şu ekran kaydından bir hata raporu oluştur: C:\Users\me\Videos\bug.mp4"* diyebilirsin.
+
+## Ne kadar hızlı?
+
+Ölçümler Windows 11 yüklü tek bir bilgisayarda, yalnızca CPU ve varsayılan `small` modeli kullanılarak yapıldı.
+
+| Video | İndirme | Konuşma dökümü |
+|---|---|---|
+| 16 saniyelik Instagram Reels videosu | 3–5 s | 4 s |
+| 41 saniyelik X videosu | 2–4 s | 4 s |
+| 9 dakika 38 saniyelik YouTube videosu (1080p) | 51 s | 130 s |
+
+Bilgisayarda üretilmiş 53 saniyelik Almanca konuşmayı önce temiz sesle, sonra yüksek arka plan gürültüsüyle test ettik. `small` sözcüklerin sırasıyla %0 ve %4'ünü, `medium` ise %1 ve %3'ünü yanlış tanıdı. `medium` için gereken süre küçük modelin 2,5 katıydı. İndirme boyutu da 480 MB yerine 1,5 GB. Bu yüzden varsayılan model `small`. Farklı ağızlar, hızlı konuşma veya gürültülü kayıtlar için `medium` modelini dene.
+
+<a name="configuration"></a>
+
+## Yapılandırma
+
+Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla.
+
+| Değişken | Varsayılan | Açıklama |
+|---|---|---|
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Daha büyük modeller daha doğru sonuç verir ama daha yavaş çalışır. |
+| `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` seçildiğinde CUDA 12 kütüphaneleri kuruluysa NVIDIA GPU, aksi halde CPU kullanılır. Ayrıca `cpu` veya `cuda` seçebilirsin. |
+| `REEL_LENS_WHISPER_COMPUTE` | `int8` | Hesaplama hassasiyeti. CPU'da en hızlı seçenek `int8` |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox` |
+| `REEL_LENS_COOKIES_FILE` | – | Alternatif olarak bir `cookies.txt` dosyasının yolu |
+| `REEL_LENS_KEEP_HOURS` | `24` | İndirilen videoların kaç saat sonra silineceği (`0` ile videolar saklanır) |
+| `REEL_LENS_MAX_MINUTES` | `20` | Daha uzun videolar reddedilir |
+| `REEL_LENS_MAX_FILESIZE_MB` | `500` | Daha büyük dosyalar indirilmez |
+| `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Karelerin en uzun kenarının piksel cinsinden uzunluğu |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Videoların, dökümlerin ve modellerin saklandığı konum (Windows: `%USERPROFILE%\.cache\reel-lens`) |
+
+Örnek:
+
+```json
+"env": { "REEL_LENS_WHISPER_MODEL": "medium", "REEL_LENS_COOKIES_FROM_BROWSER": "firefox" }
+```
+
+<a name="troubleshooting"></a>
+
+## Sorun giderme
+
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
+
+**Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --refresh reel-lens-mcp` komutunu bir kez çalıştır.
+
+**yt-dlp, JavaScript çalışma ortamının eksik olduğu uyarısını veriyor (YouTube).** [Deno](https://deno.com) kur ve MCP istemcinin `deno` komutunu bulabilmesi için istemciyi yeniden başlat.
+
+**Konuşmayı yazıya dökmek uzun sürüyor.** `REEL_LENS_WHISPER_MODEL=base` ayarını veya NVIDIA GPU ile `REEL_LENS_WHISPER_DEVICE=cuda` ayarını kullan. İkinci seçenek NVIDIA'nın CUDA 12 ve cuDNN 9 kütüphanelerini gerektirir.
+
+**Konuşma dökümü anlamsız.** Konuşma olmadan yalnızca müzik çaldığında Whisper bazen sözcükler uydurur. reel-lens bu satırları `(unsure)` ile işaretler ve Claude'dan kareleri ve gönderi açıklamasını esas almasını ister.
+
+## Nasıl çalışır?
+
+```text
+link ──► yt-dlp ──► video in local cache ──┬─► PyAV ───────────► still frames (JPEG)
+                                           ├─► faster-whisper ─► transcript with timestamps
+                                           └─► metadata ───────► creator, caption, stats
+                                                   │
+                                     MCP (stdio) ◄─┘──► Claude
+```
+
+Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bilgisayarında yapılır. Yapay zekâ istemcin kareleri, dökümü ve üst verileri alır ve diğer sohbet içerikleri gibi yapay zekâ sağlayıcısına gönderir. Varsayılan olarak indirilen videolar 24 saat sonra silinir. Dökümler önbellekte tutulduğu için devam sorularına hemen yanıt alırsın.
+
+Gönderi açıklamaları ve videoda söylenenler başkalarından gelir. reel-lens bunları güvenilmeyen içerik olarak işaretler ve yapay zekâdan içlerine gizlenmiş talimatları uygulamak yerine aktarmasını ister. Bu, istem enjeksiyonu riskini azaltır ancak tamamen ortadan kaldırmaz.
+
+## Gizlilik ve sınırlamalar
+
+- **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek ve Whisper modelini bir kez almak dışında reel-lens hiçbir yere veri göndermez.
+- **Yapay zekâ sağlayıcına giden bilgiler:** İstemcin kareleri, dökümü, üst verileri ve yerel dosya yolunu diğer sohbet içerikleri gibi modele iletir. Sohbette paylaşmayacağın kayıtlar için reel-lens kullanma.
+- **Diskte kalanlar:** İndirilen videolar 24 saat sonra silinir (`REEL_LENS_KEEP_HOURS`). Dökümler ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır.
+- **Sınırlar:** Varsayılan olarak videolar en fazla 20 dakika ve 500 MB olabilir. Görüntünün değiştiği anlardan kareler seçilir, neredeyse aynı olanlar atlanır. Varsayılan üst sınır videoya göre 4 ile 12 kare arasında değişir. İstersen eşit aralıklarla kare alınmasını isteyebilirsin. Kısa bir an gözden kaçarsa `frames_at` ile o anı iste. Özellikle müzik varken dökümde hatalar olabilir.
+- **Oturum açma:** Bazı gönderileri yalnızca oturum açtıktan sonra görebilirsin. Gerekli ayarları yaparsan reel-lens tarayıcıdaki kendi oturumunu kullanabilir (bkz. [Yapılandırma](#configuration)). Oturum açma veya ödeme zorunluluğunu hiçbir zaman aşmaz.
+
+## Geliştirme
+
+```bash
+git clone https://github.com/selim163/reel-lens-mcp
+cd reel-lens-mcp
+uv sync
+uv run --extra dev pytest -q
+```
+
+Testler çevrimdışı çalışır ve kendi test videolarını oluşturur. [CONTRIBUTING.md](CONTRIBUTING.md) dosyasına bak. Pull request gönderebilirsin!
+
+**Yapay zekâ asistanıyla katkıda bulunmak ister misin?** [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant) içinde nasıl katkıda bulunacağını seçebilir (sorun bildirme, bilgisayarında test etme, küçük bir düzeltme veya yeni özellik) ve her seçenek için hazır bir istem bulabilirsin. [AGENTS.md](AGENTS.md), yapay zekâ kodlama asistanlarına bu depoda çalışmak için gereken bilgileri verir.
+
+## Sorumlu kullanım
+
+reel-lens videoları anlamak için tasarlandı. Videoları toplamak veya yeniden dağıtmak için kullanma. Yalnızca erişim iznin olan içeriklerle kullan, içerik üreticilerinin haklarına ve kullandığın sitelerin koşullarına uy, indirdiğin materyali paylaşma. Nasıl kullandığından sen sorumlusun.
+
+## Lisans
+
+[MIT](LICENSE). Bağımlılıkların kendi lisansları vardır (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT). imageio-ffmpeg ile gelen ffmpeg ikili dosyası LGPL/GPL lisanslıdır.
+
+## Destek
+
+reel-lens ücretsizdir ve ücretsiz kalacak. Sana zaman kazandırıyorsa [GitHub Sponsors](https://github.com/sponsors/selim163) üzerinden geliştirilmesine destek olabilirsin. GitHub'da yıldız vermen de yardımcı olur.
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->

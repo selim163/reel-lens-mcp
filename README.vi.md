@@ -1,0 +1,216 @@
+![reel-lens: Một thấu kính phát sáng biến video thành ảnh tĩnh, âm thanh và bản chép lời có mốc thời gian. Cho Claude xem mọi video từ TikTok, Instagram, YouTube, X hoặc tệp trên máy tính của bạn, hoàn toàn miễn phí.](docs/banner.jpg)
+
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · **Tiếng Việt** · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
+
+# reel-lens 🎬 — cho Claude xem video
+
+[![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/reel-lens-mcp)](https://pypi.org/project/reel-lens-mcp/)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+![MCP](https://img.shields.io/badge/MCP-server-black)
+
+**Dán đường dẫn đến một video TikTok, Reel trên Instagram, video YouTube hoặc bài đăng trên X rồi hỏi Claude về nội dung đó.**
+reel-lens là máy chủ [MCP](https://modelcontextprotocol.io) chạy cục bộ, cung cấp cho Claude những thông tin cần thiết để hiểu video.
+
+- 📝 **Lời nói:** bản chép lời có mốc thời gian, được tạo ngay trên máy của bạn bằng [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **Hình ảnh:** một khung hình cho mỗi cảnh trong toàn bộ video và khung hình tại bất kỳ thời điểm nào bạn yêu cầu
+- 🏷️ **Thông tin liên quan:** người tạo nội dung, mô tả bài đăng, ngày đăng, lượt xem và lượt thích
+
+Miễn phí, không cần khóa API hay dịch vụ đám mây bổ sung. Việc tải video, trích xuất khung hình và chép lời đều diễn ra trên máy tính của bạn.
+
+> Đây là bản dịch README tiếng Anh. Nếu có khác biệt, hãy lấy [bản tiếng Anh](README.md) làm chuẩn.
+
+```text
+You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
+Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a streak counter.
+        At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
+```
+
+**Bạn thấy thứ gì hay và muốn tự làm theo?** Dán đường dẫn đến một video hướng dẫn lập trình hoặc giới thiệu ứng dụng rồi nhờ Claude làm theo. Bạn cũng có thể nhờ Claude ghi lại công thức nấu ăn hoặc lịch tập luyện. Claude xem các khung hình, đọc bản chép lời và có thể phóng to đoạn mã trên màn hình. Bạn không cần quay màn hình hay tự tải video.
+
+## Các trang được hỗ trợ
+
+**Đã kiểm thử** trên Windows 11 vào tháng 12 năm 2026 với TikTok, Instagram Reels, YouTube và X. Trên mỗi trang, chúng tôi đều đã thử tải video, trích xuất khung hình và chép lời.
+
+**Được yt-dlp hỗ trợ nhưng chúng tôi chưa kiểm thử:** Facebook, Reddit, Vimeo, clip trên Twitch, Bilibili và [tất cả các trang khác mà yt-dlp hỗ trợ](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Một số bài đăng chỉ xem được sau khi đăng nhập, chẳng hạn như một video Reddit trong lần thử của chúng tôi. Xem [Khắc phục sự cố](#troubleshooting).
+
+Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+## Bắt đầu nhanh
+
+Bạn cần cài [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). reel-lens đã có sẵn ffmpeg.
+
+Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp dùng Deno để giải các thử thách JavaScript của YouTube. Nếu thiếu Deno, YouTube vẫn hoạt động nhưng có ít định dạng video hơn. Nhóm yt-dlp dự đoán hạn chế này sẽ tăng lên. Các trang khác không cần Deno.
+
+**Claude Code**
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+**Claude Desktop** — thêm phần sau vào `claude_desktop_config.json` (Settings → Developer → Edit Config) rồi khởi động lại Claude Desktop.
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["reel-lens-mcp"]
+    }
+  }
+}
+```
+
+Nếu Claude Desktop không tìm thấy `uvx`, hãy ghi đường dẫn đầy đủ (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
+
+Cấu hình JSON này cũng dùng được trong Cursor, VS Code, Windsurf và các ứng dụng khách MCP khác. Lần khởi động đầu tiên mất khoảng một phút để uv cài đặt mọi thứ. Khi chép lời lần đầu, reel-lens tải mô hình Whisper một lần (`small` khoảng 480 MB). Nếu kết nối bị gián đoạn, quá trình tải sẽ tiếp tục từ chỗ đã dừng.
+
+> reel-lens là máy chủ cục bộ (stdio), dùng được trong các ứng dụng máy tính và công cụ dòng lệnh trên máy của bạn. Bạn không thể dùng nó trong ứng dụng Claude trên điện thoại hay trên claude.ai trong trình duyệt.
+
+## Cài đặt bằng trợ lý AI
+
+Không muốn tự gõ lệnh? Dán yêu cầu sau vào Claude Code hoặc một tác nhân lập trình khác. Tác nhân sẽ kiểm tra uv, thiết lập reel-lens, xin phép trước khi thay đổi bất cứ thứ gì ngoài phạm vi cài đặt và báo cho bạn biết mọi thứ có hoạt động hay không.
+
+```md
+Install the reel-lens MCP server for me: https://github.com/selim163/reel-lens-mcp
+It lets you watch videos from links or local files: still frames plus a local Whisper transcript.
+
+Work step by step and tell me in plain words what you are doing:
+1. Check my operating system and whether uv is installed (`uv --version`). If it is missing, show me the
+   official install command for my system (Windows: `winget install astral-sh.uv`, macOS:
+   `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
+   only after I say yes.
+2. If you are Claude Code, run:
+   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
+   in new sessions.
+3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
+   Developer -> Edit Config), make a backup copy, show me the exact change as a diff and change the
+   file only after I say yes. If Claude Desktop cannot find a plain "uvx", use its full path.
+   Then tell me to restart Claude Desktop.
+4. Never ask me for passwords, tokens or cookies. Change nothing outside this setup without asking.
+5. At the end, tell me whether everything works and give me one example to try, like
+   "Summarize this video: <link>".
+```
+
+## Công cụ
+
+| Công cụ | Chức năng |
+|---|---|
+| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Lấy video từ đường dẫn và trả về siêu dữ liệu, mô tả, bản chép lời và các khung hình |
+| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Thực hiện tương tự với tệp video trên máy của bạn, chẳng hạn như bản quay màn hình |
+| `frames_at(path, seconds, crop?)` | Lấy khung hình tại các thời điểm cụ thể. Dùng `crop` để phóng to một vùng ảnh, chẳng hạn để đọc thông báo lỗi có chữ nhỏ |
+
+Một số yêu cầu mẫu:
+
+- *"Xem reel này và làm cho tôi một ứng dụng giống hệt ứng dụng trong video."*
+- *"Tóm tắt video TikTok này và liệt kê tất cả sản phẩm xuất hiện trong đó."*
+- *"Nhận định trong reel này có đúng không? Hãy kiểm tra bản chép lời."*
+- *"Dịch lời nói trong video này sang tiếng Anh."*
+- *"Ghi lại công thức nấu ăn trong video Short này, kèm định lượng từng nguyên liệu."*
+- *"Cho tôi xem lại cảnh ở 0:42. Trên màn hình viết gì?"*
+
+**Xem nhanh mà không cần chép lời.** Với bản quay màn hình hoặc clip không có lời nói, hãy yêu cầu vài khung hình và bỏ qua bước chép lời, chẳng hạn *"Xem C:\Videos\bug.mp4 với 6 khung hình, không cần chép lời."* Bạn sẽ nhận được câu trả lời sau vài giây vì Whisper không phải chạy.
+
+**Tạo báo cáo lỗi từ bản quay màn hình.** Mẫu yêu cầu `bug_report` tạo báo cáo gồm các bước tái hiện lỗi kèm mốc thời gian, kết quả mong đợi, kết quả thực tế và nguyên văn mọi thông báo lỗi nhìn thấy được. Claude được yêu cầu phóng to chữ nhỏ và thay mật khẩu, địa chỉ email cùng các dữ liệu riêng tư khác bằng `[redacted]`. Trong Claude Code, gõ `/mcp__reel-lens__bug_report`. Các ứng dụng khác hỗ trợ mẫu yêu cầu MCP sẽ liệt kê mẫu này trong mục reel-lens. Nếu ứng dụng không hỗ trợ, bạn chỉ cần nói *"Tạo báo cáo lỗi từ bản quay màn hình này: C:\Users\me\Videos\bug.mp4"*.
+
+## Mất bao lâu?
+
+Đo trên một máy tính Windows 11, chỉ dùng CPU và mô hình mặc định `small`.
+
+| Video | Tải xuống | Chép lời |
+|---|---|---|
+| Reel Instagram dài 16 giây | 3–5 s | 4 s |
+| Video trên X dài 41 giây | 2–4 s | 4 s |
+| Video YouTube dài 9 phút 38 giây (1080p) | 51 s | 130 s |
+
+Chúng tôi thử một đoạn giọng nói tiếng Đức do máy tính tạo, dài 53 giây, một lần với âm thanh rõ và một lần có tiếng ồn lớn. Tỉ lệ từ nhận dạng sai của `small` lần lượt là 0 % và 4 %, còn của `medium` là 1 % và 3 %. Thời gian xử lý của `medium` gấp 2,5 lần mô hình nhỏ, dung lượng tải về là 1,5 GB thay vì 480 MB. Vì vậy, `small` là lựa chọn mặc định. Hãy thử `medium` với phương ngữ, giọng nói nhanh hoặc âm thanh nhiều tạp âm.
+
+<a name="configuration"></a>
+
+## Cấu hình
+
+Đặt các biến môi trường trong khối `env` của cấu hình MCP.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Mô hình lớn hơn cho kết quả chính xác hơn nhưng chạy chậm hơn. |
+| `REEL_LENS_WHISPER_DEVICE` | `auto` | Với `auto`, chương trình dùng GPU NVIDIA nếu đã cài các thư viện CUDA 12, nếu không sẽ dùng CPU. Bạn cũng có thể đặt `cpu` hoặc `cuda`. |
+| `REEL_LENS_WHISPER_COMPUTE` | `int8` | Độ chính xác số học. `int8` nhanh nhất trên CPU |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Ví dụ `firefox` cho các trang yêu cầu đăng nhập |
+| `REEL_LENS_COOKIES_FILE` | – | Thay vào đó, bạn có thể cung cấp đường dẫn đến tệp `cookies.txt` |
+| `REEL_LENS_KEEP_HOURS` | `24` | Số giờ lưu video đã tải trước khi xóa (`0` để giữ lại) |
+| `REEL_LENS_MAX_MINUTES` | `20` | Từ chối video dài hơn mức này |
+| `REEL_LENS_MAX_FILESIZE_MB` | `500` | Không tải tệp lớn hơn mức này |
+| `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Độ dài cạnh dài nhất của khung hình, tính bằng pixel |
+| `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Nơi lưu video, bản chép lời và mô hình (Windows: `%USERPROFILE%\.cache\reel-lens`) |
+
+Ví dụ:
+
+```json
+"env": { "REEL_LENS_WHISPER_MODEL": "medium", "REEL_LENS_COOKIES_FROM_BROWSER": "firefox" }
+```
+
+<a name="troubleshooting"></a>
+
+## Khắc phục sự cố
+
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Đăng nhập vào trang đó bằng Firefox rồi đặt `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Trên Windows, yt-dlp thường không đọc được cookie của Chrome. Bạn cũng có thể tự lưu video và dùng `watch_file`. Cookie là thông tin đăng nhập. Tuyệt đối không chia sẻ hoặc commit tệp `cookies.txt`.
+
+**Một trang đột nhiên ngừng hoạt động.** Các trang thường xuyên thay đổi và yt-dlp thường cập nhật rất nhanh. Nếu dùng uvx, chạy `uvx --refresh reel-lens-mcp` một lần để lấy phiên bản mới nhất.
+
+**yt-dlp cảnh báo thiếu môi trường chạy JavaScript (YouTube).** Cài [Deno](https://deno.com) rồi khởi động lại ứng dụng khách MCP để ứng dụng tìm thấy `deno`.
+
+**Chép lời chậm.** Dùng `REEL_LENS_WHISPER_MODEL=base` hoặc GPU NVIDIA với `REEL_LENS_WHISPER_DEVICE=cuda` (cần các thư viện CUDA 12 và cuDNN 9 của NVIDIA).
+
+**Bản chép lời vô nghĩa.** Khi chỉ có nhạc mà không có tiếng nói, đôi khi Whisper tự bịa ra từ. reel-lens đánh dấu các dòng đó bằng `(unsure)` và yêu cầu Claude dựa vào khung hình và mô tả bài đăng.
+
+## Cách hoạt động
+
+```text
+link ──► yt-dlp ──► video in local cache ──┬─► PyAV ───────────► still frames (JPEG)
+                                           ├─► faster-whisper ─► transcript with timestamps
+                                           └─► metadata ───────► creator, caption, stats
+                                                   │
+                                     MCP (stdio) ◄─┘──► Claude
+```
+
+Quá trình tải video, trích xuất khung hình và chép lời diễn ra trên máy tính của bạn. Ứng dụng khách AI nhận khung hình, bản chép lời và siêu dữ liệu rồi gửi chúng đến nhà cung cấp AI như các nội dung trò chuyện khác. Theo mặc định, video đã tải sẽ bị xóa sau 24 giờ. Bản chép lời được lưu vào bộ nhớ đệm để trả lời ngay các câu hỏi tiếp theo.
+
+Mô tả và lời nói trong video đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại các chỉ dẫn ẩn bên trong thay vì làm theo. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
+
+## Quyền riêng tư và giới hạn
+
+- **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video và tải mô hình Whisper một lần, reel-lens không gửi dữ liệu đi đâu cả.
+- **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
+- **Lưu trên ổ đĩa:** video đã tải bị xóa sau 24 giờ (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
+- **Giới hạn:** mặc định tối đa 20 phút và 500 MB mỗi video. Các khung hình được chọn khi hình ảnh thay đổi, bỏ qua những hình gần như trùng nhau. Giới hạn mặc định dao động từ 4 đến 12 hình tùy video. Bạn có thể yêu cầu lấy hình cách đều nhau theo thời gian. Nếu bỏ lỡ một khoảnh khắc ngắn, hãy yêu cầu xem bằng `frames_at`. Bản chép lời có thể sai, nhất là khi có nhạc.
+- **Đăng nhập:** một số bài đăng chỉ xem được khi đã đăng nhập. Nếu bạn thiết lập, reel-lens có thể dùng phiên đăng nhập của chính bạn trong trình duyệt (xem [Cấu hình](#configuration)). Công cụ không bao giờ vượt qua yêu cầu đăng nhập hoặc tường phí.
+
+## Phát triển
+
+```bash
+git clone https://github.com/selim163/reel-lens-mcp
+cd reel-lens-mcp
+uv sync
+uv run --extra dev pytest -q
+```
+
+Bộ kiểm thử chạy ngoại tuyến và tự tạo các clip dùng để kiểm thử. Xem [CONTRIBUTING.md](CONTRIBUTING.md). Chúng tôi hoan nghênh các pull request!
+
+**Bạn muốn đóng góp cùng trợ lý AI?** Trong [CONTRIBUTING.md](CONTRIBUTING.md#contributing-with-an-ai-assistant), bạn có thể chọn cách đóng góp (báo lỗi, thử trên máy của bạn, sửa lỗi nhỏ, thêm tính năng) và lấy mẫu yêu cầu soạn sẵn cho từng cách. [AGENTS.md](AGENTS.md) cung cấp hướng dẫn cho mọi trợ lý lập trình AI khi làm việc với kho mã này.
+
+## Sử dụng có trách nhiệm
+
+reel-lens được tạo ra để hiểu video. Đừng dùng công cụ này để sưu tập hoặc phân phối lại video. Chỉ sử dụng nội dung bạn có quyền truy cập, tôn trọng quyền của người sáng tạo và điều khoản của các trang bạn dùng, đồng thời không chia sẻ tài liệu đã tải. Bạn chịu trách nhiệm về cách sử dụng công cụ.
+
+## Giấy phép
+
+[MIT](LICENSE). Các thư viện phụ thuộc có giấy phép riêng (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT). Tệp nhị phân ffmpeg đi kèm imageio-ffmpeg được cấp phép theo LGPL/GPL.
+
+## Ủng hộ
+
+reel-lens miễn phí và sẽ luôn miễn phí. Nếu công cụ giúp bạn tiết kiệm thời gian, bạn có thể ủng hộ việc phát triển qua [GitHub Sponsors](https://github.com/sponsors/selim163). Tặng một sao trên GitHub cũng giúp ích.
+
+<!-- mcp-name: io.github.selim163/reel-lens-mcp -->
