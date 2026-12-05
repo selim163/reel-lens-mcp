@@ -1,6 +1,6 @@
 ![reel-lens：一个发光的镜头把视频变成静态画面、音频和带时间戳的文字稿。让 Claude 看懂任何视频：TikTok、Instagram、YouTube、X 和本地文件，免费，在你的电脑上运行。](docs/banner.jpg)
 
-🌐 [English](README.md) · [Deutsch](README.de.md) · **简体中文** · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+🌐 [English](README.md) · [Deutsch](README.de.md) · **简体中文** · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md)
 
 # reel-lens 🎬 — 让 Claude 看视频
 

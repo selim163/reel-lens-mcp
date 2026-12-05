@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ENGLISH = ROOT / "README.md"
 TRANSLATIONS = sorted(ROOT.glob("README.*.md"))
 ALL = [ENGLISH, *TRANSLATIONS]
+REQUIRED = {"ar", "bn", "de", "es", "fr", "hi", "id", "ja", "ko", "pt-BR", "ru", "ur", "zh-CN"}
+EXACT_EXAMPLES = {"README.bn.md", "README.id.md", "README.ur.md"}
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.M | re.S)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
@@ -34,7 +36,7 @@ def sections(text: str) -> list[str]:
 
 
 def code(text: str) -> list[tuple[str, str]]:
-    """Commands and config must not change between languages; ```text blocks are translated."""
+    """Older translations also localize the example dialogue and diagram."""
     return [(lang, body) for lang, body in FENCE.findall(text) if lang != "text"]
 
 
@@ -52,7 +54,11 @@ def slug(heading: str) -> str:
 
 
 def anchors(text: str) -> set[str]:
-    return {slug(line) for line in prose(text).splitlines() if line.startswith("#")}
+    body = prose(text)
+    headings = {slug(line) for line in body.splitlines() if line.startswith("#")}
+    # Translated headings can also expose the original English fragment on GitHub.
+    aliases = re.findall(r'^<a name="([\w-]+)"></a>\n\n(?=## )', body, re.M)
+    return headings | set(aliases)
 
 
 def names(paths):
@@ -61,6 +67,55 @@ def names(paths):
 
 def test_translations_exist():
     assert len(TRANSLATIONS) >= 10, names(TRANSLATIONS)
+    assert {f"README.{lang}.md" for lang in REQUIRED} <= set(names(TRANSLATIONS))
+
+
+def test_urdu_paragraphs_start_right_to_left():
+    # GitHub uses dir="auto". The first strong character sets the direction,
+    # even when the paragraph starts with a product name in bold.
+    body = prose(read(ROOT / "README.ur.md"))
+    wrong = []
+    for block in body.split("\n\n"):
+        if block.startswith(("|", "![", "🌐")):
+            continue
+        # GitHub sets direction on the whole tight list, not on each item.
+        visible = LINK.sub("]", block)
+        directions = [unicodedata.bidirectional(c) for c in visible]
+        if directions.count("AL") <= directions.count("L"):
+            continue
+        first = next(d for d in directions if d in {"L", "R", "AL"})
+        if first == "L":
+            wrong.append(block[:45])
+    assert not wrong, f"Start Urdu text with Urdu or U+200F after Markdown markers: {wrong}"
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_language_bar_itself_lists_each_other_readme_once(path):
+    (bar,) = [line for line in read(path).splitlines() if line.startswith("🌐")]
+    assert sorted(LINK.findall(bar)) == sorted(p.name for p in ALL if p != path)
+    assert len(re.findall(r"\*\*[^*]+\*\*", bar)) == 1
+
+
+@pytest.mark.parametrize("filename", sorted(EXACT_EXAMPLES))
+def test_preserved_examples_badges_and_targets(filename):
+    def content(text):
+        # Only the language selector and the English precedence note have extra links.
+        return "\n".join(
+            line for line in prose(text).splitlines()
+            if not line.startswith("🌐") and not (line.startswith(">") and "(README.md)" in line)
+        )
+
+    original, translation = read(ENGLISH), read(ROOT / filename)
+    assert FENCE.findall(translation) == FENCE.findall(original)
+    expected, actual = content(original), content(translation)
+    assert LINK.findall(actual) == LINK.findall(expected)
+    for pattern in (
+        r"`[^`\n]+`",  # inline commands, tool signatures, variables and paths
+        r"C:\\[^\s]*?\.mp4",  # example paths in prompts
+        r"^\[?!\[.*(?:img\.shields\.io/|badge\.svg).*",  # complete badge lines
+        r"^(?:#{1,2} |- |\|)",  # section, list and table order
+    ):
+        assert re.findall(pattern, actual, re.M) == re.findall(pattern, expected, re.M)
 
 
 @pytest.mark.parametrize("path", TRANSLATIONS, ids=names(TRANSLATIONS))

@@ -1,6 +1,6 @@
 # reel-lens-mcp
 
-Local MCP server (Python, MCP SDK 2.x `MCPServer`) that lets Claude watch videos from TikTok, Instagram, YouTube, X and every other site yt-dlp supports, or local files: yt-dlp download, PyAV still frames, faster-whisper transcript. README.md (English) is the main page and the reference; README.de.md and nine more translations (zh-CN, es, hi, ar, pt-BR, fr, ru, ja, ko) follow it. `tests/test_docs.py` keeps their sections, tables, commands and links in line.
+Local MCP server (Python, MCP SDK 2.x `MCPServer`) that lets Claude watch videos from TikTok, Instagram, YouTube, X and every other site yt-dlp supports, or local files: yt-dlp download, PyAV still frames, faster-whisper transcript. README.md (English) is the main page and the reference; 13 translations (de, zh-CN, es, hi, ar, pt-BR, fr, ru, ja, ko, bn, id, ur) bring the total to 14 languages. `tests/test_docs.py` keeps their sections, tables, commands and links in line.
 
 Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp.
 
@@ -48,7 +48,8 @@ The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides
 - 2026-12-04: yt-dlp plugins are switched off (`YTDLP_NO_PLUGINS=1` in `download.import_yt_dlp`). Otherwise yt-dlp runs Python code from its config folders and from every folder on `sys.path` inside the server, and a plugin can change what a site returns. `test_yt_dlp_plugins_are_never_loaded` uses a probe plugin and first checks that plain yt-dlp still loads it.
 - 2026-12-04: The dependency is `yt-dlp[default]`, not plain `yt-dlp`. YouTube needs a JavaScript runtime (Deno, optional for users, enabled in yt-dlp by default) plus the solver scripts from `yt-dlp-ejs`, and yt-dlp accepts only the exact scripts it pins (SHA3 check), so a separate `yt-dlp-ejs` pin would break with the next yt-dlp. The extra also brings yt-dlp's recommended `requests`, `urllib3`, `certifi`, `brotli`, `websockets`, `mutagen` (GPL-2.0+) and `pycryptodomex`; with certifi installed yt-dlp uses Mozilla's CA bundle instead of the system store. `remote_components` stays off, so yt-dlp never downloads solver code at runtime; Deno runs the scripts without file or network permissions.
 - 2026-12-04: Supply chain checks. CI job `security`: zizmor (`--offline`) on the workflows and the Dependabot config, and pip-audit on the Python 3.11 and 3.13 branches of `uv.lock` (skipped on release tags: the lock is not part of the package, and a new advisory must not block a release). Dependabot waits 7 days before proposing a new release (`cooldown`), except for yt-dlp and yt-dlp-ejs, which follow sites that change often; security updates never wait. `.claude/settings.json` only denies (reading GitHub tokens or git credentials, deleting the repo), for Bash and PowerShell; such rules stop the usual command form, not every way to run a program. The pins of zizmor, uv and pip-audit in `ci.yml` are updated by hand.
-- 2026-12-04: README in eleven languages so the most spoken languages are covered: English (reference), German, Chinese (simplified), Spanish, Hindi, Arabic, Portuguese (BR), French, Russian, Japanese, Korean. Each translation says that English wins on differences. Commands, config snippets, sections and tables must match English exactly (`tests/test_docs.py`); the `How it works` diagram is translated where alignment allows (Hindi and Arabic keep the English diagram).
+- 2026-12-05: The README is available in 14 languages. Keep existing translations and cover the ten most spoken languages worldwide (first- and second-language speakers combined, [Ethnologue 2026](https://www.ethnologue.com/insights/ethnologue200/)) plus the main languages of the ten countries with the most GitHub developers ([Octoverse 2026](https://github.blog/news-insights/octoverse/octoverse-commits-pushes-reach-new-highs-in-2026-as-developers-build-with-agents/), September totals). This added Bengali (`README.bn.md`), Indonesian (`README.id.md`) and Urdu (`README.ur.md`). Native-speaker review is still outstanding, especially for Bengali and Urdu.
+- Each translation gives English precedence. Keep sections, tables, commands and configuration aligned with English (`tests/test_docs.py`). Older translations localize some text blocks. The three new translations preserve all fenced blocks, including the diagram and dialogue. Keep the leading U+200F marks in Urdu blocks that start with Latin text so GitHub displays them right to left.
 
 ## Status
 
@@ -74,7 +75,7 @@ Open:
 
 ### 2026-12-04, review fixes
 
-- README in all 11 languages: honest privacy wording (processing is local, the AI client sends frames, transcript and metadata to its provider), prompt-injection wording without a guarantee, new sections "Privacy and limitations", "Install with your AI assistant" (one English prompt, byte-identical in every language, checked by `tests/test_docs.py`) and "Support"; translation fixes from an external review. The example "translate into <language>" stays localized on purpose.
+- README in all languages available at the time: honest privacy wording (processing is local, the AI client sends frames, transcript and metadata to its provider), prompt-injection wording without a guarantee, new sections "Privacy and limitations", "Install with your AI assistant" (one English prompt, byte-identical in every language, checked by `tests/test_docs.py`) and "Support"; translation fixes from an external review. The example "translate into <language>" stays localized on purpose.
 - `.github/FUNDING.yml` points to GitHub Sponsors; the Sponsors profile was not live yet.
 - More topics on GitHub (15 in total).
 
@@ -84,7 +85,7 @@ Open:
 - `uvx reel-lens-mcp`, `uvx --refresh reel-lens-mcp` and `uvx --isolated --refresh reel-lens-mcp` started 0.1.0 straight from PyPI on Linux, listed the three tools and returned two frames of a self-made clip over MCP stdio. Not yet tried from PyPI on Windows or inside the Claude apps.
 - Version 0.2.0 released from tag `v0.2.0` (PyPI serves it), because 0.1.0 was tagged before `crop` and the `bug_report` prompt (#7) were merged and the README describes them.
 - Version 0.3.0 prepared, because the README describes `scenes` (#9) and 0.2.0 doesn't have it. Tagged only after the maintainer's OK.
-- The README install commands in all eleven languages now use `uvx reel-lens-mcp`; a PyPI badge was added. `main` also requires the `package` check, and the `pypi` environment only accepts tags `v*`.
+- The README install commands in every language use `uvx reel-lens-mcp`; a PyPI badge was added. `main` also requires the `package` check, and the `pypi` environment only accepts tags `v*`.
 - `uv.lock` kept onnxruntime below 1.24 on Python 3.10 (1.24.1 to 1.24.3 have no cp310 wheels) until 3.10 was dropped; `tests/test_lock.py` checks wheel-only packages against the oldest Python of their range.
 
 ### 2026-12-04, bug reports from screen recordings
