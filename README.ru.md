@@ -172,7 +172,9 @@ Work step by step and tell me in plain words what you are doing:
 
 ## Решение проблем
 
-**«login required» или «rate-limit» (Instagram, X, Reddit, …)** Войдите на сайт в Firefox и задайте `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. В Windows yt-dlp часто не может прочитать cookie из Chrome. Или сохраните видео сами и используйте `watch_file`. Cookie — это данные для входа: никогда не передавайте и не коммитьте `cookies.txt`.
+**«login required» или «rate-limit» (Instagram, X, Reddit, …)** Если появился код HTTP 429 или превышен лимит запросов, подождите и повторите попытку. Следующие шаги нужны только в том случае, если сайт требует входа в аккаунт.
+
+Войдите на сайт в Firefox и задайте `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. В Windows yt-dlp часто не может прочитать cookie из Chrome. Или сохраните видео сами и используйте `watch_file`. Cookie — это данные для входа: никогда не передавайте и не коммитьте `cookies.txt`.
 
 **Сайт внезапно перестал работать** Сайты часто меняются, а yt-dlp быстро успевает за ними. С uvx один раз выполните `uvx --refresh reel-lens-mcp`, чтобы получить самую новую версию.
 

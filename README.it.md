@@ -178,7 +178,9 @@ Esempio:
 
 ## Risoluzione dei problemi
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Accedi al sito da Firefox e imposta `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Su Windows spesso yt-dlp non riesce a leggere i cookie di Chrome. Puoi anche salvare il video per conto tuo e usare `watch_file`. I cookie sono credenziali di accesso. Non condividere mai un file `cookies.txt` e non includerlo mai in un commit.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Se ricevi un errore HTTP 429 o raggiungi il limite di richieste, attendi prima di riprovare. Segui questi passaggi solo se il sito richiede l’accesso.
+
+Accedi al sito da Firefox e imposta `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Su Windows spesso yt-dlp non riesce a leggere i cookie di Chrome. Puoi anche salvare il video per conto tuo e usare `watch_file`. I cookie sono credenziali di accesso. Non condividere mai un file `cookies.txt` e non includerlo mai in un commit.
 
 **Un sito smette improvvisamente di funzionare.** I siti cambiano spesso e yt-dlp si adegua rapidamente. Se usi uvx, esegui una volta `uvx --refresh reel-lens-mcp` per ottenere la versione più recente.
 

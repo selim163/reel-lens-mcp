@@ -172,7 +172,9 @@ Work step by step and tell me in plain words what you are doing:
 
 ## حل المشكلات
 
-**ظهور «login required» أو «rate-limit» ‏(Instagram وX وReddit وغيرها)** سجّل الدخول إلى الموقع في Firefox واضبط `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. في Windows كثيرًا ما يعجز yt-dlp عن قراءة ملفات تعريف الارتباط من Chrome. أو احفظ الفيديو بنفسك واستخدم `watch_file`. ملفات تعريف الارتباط بيانات دخول: لا تشارك ملف `cookies.txt` ولا ترفعه إلى المستودع أبدًا.
+**ظهور «login required» أو «rate-limit» ‏(Instagram وX وReddit وغيرها)** إذا ظهر الخطأ HTTP 429 أو تجاوزت الحد المسموح للطلبات، فانتظر قبل إعادة المحاولة. اتبع الخطوات التالية فقط إذا كان الموقع يتطلب تسجيل الدخول.
+
+سجّل الدخول إلى الموقع في Firefox واضبط `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. في Windows كثيرًا ما يعجز yt-dlp عن قراءة ملفات تعريف الارتباط من Chrome. أو احفظ الفيديو بنفسك واستخدم `watch_file`. ملفات تعريف الارتباط بيانات دخول: لا تشارك ملف `cookies.txt` ولا ترفعه إلى المستودع أبدًا.
 
 **توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --refresh reel-lens-mcp` للحصول على أحدث إصدار.
 
