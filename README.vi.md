@@ -15,7 +15,7 @@ Biến video TikTok, Reel trên Instagram, video YouTube và bản quay màn hì
 
 > Đây là bản dịch README tiếng Anh. Nếu có khác biệt, hãy lấy [bản tiếng Anh](README.md) làm chuẩn.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![Ở giây thứ 2, reel-lens phóng to thông báo lỗi thoáng hiện khi xuất tệp CSV. Cần chọn ít nhất một cột trước khi xuất.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

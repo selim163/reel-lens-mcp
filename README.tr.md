@@ -15,7 +15,7 @@ TikTok videolarını, Instagram Reels videolarını, YouTube videolarını ve ek
 
 > Bu belge İngilizce README'nin çevirisidir. Farklılık olması durumunda [İngilizce sürüm](README.md) esas alınır.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![Videoda 0:02’de reel-lens, CSV olarak dışa aktarırken kısa süre görünen hata mesajını büyütür. Dışa aktarmadan önce en az bir sütun seçmek gerekir.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

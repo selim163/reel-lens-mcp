@@ -72,6 +72,7 @@ def test_pypi_readme_has_only_absolute_links():
     targets = LINK.findall(page)
     assert targets and all(t.startswith(("https://", "http://")) for t in targets)
     assert "](https://raw.githubusercontent.com/selim163/reel-lens-mcp/v9.9.9/docs/banner.jpg)" in page
+    assert "](https://raw.githubusercontent.com/selim163/reel-lens-mcp/v9.9.9/docs/demo.gif)" in page
     assert "](https://github.com/selim163/reel-lens-mcp/blob/v9.9.9/README.de.md)" in page
     assert "](https://github.com/selim163/reel-lens-mcp/blob/v9.9.9/LICENSE)" in page
     assert "](https://github.com/selim163/reel-lens-mcp/blob/v9.9.9/README.md#troubleshooting)" in page

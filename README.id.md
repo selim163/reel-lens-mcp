@@ -15,7 +15,7 @@ Ubah video TikTok, Reel Instagram, video YouTube, dan rekaman layar menjadi kode
 
 > Ini terjemahan README bahasa Inggris. Jika ada perbedaan, [versi bahasa Inggris](README.md) yang berlaku.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![Pada detik ke-2, reel-lens memperbesar pesan kesalahan yang muncul sekilas saat ekspor CSV. Pilih setidaknya satu kolom sebelum mengekspor.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

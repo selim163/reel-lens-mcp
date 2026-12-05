@@ -15,7 +15,7 @@ Mach aus TikToks, Instagram-Reels, YouTube-Videos und Bildschirmaufnahmen Code, 
 
 > Übersetzung der englischen Anleitung. Wenn etwas abweicht, gilt die [englische Fassung](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![Bei 0:02 vergrößert reel-lens die kurz eingeblendete Fehlermeldung zum CSV-Export. Vor dem Export muss mindestens eine Spalte ausgewählt sein.](docs/demo.gif)
 
 ```text
 Du:     Schau dir dieses Reel an und bau mir genau die App, die es zeigt: https://www.instagram.com/reel/...

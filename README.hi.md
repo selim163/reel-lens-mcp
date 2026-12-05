@@ -15,7 +15,7 @@ TikTok, Instagram Reels, YouTube वीडियो और स्क्रीन
 
 > यह अंग्रेज़ी README का अनुवाद है। अगर कुछ अलग हो, तो [अंग्रेज़ी संस्करण](README.md) मान्य है।
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![वीडियो में 0:02 पर CSV एक्सपोर्ट करते समय पल भर के लिए दिखने वाले त्रुटि संदेश को reel-lens बड़ा करके दिखाता है। एक्सपोर्ट से पहले कम से कम एक कॉलम चुनना ज़रूरी है।](docs/demo.gif)
 
 ```text
 आप:     यह reel देखो और इसमें दिखाया गया ऐप हूबहू बना दो: https://www.instagram.com/reel/...

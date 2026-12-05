@@ -15,7 +15,7 @@ TikTok, Instagram 릴스, YouTube 동영상, 화면 녹화를 코드, 버그 리
 
 > 이 문서는 영어 README의 번역입니다. 내용이 다를 경우 [영어 원문](README.md)이 우선합니다.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![영상의 2초 지점에서 reel-lens가 CSV를 내보낼 때 잠깐 나타난 오류 메시지를 확대합니다. 내보내려면 열을 하나 이상 선택해야 합니다.](docs/demo.gif)
 
 ```text
 나:     이 릴스를 보고 소개된 앱을 똑같이 만들어 줘: https://www.instagram.com/reel/...

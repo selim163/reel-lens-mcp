@@ -15,7 +15,7 @@ TikTok, Instagram Reel, YouTube ভিডিও আর স্ক্রিন র
 
 > এটি ইংরেজি README-এর অনুবাদ। কোনো অমিল থাকলে [ইংরেজি সংস্করণ](README.md) অনুসরণ করুন।
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![ভিডিওর ২ সেকেন্ডে CSV রপ্তানির সময় ক্ষণিকের জন্য দেখা দেওয়া ত্রুটির বার্তাটি বড় করে দেখায় reel-lens। রপ্তানির আগে অন্তত একটি কলাম বেছে নিতে হবে।](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...

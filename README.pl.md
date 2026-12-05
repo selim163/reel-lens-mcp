@@ -15,7 +15,7 @@ Zamień filmy z TikToka, rolki z Instagrama, filmy z YouTube i nagrania ekranu w
 
 > To tłumaczenie angielskiego pliku README. W razie rozbieżności obowiązuje [wersja angielska](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+![W chwili 0:02 reel-lens powiększa komunikat o błędzie, który na chwilę pojawia się podczas eksportu do CSV. Przed eksportem trzeba wybrać co najmniej jedną kolumnę.](docs/demo.gif)
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
