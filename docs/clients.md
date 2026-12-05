@@ -62,7 +62,7 @@ uvx --refresh reel-lens-mcp < /dev/null
 |---|---|---|
 | Claude Code | `claude mcp add` | command |
 | Claude Desktop | `claude_desktop_config.json` | JSON, `mcpServers` |
-| ChatGPT desktop app (Codex, local Work), Codex CLI and IDE extension | Settings → MCP servers, `codex mcp add` or `~/.codex/config.toml` | TOML, `[mcp_servers.reel-lens]` |
+| ChatGPT desktop app (Codex, local Work), Codex CLI and IDE extension | `uvx reel-lens-mcp@latest setup chatgpt`, or Settings → MCP servers, `codex mcp add` or `~/.codex/config.toml` | plugin, or TOML `[mcp_servers.reel-lens]` |
 | Cursor | `~/.cursor/mcp.json` | JSON, `mcpServers` |
 | GitHub Copilot (VS Code, Copilot CLI) | `~/.copilot/mcp-config.json` or `copilot mcp add` | JSON, `mcpServers` |
 | Visual Studio | `%USERPROFILE%\.mcp.json` | JSON, `servers` |
@@ -135,7 +135,19 @@ Since 9 July 2026 the Codex app is part of the new ChatGPT desktop app for Windo
 
 reel-lens works in the chats that run on your computer: Codex, and Work chats that run locally. Chat, and Work chats that run in the cloud, can't start it.
 
-The desktop app, the Codex CLI and the Codex IDE extension share one configuration file, `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`). Add reel-lens once and it is there in all of them.
+**The quick way: one command.** In a terminal (on Windows: PowerShell or Command Prompt), run:
+
+```sh
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+It adds reel-lens to your personal plugins: a plugin folder `~/.codex/plugins/reel-lens` and one entry in `~/.agents/plugins/marketplace.json` (Windows: both under `%USERPROFILE%`). Other entries in that file stay as they are, and the file from before the first run is kept as `marketplace.json.reel-lens-backup`. The plugin starts `uvx` by its full path, so "uvx not found" doesn't apply, and gives reel-lens 2 minutes to start and 10 minutes per tool call. The command downloads everything reel-lens needs, so the first start in the app is quick.
+
+Then restart the ChatGPT desktop app, open Plugins → Personal, select reel-lens and the plus button to install it, and start a new Codex chat or a Work chat that runs locally. `--dry-run` shows what would change and writes nothing; `--remove` takes reel-lens out again (uninstall it in the app too: Plugins → Installed → reel-lens → Uninstall plugin). After an update of reel-lens, run the command again and restart the app. Plugins work in the desktop app and in the Codex CLI (`/plugins`), not in the Codex IDE extension: there, add reel-lens by hand. The command is not tested in the app by us yet.
+
+If you also add reel-lens by hand, its tools show up twice; the command warns when it finds such an entry in `config.toml`.
+
+**By hand.** The desktop app, the Codex CLI and the Codex IDE extension share one configuration file, `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`). Add reel-lens once and it is there in all of them.
 
 **In the app:** Settings → MCP servers → Add server (some versions show it under Plugins → MCPs → Add → Add MCP server). Name: `reel-lens`, type: STDIO, command: `uvx`, argument: `reel-lens-mcp`. Save, then select Restart.
 
@@ -159,7 +171,7 @@ If the app wrote `enabled = true` into the table, keep it. When Codex builds the
 
 **From your phone:** the Remote tab of the ChatGPT mobile app opens Codex chats that run in the desktop app, so reel-lens still runs on your computer. Not tested with reel-lens yet.
 
-Sources: [Model Context Protocol (Codex)](https://developers.openai.com/codex/mcp), [Model Context Protocol (ChatGPT desktop app)](https://learn.chatgpt.com/docs/extend/mcp), [Configuration reference](https://developers.openai.com/codex/config-reference), [ChatGPT Work and Codex](https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex), [Moving to the new ChatGPT desktop app](https://help.openai.com/en/articles/20001276-moving-to-the-new-chatgpt-desktop-app), [Desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only), [launch post, 9 July 2026](https://openai.com/index/chatgpt-for-your-most-ambitious-work)
+Sources: [Package your plugin](https://developers.openai.com/plugins/build/plugins), [Plugins](https://developers.openai.com/codex/plugins), [Model Context Protocol (Codex)](https://developers.openai.com/codex/mcp), [Model Context Protocol (ChatGPT desktop app)](https://learn.chatgpt.com/docs/extend/mcp), [Configuration reference](https://developers.openai.com/codex/config-reference), [ChatGPT Work and Codex](https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex), [Moving to the new ChatGPT desktop app](https://help.openai.com/en/articles/20001276-moving-to-the-new-chatgpt-desktop-app), [Desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only), [launch post, 9 July 2026](https://openai.com/index/chatgpt-for-your-most-ambitious-work)
 
 ## ChatGPT in the browser and on the phone
 

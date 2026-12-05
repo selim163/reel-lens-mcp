@@ -304,6 +304,9 @@ def test_commands_start_reel_lens_the_same_way(heading, line):
         assert line.startswith("where.exe"), (heading, line)
         return
     tokens = shlex.split(line)
+    if "setup" in tokens:  # the one-time setup command, checked in test_setup_commands_work
+        assert tokens[:3] == [COMMAND, f"{ARGS[0]}@latest", "setup"], (heading, line)
+        return
     if "--command" in tokens:  # Kiro CLI, Jan: --command uvx --arg(s) reel-lens-mcp
         assert tokens[tokens.index("--command") + 1] == COMMAND
         flag = "--args" if "--args" in tokens else "--arg"
@@ -317,6 +320,28 @@ def test_commands_start_reel_lens_the_same_way(heading, line):
         assert rest[len(ARGS) :] in ([], ["<", "/dev/null"], ["<", "NUL"]), (heading, line)
     if " mcp add" in line:
         assert NAME in tokens, (heading, line)
+
+
+def setup_lines() -> list[tuple[str, str]]:
+    return [x for x in shell_lines() if " setup " in f"{x[1]} "]
+
+
+def test_guide_shows_the_setup_command():
+    assert [line for _, line in setup_lines()] == ["uvx reel-lens-mcp@latest setup chatgpt"]
+
+
+@pytest.mark.parametrize("heading,line", setup_lines())
+def test_setup_commands_work(heading, line, tmp_path, monkeypatch):
+    """`@latest`, because an older reel-lens in uv's cache doesn't know `setup` and would start the
+    server instead. The rest of the line must be what `reel-lens-mcp setup` accepts."""
+    from reel_lens import installer
+
+    tokens = shlex.split(line)
+    assert tokens[:3] == [COMMAND, f"{ARGS[0]}@latest", "setup"], (heading, line)
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path))
+    assert installer.main([*tokens[3:], "--dry-run"]) == 0
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("heading,line", [x for x in shell_lines() if " mcp add " in x[1]])

@@ -21,9 +21,11 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
 | `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
 | `src/reel_lens/log.py` | `log()`: messages to stderr |
+| `src/reel_lens/installer.py` | `reel-lens-mcp setup chatgpt`: plugin for the ChatGPT desktop app and Codex (personal marketplace, `--dry-run`, `--remove`) |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
 | `extension/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py` | Claude Desktop extension (.mcpb): manifest, pinned PyPI release, launcher; pack and check |
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
+| `docs/clients.md` | Setup in other MCP apps; `tests/test_clients.py` parses every snippet and command |
 | `README.md`, `README.*.md` | User docs: English is the reference, ten translations follow it; `tests/test_docs.py` checks that they match |
 
 Don't read `uv.lock` (large and generated).

@@ -256,8 +256,8 @@ def install(home: Path, *, dry_run: bool = False) -> None:
             f"Note: {codex_home(home) / 'config.toml'} also starts reel-lens ({names}), so its tools "
             "would show up twice. Remove that server in the app under Settings > MCP servers."
         )
-    log("Next: restart the ChatGPT desktop app, open Plugins, find reel-lens and select Install.")
-    log("Then start a Work or Codex chat and paste a video link.")
+    log("Next: restart the ChatGPT desktop app, open Plugins > Personal, select reel-lens and the plus button.")
+    log("Then start a new Work or Codex chat and paste a video link.")
 
 
 def remove(home: Path, *, dry_run: bool = False) -> None:
@@ -294,7 +294,10 @@ def remove(home: Path, *, dry_run: bool = False) -> None:
         _write_marketplace(marketplace, old, new)
     if delete_folder:
         shutil.rmtree(folder)
-    log("Removed. If you installed reel-lens in the app, uninstall it there too (Plugins > Installed).")
+    log(
+        "Removed. If you installed reel-lens in the app, uninstall it there too "
+        "(Plugins > Installed > reel-lens > Uninstall plugin)."
+    )
 
 
 class _Parser(argparse.ArgumentParser):
