@@ -26,7 +26,7 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `extension/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py` | Claude Desktop extension (.mcpb): manifest, pinned PyPI release, launcher; pack and check |
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `docs/clients.md` | Setup in other MCP apps; `tests/test_clients.py` parses every snippet and command |
-| `README.md`, `README.*.md` | User docs: English is the reference, ten translations follow it; `tests/test_docs.py` checks that they match |
+| `README.md`, `README.*.md` | User docs in 20 languages: English is the reference, 19 translations follow it; `tests/test_docs.py` checks that they match |
 
 Don't read `uv.lock` (large and generated).
 
