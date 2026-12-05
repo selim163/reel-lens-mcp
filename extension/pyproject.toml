@@ -3,9 +3,9 @@
 # start, like `uvx reel-lens-mcp`. tests/test_release.py keeps both versions in line.
 [project]
 name = "reel-lens-extension"
-version = "0.3.0"
+version = "0.4.0"
 requires-python = ">=3.11"
-dependencies = ["reel-lens-mcp==0.3.0"]
+dependencies = ["reel-lens-mcp==0.4.0"]
 
 [tool.uv]
 package = false
