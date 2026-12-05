@@ -39,7 +39,7 @@ Możesz też korzystać z lokalnych plików wideo (mp4, mov, m4v, mkv, webm, avi
 
 ## Szybki start
 
-Potrzebujesz [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg jest dołączony do reel-lens.
+Potrzebujesz [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg jest dołączony do reel-lens.
 
 Do obsługi YouTube możesz dodatkowo zainstalować [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp używa go do rozwiązywania zadań JavaScript stawianych przez YouTube. Bez Deno YouTube nadal działa, ale dostępnych jest mniej formatów wideo. Zespół yt-dlp spodziewa się dalszych ograniczeń. Inne serwisy nie wymagają Deno.
 
@@ -49,7 +49,9 @@ Do obsługi YouTube możesz dodatkowo zainstalować [Deno](https://deno.com) (Wi
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — dodaj poniższą konfigurację do pliku `claude_desktop_config.json` (Settings → Developer → Edit Config) i uruchom ponownie Claude Desktop.
+**Rozszerzenie do Claude Desktop** — Najpierw zainstaluj uv (patrz wyżej). Claude Desktop używa go do uruchamiania reel-lens. Następnie pobierz [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) i kliknij plik dwukrotnie lub przeciągnij go do okna Claude Desktop. Możesz też wybrać Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop wyświetli reel-lens wraz z ikoną i poprosi o zgodę na instalację. Ustawienia z sekcji [Konfiguracja](#configuration) pojawią się w formularzu. Wybierz albo rozszerzenie, albo opisany poniżej plik konfiguracyjny. Jeśli użyjesz obu, każde narzędzie pojawi się dwukrotnie.
+
+**Claude Desktop z plikiem konfiguracyjnym** — dodaj poniższą konfigurację do pliku `claude_desktop_config.json` (Settings → Developer → Edit Config) i uruchom ponownie Claude Desktop.
 
 ```json
 {
@@ -131,7 +133,7 @@ W teście użyliśmy 53 s syntetycznej mowy w języku niemieckim, najpierw bez z
 
 ## Konfiguracja
 
-Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP.
+Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP. W rozszerzeniu do Claude Desktop te same ustawienia są dostępne w formularzu.
 
 | Zmienna | Wartość domyślna | Znaczenie |
 |---|---|---|

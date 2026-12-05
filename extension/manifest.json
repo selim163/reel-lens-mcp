@@ -1,0 +1,139 @@
+{
+  "manifest_version": "0.4",
+  "name": "reel-lens",
+  "display_name": "reel-lens",
+  "version": "0.3.0",
+  "description": "Let Claude watch videos from TikTok, Instagram, YouTube, X or local files: frames and transcript.",
+  "long_description": "Paste a link to a TikTok, Instagram Reel, YouTube video or X post, or name a video file on your computer, and ask Claude about it. reel-lens downloads the video with yt-dlp, picks still frames where the picture changes and makes a timestamped transcript with faster-whisper, all on your computer. No API keys and no extra cloud service; Claude sends the frames and the transcript to its provider like any other message.\n\nNeeds uv, which Claude Desktop uses to start reel-lens: install it first (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`) and restart Claude Desktop. The first start takes a while because the Python packages are installed. The first transcript downloads the Whisper model once (`small`: about 480 MB).",
+  "author": {
+    "name": "selim163",
+    "url": "https://github.com/selim163"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/selim163/reel-lens-mcp"
+  },
+  "homepage": "https://github.com/selim163/reel-lens-mcp",
+  "documentation": "https://github.com/selim163/reel-lens-mcp#readme",
+  "support": "https://github.com/selim163/reel-lens-mcp/issues",
+  "icon": "icon.png",
+  "icons": [
+    {
+      "src": "icon.png",
+      "size": "512x512"
+    }
+  ],
+  "server": {
+    "type": "uv",
+    "entry_point": "server/main.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "server/main.py"],
+      "env": {
+        "REEL_LENS_WHISPER_MODEL": "${user_config.whisper_model}",
+        "REEL_LENS_WHISPER_DEVICE": "${user_config.whisper_device}",
+        "REEL_LENS_WHISPER_COMPUTE": "${user_config.whisper_compute}",
+        "REEL_LENS_COOKIES_FROM_BROWSER": "${user_config.cookies_from_browser}",
+        "REEL_LENS_COOKIES_FILE": "${user_config.cookies_file}",
+        "REEL_LENS_KEEP_HOURS": "${user_config.keep_hours}",
+        "REEL_LENS_MAX_MINUTES": "${user_config.max_minutes}",
+        "REEL_LENS_MAX_FILESIZE_MB": "${user_config.max_filesize_mb}",
+        "REEL_LENS_FRAME_MAX_SIDE": "${user_config.frame_max_side}",
+        "REEL_LENS_CACHE": "${user_config.cache}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "watch_video",
+      "description": "Watch a video from a link: caption, details, timestamped transcript and still frames."
+    },
+    {
+      "name": "watch_file",
+      "description": "Watch a video file on this computer, e.g. a saved Reel or a screen recording."
+    },
+    {
+      "name": "frames_at",
+      "description": "Still frames at exact moments of a video file, optionally zoomed into part of the picture."
+    }
+  ],
+  "prompts_generated": true,
+  "keywords": ["video", "tiktok", "instagram", "youtube", "transcript", "whisper", "yt-dlp"],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  },
+  "user_config": {
+    "whisper_model": {
+      "type": "string",
+      "title": "Whisper model",
+      "description": "Model for transcripts: tiny, base, small, medium or large-v3. Bigger is more accurate but slower.",
+      "default": "small"
+    },
+    "whisper_device": {
+      "type": "string",
+      "title": "Whisper device",
+      "description": "auto uses an NVIDIA GPU if its CUDA 12 libraries are installed, otherwise the CPU. Or cpu or cuda.",
+      "default": "auto"
+    },
+    "whisper_compute": {
+      "type": "string",
+      "title": "Whisper precision",
+      "description": "Precision for Whisper; int8 is fastest on the CPU.",
+      "default": "int8"
+    },
+    "cookies_from_browser": {
+      "type": "string",
+      "title": "Cookies from browser",
+      "description": "Only for sites that need you to be logged in: the browser to read cookies from, e.g. firefox. Empty: no cookies.",
+      "default": ""
+    },
+    "cookies_file": {
+      "type": "string",
+      "title": "Cookies file",
+      "description": "Path to a cookies.txt instead. Cookies are credentials: never share the file. Empty: none.",
+      "default": ""
+    },
+    "keep_hours": {
+      "type": "number",
+      "title": "Keep downloads (hours)",
+      "description": "Downloaded videos are deleted after this many hours (0 keeps them).",
+      "default": 24,
+      "min": 0,
+      "max": 8760
+    },
+    "max_minutes": {
+      "type": "number",
+      "title": "Longest video (minutes)",
+      "description": "Longer videos are refused.",
+      "default": 20,
+      "min": 1,
+      "max": 240
+    },
+    "max_filesize_mb": {
+      "type": "number",
+      "title": "Largest download (MB)",
+      "description": "Larger files are not downloaded.",
+      "default": 500,
+      "min": 1,
+      "max": 4000
+    },
+    "frame_max_side": {
+      "type": "number",
+      "title": "Frame size (pixels)",
+      "description": "Longest side of still frames in pixels.",
+      "default": 1024,
+      "min": 256,
+      "max": 2048
+    },
+    "cache": {
+      "type": "string",
+      "title": "Cache folder",
+      "description": "Where videos, transcripts and models are kept. Empty: ~/.cache/reel-lens (Windows: %USERPROFILE%\\.cache\\reel-lens).",
+      "default": ""
+    }
+  }
+}

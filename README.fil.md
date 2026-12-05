@@ -39,7 +39,7 @@ Puwede rin ang mga video file sa computer mo (mp4, mov, m4v, mkv, webm, avi, 3gp
 
 ## Pagsisimula
 
-Kailangan mo ng [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). Kasama na sa reel-lens ang ffmpeg.
+Kailangan mo ng [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). Kasama na sa reel-lens ang ffmpeg.
 
 Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). Ginagamit ito ng yt-dlp para lutasin ang mga JavaScript challenge ng YouTube. Kung wala ito, gumagana pa rin ang YouTube pero mas kaunti ang mapagpipiliang format ng video. Inaasahan ng mga developer ng yt-dlp na lalo pa itong malilimitahan. Hindi ito kailangan sa ibang site.
 
@@ -49,7 +49,9 @@ Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — idagdag ang sumusunod sa `claude_desktop_config.json` (Settings → Developer → Edit Config), pagkatapos ay i-restart ang Claude Desktop.
+**Extension para sa Claude Desktop** — I-install muna ang uv (tingnan sa itaas) dahil ginagamit ito ng Claude Desktop para simulan ang reel-lens. I-download ang [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito o i-drag papunta sa window ng Claude Desktop. Puwede mo ring piliin ang Settings → Extensions → Advanced settings → Install Extension…. Ipapakita ng Claude Desktop ang reel-lens kasama ang icon nito at hihingi ng pahintulot bago mag-install. Makikita sa isang form ang mga opsiyon sa [Mga setting](#configuration). Pumili lang ng isa sa extension at sa config file sa ibaba. Kung pareho ang gagamitin, dalawang beses lalabas ang bawat tool.
+
+**Claude Desktop gamit ang config file** — idagdag ang sumusunod sa `claude_desktop_config.json` (Settings → Developer → Edit Config), pagkatapos ay i-restart ang Claude Desktop.
 
 ```json
 {
@@ -131,7 +133,7 @@ Gumamit kami ng 53 segundong pananalita sa Aleman na ginawa ng computer. Sinubuk
 
 ## Mga setting
 
-Itakda ang mga environment variable sa `env` na bahagi ng MCP configuration mo.
+Itakda ang mga environment variable sa `env` na bahagi ng MCP configuration mo. Sa extension ng Claude Desktop, makikita sa isang form ang parehong mga setting.
 
 | Variable | Default | Kahulugan |
 |---|---|---|

@@ -39,7 +39,7 @@ Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp
 
 ## Hızlı başlangıç
 
-[uv](https://docs.astral.sh/uv/getting-started/installation/) kurulu olmalı (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg, reel-lens ile birlikte gelir.
+[uv](https://docs.astral.sh/uv/getting-started/installation/) kurulu olmalı (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg, reel-lens ile birlikte gelir.
 
 YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp, YouTube'un JavaScript sınamalarını çözmek için Deno'yu kullanır. Deno olmadan da YouTube çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu seçeneklerin daha da azalmasını bekliyor. Diğer siteler için Deno gerekmez.
 
@@ -49,7 +49,9 @@ YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Wind
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — Aşağıdaki yapılandırmayı `claude_desktop_config.json` dosyasına ekle (Settings → Developer → Edit Config) ve Claude Desktop'ı yeniden başlat.
+**Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür.
+
+**Yapılandırma dosyasıyla Claude Desktop** — Aşağıdaki yapılandırmayı `claude_desktop_config.json` dosyasına ekle (Settings → Developer → Edit Config) ve Claude Desktop'ı yeniden başlat.
 
 ```json
 {
@@ -131,7 +133,7 @@ Bilgisayarda üretilmiş 53 saniyelik Almanca konuşmayı önce temiz sesle, son
 
 ## Yapılandırma
 
-Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla.
+Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude Desktop eklentisinde aynı ayarlar bir formda gösterilir.
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|

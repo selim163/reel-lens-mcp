@@ -39,7 +39,7 @@ Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, av
 
 ## Bắt đầu nhanh
 
-Bạn cần cài [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). reel-lens đã có sẵn ffmpeg.
+Bạn cần cài [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). reel-lens đã có sẵn ffmpeg.
 
 Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp dùng Deno để giải các thử thách JavaScript của YouTube. Nếu thiếu Deno, YouTube vẫn hoạt động nhưng có ít định dạng video hơn. Nhóm yt-dlp dự đoán hạn chế này sẽ tăng lên. Các trang khác không cần Deno.
 
@@ -49,7 +49,9 @@ Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `wi
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — thêm phần sau vào `claude_desktop_config.json` (Settings → Developer → Edit Config) rồi khởi động lại Claude Desktop.
+**Claude Desktop dưới dạng tiện ích mở rộng** — Cài uv trước (xem ở trên) vì Claude Desktop dùng uv để khởi chạy reel-lens. Sau đó tải [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) và nhấp đúp vào tệp hoặc kéo tệp vào cửa sổ Claude Desktop. Bạn cũng có thể chọn Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop hiển thị reel-lens cùng biểu tượng và hỏi ý kiến bạn trước khi cài đặt. Các tùy chọn trong phần [Cấu hình](#configuration) xuất hiện dưới dạng biểu mẫu. Chỉ dùng tiện ích mở rộng hoặc tệp cấu hình bên dưới. Nếu dùng cả hai, mỗi công cụ sẽ xuất hiện hai lần.
+
+**Claude Desktop với tệp cấu hình** — thêm phần sau vào `claude_desktop_config.json` (Settings → Developer → Edit Config) rồi khởi động lại Claude Desktop.
 
 ```json
 {
@@ -131,7 +133,7 @@ Chúng tôi thử một đoạn giọng nói tiếng Đức do máy tính tạo,
 
 ## Cấu hình
 
-Đặt các biến môi trường trong khối `env` của cấu hình MCP.
+Đặt các biến môi trường trong khối `env` của cấu hình MCP. Trong tiện ích mở rộng của Claude Desktop, các tùy chọn này xuất hiện dưới dạng biểu mẫu.
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|

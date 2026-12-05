@@ -39,7 +39,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 
 ## فوری آغاز
 
-آپ کو [uv](https://docs.astral.sh/uv/getting-started/installation/) کی ضرورت ہے (Windows پر `winget install astral-sh.uv` اور macOS پر `brew install uv`)۔ ffmpeg پہلے ہی reel-lens کے ساتھ شامل ہے۔
+آپ کو [uv](https://docs.astral.sh/uv/getting-started/installation/) کی ضرورت ہے (Windows پر `winget install astral-sh.uv`، macOS پر `brew install uv` اور Linux پر `curl -LsSf https://astral.sh/uv/install.sh | sh`)۔ ffmpeg پہلے ہی reel-lens کے ساتھ شامل ہے۔
 
 ‏YouTube کے لیے آپ چاہیں تو [Deno](https://deno.com) بھی انسٹال کر سکتے ہیں (Windows پر `winget install DenoLand.Deno` اور macOS پر `brew install deno`)۔ yt-dlp اسے YouTube کے JavaScript چیلنج حل کرنے کے لیے استعمال کرتا ہے۔ اس کے بغیر بھی YouTube کام کرتا ہے مگر ویڈیو کے کم فارمیٹ دستیاب ہوتے ہیں۔ yt-dlp کی ٹیم کے مطابق یہ پابندی مزید بڑھ سکتی ہے۔ دوسری سائٹس کو اس کی ضرورت نہیں۔
 
@@ -49,7 +49,9 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** میں مندرجہ ذیل کنفیگریشن `claude_desktop_config.json` میں شامل کریں (Settings → Developer → Edit Config) اور Claude Desktop دوبارہ شروع کریں۔
+**ایکسٹینشن کے طور پر Claude Desktop:** پہلے uv انسٹال کریں (اوپر دیکھیں، Claude Desktop اسی سے reel-lens چلاتا ہے)، پھر [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کریں اور اس پر ڈبل کلک کریں یا اسے Claude Desktop کی ونڈو میں گھسیٹ کر چھوڑ دیں (یا ‏Settings → Extensions → Advanced settings → Install Extension…)۔ Claude Desktop آئیکن کے ساتھ reel-lens دکھاتا ہے اور انسٹال کرنے سے پہلے اجازت مانگتا ہے؛ [ترتیب](#configuration) والی سیٹنگز ایک فارم کی صورت میں آ جاتی ہیں۔ ایکسٹینشن یا نیچے والی کنفیگ فائل میں سے صرف ایک استعمال کریں، دونوں نہیں، ورنہ ہر ٹول دو بار نظر آئے گا۔
+
+**کنفیگ فائل کے ساتھ Claude Desktop:** مندرجہ ذیل کنفیگریشن `claude_desktop_config.json` میں شامل کریں (Settings → Developer → Edit Config) اور Claude Desktop دوبارہ شروع کریں۔
 
 ```json
 {
@@ -131,7 +133,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## ترتیب
 
-اپنی MCP کنفیگریشن کے `env` بلاک میں انوائرنمنٹ ویری ایبلز سیٹ کریں۔
+اپنی MCP کنفیگریشن کے `env` بلاک میں انوائرنمنٹ ویری ایبلز سیٹ کریں۔ Claude Desktop ایکسٹینشن میں یہی سیٹنگز ایک فارم میں ملتی ہیں۔
 
 | ویری ایبل | ڈیفالٹ قدر | وضاحت |
 |---|---|---|

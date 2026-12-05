@@ -39,7 +39,7 @@ Berkas video lokal juga bisa digunakan (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 ## Mulai cepat
 
-Anda memerlukan [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). reel-lens sudah menyertakan ffmpeg.
+Anda memerlukan [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). reel-lens sudah menyertakan ffmpeg.
 
 Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp menggunakannya untuk menyelesaikan tantangan JavaScript dari YouTube. Tanpa Deno, YouTube masih berfungsi, tetapi pilihan format video lebih sedikit dan tim yt-dlp memperkirakan pilihan ini akan makin terbatas. Situs lain tidak memerlukannya.
 
@@ -49,7 +49,9 @@ Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winge
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — tambahkan konfigurasi berikut ke `claude_desktop_config.json` (Settings → Developer → Edit Config), lalu mulai ulang Claude Desktop.
+**Claude Desktop sebagai ekstensi** — pasang uv lebih dulu (lihat di atas, Claude Desktop menjalankan reel-lens dengannya), lalu unduh [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb), lalu klik dua kali atau seret ke jendela Claude Desktop (atau Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop menampilkan reel-lens beserta ikonnya dan meminta persetujuan sebelum memasangnya; pengaturan di bagian [Konfigurasi](#configuration) muncul sebagai formulir. Pakai ekstensi atau file konfigurasi di bawah, jangan keduanya, karena setiap alat akan muncul dua kali.
+
+**Claude Desktop dengan file konfigurasi** — tambahkan konfigurasi berikut ke `claude_desktop_config.json` (Settings → Developer → Edit Config), lalu mulai ulang Claude Desktop.
 
 ```json
 {
@@ -131,7 +133,7 @@ Kami menguji suara sintetis berbahasa Jerman selama 53 detik, sekali dengan suar
 
 ## Konfigurasi
 
-Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda.
+Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda. Ekstensi Claude Desktop menampilkan pengaturan yang sama sebagai formulir.
 
 | Variabel | Nilai bawaan | Keterangan |
 |---|---|---|

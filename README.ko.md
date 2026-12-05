@@ -39,7 +39,7 @@ Claude: [watch_video] 이 릴스는 주간 표와 연속 기록 카운터가 있
 
 ## 빠른 시작
 
-[uv](https://docs.astral.sh/uv/getting-started/installation/)가 필요합니다(Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg는 reel-lens에 포함되어 있습니다.
+[uv](https://docs.astral.sh/uv/getting-started/installation/)가 필요합니다(Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg는 reel-lens에 포함되어 있습니다.
 
 YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp는 YouTube의 JavaScript 챌린지를 풀 때 Deno를 사용합니다. 없어도 YouTube는 작동하지만 받을 수 있는 동영상 형식이 줄어들고, yt-dlp는 앞으로 더 나빠질 것으로 봅니다. 다른 사이트에는 필요하지 않습니다.
 
@@ -49,7 +49,9 @@ YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
+**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다.
+
+**Claude Desktop(설정 파일)**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
 
 ```json
 {
@@ -129,7 +131,7 @@ Windows 11 PC 한 대에서, CPU만 사용하고 기본 모델 `small`로 측정
 
 ## 설정
 
-MCP 설정의 `env` 블록에서 환경 변수를 설정합니다.
+MCP 설정의 `env` 블록에서 환경 변수를 설정합니다. Claude Desktop 확장 프로그램에서는 같은 설정을 입력 양식에서 바꿀 수 있습니다.
 
 | 변수 | 기본값 | 의미 |
 |---|---|---|

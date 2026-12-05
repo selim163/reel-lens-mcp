@@ -39,7 +39,7 @@ Funzionano anche i file video locali (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 ## Guida rapida
 
-Ti serve [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg è incluso in reel-lens.
+Ti serve [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg è incluso in reel-lens.
 
 Per YouTube puoi anche installare [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp lo usa per risolvere le verifiche JavaScript di YouTube. Senza Deno, YouTube funziona ancora, ma i formati video disponibili sono meno numerosi e il team di yt-dlp prevede ulteriori limitazioni. Gli altri siti non richiedono Deno.
 
@@ -49,7 +49,9 @@ Per YouTube puoi anche installare [Deno](https://deno.com) (Windows: `winget ins
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — aggiungi quanto segue a `claude_desktop_config.json` (Settings → Developer → Edit Config) e riavvia Claude Desktop.
+**Estensione per Claude Desktop** — Installa prima uv (vedi sopra). Claude Desktop lo usa per avviare reel-lens. Poi scarica [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e fai doppio clic sul file oppure trascinalo nella finestra di Claude Desktop. Puoi anche scegliere Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop mostra reel-lens con la sua icona e chiede conferma prima di installarlo. Le impostazioni della sezione [Configurazione](#configuration) compaiono in un modulo. Scegli l'estensione oppure il file di configurazione descritto sotto. Se usi entrambi, ogni strumento apparirà due volte.
+
+**Claude Desktop con il file di configurazione** — aggiungi quanto segue a `claude_desktop_config.json` (Settings → Developer → Edit Config) e riavvia Claude Desktop.
 
 ```json
 {
@@ -131,7 +133,7 @@ Abbiamo usato 53 s di parlato in tedesco generato al computer, prima con audio p
 
 ## Configurazione
 
-Imposta le variabili d'ambiente nel blocco `env` della configurazione MCP.
+Imposta le variabili d'ambiente nel blocco `env` della configurazione MCP. Nell'estensione per Claude Desktop le stesse impostazioni sono disponibili in un modulo.
 
 | Variabile | Valore predefinito | Significato |
 |---|---|---|

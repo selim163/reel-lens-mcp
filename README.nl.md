@@ -39,7 +39,7 @@ Lokale videobestanden werken ook (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 ## Snel aan de slag
 
-Je hebt [uv](https://docs.astral.sh/uv/getting-started/installation/) nodig (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). ffmpeg wordt meegeleverd met reel-lens.
+Je hebt [uv](https://docs.astral.sh/uv/getting-started/installation/) nodig (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg wordt meegeleverd met reel-lens.
 
 Voor YouTube kun je ook [Deno](https://deno.com) installeren (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp gebruikt Deno om de JavaScript-opgaven van YouTube op te lossen. Zonder Deno werkt YouTube nog steeds, maar zijn er minder videoformaten beschikbaar. Het team van yt-dlp verwacht dat die keuze nog beperkter wordt. Voor andere sites heb je Deno niet nodig.
 
@@ -49,7 +49,9 @@ Voor YouTube kun je ook [Deno](https://deno.com) installeren (Windows: `winget i
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-**Claude Desktop** — Voeg het volgende toe aan `claude_desktop_config.json` (Settings → Developer → Edit Config) en start Claude Desktop opnieuw.
+**Claude Desktop met de extensie** — Installeer eerst uv (zie hierboven). Claude Desktop gebruikt uv om reel-lens te starten. Download daarna [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik op het bestand of sleep het naar het venster van Claude Desktop. Je kunt ook Settings → Extensions → Advanced settings → Install Extension… kiezen. Claude Desktop toont reel-lens met het bijbehorende pictogram en vraagt toestemming voor de installatie. De instellingen uit [Configuratie](#configuration) verschijnen in een formulier. Kies de extensie of het configuratiebestand hieronder. Als je beide gebruikt, verschijnt elke tool twee keer.
+
+**Claude Desktop met het configuratiebestand** — Voeg het volgende toe aan `claude_desktop_config.json` (Settings → Developer → Edit Config) en start Claude Desktop opnieuw.
 
 ```json
 {
@@ -131,7 +133,7 @@ We testten met 53 s door de computer gegenereerde Duitse spraak, één keer zond
 
 ## Configuratie
 
-Stel de omgevingsvariabelen in het blok `env` van je MCP-configuratie in.
+Stel de omgevingsvariabelen in het blok `env` van je MCP-configuratie in. In de extensie voor Claude Desktop staan dezelfde instellingen in een formulier.
 
 | Variabele | Standaard | Betekenis |
 |---|---|---|
