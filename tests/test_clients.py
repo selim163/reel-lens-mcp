@@ -330,6 +330,14 @@ def test_guide_shows_the_setup_command():
     assert [line for _, line in setup_lines()] == ["uvx reel-lens-mcp@latest setup chatgpt"]
 
 
+def test_setup_command_in_the_text_matches_the_block():
+    """The overview table and the prose name the command too; they must not drift from the block."""
+    inline = re.findall(r"`([^`\n]*\bsetup\b[^`\n]*)`", FENCE.sub("", text()))
+    commands = [code for code in inline if code.startswith(COMMAND)]
+    assert commands, "the guide names the setup command outside its code block"
+    assert set(commands) == {line for _, line in setup_lines()}, commands
+
+
 @pytest.mark.parametrize("heading,line", setup_lines())
 def test_setup_commands_work(heading, line, tmp_path, monkeypatch):
     """`@latest`, because an older reel-lens in uv's cache doesn't know `setup` and would start the
