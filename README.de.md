@@ -29,6 +29,8 @@ Claude: [watch_video] Das Reel zeigt einen Habit-Tracker mit Wochenraster und Se
 - 🐞 **Aus einer Bildschirmaufnahme einen Fehlerbericht machen:** Schritte zum Nachstellen mit Zeitangaben und jede Fehlermeldung im Wortlaut.
 - 🍳 **Das Nützliche aus einem Reel holen:** ein Rezept mit Mengen, einen Trainingsplan, eine Zusammenfassung, eine Übersetzung oder einen Faktencheck.
 
+[Prompts für eigene Videos zum Kopieren (Englisch)](docs/examples.md)
+
 reel-lens ist ein lokaler [MCP](https://modelcontextprotocol.io)-Server. Er gibt Claude alles, was es braucht, um ein Video zu verstehen:
 
 - 📝 **Was gesagt wird:** Transkript mit Zeitstempeln, erstellt auf deinem Rechner mit [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

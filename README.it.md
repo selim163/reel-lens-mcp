@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Trasformare una registrazione dello schermo in una segnalazione di bug:** i passaggi per riprodurre il problema con i minutaggi e ogni messaggio di errore parola per parola.
 - 🍳 **Estrarre ciò che serve da un reel:** una ricetta con le dosi, un programma di allenamento, un riassunto, una traduzione o una verifica dei fatti.
 
+[Esempi di prompt da copiare per i tuoi video (in inglese)](docs/examples.md)
+
 reel-lens è un server [MCP](https://modelcontextprotocol.io) locale che fornisce a Claude ciò che serve per capire un video.
 
 - 📝 **Cosa viene detto:** una trascrizione con riferimenti temporali, generata sul tuo computer con [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

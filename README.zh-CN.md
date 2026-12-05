@@ -29,6 +29,8 @@ Claude: [watch_video] 这个 reel 展示了一个习惯打卡应用，带周视�
 - 🐞 **把录屏变成错误报告：** 带时间点的复现步骤，以及逐字照录的每条错误信息。
 - 🍳 **从短视频里提取有用的内容：** 带用量的菜谱、训练计划、摘要、翻译或事实核查。
 
+[可直接复制使用的视频分析提示词示例（英文）](docs/examples.md)
+
 reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为 Claude 提供理解视频所需的一切：
 
 - 📝 **说了什么：** 带时间戳的文字稿，在你的电脑上用 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 生成

@@ -29,6 +29,8 @@ Claude: [watch_video] 이 릴스는 주간 표와 연속 기록 카운터가 있
 - 🐞 **화면 녹화를 버그 리포트로 만들기:** 타임스탬프가 붙은 재현 단계와 모든 오류 메시지를 원문 그대로.
 - 🍳 **릴스에서 쓸모 있는 부분만 뽑기:** 분량이 적힌 레시피, 운동 계획, 요약, 번역, 팩트 체크.
 
+[복사해서 쓸 수 있는 동영상 분석 프롬프트 예시(영어)](docs/examples.md)
+
 reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하는 로컬 [MCP](https://modelcontextprotocol.io) 서버입니다:
 
 - 📝 **말하는 내용:** 타임스탬프가 포함된 전사문. 내 컴퓨터에서 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 만듭니다
