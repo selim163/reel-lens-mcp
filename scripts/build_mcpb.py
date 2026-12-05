@@ -5,7 +5,9 @@
 A .mcpb file is a zip archive with manifest.json at the top (MCPB manifest 0.4, server type
 "uv"). The bundle carries no code of reel-lens itself: extension/pyproject.toml pins the PyPI
 release, and uv installs it and its dependencies on the first start. The archive is
-reproducible: same files, same order, fixed timestamps, so the same sources give the same bytes.
+reproducible: same files, same order, fixed timestamps and no compression, so the same sources
+give the same bytes with every zlib (Python 3.14 on Windows uses zlib-ng, whose deflate output
+differs). Compression would save little: the icon is a PNG, the rest is a few kilobytes.
 scripts/check_mcpb.py checks the result and starts it the way Claude Desktop does.
 """
 
@@ -32,10 +34,10 @@ ZIP_TIME = (1980, 1, 1, 0, 0, 0)
 
 def build(out: Path, root: Path = ROOT) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as zf:
         for name in sorted(BUNDLE_FILES):
             info = zipfile.ZipInfo(name, date_time=ZIP_TIME)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED
             info.external_attr = 0o644 << 16
             info.create_system = 3  # Unix, so the permission bits above are read everywhere
             zf.writestr(info, (root / BUNDLE_FILES[name]).read_bytes())

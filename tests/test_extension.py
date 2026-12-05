@@ -162,6 +162,9 @@ def test_archive_holds_exactly_the_bundle_files(tmp_path):
     assert first.read_bytes() == second.read_bytes()  # reproducible
     with zipfile.ZipFile(first) as zf:
         assert sorted(zf.namelist()) == ["LICENSE", "icon.png", "manifest.json", "pyproject.toml", "server/main.py"]
+        # Stored, not deflated: zlib and zlib-ng (Python 3.14 on Windows) deflate to different
+        # bytes, so a compressed archive had another SHA-256 on another Python.
+        assert {info.compress_type for info in zf.infolist()} == {zipfile.ZIP_STORED}
         for name, source in build_mcpb.BUNDLE_FILES.items():
             assert zf.read(name) == (ROOT / source).read_bytes()
     assert check_mcpb.check_contents(first, SERVER["version"]) == MANIFEST
