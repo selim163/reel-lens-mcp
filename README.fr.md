@@ -29,6 +29,8 @@ Claude: [watch_video] Le reel montre un suivi d'habitudes avec une grille hebdom
 - 🐞 **Transformer un enregistrement d'écran en rapport de bug :** les étapes pour reproduire le problème, avec leur horodatage, et chaque message d'erreur mot pour mot.
 - 🍳 **Tirer l'essentiel d'un reel :** une recette avec les quantités, un programme d'entraînement, un résumé, une traduction ou une vérification des faits.
 
+[Exemples de prompts à copier pour vos vidéos (en anglais)](docs/examples.md)
+
 reel-lens est un serveur [MCP](https://modelcontextprotocol.io) local qui donne à Claude ce dont il a besoin pour comprendre une vidéo :
 
 - 📝 **Ce qui est dit :** une transcription horodatée, créée sur votre machine avec [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

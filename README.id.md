@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Mengubah rekaman layar menjadi laporan bug:** langkah-langkah untuk mereproduksi masalah lengkap dengan penanda waktu dan setiap pesan error kata demi kata.
 - 🍳 **Mengambil bagian yang berguna dari sebuah reel:** resep dengan takaran, jadwal latihan, ringkasan, terjemahan, atau pengecekan fakta.
 
+[Contoh prompt yang bisa disalin untuk video Anda (dalam bahasa Inggris)](docs/examples.md)
+
 reel-lens adalah server [MCP](https://modelcontextprotocol.io) lokal yang menyediakan informasi yang dibutuhkan Claude untuk memahami video.
 
 - 📝 **Apa yang diucapkan:** transkrip dengan penanda waktu yang dibuat di komputer Anda menggunakan [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

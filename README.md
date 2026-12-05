@@ -27,6 +27,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Turn a screen recording into a bug report:** steps to reproduce with timestamps and every error message word for word.
 - 🍳 **Get the useful part out of a reel:** a recipe with amounts, a workout plan, a summary, a translation or a fact check.
 
+[Copy a prompt for your own video](docs/examples.md)
+
 reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Claude what it needs to understand a video:
 
 - 📝 **What is said:** a timestamped transcript, made on your machine with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

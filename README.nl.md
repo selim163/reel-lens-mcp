@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Van een schermopname een bugrapport maken:** stappen om het probleem na te bootsen, met tijdstempels, en elke foutmelding letterlijk.
 - 🍳 **Het bruikbare uit een reel halen:** een recept met hoeveelheden, een trainingsschema, een samenvatting, een vertaling of een factcheck.
 
+[Voorbeeldprompts voor je eigen video’s (Engels)](docs/examples.md)
+
 reel-lens is een lokale [MCP](https://modelcontextprotocol.io)-server die Claude de informatie geeft die nodig is om een video te begrijpen.
 
 - 📝 **Wat er gezegd wordt:** een transcript met tijdcodes, op je eigen computer gemaakt met [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
