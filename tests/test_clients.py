@@ -3,6 +3,9 @@
 Each app wants a different file format (JSON, TOML, YAML, or a command line), so a typo in one
 snippet would only show up for the users of that one app. These tests parse every fenced block the
 way the app would and check that each one starts `uvx reel-lens-mcp` under the name `reel-lens`.
+SHAPES and the CLI rules below also hold each snippet to its app's own schema: where the entry
+sits, how the command is spelled, which other keys the app needs, and timeouts in the app's unit
+and range. They come from the vendor page that the section links.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ import json
 import re
 import shlex
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
 import pytest
@@ -43,6 +47,91 @@ REQUIRED_APPS = [
     "Cline",
     "Continue",
 ]
+
+
+@dataclass(frozen=True)
+class Shape:
+    """Where one app expects the reel-lens entry in its config, and what else it needs there."""
+
+    path: tuple[str, ...] = ("mcpServers",)  # keys from the top of the file to the entries
+    command: str = "command"  # the key that names the program (Goose: cmd)
+    listed: bool = False  # entries form a list and carry their own name (Continue)
+    joined: bool = False  # program and arguments in one list (OpenCode)
+    fields: tuple[tuple[str, object], ...] = ()  # other keys the entry needs, with their value
+    # (key path from the top of the file, lowest, highest or None): a timeout in the app's unit
+    timeouts: tuple[tuple[tuple[str, ...], int, int | None], ...] = ()
+
+
+PLAIN = Shape()
+STDIO = (("type", "stdio"),)
+# One shape per config block, in the order the section shows them.
+SHAPES: dict[str, list[Shape]] = {
+    "Claude Desktop": [PLAIN, PLAIN],
+    "ChatGPT desktop app and Codex": [
+        Shape(
+            path=("mcp_servers",),
+            timeouts=(  # seconds; defaults 10 and 60
+                (("mcp_servers", NAME, "startup_timeout_sec"), 60, None),
+                (("mcp_servers", NAME, "tool_timeout_sec"), 600, None),
+            ),
+        )
+    ],
+    "Cursor": [Shape(fields=STDIO)],
+    "GitHub Copilot in VS Code and Copilot CLI": [
+        Shape(  # milliseconds, default 30000, at most 4294967295 (copilot mcp add --timeout)
+            fields=(*STDIO, ("tools", ["*"])),
+            timeouts=((("mcpServers", NAME, "timeout"), 600_000, 4_294_967_295),),
+        ),
+        Shape(path=("servers",), fields=STDIO),
+    ],
+    "Visual Studio": [Shape(path=("servers",), fields=STDIO)],
+    "Windsurf (Devin Desktop)": [PLAIN],
+    "Gemini CLI": [PLAIN],
+    "JetBrains IDEs (AI Assistant and Junie)": [
+        PLAIN,
+        # Junie: milliseconds from 1000 to 3600000; anything else falls back to 60 s
+        Shape(timeouts=((("mcpServers", NAME, "timeout"), 600_000, 3_600_000),)),
+    ],
+    "Zed": [  # seconds, default 60, capped at 600
+        Shape(path=("context_servers",), timeouts=((("context_server_timeout",), 600, 600),))
+    ],
+    "Cline and Roo Code": [
+        Shape(fields=(("disabled", False),)),
+        # Roo Code: seconds from 1 to 3600, default 60
+        Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, 3600),)),
+    ],
+    "Continue": [Shape(listed=True, fields=STDIO)],
+    "LM Studio": [PLAIN],
+    "AnythingLLM": [PLAIN],
+    "Goose": [  # timeout in seconds
+        Shape(
+            path=("extensions",),
+            command="cmd",
+            fields=(*STDIO, ("enabled", True), ("name", NAME)),
+            timeouts=((("extensions", NAME, "timeout"), 600, None),),
+        )
+    ],
+    "OpenCode": [  # timeout.startup in milliseconds, default 30000
+        Shape(
+            path=("mcp", "servers"),
+            joined=True,
+            fields=(("type", "local"),),
+            timeouts=((("mcp", "servers", NAME, "timeout", "startup"), 60_000, None),),
+        )
+    ],
+    "Kiro and Amazon Q Developer": [Shape(fields=(("disabled", False),))],
+    "Warp": [PLAIN],
+}
+
+# How each CLI's `mcp add` takes the command, from the vendor pages linked in the guide.
+AFTER_DASHES = {"claude", "codex", "copilot", "cline", "opencode"}  # NAME [options] -- uvx …
+AFTER_NAME = {"gemini", "qwen"}  # [options] NAME uvx reel-lens-mcp
+AS_OPTIONS = {"jan", "kiro-cli"}  # --command uvx --arg(s) reel-lens-mcp
+# Options a CLI needs for reel-lens: a number in a range, or None for a plain switch.
+CLI_OPTIONS: dict[str, dict[str, tuple[int, int] | None]] = {
+    "copilot": {"--timeout": (600_000, 4_294_967_295)},  # milliseconds, default 30000
+    "jan": {"--active": None},  # otherwise the server is added switched off
+}
 
 
 def text() -> str:
@@ -144,6 +233,56 @@ def test_only_the_full_path_example_spells_out_uvx():
     assert full == ["C:\\Users\\<you>\\.local\\bin\\uvx.exe"]
 
 
+def test_every_config_section_has_its_shapes():
+    """A new app section needs its schema in SHAPES, one entry per config block."""
+    counts: dict[str, int] = {}
+    for heading, _, _ in config_blocks():
+        counts[heading] = counts.get(heading, 0) + 1
+    assert counts == {heading: len(shapes) for heading, shapes in SHAPES.items()}
+
+
+def shaped_blocks() -> list[tuple[tuple[str, str, str], Shape]]:
+    found: dict[str, list[tuple[str, str, str]]] = {}
+    for block in config_blocks():
+        found.setdefault(block[0], []).append(block)
+    return [
+        (block, shape)
+        for heading, shapes in SHAPES.items()
+        for block, shape in zip(found.get(heading, []), shapes, strict=False)
+    ]
+
+
+@pytest.mark.parametrize("block,shape", shaped_blocks(), ids=[block_id(b) for b, _ in shaped_blocks()])
+def test_snippet_matches_its_app(block, shape):
+    heading, lang, code = block
+    node = PARSERS[lang](code)
+    for key in shape.path:
+        assert isinstance(node, dict) and key in node, (heading, f"missing {key!r}")
+        node = node[key]
+    if shape.listed:
+        assert isinstance(node, list) and len(node) == 1, (heading, "entries must be a list")
+        entry = node[0]
+        assert entry["name"] == NAME
+    else:
+        assert isinstance(node, dict) and list(node) == [NAME], (heading, node)
+        entry = node[NAME]
+    other = {"command": "cmd", "cmd": "command"}[shape.command]
+    assert shape.command in entry and other not in entry, (heading, entry)
+    if shape.joined:
+        assert entry[shape.command] == [COMMAND, *ARGS] and "args" not in entry, (heading, entry)
+    else:
+        assert program(entry[shape.command]) == COMMAND and entry["args"] == ARGS, (heading, entry)
+    for key, value in shape.fields:
+        assert entry.get(key) == value, (heading, key, entry.get(key))
+    for path, low, high in shape.timeouts:
+        value = PARSERS[lang](code)
+        for key in path:
+            assert isinstance(value, dict) and key in value, (heading, path)
+            value = value[key]
+        assert type(value) is int, (heading, path, value)
+        assert low <= value and (high is None or value <= high), (heading, path, value)
+
+
 def test_codex_waits_long_enough():
     """Codex's defaults (10 s to start, 60 s per tool call) are too short for a first start or a long video."""
     tables = [
@@ -177,6 +316,40 @@ def test_commands_start_reel_lens_the_same_way(heading, line):
         assert rest[len(ARGS) :] in ([], ["<", "/dev/null"], ["<", "NUL"]), (heading, line)
     if " mcp add" in line:
         assert NAME in tokens, (heading, line)
+
+
+@pytest.mark.parametrize("heading,line", [x for x in shell_lines() if " mcp add " in x[1]])
+def test_mcp_add_follows_its_cli(heading, line):
+    """Each CLI wants the command in its own place; with the wrong form it adds a broken server."""
+    tokens = shlex.split(line)
+    cli = tokens[0]
+    if cli in AFTER_DASHES:
+        assert "--" in tokens, (heading, line)
+        dashes = tokens.index("--")
+        assert tokens[dashes + 1 :] == [COMMAND, *ARGS], (heading, line)
+        options = tokens[:dashes]
+        assert NAME in options, (heading, line)
+    elif cli in AFTER_NAME:
+        start = tokens.index(COMMAND)
+        assert tokens[start - 1] == NAME and tokens[start + 1 :] == ARGS, (heading, line)
+        options = tokens[:start]
+    elif cli in AS_OPTIONS:
+        options = tokens
+        after = tokens.index("--name") if "--name" in tokens else tokens.index("add")
+        assert tokens[after + 1] == NAME, (heading, line)
+    else:
+        pytest.fail(f"{cli}: add it to AFTER_DASHES, AFTER_NAME or AS_OPTIONS")
+    for option, bounds in CLI_OPTIONS.get(cli, {}).items():
+        assert option in options, (heading, line, option)
+        if bounds is not None:
+            value = options[options.index(option) + 1]
+            assert value.isdigit() and bounds[0] <= int(value) <= bounds[1], (heading, line)
+
+
+def test_every_cli_with_rules_is_in_the_guide():
+    clis = {shlex.split(line)[0] for _, line in shell_lines() if " mcp add " in line}
+    assert clis == AFTER_DASHES | AFTER_NAME | AS_OPTIONS
+    assert set(CLI_OPTIONS) <= clis
 
 
 def test_guide_covers_the_main_apps():

@@ -12,13 +12,13 @@ This page shows where to enter it in each app. Every section links the vendor do
 
 - [Before you start](#before-you-start)
 - [Overview](#overview)
-- Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [Gemini CLI](#gemini-cli) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline](#cline) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Goose](#goose) · [OpenCode](#opencode) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp)
+- Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [Gemini CLI](#gemini-cli) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline and Roo Code](#cline-and-roo-code) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Goose](#goose) · [OpenCode](#opencode) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp)
 
 ## Before you start
 
 **Install uv.** reel-lens runs through `uvx`, which comes with [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). See [Quick start](../README.md#quick-start) for Deno, which YouTube needs.
 
-**The first start takes longer.** On its first start, `uvx` downloads reel-lens and everything it needs: 47 packages, about 190 MB (measured on Linux, December 2026). On a slow connection that takes a few minutes, and some apps give up after 10 to 30 seconds. Either raise the app's start timeout where this page shows how, or download everything once in a terminal before you add reel-lens to the app. On macOS and Linux:
+**The first start takes longer.** On its first start, `uvx` downloads reel-lens and everything it needs: 47 packages, about 190 MB to download and about 600 MB in uv's cache on disk (measured on Linux, December 2026). On a slow connection that takes a few minutes, and some apps give up after 10 to 30 seconds. Either raise the app's start timeout where this page shows how, or download everything once in a terminal before you add reel-lens to the app. On macOS and Linux:
 
 ```sh
 uvx reel-lens-mcp < /dev/null
@@ -71,7 +71,7 @@ uvx --refresh reel-lens-mcp < /dev/null
 | Qwen Code | `qwen mcp add` or `~/.qwen/settings.json` | JSON, `mcpServers` |
 | JetBrains AI Assistant, Junie | Settings dialog, `~/.junie/mcp/mcp.json` | JSON, `mcpServers` |
 | Zed | `settings.json` | JSON, `context_servers` |
-| Cline | `cline_mcp_settings.json` | JSON, `mcpServers` |
+| Cline, Roo Code | `cline_mcp_settings.json`, `mcp_settings.json` | JSON, `mcpServers` |
 | Continue | `.continue/mcpServers/` or `~/.continue/config.yaml` | YAML, `mcpServers` list |
 | LM Studio | `~/.lmstudio/mcp.json` | JSON, `mcpServers` |
 | Jan | Settings → MCP Servers | form |
@@ -149,13 +149,13 @@ startup_timeout_sec = 120
 tool_timeout_sec = 600
 ```
 
-If the app wrote `enabled = true` into the table, keep it. Check the result with `codex mcp list`, or type `/mcp` in the app or in the Codex terminal UI. With a full path on Windows, use single quotes: `command = 'C:\Users\<you>\.local\bin\uvx.exe'`.
+If the app wrote `enabled = true` into the table, keep it. When Codex builds the tool list of a new chat, it waits only about a second for servers that are still starting (`mcp_optional_startup_grace_ms`), so download everything first (see [Before you start](#before-you-start)), or reel-lens may be missing from the first chat. Check the result with `codex mcp list`, or type `/mcp` in the app or in the Codex terminal UI. With a full path on Windows, use single quotes: `command = 'C:\Users\<you>\.local\bin\uvx.exe'`.
 
 Sources: [Model Context Protocol (Codex)](https://developers.openai.com/codex/mcp), [Model Context Protocol (ChatGPT desktop app)](https://learn.chatgpt.com/docs/extend/mcp), [Configuration reference](https://developers.openai.com/codex/config-reference)
 
 ## ChatGPT in the browser and on the phone
 
-Not possible. ChatGPT in the browser and in the mobile app connects only to remote MCP servers on the internet. OpenAI's Secure MCP Tunnel can forward a server from your own computer, but it is meant for company workspaces and needs extra setup on the OpenAI Platform; reel-lens has not been tried with it. Use the [ChatGPT desktop app](#chatgpt-desktop-app-and-codex) instead.
+Not possible. ChatGPT in the browser and in the mobile app connects only to remote MCP servers on the internet. OpenAI's Secure MCP Tunnel can connect a server on your own computer to supported OpenAI products, but it needs extra setup, and reel-lens has not been tried with it. Use the [ChatGPT desktop app](#chatgpt-desktop-app-and-codex) instead.
 
 Source: [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) ("Can I connect to a local MCP server?")
 
@@ -181,14 +181,14 @@ Sources: [Model Context Protocol (MCP)](https://cursor.com/docs/mcp), [MCP integ
 
 ## GitHub Copilot in VS Code and Copilot CLI
 
-Copilot in VS Code and the Copilot CLI read your personal MCP servers from the same file, `~/.copilot/mcp-config.json` (Windows: `%USERPROFILE%\.copilot\mcp-config.json`).
+Copilot in VS Code and the Copilot CLI read your personal MCP servers from the same file, `~/.copilot/mcp-config.json` (Windows: `%USERPROFILE%\.copilot\mcp-config.json`). Copilot stops a tool call after 30 seconds unless the entry sets `timeout` (in milliseconds), so whichever way you add reel-lens, make sure its entry ends up like the file below, with `"timeout": 600000` (10 minutes).
 
 **VS Code:** with Copilot selected in the chat, run Chat: Open Customizations from the Command Palette, select MCP Servers, then Add Server (+). Choose Command (stdio), enter `uvx reel-lens-mcp`, use `reel-lens` as the server ID and pick Global → Copilot Global. MCP: Add Server in the Command Palette starts the same steps.
 
 **Copilot CLI:**
 
 ```sh
-copilot mcp add reel-lens -- uvx reel-lens-mcp
+copilot mcp add reel-lens --timeout 600000 -- uvx reel-lens-mcp
 ```
 
 **Or edit the file** yourself:
@@ -200,13 +200,14 @@ copilot mcp add reel-lens -- uvx reel-lens-mcp
       "type": "stdio",
       "command": "uvx",
       "args": ["reel-lens-mcp"],
-      "tools": ["*"]
+      "tools": ["*"],
+      "timeout": 600000
     }
   }
 }
 ```
 
-Older VS Code setups (the Local harness, which VS Code removes in February 2027) use `mcp.json` with a `servers` key instead. MCP: Open User Configuration opens it:
+Older VS Code setups (the Local harness, which VS Code removes in February 2027) use `mcp.json` with a `servers` key instead; that format has no documented timeout setting. MCP: Open User Configuration opens it:
 
 ```json
 {
@@ -220,11 +221,11 @@ Older VS Code setups (the Local harness, which VS Code removes in February 2027)
 }
 ```
 
-Sources: [Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [MCP configuration reference](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration), [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)
+Sources: [Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [MCP configuration reference](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration), [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), [Copilot CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
 
 ## Visual Studio
 
-GitHub Copilot in Visual Studio (2022 17.14 or newer) reads `%USERPROFILE%\.mcp.json` for all solutions, or `.mcp.json` in a solution folder. Edit the file in Visual Studio so it checks the format:
+GitHub Copilot in Visual Studio (Visual Studio 2026, or 2022 version 17.14 or newer) reads `%USERPROFILE%\.mcp.json` for all solutions, or `.mcp.json` in a solution folder. Edit the file in Visual Studio so it checks the format:
 
 ```json
 {
@@ -238,13 +239,13 @@ GitHub Copilot in Visual Studio (2022 17.14 or newer) reads `%USERPROFILE%\.mcp.
 }
 ```
 
-When you save it, the Copilot agent reloads its servers. reel-lens's tools appear in agent mode.
+When you save it, the Copilot agent reloads its servers. reel-lens's tools appear in agent mode, switched off at first: turn them on in the tool picker (Tools at the bottom of the chat pane).
 
 Source: [Use MCP servers in Visual Studio](https://learn.microsoft.com/en-us/visualstudio/ide/mcp-servers)
 
 ## Windsurf (Devin Desktop)
 
-Windsurf is now called Devin Desktop. In the Cascade panel, open the … menu and select Open MCP config file in the MCPs section. That opens the right `mcp_config.json` (by default `~/.config/devin/mcp_config.json` on macOS and Linux, `%APPDATA%\devin\mcp_config.json` on Windows; older Windsurf versions used `~/.codeium/windsurf/mcp_config.json`). Add:
+Windsurf is now called Devin Desktop. In the Cascade panel, open the … menu and select Open MCP config file in the MCPs section. That opens the right `mcp_config.json` (by default `~/.config/devin/mcp_config.json` on macOS and Linux, `%APPDATA%\devin\mcp_config.json` on Windows). Use the file this action opens: `~/.codeium/windsurf/mcp_config.json` is a separate file that only the editor's MCP discovery reads. Add:
 
 ```json
 {
@@ -309,7 +310,7 @@ Source: [Connect Qwen Code to tools via MCP](https://qwenlm.github.io/qwen-code-
 }
 ```
 
-**Junie** reads `~/.junie/mcp/mcp.json` for all projects (or `.junie/mcp/mcp.json` in one project; Settings → Tools → Junie → MCP Settings opens it). Junie waits 60 seconds per request, including the start, so give reel-lens 10 minutes (`timeout` is in milliseconds):
+**Junie** in the IDE and Junie CLI share `~/.junie/mcp/mcp.json` for all projects (or `.junie/mcp/mcp.json` in one project; Settings → Tools → Junie → MCP Settings opens it). Junie waits 60 seconds per request, including the start, so give reel-lens 10 minutes (`timeout` is in milliseconds, from 1000 to 3600000):
 
 ```json
 {
@@ -346,7 +347,7 @@ Merge both keys into the settings you already have. A green dot next to reel-len
 
 Sources: [Model Context Protocol in Zed](https://zed.dev/docs/ai/mcp), [All settings: context servers](https://zed.dev/docs/reference/all-settings)
 
-## Cline
+## Cline and Roo Code
 
 **VS Code or JetBrains extension:** click the MCP Servers icon at the top of the Cline panel, open the Configure tab and click Configure MCP Servers. That opens `cline_mcp_settings.json`. Add:
 
@@ -369,7 +370,21 @@ Sources: [Model Context Protocol in Zed](https://zed.dev/docs/ai/mcp), [All sett
 cline mcp add reel-lens --yes -- uvx reel-lens-mcp
 ```
 
-If long videos time out, raise the request timeout for reel-lens in the MCP Servers view. Roo Code uses the same `mcpServers` block in its global `mcp_settings.json` (MCP view → Edit Global MCP).
+If long videos time out, raise the request timeout for reel-lens in the MCP Servers view.
+
+**Roo Code** uses the same `mcpServers` block in its global `mcp_settings.json` (MCP view → Edit Global MCP). It waits 60 seconds per tool call by default; `timeout` is in seconds, at most 3600:
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["reel-lens-mcp"],
+      "timeout": 600
+    }
+  }
+}
+```
 
 Sources: [MCP in Cline](https://docs.cline.bot/mcp/configuring-mcp-servers), [Using MCP in Roo Code](https://docs.roocode.com/features/mcp/using-mcp-in-roo)
 
@@ -416,13 +431,13 @@ Sources: [Use MCP servers](https://lmstudio.ai/docs/app/mcp), [MCP in LM Studio]
 
 Settings → MCP Servers → + Add MCP Server. Transport: STDIO, command: `uvx`, argument: `reel-lens-mcp`. Switch the server on; a green dot shows it is running. Jan waits 30 seconds for a tool call by default: set Tool call timeout on the same page to 600.
 
-Jan Agent's command line can add it too:
+Jan Agent's command line can add it too (`--active` switches it on; without it the server is added switched off):
 
 ```sh
-jan cli mcp add reel-lens --command uvx --arg reel-lens-mcp
+jan cli mcp add reel-lens --command uvx --arg reel-lens-mcp --active
 ```
 
-Sources: [MCP servers in Jan](https://docs.jan.ai/desktop/integrations/mcp-servers), [Jan Agent: MCP](https://docs.jan.ai/agent/mcp)
+Sources: [MCP servers in Jan](https://docs.jan.ai/desktop/integrations/mcp-servers), [Jan Agent: MCP](https://docs.jan.ai/agent/mcp), [Jan CLI reference](https://docs.jan.ai/agent/cli)
 
 ## AnythingLLM
 
@@ -530,7 +545,7 @@ Settings → Agents → MCP servers → + Add. Paste:
 }
 ```
 
-Warp starts the server and lists it as running.
+Warp starts the server and lists it as running. You can also put the same block into `~/.warp/.mcp.json`; Warp starts servers from that file on its own.
 
 Source: [Model Context Protocol (MCP) in Warp](https://docs.warp.dev/agents/capabilities/mcp)
 
