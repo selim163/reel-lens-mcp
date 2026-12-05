@@ -43,7 +43,7 @@ reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。ChatGPT 桌面应用、Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
+Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。ChatGPT 桌面应用、Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
 
 ## 支持的应用和网站
 

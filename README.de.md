@@ -43,7 +43,7 @@ Wenn [uv](https://docs.astral.sh/uv/getting-started/installation/) auf deinem Co
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop: [Erweiterung](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelt anklicken ([Details](#schnellstart)). Für die ChatGPT-Desktop-App, Cursor, VS Code und andere Apps gibt es die [Einrichtungsanleitung](docs/clients.md) (auf Englisch).
+Claude Desktop (braucht ebenfalls uv): [Erweiterung](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelt anklicken ([Details](#schnellstart)). Für die ChatGPT-Desktop-App, Cursor, VS Code und andere Apps gibt es die [Einrichtungsanleitung](docs/clients.md) (auf Englisch).
 
 ## Funktioniert mit
 

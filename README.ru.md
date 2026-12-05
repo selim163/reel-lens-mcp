@@ -43,7 +43,7 @@ reel-lens — это локальный [MCP](https://modelcontextprotocol.io)-�
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop: скачайте [расширение](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и дважды щёлкните по нему ([подробнее](#быстрый-старт)). Для настольного приложения ChatGPT, Cursor, VS Code и других приложений есть [руководство по настройке](docs/clients.md) (на английском).
+Claude Desktop (тоже нужен uv): скачайте [расширение](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и дважды щёлкните по нему ([подробнее](#быстрый-старт)). Для настольного приложения ChatGPT, Cursor, VS Code и других приложений есть [руководство по настройке](docs/clients.md) (на английском).
 
 ## С чем работает
 

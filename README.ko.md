@@ -43,7 +43,7 @@ reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하�
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop: [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)). ChatGPT 데스크톱 앱, Cursor, VS Code 등 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
+Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)). ChatGPT 데스크톱 앱, Cursor, VS Code 등 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
 
 ## 지원 앱과 사이트
 

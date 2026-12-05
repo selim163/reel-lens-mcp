@@ -43,7 +43,7 @@ reel-lens एक लोकल [MCP](https://modelcontextprotocol.io) सर्�
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop: [एक्सटेंशन](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें ([विवरण](#जल्दी-शुरू-करें))। ChatGPT डेस्कटॉप ऐप, Cursor, VS Code और दूसरे ऐप के लिए [सेटअप गाइड](docs/clients.md) (अंग्रेज़ी में) देखें।
+Claude Desktop (इसके लिए भी uv चाहिए): [एक्सटेंशन](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें ([विवरण](#जल्दी-शुरू-करें))। ChatGPT डेस्कटॉप ऐप, Cursor, VS Code और दूसरे ऐप के लिए [सेटअप गाइड](docs/clients.md) (अंग्रेज़ी में) देखें।
 
 ## किनके साथ काम करता है
 

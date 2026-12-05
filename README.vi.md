@@ -43,7 +43,7 @@ Khi máy tính đã có [uv](https://docs.astral.sh/uv/getting-started/installat
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop: tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)). Với ứng dụng ChatGPT trên máy tính, Cursor, VS Code và các ứng dụng khác, hãy làm theo [hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh).
+Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)). Với ứng dụng ChatGPT trên máy tính, Cursor, VS Code và các ứng dụng khác, hãy làm theo [hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh).
 
 ## Dùng được với
 

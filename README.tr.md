@@ -43,7 +43,7 @@ Bilgisayarında [uv](https://docs.astral.sh/uv/getting-started/installation/) ku
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop: [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). ChatGPT masaüstü uygulaması, Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
+Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). ChatGPT masaüstü uygulaması, Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
 
 ## Neyle çalışır?
 

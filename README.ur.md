@@ -43,7 +43,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-اگر آپ Claude Desktop استعمال کرتے ہیں تو [ایکسٹینشن](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کر کے اس پر ڈبل کلک کریں ([تفصیل](#quick-start))۔ ChatGPT ڈیسک ٹاپ ایپ، Cursor، VS Code اور دوسری ایپس کے لیے [سیٹ اپ گائیڈ](docs/clients.md) (انگریزی میں) دیکھیں۔
+اگر آپ Claude Desktop استعمال کرتے ہیں تو اس کے لیے بھی uv ضروری ہے۔ [ایکسٹینشن](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کر کے اس پر ڈبل کلک کریں ([تفصیل](#quick-start))۔ ChatGPT ڈیسک ٹاپ ایپ، Cursor، VS Code اور دوسری ایپس کے لیے [سیٹ اپ گائیڈ](docs/clients.md) (انگریزی میں) دیکھیں۔
 
 ## کن ایپس اور ویب سائٹس کے ساتھ کام کرتا ہے؟
 
