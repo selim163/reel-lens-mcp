@@ -119,6 +119,30 @@ def test_stdio_server_speaks_mcp(clip, cache_env):
     assert bad.is_error and "File not found" in texts(bad)[0]
 
 
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_unreadable_media_suggests_recovery(tool, tmp_path, cache_env):
+    path = tmp_path / "broken.mp4"
+    path.write_bytes(b"incomplete video")
+    args = {"path": str(path)}
+    if tool == "frames_at":
+        args["seconds"] = [0]
+    with pytest.raises(ToolError, match="re-export"):
+        call(tool, args)
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_decode_failure_suggests_recovery(tool, clip, cache_env, monkeypatch):
+    def broken(*args):
+        raise OSError("damaged packet")
+
+    monkeypatch.setattr(srv, "extract_frames", broken)
+    args = {"path": str(clip)}
+    if tool == "frames_at":
+        args["seconds"] = [0]
+    with pytest.raises(ToolError, match="re-export.*damaged packet"):
+        call(tool, args)
+
+
 def test_paths_with_spaces_and_umlauts(clip, cache_env, tmp_path):
     """Windows users keep videos in folders like 'Eigene Videos' with umlauts in names."""
     import shutil
