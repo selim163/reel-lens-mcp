@@ -165,6 +165,8 @@ def test_archive_holds_exactly_the_bundle_files(tmp_path):
         # Stored, not deflated: zlib and zlib-ng (Python 3.14 on Windows) deflate to different
         # bytes, so a compressed archive had another SHA-256 on another Python.
         assert {info.compress_type for info in zf.infolist()} == {zipfile.ZIP_STORED}
+        # Plain files for everyone to read, nothing executable, no build time inside.
+        assert {(info.external_attr >> 16, info.date_time) for info in zf.infolist()} == {(0o644, (1980, 1, 1, 0, 0, 0))}
         for name, source in build_mcpb.BUNDLE_FILES.items():
             assert zf.read(name) == (ROOT / source).read_bytes()
     assert check_mcpb.check_contents(first, SERVER["version"]) == MANIFEST
