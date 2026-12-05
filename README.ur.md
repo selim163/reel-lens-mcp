@@ -1,6 +1,6 @@
 ![reel-lens: ایک روشن عدسہ ویڈیو کو ساکن تصاویر، آواز اور وقت کے نشانات والی تحریری نقل میں بدلتا ہے۔ اپنے کمپیوٹر پر Claude کو TikTok، Instagram، YouTube، X یا مقامی فائل سے کوئی بھی ویڈیو مفت دکھائیں۔](docs/banner.jpg)
 
-🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · **اردو**
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · **اردو** · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
 # ‏reel-lens 🎬 — Claude کو ویڈیوز دکھائیں
 

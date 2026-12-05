@@ -17,8 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 ENGLISH = ROOT / "README.md"
 TRANSLATIONS = sorted(ROOT.glob("README.*.md"))
 ALL = [ENGLISH, *TRANSLATIONS]
-REQUIRED = {"ar", "bn", "de", "es", "fr", "hi", "id", "ja", "ko", "pt-BR", "ru", "ur", "zh-CN"}
-EXACT_EXAMPLES = {"README.bn.md", "README.id.md", "README.ur.md"}
+REQUIRED = {
+    "ar", "bn", "de", "es", "fil", "fr", "hi", "id", "it", "ja",
+    "ko", "nl", "pl", "pt-BR", "ru", "tr", "ur", "vi", "zh-CN",
+}
+EXACT_EXAMPLES = {
+    f"README.{lang}.md" for lang in ("bn", "fil", "id", "it", "nl", "pl", "tr", "ur", "vi")
+}
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.M | re.S)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
@@ -66,14 +71,15 @@ def names(paths):
 
 
 def test_translations_exist():
-    assert len(TRANSLATIONS) >= 10, names(TRANSLATIONS)
+    assert len(ALL) == 20, names(ALL)
     assert {f"README.{lang}.md" for lang in REQUIRED} <= set(names(TRANSLATIONS))
 
 
-def test_urdu_paragraphs_start_right_to_left():
+@pytest.mark.parametrize("lang", ["ur", "ar"])
+def test_rtl_paragraphs_start_right_to_left(lang):
     # GitHub uses dir="auto". The first strong character sets the direction,
     # even when the paragraph starts with a product name in bold.
-    body = prose(read(ROOT / "README.ur.md"))
+    body = prose(read(ROOT / f"README.{lang}.md"))
     wrong = []
     for block in body.split("\n\n"):
         if block.startswith(("|", "![", "🌐")):
@@ -86,7 +92,7 @@ def test_urdu_paragraphs_start_right_to_left():
         first = next(d for d in directions if d in {"L", "R", "AL"})
         if first == "L":
             wrong.append(block[:45])
-    assert not wrong, f"Start Urdu text with Urdu or U+200F after Markdown markers: {wrong}"
+    assert not wrong, f"Start RTL text with a right-to-left character after Markdown markers: {wrong}"
 
 
 @pytest.mark.parametrize("path", ALL, ids=names(ALL))
@@ -94,6 +100,13 @@ def test_language_bar_itself_lists_each_other_readme_once(path):
     (bar,) = [line for line in read(path).splitlines() if line.startswith("🌐")]
     assert sorted(LINK.findall(bar)) == sorted(p.name for p in ALL if p != path)
     assert len(re.findall(r"\*\*[^*]+\*\*", bar)) == 1
+
+    # Turn the highlighted language back into a link to compare labels and order.
+    def linked_bar(line, page):
+        return re.sub(r"\*\*([^*]+)\*\*", rf"[\1]({page.name})", line)
+
+    (reference,) = [line for line in read(ENGLISH).splitlines() if line.startswith("🌐")]
+    assert linked_bar(bar, path) == linked_bar(reference, ENGLISH)
 
 
 @pytest.mark.parametrize("filename", sorted(EXACT_EXAMPLES))

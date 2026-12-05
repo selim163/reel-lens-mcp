@@ -1,6 +1,6 @@
 ![reel-lens: একটি উজ্জ্বল লেন্স ভিডিও থেকে স্থিরচিত্র, অডিও ও সময়চিহ্নসহ কথার প্রতিলিপি তৈরি করছে। আপনার কম্পিউটারে বিনা খরচে Claude-কে যেকোনো ভিডিও দেখান, তা TikTok, Instagram, YouTube, X বা স্থানীয় ফাইলের ভিডিও হোক।](docs/banner.jpg)
 
-🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **বাংলা** · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md)
+🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **বাংলা** · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
 # reel-lens 🎬 — Claude-কে ভিডিও দেখান
 
