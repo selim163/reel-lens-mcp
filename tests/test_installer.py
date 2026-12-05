@@ -128,6 +128,59 @@ def test_running_setup_again_refreshes_without_duplicates(home):
     assert [p["name"] for p in read_json(marketplace(home))["plugins"]] == ["reel-lens"]
 
 
+def test_backup_keeps_the_file_from_before_the_first_run(home):
+    marketplace(home).parent.mkdir(parents=True)
+    original = json.dumps({"name": "mine", "plugins": []}).encode()
+    marketplace(home).write_bytes(original)
+    assert setup() == 0
+    assert setup() == 0
+    assert setup("--remove") == 0
+    assert marketplace(home).with_name("marketplace.json.reel-lens-backup").read_bytes() == original
+
+
+def symlink_or_skip(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("this system can't create symlinks")
+
+
+@pytest.mark.parametrize("content", [{"name": "mine", "plugins": [{"name": "other"}]}, None])
+def test_linked_marketplace_stays_a_link(home, tmp_path, content):
+    """A marketplace kept in a dotfiles folder and linked into place must stay linked."""
+    dotfiles = tmp_path / "dotfiles" / "marketplace.json"
+    dotfiles.parent.mkdir()
+    before = content if content is not None else {**installer.PERSONAL_MARKETPLACE, "plugins": []}
+    dotfiles.write_text(json.dumps(before), encoding="utf-8")
+    marketplace(home).parent.mkdir(parents=True)
+    symlink_or_skip(marketplace(home), dotfiles)
+
+    assert setup() == 0
+    assert marketplace(home).is_symlink()
+    assert [p["name"] for p in read_json(dotfiles)["plugins"]][-1] == "reel-lens"
+    assert read_json(marketplace(home).with_name("marketplace.json.reel-lens-backup")) == before
+
+    assert setup("--remove") == 0
+    assert marketplace(home).is_symlink() and read_json(dotfiles) == before
+
+
+def test_warns_when_another_marketplace_in_home_gets_hidden(home, capsys):
+    """Codex reads only the first marketplace file it finds in the home folder."""
+    claude = home / ".claude-plugin" / "marketplace.json"
+    claude.parent.mkdir()
+    claude.write_text('{"name": "mine", "plugins": []}', encoding="utf-8")
+    assert setup() == 0
+    notes = [line for line in capsys.readouterr().err.splitlines() if "will be hidden" in line]
+    assert len(notes) == 1 and str(claude) in notes[0]
+
+    assert setup() == 0
+    assert "will be hidden" not in capsys.readouterr().err  # nothing new gets hidden now
+
+    assert setup("--remove") == 0
+    assert not marketplace(home).exists()  # so Codex finds the other one again
+    assert claude.read_text(encoding="utf-8") == '{"name": "mine", "plugins": []}'
+
+
 @pytest.mark.parametrize("content", ["{not json", "[]", '{"plugins": {}}', "\udcff"])
 def test_broken_marketplace_is_left_alone(home, capsys, content):
     marketplace(home).parent.mkdir(parents=True)
@@ -167,6 +220,12 @@ def test_remove_takes_out_only_what_setup_added(home):
     assert setup("--remove") == 0
     assert read_json(marketplace(home)) == {"name": "mine", "plugins": [other]}
     assert not plugin(home).exists()
+
+
+def test_remove_deletes_the_marketplace_setup_created(home):
+    assert setup() == 0
+    assert setup("--remove") == 0
+    assert not marketplace(home).exists() and not plugin(home).exists()
 
 
 def test_remove_leaves_a_foreign_folder_alone(home, capsys):

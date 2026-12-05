@@ -33,6 +33,14 @@ TOOL_TIMEOUT_SEC = 600  # a 9:38 min YouTube video took about 3 minutes on a lap
 MARKER = ".reel-lens-setup"  # marks a plugin folder this command wrote, so --remove deletes only that
 PERSONAL_MARKETPLACE = {"name": "personal-plugins", "interface": {"displayName": "Personal plugins"}}
 PLUGIN_SOURCE_PATH = "./.codex/plugins/reel-lens"  # relative to the home folder, the marketplace root
+MARKETPLACE = ".agents/plugins/marketplace.json"
+# Codex reads only the first of these that exists in the home folder (MARKETPLACE_MANIFEST_RELATIVE_PATHS
+# in codex-rs/core-plugins/src/marketplace.rs), so creating MARKETPLACE hides the others.
+OTHER_HOME_MARKETPLACES = (
+    ".agents/plugins/api_marketplace.json",
+    ".claude-plugin/marketplace.json",
+    ".cursor-plugin/marketplace.json",
+)
 
 
 class SetupError(Exception):
@@ -145,9 +153,20 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 
 def _write_marketplace(path: Path, old: dict | None, new: dict) -> None:
-    if old is not None:
-        shutil.copy2(path, path.with_name(path.name + ".reel-lens-backup"))
-    _write_atomic(path, _json_bytes(new))
+    """Write the marketplace in place. A link (dotfiles) stays a link: the file it points to is
+    written. The first file found is backed up once and never overwritten by a later run."""
+    target = path.resolve() if path.is_symlink() else path
+    backup = path.with_name(path.name + ".reel-lens-backup")
+    if old is not None and not backup.exists():
+        shutil.copy2(target, backup)
+    _write_atomic(target, _json_bytes(new))
+
+
+def _hidden_marketplaces(home: Path) -> list[Path]:
+    """Marketplaces Codex stops reading once MARKETPLACE exists in the home folder."""
+    if (home / MARKETPLACE).exists():
+        return []
+    return [home / name for name in OTHER_HOME_MARKETPLACES if (home / name).is_file()]
 
 
 def _ours(folder: Path) -> bool:
@@ -185,7 +204,7 @@ def _config_duplicates(config: Path) -> list[str]:
 
 
 def install(home: Path, *, dry_run: bool = False) -> None:
-    marketplace = home / ".agents" / "plugins" / "marketplace.json"
+    marketplace = home / MARKETPLACE
     folder = home / ".codex" / "plugins" / PLUGIN_NAME
     old = _load_marketplace(marketplace)
     if folder.exists() and any(folder.iterdir()) and not _ours(folder):
@@ -208,6 +227,12 @@ def install(home: Path, *, dry_run: bool = False) -> None:
     log(f"Plugin folder: {folder}")
     log(f"Marketplace:   {marketplace} (\"{new.get('name', '?')}\")")
     log(f"Starts with:   {command} {PACKAGE}")
+    hidden = _hidden_marketplaces(home)
+    for path in hidden:
+        log(
+            f"Note: the app reads only one marketplace file in your home folder, so {path} will be "
+            "hidden. `reel-lens-mcp setup chatgpt --remove` shows it again."
+        )
     if dry_run:
         log("Dry run: nothing was written.")
         return
@@ -236,25 +261,36 @@ def install(home: Path, *, dry_run: bool = False) -> None:
 
 
 def remove(home: Path, *, dry_run: bool = False) -> None:
-    marketplace = home / ".agents" / "plugins" / "marketplace.json"
+    marketplace = home / MARKETPLACE
     folder = home / ".codex" / "plugins" / PLUGIN_NAME
     old = _load_marketplace(marketplace)
     changed = False
+    new: dict = {}
     if old is not None:
         new = json.loads(json.dumps(old))
         kept = [p for p in new.get("plugins", []) if not (isinstance(p, dict) and p.get("name") == PLUGIN_NAME)]
         changed = len(kept) != len(new.get("plugins", []))
         new["plugins"] = kept
+    # Left empty exactly as setup creates it: delete it, so marketplaces it hid come back.
+    # A link (dotfiles) is never deleted.
+    delete_marketplace = (
+        changed and not marketplace.is_symlink() and new == dict(PERSONAL_MARKETPLACE, plugins=[])
+    )
     delete_folder = folder.exists() and _ours(folder)
     if folder.exists() and not delete_folder:
         log(f"Left {folder} alone: it was not made by this command.")
     if dry_run:
-        log(f"Dry run: would remove the marketplace entry: {changed}, the plugin folder: {delete_folder}.")
+        log(
+            f"Dry run: would remove the marketplace entry: {changed} (delete the empty file: "
+            f"{delete_marketplace}), the plugin folder: {delete_folder}."
+        )
         return
     if not changed and not delete_folder:
         log("Nothing to remove: reel-lens was not set up for the ChatGPT desktop app.")
         return
-    if changed:
+    if delete_marketplace:
+        marketplace.unlink()
+    elif changed:
         _write_marketplace(marketplace, old, new)
     if delete_folder:
         shutil.rmtree(folder)
