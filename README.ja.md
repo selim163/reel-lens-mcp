@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · **日本語** · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — Claude に動画を見せよう
+# reel-lens 🎬 — Claude やほかの AI アシスタントに動画を見せよう
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**TikTok、Instagram リール、YouTube 動画、X の投稿のリンクを貼って、Claude に質問するだけ。**
-reel-lens はローカルで動く [MCP](https://modelcontextprotocol.io) サーバーで、Claude が動画を理解するために必要なものを渡します：
-
-- 📝 **話している内容：** タイムスタンプ付きの文字起こし。[faster-whisper](https://github.com/SYSTRAN/faster-whisper) を使ってあなたのマシン上で作成
-- 🖼️ **映っている内容：** 動画全体からシーンごとに 1 枚ずつの静止画と、指定した任意の瞬間の静止画
-- 🏷️ **文脈：** 投稿者、キャプション、日付、再生数、いいね数
-
-無料で、API キーも追加のクラウドサービスも不要。ダウンロード、静止画の抽出、文字起こしはすべてあなた自身のコンピューターで行われます。
+**動画のリンクを貼るだけ。AI アシスタントが動画を見て、すぐに作業を始めます。**
+TikTok、Instagram リール、YouTube 動画、画面録画から、コード、バグレポート、レシピ、メモを作れます。無料のオープンソースで、API キーも不要。ダウンロード、静止画の抽出、文字起こしはすべてあなた自身のコンピューターで行われます。
 
 > これは英語版 README の翻訳です。内容に違いがある場合は[英語版](README.md)が優先されます。
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 あなた: このリールを見て、紹介されているアプリをそっくりそのまま作って。 https://www.instagram.com/reel/...
@@ -27,15 +23,37 @@ Claude: [watch_video] このリールでは、週ごとの表と連続記録カ�
         0:12 で習慣を追加し、0:27 でダークモードをオンにしています。アプリはこちらです：……
 ```
 
-**自分も欲しいものを見つけたら？** プログラミングのチュートリアルやアプリのデモのリンクを貼って、Claude に同じものを作ってもらいましょう。レシピやトレーニングメニューを書き出してもらうこともできます。Claude はフレームを見て、話している内容を読み取り、画面に映ったコードを拡大して確認することもできます。画面録画も、動画を自分でダウンロードする必要もありません。
+## できること
 
-## 対応サイト
+- 🛠️ **動画に映っているものを作る：** アプリのデモやプログラミングのチュートリアルを貼って *「これを見て、同じアプリを作って」* と頼むだけ。Claude は画面で何が起きているかを見て、コードを拡大して読むこともできます。
+- 🐞 **画面録画をバグレポートにする：** タイムスタンプ付きの再現手順と、すべてのエラーメッセージを一字一句そのまま。
+- 🍳 **リールから役立つ部分だけを取り出す：** 分量入りのレシピ、トレーニングメニュー、要約、翻訳、ファクトチェック。
+
+reel-lens はローカルで動く [MCP](https://modelcontextprotocol.io) サーバーで、Claude が動画を理解するために必要なものを渡します：
+
+- 📝 **話している内容：** タイムスタンプ付きの文字起こし。[faster-whisper](https://github.com/SYSTRAN/faster-whisper) を使ってあなたのマシン上で作成
+- 🖼️ **映っている内容：** 動画全体からシーンごとに 1 枚ずつの静止画と、指定した任意の瞬間の静止画
+- 🏷️ **文脈：** 投稿者、キャプション、日付、再生数、いいね数
+
+## コマンド 1 つでインストール
+
+[uv](https://docs.astral.sh/uv/getting-started/installation/) が入っていれば、このコマンドで reel-lens を Claude Code に追加できます：
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop（こちらも uv が必要）：[拡張機能](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)をダウンロードしてダブルクリックします（[詳しくはこちら](#クイックスタート)）。ChatGPT デスクトップアプリ、Cursor、VS Code などのアプリは[セットアップガイド](docs/clients.md)（英語）を参照してください。
+
+## 対応アプリと対応サイト
 
 **テスト済み**（Windows 11、2026 年 12 月）：TikTok、Instagram リール、YouTube、X。いずれもダウンロード、静止画、文字起こしを確認済み。
 
 **yt-dlp 経由（こちらでは未テスト）：** Facebook、Reddit、Vimeo、Twitch のクリップ、ビリビリ、そして [yt-dlp が対応するその他すべてのサイト](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。ログインしないと見られない投稿もあります（テストでは Reddit の動画がそうでした）。[トラブルシューティング](#トラブルシューティング)を参照してください。
 
 ローカルの動画ファイルも使えます（mp4、mov、m4v、mkv、webm、avi、3gp）。
+
+**AI アプリ：** Claude Code と Claude Desktop（Windows 11）でテスト済み。ローカルの MCP サーバーを起動できるアプリなら、どれでも reel-lens を使えます。[セットアップガイド](docs/clients.md)（英語）では、ChatGPT デスクトップアプリ（Codex）、Cursor、VS Code の GitHub Copilot、Gemini CLI、Windsurf、Zed、LM Studio など約 20 のアプリを紹介しています。これらは各社の公式ドキュメントに沿って設定したもので、私たち自身ではまだテストしていません。
 
 ## クイックスタート
 
