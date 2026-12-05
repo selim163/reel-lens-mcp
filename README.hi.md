@@ -53,7 +53,7 @@ Claude Desktop (इसके लिए भी uv चाहिए): [एक्स
 
 लोकल वीडियो फ़ाइलें भी चलती हैं (mp4, mov, m4v, mkv, webm, avi, 3gp)।
 
-**AI ऐप:** Claude Code और Claude Desktop (Windows 11) पर परखा गया। हर वह ऐप जो लोकल MCP सर्वर शुरू कर सकता है, reel-lens इस्तेमाल कर सकता है। [सेटअप गाइड](docs/clients.md) (अंग्रेज़ी में) ऐसे लगभग 20 ऐप बताती है, जिनमें ChatGPT डेस्कटॉप ऐप (Codex), Cursor, VS Code में GitHub Copilot, Gemini CLI, Windsurf, Zed और LM Studio शामिल हैं। इन्हें हमने निर्माताओं के आधिकारिक दस्तावेज़ों के अनुसार सेट किया है और अभी खुद नहीं परखा है।
+**AI ऐप:** Claude Code और Claude Desktop (Windows 11) पर परखा गया। हर वह ऐप जो लोकल MCP सर्वर शुरू कर सकता है, reel-lens इस्तेमाल कर सकता है। [सेटअप गाइड](docs/clients.md) (अंग्रेज़ी में) ऐसे लगभग 20 ऐप बताती है, जिनमें ChatGPT डेस्कटॉप ऐप (Codex), Cursor, VS Code में GitHub Copilot, Gemini CLI, Windsurf, Zed और LM Studio शामिल हैं। Windows पर Codex डेस्कटॉप ऐप की चैट में हमने स्थानीय वीडियो के फ़्रेम देखे और उनके हिस्सों को बड़ा करके परखा। बाकी सेटअप निर्माताओं के दस्तावेज़ों पर आधारित हैं और हमने अभी उन्हें नहीं परखा है।
 
 ## जल्दी शुरू करें
 

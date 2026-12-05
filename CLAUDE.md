@@ -18,7 +18,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
 - `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
 - `extension/`: the Claude Desktop extension (MCPB manifest 0.4, server type `uv`); `pyproject.toml` pins the PyPI release, `server/main.py` starts it. `scripts/build_mcpb.py` packs `reel-lens.mcpb` (plus `docs/icon.png` and `LICENSE`), `scripts/check_mcpb.py` checks and starts it; CI job `extension`
-- `docs/clients.md`: setup in about 20 MCP apps besides Claude (ChatGPT/Codex, Cursor, Copilot, Gemini CLI, Zed, LM Studio, …), each with its vendor source; only Claude Code and Claude Desktop are tested by us. `tests/test_clients.py` parses every snippet, checks it starts `uvx reel-lens-mcp` as `reel-lens` and holds it to its app's schema (where the entry sits, required keys, timeout units and ranges, the `mcp add` form)
+- `docs/clients.md`: setup in about 20 MCP apps besides Claude (ChatGPT/Codex, Cursor, Copilot, Gemini CLI, Zed, LM Studio, …), each with its vendor source; Claude Code and Claude Desktop configurations checked, local image calls verified in a Codex desktop chat on Windows. `tests/test_clients.py` parses every snippet, checks it starts `uvx reel-lens-mcp` as `reel-lens` and holds it to its app's schema (where the entry sits, required keys, timeout units and ranges, the `mcp add` form)
 - `AGENTS.md`: rules and map for contributors' AI assistants; `CONTRIBUTING.md` has four ways to help with ready-made prompts. Keep AGENTS.md in line with the Rules and Decisions here.
 
 The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides it).
@@ -141,7 +141,7 @@ Open:
 
 - `reel-lens-mcp setup chatgpt` (#21, in 0.4.0) and its guide in `docs/clients.md` (#25). 26 offline tests in `tests/test_installer.py` (fresh setup, other entries and unknown keys kept, refresh, broken or foreign files left alone, dry run, remove, links, first backup kept, hidden marketplaces, full uvx path, stdout empty, CLI hand-over, read-only tools); `tests/test_clients.py` runs every documented setup line through the real parser with `--dry-run`. 18 builder mutations and 23 + 11 review mutations: all relevant ones caught after three review rounds.
 - Checked against the Codex source and OpenAI's plugin docs (marketplace and manifest format, `.mcp.json` fields, home folder lookup, approval rule); `uvx reel-lens-mcp@latest setup chatgpt` from PyPI 0.4.0 on Linux with a cold uv cache: setup, `--remove` and `--dry-run` exit 0, nothing on stdout.
-- Not yet tested: the ChatGPT desktop app itself (plugin list, install, a tool call, the raised limits), Windows and macOS outside CI, the Remote tab on the phone.
+- On 2026-12-05 an already connected Codex desktop chat on Windows returned images from a self-made silent clip via `watch_file` and a readable crop via `frames_at`. This did not exercise installation, the plugin list, raised limits, links, transcription or the Remote tab.
 
 ### 2026-12-05, README first impression
 

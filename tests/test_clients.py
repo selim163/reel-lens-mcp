@@ -426,3 +426,13 @@ def test_anchor_links_reach_a_heading():
             assert target[1:] in slugs(text()), target
         elif target.startswith("../README.md#"):
             assert target.split("#")[1] in slugs(readme), target
+
+
+def test_client_feedback_links_open_existing_issue_forms():
+    prefix = "https://github.com/selim163/reel-lens-mcp/issues/new?template="
+    links = LINK.findall(GUIDE.read_text(encoding="utf-8"))
+    for name in ("client_check.yml", "bug_report.yml"):
+        assert prefix + name in links
+        path = ROOT / ".github" / "ISSUE_TEMPLATE" / name
+        form = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert form["name"] and form["description"] and form["body"]
