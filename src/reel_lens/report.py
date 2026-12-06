@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from decimal import Decimal
 
 from .download import VideoMeta
 from .frames import Frame, MediaInfo
@@ -27,11 +28,18 @@ def timestamp(seconds: float) -> str:
 
 
 def moments(seconds: list[float]) -> list[str]:
-    """Timestamps for a list of frames, with tenths of a second when whole seconds would repeat."""
-    labels = [timestamp(t) for t in seconds]
-    if len(set(labels)) == len(labels):
-        return labels
-    return [f"{timestamp(t)}.{int(max(t, 0) * 10) % 10}" for t in seconds]
+    """Use the shortest common precision that distinguishes the frames, up to microseconds."""
+    whole = [timestamp(t) for t in seconds]
+    if len(set(whole)) == len(whole):
+        return whole
+    # Truncate the decimal timestamps. Float multiplication can turn 0.29 into 28.999... hundredths.
+    micros = [int(Decimal(str(max(t, 0))) * 1_000_000) for t in seconds]
+    fractions = [f"{value % 1_000_000:06d}" for value in micros]
+    for digits in range(1, 7):
+        labels = [f"{label}.{part[:digits]}" for label, part in zip(whole, fractions)]
+        if len(set(labels)) == len(labels):
+            break
+    return labels
 
 
 def _date(raw: str | None) -> str | None:
