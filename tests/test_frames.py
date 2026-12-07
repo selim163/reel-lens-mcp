@@ -37,6 +37,26 @@ def test_frames_land_on_the_right_moment(clip):
     assert [_dominant(f.jpeg) for f in frames] == ["red", "blue"]
 
 
+def test_frame_between_updates_shows_what_is_still_on_screen(tmp_path):
+    # A slide is visible until the next one starts, even just before the cut.
+    pictures = [Image.new("RGB", SIZE, colour) for colour in ("red", "blue")]
+    path = _write(tmp_path / "slides.mp4", pictures, fps=1)
+
+    frames = extract_frames(path, [0.01, 0.99, 1.0, 1.75], max_side=256)
+
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "blue", "blue"]
+
+
+def test_scene_selection_preserves_fractional_cut_time(tmp_path):
+    pictures = [Image.new("RGB", SIZE, colour) for colour in ("red", "blue")]
+    path = _write(tmp_path / "cut.mp4", pictures, fps=3)
+    selection = _scenes(path)
+
+    assert selection.times == pytest.approx([0, 1 / 3])
+    frames = extract_frames(path, selection.times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "blue"]
+
+
 def test_frames_are_jpeg_and_scaled(clip):
     frames = extract_frames(clip, [0.5, 0.5, 2.0], max_side=256)
     assert len(frames) == 2
@@ -81,6 +101,35 @@ def _write(path, pictures, fps: int = 10):
         for packet in stream.encode():
             out.mux(packet)
     return path
+
+
+@pytest.mark.parametrize(
+    ("angle", "size", "top_left"),
+    [(90, (180, 320), "blue"), (-90, (180, 320), "red"), (180, (320, 180), "blue")],
+)
+def test_phone_rotation_before_crop(tmp_path, angle, size, top_left):
+    import subprocess
+
+    import imageio_ffmpeg
+
+    # Store red on the left and blue on the right. Only the display matrix turns the picture.
+    picture = Image.new("RGB", SIZE, "red")
+    picture.paste("blue", (SIZE[0] // 2, 0, *SIZE))
+    source = _write(tmp_path / "source.mp4", [picture])
+    rotated = tmp_path / "phone.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error",
+            "-display_rotation", str(angle), "-i", str(source), "-c", "copy", str(rotated),
+        ],
+        check=True,
+    )
+
+    (full,) = extract_frames(rotated, [0], max_side=320)
+    (corner,) = extract_frames(rotated, [0], max_side=1024, crop=(0, 0, 0.5, 0.5))
+    assert (full.width, full.height) == size
+    assert (corner.width, corner.height) == size
+    assert _dominant(corner.jpeg) == top_left
 
 
 def _scenes(path, count: int = 12):

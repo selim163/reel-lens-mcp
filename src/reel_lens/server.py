@@ -68,14 +68,6 @@ def _settings() -> Settings:
         raise ToolError(f"Configuration error: {exc}") from exc
 
 
-def _frame_count(requested: int | None, duration: float, settings: Settings) -> int:
-    if requested is None:
-        return auto_frame_count(duration)
-    if not 1 <= requested <= settings.max_frames:
-        raise ToolError(f"frames must be between 1 and {settings.max_frames}")
-    return requested
-
-
 def _frame_times(media_path: Path, duration: float, count: int, scenes: bool, settings: Settings):
     """Moments for the still frames, and a note for the report on how they were chosen."""
     if scenes:
@@ -107,6 +99,12 @@ def _local_video(path: str) -> Path:
     return candidate.resolve()
 
 
+def _read_error(exc: Exception) -> ToolError:
+    return ToolError(
+        f"Could not read the video file. Check that it plays locally, or re-export it as MP4. Details: {exc}"
+    )
+
+
 MIN_CROP = 0.05
 CROP_HINT = (
     "crop must be [left, top, right, bottom] as fractions from 0 to 1, "
@@ -130,7 +128,9 @@ def _crop(crop: list[float] | None) -> Crop | None:
     return left, top, right, bottom
 
 
-def _language(language: str | None) -> str | None:
+def _validate_options(frames: int | None, language: str | None, settings: Settings) -> str | None:
+    if frames is not None and not 1 <= frames <= settings.max_frames:
+        raise ToolError(f"frames must be between 1 and {settings.max_frames}")
     try:
         return normalize_language(language)
     except ValueError as exc:
@@ -148,18 +148,22 @@ def _analyse(
     scenes: bool = True,
     meta: VideoMeta | None = None,
 ) -> list[str | Image]:
-    language = _language(language)
     try:
         info = probe(media_path)
     except Exception as exc:
-        raise ToolError(f"Could not read the video file: {exc}") from exc
+        raise _read_error(exc) from exc
 
     still_frames = []
     frames_note: str | None = None
     if info.has_video:
-        count = _frame_count(frames, info.duration, settings)
+        count = frames if frames is not None else auto_frame_count(info.duration)
         times, frames_note = _frame_times(media_path, info.duration, count, scenes, settings)
-        still_frames = extract_frames(media_path, times, settings.frame_max_side)
+        import av
+
+        try:
+            still_frames = extract_frames(media_path, times, settings.frame_max_side)
+        except (av.FFmpegError, OSError, ValueError) as exc:
+            raise _read_error(exc) from exc
 
     transcript: Transcript | None = None
     note: str | None = None
@@ -225,6 +229,7 @@ def watch_video(
             Set to false for evenly spaced frames.
     """
     settings = _settings()
+    language = _validate_options(frames, language, settings)
     try:
         meta = download(url, settings)
     except DownloadError as exc:
@@ -269,6 +274,7 @@ def watch_file(
             Set to false for evenly spaced frames.
     """
     settings = _settings()
+    language = _validate_options(frames, language, settings)
     media_path = _local_video(path)
     return _analyse(
         media_path,
@@ -308,12 +314,17 @@ def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) 
     if len(seconds) > settings.max_frames:
         raise ToolError(f"At most {settings.max_frames} moments per call")
     area = _crop(crop)
-    info = probe(media_path)
-    if not info.has_video:
-        raise ToolError("The file has no video track.")
-    upper = max(info.duration - 0.05, 0.0)
-    wanted = [min(max(float(s), 0.0), upper) for s in seconds]
-    found = extract_frames(media_path, wanted, settings.frame_max_side, area)
+    import av
+
+    try:
+        info = probe(media_path)
+        if not info.has_video:
+            raise ToolError("The file has no video track.")
+        upper = max(info.duration - 0.05, 0.0)
+        wanted = [min(max(float(s), 0.0), upper) for s in seconds]
+        found = extract_frames(media_path, wanted, settings.frame_max_side, area)
+    except (av.FFmpegError, OSError, ValueError) as exc:
+        raise _read_error(exc) from exc
     header = f"{len(found)} frames from {media_path} (duration {timestamp(info.duration)})"
     if area:
         header += ", cropped to [left, top, right, bottom] = [" + ", ".join(f"{v:g}" for v in area) + "]"
