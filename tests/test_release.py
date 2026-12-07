@@ -29,6 +29,19 @@ def load_script(name: str):
     return module
 
 
+def test_pyav_requirement_excludes_versions_without_frame_rotation():
+    import tomllib
+
+    import av
+    from packaging.requirements import Requirement
+
+    dependencies = tomllib.loads(PYPROJECT)["project"]["dependencies"]
+    (pyav,) = [req for req in map(Requirement, dependencies) if req.name == "av"]
+    assert "14.0.0" not in pyav.specifier
+    assert av.__version__ in pyav.specifier
+    assert hasattr(av.VideoFrame, "rotation")
+
+
 def test_one_version_everywhere():
     version = project_field("version")
     assert reel_lens.__version__ == version
