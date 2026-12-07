@@ -42,7 +42,7 @@ reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为
 电脑上装好 [uv](https://docs.astral.sh/uv/getting-started/installation/) 后，这条命令就能把 reel-lens 添加到 Claude Code：
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。
@@ -50,7 +50,7 @@ Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163
 ChatGPT 桌面应用（同样需要 uv）：运行下面的命令，然后重启应用，在 Plugins → Personal 中用加号按钮添加 reel-lens：
 
 ```bash
-uvx reel-lens-mcp@latest setup chatgpt
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
 之后，reel-lens 可以在 Codex 对话和在你电脑上运行的 Work 对话中使用（[详情（英文）](docs/clients.md#chatgpt-desktop-app-and-codex)）。Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
@@ -69,12 +69,14 @@ uvx reel-lens-mcp@latest setup chatgpt
 
 你需要安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)（Windows：`winget install astral-sh.uv`，macOS：`brew install uv`，Linux：`curl -LsSf https://astral.sh/uv/install.sh | sh`）。reel-lens 自带 ffmpeg。
 
+Apple 芯片的 Mac 需要 macOS 14 或更高版本。在 Intel Mac 上，请先运行 `xcode-select --install` 和 `brew install openssl@3 rust`：uv 会从源码构建一个包（cryptography），首次启动需要几分钟。ARM 版 Windows 需要另一个 Python 版本，见[配置指南](docs/clients.md#before-you-start)。
+
 YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`，macOS：`brew install deno`）。yt-dlp 用它来解决 YouTube 的 JavaScript 验证。没有它 YouTube 也能用，但可用的视频格式更少，而且 yt-dlp 预计情况会越来越差。其他网站不需要它。
 
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。
@@ -86,7 +88,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -112,7 +114,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -190,7 +192,9 @@ Work step by step and tell me in plain words what you are doing:
 
 在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
 
-**某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --refresh reel-lens-mcp` 即可获取最新版本。
+**某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --python=3.13 --refresh reel-lens-mcp` 即可获取最新版本。
+
+**安装因 `No solution found` 而中止** uv 选了一个太新的 Python（例如 3.15），而生成文字稿所需的 onnxruntime 还没有适用于它的安装包。请像上面的命令一样，用 `uvx --python=3.13 reel-lens-mcp` 启动 reel-lens。ARM 版 Windows 以及 macOS 12 或更早版本的 Intel Mac 需要另一个 Python 版本，见[配置指南](docs/clients.md#before-you-start)。
 
 **yt-dlp 提示缺少 JavaScript 运行时（YouTube）** 安装 [Deno](https://deno.com)，然后重启你的 MCP 客户端，让它能找到 `deno`。
 

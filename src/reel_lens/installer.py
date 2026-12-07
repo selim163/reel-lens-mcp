@@ -5,8 +5,9 @@ catalogs it reads at start. The personal one lives at ~/.agents/plugins/marketpl
 entries point to plugin folders relative to the home folder. This command writes a plugin folder
 to ~/.codex/plugins/reel-lens and adds one entry for it, keeping everything else in the file.
 
-The plugin starts reel-lens with uvx, like every other client, and raises the app's time limits
-(10 s to start, 60 s per tool call by default), which a first start or a long video would exceed.
+The plugin starts reel-lens with uvx and the tested Python (`uvx --python=3.13 reel-lens-mcp`), like
+every other client, and raises the app's time limits (10 s to start, 60 s per tool call by
+default), which a first start or a long video would exceed.
 
 Output goes to stderr like everything else in this package: stdout belongs to the MCP protocol.
 """
@@ -21,12 +22,14 @@ import sys
 import tomllib
 from pathlib import Path
 
-from . import __version__
+from . import PYTHON, __version__
 from .log import log
 
 PLUGIN_NAME = "reel-lens"
 SERVER_NAME = "reel-lens"
 PACKAGE = "reel-lens-mcp"
+# One word, not "--python 3.13": some apps' command lines turn a lone 3.13 into a number.
+UVX_ARGS = [f"--python={PYTHON}", PACKAGE]
 REPO_URL = "https://github.com/selim163/reel-lens-mcp"
 STARTUP_TIMEOUT_SEC = 120  # first start downloads about 190 MB of packages
 TOOL_TIMEOUT_SEC = 600  # a 9:38 min YouTube video took about 3 minutes on a laptop CPU
@@ -93,7 +96,7 @@ def plugin_files(command: str = "uvx") -> dict[str, bytes]:
             SERVER_NAME: {
                 "type": "stdio",
                 "command": command,
-                "args": [PACKAGE],
+                "args": list(UVX_ARGS),
                 "startup_timeout_sec": STARTUP_TIMEOUT_SEC,
                 "tool_timeout_sec": TOOL_TIMEOUT_SEC,
             }
@@ -226,7 +229,7 @@ def install(home: Path, *, dry_run: bool = False) -> None:
     files = plugin_files(command)
     log(f"Plugin folder: {folder}")
     log(f"Marketplace:   {marketplace} (\"{new.get('name', '?')}\")")
-    log(f"Starts with:   {command} {PACKAGE}")
+    log(f"Starts with:   {command} {' '.join(UVX_ARGS)}")
     hidden = _hidden_marketplaces(home)
     for path in hidden:
         log(

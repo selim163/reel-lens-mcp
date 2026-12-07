@@ -42,7 +42,7 @@ reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yer
 Bilgisayarında [uv](https://docs.astral.sh/uv/getting-started/installation/) kuruluysa bu komut reel-lens'i Claude Code'a ekler:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)).
@@ -50,7 +50,7 @@ Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim
 ChatGPT masaüstü uygulaması (bunun için de uv gerekir): bu komutu çalıştır, ardından uygulamayı yeniden başlat ve reel-lens'i Plugins → Personal altında artı düğmesiyle ekle:
 
 ```bash
-uvx reel-lens-mcp@latest setup chatgpt
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
 Bundan sonra reel-lens, Codex sohbetlerinde ve bilgisayarında çalışan Work sohbetlerinde kullanılabilir ([İngilizce ayrıntılar](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
@@ -71,12 +71,14 @@ Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) kurulu olmalı (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg, reel-lens ile birlikte gelir.
 
+Apple silicon işlemcili bir Mac'te macOS 14 veya daha yenisi gerekir. Intel işlemcili bir Mac'te önce `xcode-select --install` ve `brew install openssl@3 rust` komutlarını çalıştır: uv orada bir paketi (cryptography) kaynak koddan derler, bu da ilk başlatmada birkaç dakika sürer. ARM üzerindeki Windows farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
+
 YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp, YouTube'un JavaScript sınamalarını çözmek için Deno'yu kullanır. Deno olmadan da YouTube çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu seçeneklerin daha da azalmasını bekliyor. Diğer siteler için Deno gerekmez.
 
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür.
@@ -88,7 +90,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -114,7 +116,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -196,7 +198,9 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 
 Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
 
-**Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --refresh reel-lens-mcp` komutunu bir kez çalıştır.
+**Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --python=3.13 --refresh reel-lens-mcp` komutunu bir kez çalıştır.
+
+**Kurulum `No solution found` hatasıyla duruyor.** uv çok yeni bir Python seçti (örneğin 3.15) ve konuşma dökümü için gereken onnxruntime'ın bu sürüm için henüz paketi yok. Yukarıdaki komutlarda olduğu gibi reel-lens'i `uvx --python=3.13 reel-lens-mcp` ile başlat. ARM üzerindeki Windows ile macOS 12 veya daha eski Intel Mac'ler farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
 
 **yt-dlp, JavaScript çalışma ortamının eksik olduğu uyarısını veriyor (YouTube).** [Deno](https://deno.com) kur ve MCP istemcinin `deno` komutunu bulabilmesi için istemciyi yeniden başlat.
 

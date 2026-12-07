@@ -1,10 +1,14 @@
 # The Claude Desktop extension (.mcpb) runs the reel-lens release from PyPI with this version,
 # so the bundle carries no code of its own. uv installs it and its dependencies on the first
 # start, like `uvx reel-lens-mcp`. tests/test_release.py keeps both versions in line.
+#
+# requires-python picks the Python: uv uses a 3.13 it finds or downloads one. Without the pin it
+# took the newest Python, and a dependency may have no wheels for that yet (onnxruntime had none
+# for 3.15). This works however the host calls `uv run`. Keep it equal to reel_lens.PYTHON.
 [project]
 name = "reel-lens-extension"
 version = "0.4.0"
-requires-python = ">=3.11"
+requires-python = "==3.13.*"
 dependencies = ["reel-lens-mcp==0.4.0"]
 
 [tool.uv]

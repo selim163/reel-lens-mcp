@@ -2,7 +2,9 @@
 
 Each app wants a different file format (JSON, TOML, YAML, or a command line), so a typo in one
 snippet would only show up for the users of that one app. These tests parse every fenced block the
-way the app would and check that each one starts `uvx reel-lens-mcp` under the name `reel-lens`.
+way the app would and check that each one starts `uvx --python=3.13 reel-lens-mcp` under the name
+`reel-lens`: without the Python pin, uv takes the newest Python, and with 3.15 that failed for
+every new user (no onnxruntime wheels).
 SHAPES and the CLI rules below also hold each snippet to its app's own schema: where the entry
 sits, how the command is spelled, which other keys the app needs, and timeouts in the app's unit
 and range. They come from the vendor page that the section links.
@@ -20,13 +22,17 @@ from pathlib import Path, PureWindowsPath
 import pytest
 import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
 
+from reel_lens import PYTHON
+
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "clients.md"
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.M | re.S)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 NAME = "reel-lens"
 COMMAND = "uvx"
-ARGS = ["reel-lens-mcp"]
+PACKAGE = "reel-lens-mcp"
+PYTHON_ARG = f"--python={PYTHON}"  # one word: a lone 3.13 can become a number in an app's parser
+ARGS = [PYTHON_ARG, PACKAGE]
 PARSERS = {"json": json.loads, "toml": tomllib.loads, "yaml": yaml.safe_load}
 SHELLS = {"sh", "bat"}
 # Sections that describe general steps instead of one app.
@@ -125,8 +131,13 @@ SHAPES: dict[str, list[Shape]] = {
 
 # How each CLI's `mcp add` takes the command, from the vendor pages linked in the guide.
 AFTER_DASHES = {"claude", "codex", "copilot", "cline", "opencode"}  # NAME [options] -- uvx …
-AFTER_NAME = {"gemini", "qwen"}  # [options] NAME uvx reel-lens-mcp
-# --command uvx --arg(s) reel-lens-mcp; the name follows `add` (None) or this option
+# [options] NAME uvx -- --python=3.13 reel-lens-mcp: server arguments that start with a dash go
+# after --, as Gemini CLI's own example shows (`gemini mcp add python-server python server.py --
+# --server-arg my-value`); Qwen Code uses the same parser.
+AFTER_NAME = {"gemini", "qwen"}
+# --command uvx --arg(s) --python=3.13 --arg(s) reel-lens-mcp, one flag per argument; both CLIs
+# accept values that start with a dash there (clap's allow_hyphen_values). The name follows `add`
+# (None) or this option.
 AS_OPTIONS: dict[str, str | None] = {"jan": None, "kiro-cli": "--name"}
 # Options a CLI needs for reel-lens: a number in a range, or None for a plain switch.
 CLI_OPTIONS: dict[str, dict[str, tuple[int, int] | None]] = {
@@ -299,25 +310,29 @@ def test_codex_waits_long_enough():
 
 @pytest.mark.parametrize("heading,line", shell_lines())
 def test_commands_start_reel_lens_the_same_way(heading, line):
-    """Every command that adds or starts reel-lens runs `uvx [options] reel-lens-mcp`."""
+    """Every command that adds or starts reel-lens runs `uvx --python=3.13 [options] reel-lens-mcp`."""
     if "reel-lens" not in line:
         assert line.startswith("where.exe"), (heading, line)
         return
     tokens = shlex.split(line)
     if "setup" in tokens:  # the one-time setup command, checked in test_setup_commands_work
-        assert tokens[:3] == [COMMAND, f"{ARGS[0]}@latest", "setup"], (heading, line)
+        assert tokens[:4] == [COMMAND, PYTHON_ARG, f"{PACKAGE}@latest", "setup"], (heading, line)
         return
-    if "--command" in tokens:  # Kiro CLI, Jan: --command uvx --arg(s) reel-lens-mcp
+    if "--command" in tokens:  # Kiro CLI, Jan: --command uvx --arg(s) … per argument
         assert tokens[tokens.index("--command") + 1] == COMMAND
         flag = "--args" if "--args" in tokens else "--arg"
         assert [tokens[i + 1] for i, t in enumerate(tokens) if t == flag] == ARGS
     else:
         rest = tokens[tokens.index(COMMAND) + 1 :]
-        while rest and rest[0].startswith("--"):  # options for uvx itself, like --refresh
+        if rest[:1] == ["--"]:  # Gemini CLI, Qwen Code: the server's arguments follow --
             rest = rest[1:]
-        assert rest[: len(ARGS)] == ARGS, (heading, line)
+        assert rest[:1] == [PYTHON_ARG], (heading, line)
+        rest = rest[1:]
+        while rest and rest[0].startswith("--"):  # other options for uvx, like --refresh
+            rest = rest[1:]
+        assert rest[:1] == [PACKAGE], (heading, line)
         # Nothing may follow but an empty stdin, which makes the server exit after the download.
-        assert rest[len(ARGS) :] in ([], ["<", "/dev/null"], ["<", "NUL"]), (heading, line)
+        assert rest[1:] in ([], ["<", "/dev/null"], ["<", "NUL"]), (heading, line)
     if " mcp add" in line:
         assert NAME in tokens, (heading, line)
 
@@ -327,7 +342,7 @@ def setup_lines() -> list[tuple[str, str]]:
 
 
 def test_guide_shows_the_setup_command():
-    assert [line for _, line in setup_lines()] == ["uvx reel-lens-mcp@latest setup chatgpt"]
+    assert [line for _, line in setup_lines()] == [f"uvx {PYTHON_ARG} reel-lens-mcp@latest setup chatgpt"]
 
 
 def test_setup_command_in_the_text_matches_the_block():
@@ -336,6 +351,20 @@ def test_setup_command_in_the_text_matches_the_block():
     commands = [code for code in inline if code.startswith(COMMAND)]
     assert commands, "the guide names the setup command outside its code block"
     assert set(commands) == {line for _, line in setup_lines()}, commands
+
+
+def test_commands_in_the_text_ask_for_the_tested_python():
+    """Steps for an app's form and other prose name the command too: each asks for the tested
+    Python. A form with one field per argument lists `--python=3.13` before `reel-lens-mcp`."""
+    prose = FENCE.sub("", text())
+    spans = [m for m in re.finditer(r"`([^`\n]+)`", prose) if PACKAGE in m.group(1)]
+    assert len(spans) >= 5
+    for match in spans:
+        code = match.group(1)
+        if code == PACKAGE:
+            assert prose[: match.start()].endswith(f"`{PYTHON_ARG}` and "), prose[match.start() - 80 : match.end()]
+        else:
+            assert re.search(rf"\buvx {re.escape(PYTHON_ARG)} ", code), code
 
 
 def test_readme_shows_the_same_setup_command():
@@ -358,10 +387,10 @@ def test_setup_commands_work(heading, line, tmp_path, monkeypatch):
     from reel_lens import installer
 
     tokens = shlex.split(line)
-    assert tokens[:3] == [COMMAND, f"{ARGS[0]}@latest", "setup"], (heading, line)
+    assert tokens[:4] == [COMMAND, PYTHON_ARG, f"{PACKAGE}@latest", "setup"], (heading, line)
     for name in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(name, str(tmp_path))
-    assert installer.main([*tokens[3:], "--dry-run"]) == 0
+    assert installer.main([*tokens[4:], "--dry-run"]) == 0
     assert list(tmp_path.iterdir()) == []
 
 
@@ -378,7 +407,7 @@ def test_mcp_add_follows_its_cli(heading, line):
         assert NAME in options, (heading, line)
     elif cli in AFTER_NAME:
         start = tokens.index(COMMAND)
-        assert tokens[start - 1] == NAME and tokens[start + 1 :] == ARGS, (heading, line)
+        assert tokens[start - 1] == NAME and tokens[start + 1 :] == ["--", *ARGS], (heading, line)
         options = tokens[:start]
     elif cli in AS_OPTIONS:
         options = tokens

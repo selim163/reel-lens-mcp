@@ -23,6 +23,14 @@
       "identifier": "reel-lens-mcp",
       "version": "0.4.0",
       "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--python",
+          "value": "3.13",
+          "description": "The Python reel-lens is tested with. Without it, uv may pick a newer Python that a dependency has no wheels for yet."
+        }
+      ],
       "transport": {
         "type": "stdio"
       },
