@@ -3,7 +3,7 @@
 reel-lens is a local MCP server that talks over stdio. Every AI app that can start a local MCP server can use it, not only Claude. The command is the same everywhere:
 
 ```sh
-uvx reel-lens-mcp
+uvx --python=3.13 reel-lens-mcp
 ```
 
 This page shows where to enter it in each app. Every section links the vendor documentation it is based on, checked on 5 December 2026. Apps move their menus often: if a step looks different, the linked page is the reference.
@@ -24,16 +24,20 @@ Check whether both tools ran and whether the word matches. If the app gets metad
 
 **Install uv.** reel-lens runs through `uvx`, which comes with [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`). See [Quick start](../README.md#quick-start) for Deno, which YouTube needs.
 
+**Why `--python=3.13`.** uvx picks a Python by itself. On a computer without one it downloads the newest, and since Python 3.15 came out (October 2026) that broke reel-lens: onnxruntime, which the speech recognition needs, has no packages for 3.15 yet. `--python=3.13` makes uv use Python 3.13, the version reel-lens is tested with, and download it once if it is missing (about 25 to 35 MB). Write it as one word, so no app's command line takes `3.13` for a number or `--python` for one of its own options. If you added reel-lens without it and it doesn't start, add it.
+
+**Windows on ARM and Macs.** On Windows on ARM (for example laptops with a Snapdragon chip), the speech recognition has no ARM packages (CTranslate2), so use the x64 Python, which Windows runs through its emulation: write `--python=cpython-3.13-windows-x86_64-none` instead of `--python=3.13`. Our CI starts reel-lens that way on Windows 11 on ARM and gets still frames; transcripts there are not tested yet. Macs with Apple silicon need macOS 14 or newer: for macOS 13 and older the newest PyAV has no packages, so uv would have to build it from source with FFmpeg's development files, which we haven't tested. Intel Macs need build tools before the first start: run `xcode-select --install` and `brew install openssl@3 rust`. cryptography, which the MCP SDK uses, has published no packages for Intel Macs since version 49, so uv builds it from source ([cryptography's instructions](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)), which takes a few minutes: do the first start in a terminal as shown below. Our CI starts reel-lens this way on macOS 15 on Intel with Python 3.13. On an Intel Mac with macOS 12 or older, onnxruntime has no packages for Python 3.13: write `--python=3.12` instead (checked only by resolving the packages, not run).
+
 **The first start takes longer.** On its first start, `uvx` downloads reel-lens and everything it needs: 47 packages, about 190 MB to download and about 600 MB in uv's cache on disk (measured on Linux, December 2026). On a slow connection that takes a few minutes, and some apps give up after 10 to 30 seconds. Either raise the app's start timeout where this page shows how, or download everything once in a terminal before you add reel-lens to the app. On macOS and Linux:
 
 ```sh
-uvx reel-lens-mcp < /dev/null
+uvx --python=3.13 reel-lens-mcp < /dev/null
 ```
 
-On Windows, in Command Prompt (in PowerShell, wrap it as `cmd /c "uvx reel-lens-mcp < NUL"`):
+On Windows, in Command Prompt (in PowerShell, wrap it as `cmd /c "uvx --python=3.13 reel-lens-mcp < NUL"`):
 
 ```bat
-uvx reel-lens-mcp < NUL
+uvx --python=3.13 reel-lens-mcp < NUL
 ```
 
 The command ends on its own once everything is downloaded. After that, reel-lens starts in a few seconds.
@@ -53,10 +57,10 @@ and use that path instead of `uvx`. With uv's standalone installer it is usually
 **Updates.** `uvx` keeps using the version it downloaded first. When a site stops working (sites change, and yt-dlp follows quickly), fetch the newest version once and restart your app:
 
 ```sh
-uvx --refresh reel-lens-mcp < /dev/null
+uvx --python=3.13 --refresh reel-lens-mcp < /dev/null
 ```
 
-(Windows: `uvx --refresh reel-lens-mcp < NUL` in Command Prompt.)
+(Windows: `uvx --python=3.13 --refresh reel-lens-mcp < NUL` in Command Prompt.)
 
 **Your model has to see images.** reel-lens sends still frames as images. With a model that only reads text, which is common for small local models in LM Studio, Jan or AnythingLLM, only the transcript and the video details help.
 
@@ -68,7 +72,7 @@ uvx --refresh reel-lens-mcp < /dev/null
 |---|---|---|
 | Claude Code | `claude mcp add` | command |
 | Claude Desktop | `claude_desktop_config.json` | JSON, `mcpServers` |
-| ChatGPT desktop app (Codex, local Work), Codex CLI and IDE extension | `uvx reel-lens-mcp@latest setup chatgpt`, or Settings → MCP servers, `codex mcp add` or `~/.codex/config.toml` | plugin, or TOML `[mcp_servers.reel-lens]` |
+| ChatGPT desktop app (Codex, local Work), Codex CLI and IDE extension | `uvx --python=3.13 reel-lens-mcp@latest setup chatgpt`, or Settings → MCP servers, `codex mcp add` or `~/.codex/config.toml` | plugin, or TOML `[mcp_servers.reel-lens]` |
 | Cursor | `~/.cursor/mcp.json` | JSON, `mcpServers` |
 | GitHub Copilot (VS Code, Copilot CLI) | `~/.copilot/mcp-config.json` or `copilot mcp add` | JSON, `mcpServers` |
 | Visual Studio | `%USERPROFILE%\.mcp.json` | JSON, `servers` |
@@ -90,7 +94,7 @@ uvx --refresh reel-lens-mcp < /dev/null
 ## Claude Code
 
 ```sh
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 `--scope user` makes reel-lens available in all your projects. Check it with `claude mcp list` (reel-lens should be connected) or with `/mcp` inside a session.
@@ -110,7 +114,7 @@ With the config file: open Settings → Developer → Edit Config. That opens `c
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -127,7 +131,7 @@ If Claude Desktop can't find `uvx`, use the full path:
   "mcpServers": {
     "reel-lens": {
       "command": "C:\\Users\\<you>\\.local\\bin\\uvx.exe",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -144,7 +148,7 @@ reel-lens works in the chats that run on your computer: Codex, and Work chats th
 **The quick way: one command.** In a terminal (on Windows: PowerShell or Command Prompt), run:
 
 ```sh
-uvx reel-lens-mcp@latest setup chatgpt
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
 It adds reel-lens to your personal plugins: a plugin folder `~/.codex/plugins/reel-lens` and one entry in `~/.agents/plugins/marketplace.json` (Windows: both under `%USERPROFILE%`). Other entries in that file stay as they are, and the file from before the first run is kept as `marketplace.json.reel-lens-backup`. The plugin starts `uvx` by its full path, so "uvx not found" doesn't apply, and gives reel-lens 2 minutes to start and 10 minutes per tool call. The command downloads the packages reel-lens needs, so the first start in the app is quick (the Whisper model follows with the first transcript).
@@ -155,12 +159,12 @@ If you also add reel-lens by hand, its tools show up twice; the command warns wh
 
 **By hand.** The desktop app, the Codex CLI and the Codex IDE extension share one configuration file, `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`). Add reel-lens once and it is there in all of them.
 
-**In the app:** Settings → MCP servers → Add server (some versions show it under Plugins → MCPs → Add → Add MCP server). Name: `reel-lens`, type: STDIO, command: `uvx`, argument: `reel-lens-mcp`. Save, then select Restart.
+**In the app:** Settings → MCP servers → Add server (some versions show it under Plugins → MCPs → Add → Add MCP server). Name: `reel-lens`, type: STDIO, command: `uvx`, arguments: `--python=3.13` and `reel-lens-mcp`. Save, then select Restart.
 
 **In the terminal:**
 
 ```sh
-codex mcp add reel-lens -- uvx reel-lens-mcp
+codex mcp add reel-lens -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Then raise the timeouts.** Codex waits 10 seconds for a server to start and 60 seconds for a tool call. Open `config.toml` (in the IDE extension: gear menu → MCP settings → Open config.toml) and make the reel-lens table look like this:
@@ -168,7 +172,7 @@ codex mcp add reel-lens -- uvx reel-lens-mcp
 ```toml
 [mcp_servers.reel-lens]
 command = "uvx"
-args = ["reel-lens-mcp"]
+args = ["--python=3.13", "reel-lens-mcp"]
 startup_timeout_sec = 120
 tool_timeout_sec = 600
 ```
@@ -186,7 +190,7 @@ Possible, but complicated, limited and not tested with reel-lens. Use the [deskt
 ChatGPT in the browser and in the mobile app only talks to MCP servers over the internet, not directly to a program on your computer. reel-lens speaks only stdio, so the way in is OpenAI's Secure MCP Tunnel:
 
 1. On the OpenAI Platform (platform.openai.com), create a tunnel under the organization's tunnel settings and a runtime API key for it.
-2. On your computer, install `tunnel-client`, set it up for that tunnel with `uvx reel-lens-mcp` as its MCP command, and keep it running. It starts reel-lens and passes ChatGPT's requests to it.
+2. On your computer, install `tunnel-client`, set it up for that tunnel with `uvx --python=3.13 reel-lens-mcp` as its MCP command, and keep it running. It starts reel-lens and passes ChatGPT's requests to it.
 3. In ChatGPT: Plugins → + → Add custom MCP server, Connection: Tunnel, select the tunnel. Whether you can add custom MCP servers depends on your plan and workspace permissions.
 
 The tunnel gives every request 120 seconds from start to answer, so long videos fail (a 9:38 min video took about 3 minutes, see [Before you start](#before-you-start)), and each answer may be at most 10 MiB. The other way, a public HTTPS address, would need a bridge from HTTP to stdio, which reel-lens doesn't include.
@@ -203,7 +207,7 @@ Add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\
     "reel-lens": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -217,12 +221,12 @@ Sources: [Model Context Protocol (MCP)](https://cursor.com/docs/mcp), [MCP integ
 
 Copilot in VS Code and the Copilot CLI read your personal MCP servers from the same file, `~/.copilot/mcp-config.json` (Windows: `%USERPROFILE%\.copilot\mcp-config.json`). Copilot stops a tool call after 30 seconds unless the entry sets `timeout` (in milliseconds), so whichever way you add reel-lens, make sure its entry ends up like the file below, with `"timeout": 600000` (10 minutes).
 
-**VS Code:** with Copilot selected in the chat, run Chat: Open Customizations from the Command Palette, select MCP Servers, then Add Server (+). Choose Command (stdio), enter `uvx reel-lens-mcp`, use `reel-lens` as the server ID and pick Global → Copilot Global. MCP: Add Server in the Command Palette starts the same steps.
+**VS Code:** with Copilot selected in the chat, run Chat: Open Customizations from the Command Palette, select MCP Servers, then Add Server (+). Choose Command (stdio), enter `uvx --python=3.13 reel-lens-mcp`, use `reel-lens` as the server ID and pick Global → Copilot Global. MCP: Add Server in the Command Palette starts the same steps.
 
 **Copilot CLI:**
 
 ```sh
-copilot mcp add reel-lens --timeout 600000 -- uvx reel-lens-mcp
+copilot mcp add reel-lens --timeout 600000 -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Or edit the file** yourself:
@@ -233,7 +237,7 @@ copilot mcp add reel-lens --timeout 600000 -- uvx reel-lens-mcp
     "reel-lens": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["reel-lens-mcp"],
+      "args": ["--python=3.13", "reel-lens-mcp"],
       "tools": ["*"],
       "timeout": 600000
     }
@@ -249,7 +253,7 @@ Older VS Code setups (the Local harness, which VS Code removes in February 2027)
     "reel-lens": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -267,7 +271,7 @@ GitHub Copilot in Visual Studio (Visual Studio 2026, or 2022 version 17.14 or ne
     "reel-lens": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -286,7 +290,7 @@ Windsurf is now called Devin Desktop. In the Cascade panel, open the … menu an
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -299,7 +303,7 @@ Sources: [Cascade MCP integration](https://docs.devin.ai/windsurf/plugins/cascad
 ## Gemini CLI
 
 ```sh
-gemini mcp add --scope user reel-lens uvx reel-lens-mcp
+gemini mcp add --scope user reel-lens uvx -- --python=3.13 reel-lens-mcp
 ```
 
 Without `--scope user` the server goes into the current project only (`.gemini/settings.json`). Or add it to `~/.gemini/settings.json` yourself:
@@ -309,7 +313,7 @@ Without `--scope user` the server goes into the current project only (`.gemini/s
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -322,7 +326,7 @@ Sources: [MCP servers with Gemini CLI](https://geminicli.com/docs/tools/mcp-serv
 ## Qwen Code
 
 ```sh
-qwen mcp add reel-lens uvx reel-lens-mcp
+qwen mcp add reel-lens uvx -- --python=3.13 reel-lens-mcp
 ```
 
 This writes to `~/.qwen/settings.json` (user scope is the default). The file uses the same `mcpServers` block as [Gemini CLI](#gemini-cli). Restart Qwen Code if it was running, then check with `/mcp`.
@@ -338,7 +342,7 @@ Source: [Connect Qwen Code to tools via MCP](https://qwenlm.github.io/qwen-code-
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -351,7 +355,7 @@ Source: [Connect Qwen Code to tools via MCP](https://qwenlm.github.io/qwen-code-
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"],
+      "args": ["--python=3.13", "reel-lens-mcp"],
       "timeout": 600000
     }
   }
@@ -370,7 +374,7 @@ Settings → AI → MCP Servers → Add Server → Add Local Server, or add it t
   "context_servers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"],
+      "args": ["--python=3.13", "reel-lens-mcp"],
       "env": {}
     }
   }
@@ -390,7 +394,7 @@ Sources: [Model Context Protocol in Zed](https://zed.dev/docs/ai/mcp), [All sett
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"],
+      "args": ["--python=3.13", "reel-lens-mcp"],
       "disabled": false,
       "autoApprove": []
     }
@@ -401,7 +405,7 @@ Sources: [Model Context Protocol in Zed](https://zed.dev/docs/ai/mcp), [All sett
 **Cline CLI:**
 
 ```sh
-cline mcp add reel-lens --yes -- uvx reel-lens-mcp
+cline mcp add reel-lens --yes -- uvx --python=3.13 reel-lens-mcp
 ```
 
 If long videos time out, raise the request timeout for reel-lens in the MCP Servers view.
@@ -413,7 +417,7 @@ If long videos time out, raise the request timeout for reel-lens in the MCP Serv
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"],
+      "args": ["--python=3.13", "reel-lens-mcp"],
       "timeout": 600
     }
   }
@@ -435,6 +439,7 @@ mcpServers:
     type: stdio
     command: uvx
     args:
+      - "--python=3.13"
       - reel-lens-mcp
 ```
 
@@ -451,7 +456,7 @@ Open the Program tab in the right sidebar, then Install → Edit mcp.json. The f
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -463,12 +468,12 @@ Sources: [Use MCP servers](https://lmstudio.ai/docs/app/mcp), [MCP in LM Studio]
 
 ## Jan
 
-Settings → MCP Servers → + Add MCP Server. Transport: STDIO, command: `uvx`, argument: `reel-lens-mcp`. Switch the server on; a green dot shows it is running. Jan waits 30 seconds for a tool call by default: set Tool call timeout on the same page to 600.
+Settings → MCP Servers → + Add MCP Server. Transport: STDIO, command: `uvx`, arguments: `--python=3.13` and `reel-lens-mcp`. Switch the server on; a green dot shows it is running. Jan waits 30 seconds for a tool call by default: set Tool call timeout on the same page to 600.
 
 Jan Agent's command line can add it too (`--active` switches it on; without it the server is added switched off):
 
 ```sh
-jan cli mcp add reel-lens --command uvx --arg reel-lens-mcp --active
+jan cli mcp add reel-lens --command uvx --arg --python=3.13 --arg reel-lens-mcp --active
 ```
 
 Sources: [MCP servers in Jan](https://docs.jan.ai/desktop/integrations/mcp-servers), [Jan Agent: MCP](https://docs.jan.ai/agent/mcp), [Jan CLI reference](https://docs.jan.ai/agent/cli)
@@ -482,7 +487,7 @@ Open the Agent Skills page once, so AnythingLLM creates `plugins/anythingllm_mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -494,7 +499,7 @@ Sources: [MCP compatibility](https://docs.anythingllm.com/mcp-compatibility/over
 
 ## Goose
 
-Run `goose configure`, choose Add Extension → Command-line Extension, name it `reel-lens`, enter `uvx reel-lens-mcp` as the command and 600 as the timeout. In goose Desktop, add it under Extensions as a Standard IO extension with the same command.
+Run `goose configure`, choose Add Extension → Command-line Extension, name it `reel-lens`, enter `uvx --python=3.13 reel-lens-mcp` as the command and 600 as the timeout. In goose Desktop, add it under Extensions as a Standard IO extension with the same command.
 
 Or edit `~/.config/goose/config.yaml` (Windows: `%APPDATA%\Block\goose\config\config.yaml`):
 
@@ -505,7 +510,7 @@ extensions:
     name: reel-lens
     enabled: true
     cmd: uvx
-    args: ["reel-lens-mcp"]
+    args: ["--python=3.13", "reel-lens-mcp"]
     envs: {}
     env_keys: []
     timeout: 600
@@ -516,7 +521,7 @@ Sources: [Using extensions](https://block.github.io/goose/docs/getting-started/u
 ## OpenCode
 
 ```sh
-opencode mcp add reel-lens --global -- uvx reel-lens-mcp
+opencode mcp add reel-lens --global -- uvx --python=3.13 reel-lens-mcp
 ```
 
 Without `--global` it goes into the current project only. `opencode mcp list` shows whether it is connected. OpenCode waits 30 seconds for a server to start; to wait longer, edit `~/.config/opencode/opencode.json`:
@@ -528,7 +533,7 @@ Without `--global` it goes into the current project only. `opencode mcp list` sh
     "servers": {
       "reel-lens": {
         "type": "local",
-        "command": ["uvx", "reel-lens-mcp"],
+        "command": ["uvx", "--python=3.13", "reel-lens-mcp"],
         "timeout": { "startup": 120000 }
       }
     }
@@ -549,7 +554,7 @@ Run Kiro: Open user MCP config (JSON) from the Command Palette. That opens `~/.k
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"],
+      "args": ["--python=3.13", "reel-lens-mcp"],
       "disabled": false
     }
   }
@@ -559,7 +564,7 @@ Run Kiro: Open user MCP config (JSON) from the Command Palette. That opens `~/.k
 Kiro reconnects when you save. Kiro CLI, the successor of the Amazon Q Developer CLI, reads the same file and can add it for you:
 
 ```sh
-kiro-cli mcp add --name reel-lens --command uvx --args reel-lens-mcp --scope global
+kiro-cli mcp add --name reel-lens --command uvx --args --python=3.13 --args reel-lens-mcp --scope global
 ```
 
 Sources: [MCP configuration](https://kiro.dev/docs/mcp/configuration/), [CLI commands](https://kiro.dev/docs/reference/cli-commands)
@@ -573,7 +578,7 @@ Settings → Agents → MCP servers → + Add. Paste:
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -585,4 +590,4 @@ Source: [Model Context Protocol (MCP) in Warp](https://docs.warp.dev/agents/capa
 
 ## Your app is missing?
 
-Most other apps that can start a local MCP server take the same entry: a server named `reel-lens` with the command `uvx` and the argument `reel-lens-mcp`. If you got reel-lens running in another app, a pull request that adds it here is welcome.
+Most other apps that can start a local MCP server take the same entry: a server named `reel-lens` with the command `uvx` and the arguments `--python=3.13` and `reel-lens-mcp`. If you got reel-lens running in another app, a pull request that adds it here is welcome.

@@ -16,6 +16,8 @@ from .models import ensure_model
 
 _LANGUAGE = re.compile(r"^[a-z]{2,3}$")
 SAMPLE_RATE = 16000
+# Bound extra silence from corrupt timestamps to 20 minutes (about 77 MB of float32).
+MAX_PADDING_SAMPLES = 20 * 60 * SAMPLE_RATE
 # Whisper invents words over music. Measured with the small model in December 2026: real speech
 # had an average log probability between -0.10 and -0.18 per segment, invented text over music
 # between -0.49 and -0.67. Segments below this line are marked as unsure, never dropped.
@@ -67,7 +69,8 @@ def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
             identity.update(file.read(CACHE_SAMPLE_BYTES))
     digest = identity.hexdigest()[:16]
     model = re.sub(r"[^A-Za-z0-9._-]", "_", settings.whisper_model)
-    return settings.cache_dir / "transcripts" / f"{digest}-{model}-{language or 'auto'}.json"
+    # Earlier transcripts closed gaps in the audio timeline and may contain stale timestamps.
+    return settings.cache_dir / "transcripts" / f"timeline2-{digest}-{model}-{language or 'auto'}.json"
 
 
 def _load_cached(path: Path) -> Transcript | None:
@@ -132,6 +135,26 @@ def load_audio(media: Path):
     with av.open(str(media)) as container:
         if not container.streams.audio:
             return np.zeros(0, dtype=np.float32)
+        # Match the video clock used by frames_at. For audio-only files start at the audio origin.
+        stream = container.streams.video[0] if container.streams.video else container.streams.audio[0]
+        origin = stream.start_time * stream.time_base if stream.start_time and stream.time_base else 0
+        written = padded = 0
+
+        def append(out):
+            nonlocal written, padded
+            if out.pts is not None and out.time_base is not None:
+                position = round((out.pts * out.time_base - origin) * SAMPLE_RATE)
+                gap = position - written
+                # Millisecond container clocks can round adjacent packet times apart.
+                if gap > 2 * SAMPLE_RATE // 1000:
+                    if padded + gap > MAX_PADDING_SAMPLES:
+                        raise ValueError("Audio timestamp gaps are too large. Please re-export the recording.")
+                    chunks.append(np.zeros(gap, dtype=np.float32))
+                    written += gap
+                    padded += gap
+            chunks.append(out.to_ndarray().reshape(-1))
+            written += out.samples
+
         resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
         frames = container.decode(container.streams.audio[0])
         while True:
@@ -141,8 +164,10 @@ def load_audio(media: Path):
                 break
             except av.error.InvalidDataError:
                 continue  # skip a damaged packet like faster-whisper does
-            chunks += [out.to_ndarray().reshape(-1) for out in resampler.resample(frame)]
-        chunks += [out.to_ndarray().reshape(-1) for out in resampler.resample(None)]
+            for out in resampler.resample(frame):
+                append(out)
+        for out in resampler.resample(None):
+            append(out)
     if not chunks:
         return np.zeros(0, dtype=np.float32)
     return np.concatenate(chunks).astype(np.float32, copy=False)

@@ -22,6 +22,11 @@ def test_validate_url_accepts_and_strips():
     assert dl.validate_url("  https://www.instagram.com/reel/abc/ ") == "https://www.instagram.com/reel/abc/"
 
 
+def test_valid_ipv6_link_keeps_port_query_and_fragment():
+    url = "http://[::1]:8080/clip?q=two%20words#t=2"
+    assert dl.validate_url(url) == url
+
+
 def test_first_entry():
     single = {"id": "a"}
     assert dl.first_entry(single) is single

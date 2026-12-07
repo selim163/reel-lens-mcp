@@ -160,6 +160,26 @@ def test_invalid_options_never_download(options, message, cache_env, monkeypatch
         call("watch_video", {"url": "https://example.invalid/clip", **options})
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://[::1", "http://:8080/clip", "http://localhost:bad/clip",
+        "http://localhost:0/clip", "http://localhost:65536/clip",
+        "http://local host/clip", "http://local\nhost/clip",
+    ],
+)
+def test_malformed_link_fails_before_downloader(url, cache_env, monkeypatch):
+    from reel_lens import download
+
+    def unexpected():
+        pytest.fail("invalid link reached the downloader")
+
+    monkeypatch.setattr(download, "import_yt_dlp", unexpected)
+    with pytest.raises(ToolError, match="host and port") as error:
+        call("watch_video", {"url": url})
+    assert url not in str(error.value)
+
+
 def test_watch_video_rejects_non_http(cache_env):
     with pytest.raises(ToolError, match="Only http"):
         call("watch_video", {"url": "file:///C:/secret.mp4"})

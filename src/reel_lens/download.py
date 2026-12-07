@@ -38,11 +38,24 @@ class VideoMeta:
 
 def validate_url(url: str) -> str:
     url = (url or "").strip()
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    hint = "Check the host and port, then retry with the full HTTP or HTTPS video link."
+    try:
+        parsed = urlparse(url)
+        port = parsed.port  # urllib validates the port only when it is read
+    except ValueError as exc:
+        raise DownloadError(hint) from exc
+    if parsed.scheme not in ("http", "https"):
         raise DownloadError(
             "Only http(s) links are supported, for example https://www.instagram.com/reel/<id>/"
         )
+    # urlparse silently removes embedded tabs and line breaks, even inside the host.
+    if (
+        not parsed.hostname
+        or port == 0
+        or any(c.isspace() for c in parsed.netloc)
+        or any(c in url for c in "\r\n\t")
+    ):
+        raise DownloadError(hint)
     return url
 
 
