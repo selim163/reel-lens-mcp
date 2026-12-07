@@ -199,6 +199,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - #46: `watch_video` checks the download folder before it fetches anything and explains a missing, blocked or read-only folder (the folder, the OS error, what to do); yt-dlp's own write errors get the same advice. Measured over MCP stdio with a local test server: before, a file in place of the folder gave "Error executing tool watch_video" with no reason, and a read-only folder fetched the page twice before failing.
 - #41: see the ChatGPT desktop app entry above; a test now ties the README's setup command to the one in `docs/clients.md`.
 
+### 2026-12-07, dependency floors (#54)
+
+- Floors raised as in Decisions (`imageio-ffmpeg>=0.6`, `pydantic>=2.12` direct, `yt-dlp[default]>=2026.7.4`), hypothesis and coverage in the dev extra, coverage settings, the Tooling section. `uv.lock` only gains coverage, hypothesis and sortedcontainers; no locked version changed.
+- Measured on Linux: with the oldest allowed versions (`uv sync --resolution lowest-direct --python 3.11 --extra dev`) 548 passed, 3 skipped; the same run on the previous `main` failed 3 rotation tests. Locked versions on 3.13: 549 passed. Branch coverage 93.49 %.
+- Not tested: Windows and macOS with the oldest versions, real transcription with faster-whisper 1.1.0. Coverage is not run in CI yet, and the CI test jobs install the newest dev tools with pip rather than from the lock.
+- Next: mutmut (`>=3.10`, with its settings) after 2026-12-09; a separate change checks Intel Macs and macOS 13, where cryptography and PyAV are reported to build from source.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
