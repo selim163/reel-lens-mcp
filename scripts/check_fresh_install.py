@@ -11,9 +11,12 @@ saw this.
 This script takes the command at the top of docs/clients.md, the one every app setup builds on,
 and runs it the way a new user would: uv may only use Pythons it downloads itself into an empty
 folder (UV_PYTHON_PREFERENCE=only-managed), with an empty cache and no uv config. `--from <wheel>`
-installs this commit's code in place of the PyPI release. It lists the tools over MCP stdio and
-reports which Python uv downloaded. `--python-request` replaces the Python the command asks for,
-for platforms that need another one.
+installs this commit's code in place of the PyPI release. In that environment it loads the native
+libraries (PyAV, CTranslate2, onnxruntime) and writes a two-second clip, then starts the server,
+lists the tools and calls `watch_file` (without transcript) and `frames_at` on the clip over MCP
+stdio. It reports which Python uv downloaded. `--python-request` replaces the Python the command
+asks for, for platforms that need another one. Transcription is left out: it would download a
+Whisper model in every job (the CI job `whisper` covers it).
 
 Needs uv on PATH, the mcp package in the Python that runs this script, and internet.
 """
@@ -25,6 +28,7 @@ import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -34,6 +38,28 @@ GUIDE = ROOT / "docs" / "clients.md"
 PACKAGE = "reel-lens-mcp"
 TOOLS = ["frames_at", "watch_file", "watch_video"]
 START_TIMEOUT_S = 900  # the first start downloads Python and about 190 MB of packages
+# Runs with the Python of the installed environment: loads the native libraries and writes a
+# silent two-second clip, red then blue, to the path in argv[1].
+PREPARE = """
+import sys
+import av, ctranslate2, faster_whisper, onnxruntime
+from PIL import Image
+with av.open(sys.argv[1], mode="w") as out:
+    stream = out.add_stream("mpeg4", rate=10)
+    stream.width, stream.height = 64, 64
+    stream.pix_fmt = "yuv420p"
+    for i in range(20):
+        color = (220, 30, 30) if i < 10 else (30, 30, 220)
+        for packet in stream.encode(av.VideoFrame.from_image(Image.new("RGB", (64, 64), color))):
+            out.mux(packet)
+    for packet in stream.encode():
+        out.mux(packet)
+print(
+    f"av {av.__version__}, ctranslate2 {ctranslate2.__version__}, "
+    f"onnxruntime {onnxruntime.__version__}, faster-whisper {faster_whisper.__version__}",
+    file=sys.stderr,
+)
+"""
 
 
 def fail(message: str) -> None:
@@ -79,20 +105,41 @@ def downloaded_pythons(folder: Path) -> list[str]:
     )
 
 
-def start(command: list[str], env: dict[str, str], cwd: Path) -> list[str]:
+def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, str], cwd: Path) -> None:
+    """Install the environment, load its native libraries and write the test clip."""
+    command = [*uvx_and_options, "--from", str(wheel), "python", "-c", PREPARE, str(clip)]
+    result = subprocess.run(command, env=env, cwd=cwd, timeout=START_TIMEOUT_S, check=False)
+    if result.returncode != 0 or not clip.is_file():
+        fail(f"installing on a computer without Python failed (exit {result.returncode}, uv's message above)")
+
+
+def start(command: list[str], env: dict[str, str], cwd: Path, clip: Path) -> tuple[list[str], dict[str, object]]:
+    """Tool names, and per tool call the number of images, or the error text if it failed."""
     import anyio
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
     params = StdioServerParameters(command=command[0], args=command[1:], env=env, cwd=str(cwd))
+    calls = {
+        "watch_file": {"path": str(clip), "transcribe": False},
+        "frames_at": {"path": str(clip), "seconds": [0.5, 1.5]},
+    }
 
-    async def tools() -> list[str]:
+    async def run() -> tuple[list[str], dict[str, object]]:
         with anyio.fail_after(START_TIMEOUT_S):
             async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
                 await session.initialize()
-                return sorted(tool.name for tool in (await session.list_tools()).tools)
+                names = sorted(tool.name for tool in (await session.list_tools()).tools)
+                images: dict[str, object] = {}
+                for name, arguments in calls.items():
+                    result = await session.call_tool(name, arguments)
+                    if result.is_error:
+                        images[name] = " ".join(getattr(c, "text", c.type) for c in result.content)
+                    else:
+                        images[name] = sum(1 for c in result.content if c.type == "image")
+                return names, images
 
-    return anyio.run(tools)
+    return anyio.run(run)
 
 
 def main() -> None:
@@ -116,21 +163,30 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         home = Path(tmp)
+        env = fresh_env(home)
+        clip = home / "clip.mp4"
+        prepare([uvx, *options], wheel, clip, env, home)
+        pythons = downloaded_pythons(home / "python")
+        print(f"check_fresh_install: uv downloaded {', '.join(pythons) or 'no Python'}", file=sys.stderr)
         command = [uvx, *options, "--from", str(wheel), PACKAGE]
         try:
-            names = start(command, fresh_env(home), home)
+            names, images = start(command, env, home, clip)
         except Exception as exc:  # uv's own message is in the log above
             fail(f"`{shown}` did not start on a computer without Python: {exc!r}")
-        pythons = downloaded_pythons(home / "python")
-    print(f"check_fresh_install: uv downloaded {', '.join(pythons) or 'no Python'}", file=sys.stderr)
     if names != TOOLS:
         fail(f"the server lists {names}, expected {TOOLS}")
+    if not (isinstance(images["watch_file"], int) and images["watch_file"] >= 1 and images["frames_at"] == 2):
+        fail(f"expected frames from watch_file and 2 from frames_at, got {images}")
     requested = next((o.split("=", 1)[1] for o in options if o.startswith("--python=")), None)
     if requested and re.fullmatch(r"\d+\.\d+", requested):
         wrong = [p for p in pythons if not p.startswith(f"cpython-{requested}.")]
         if wrong or not pythons:
             fail(f"asked for Python {requested}, uv downloaded {pythons}")
-    print(f"check_fresh_install: started and lists {', '.join(TOOLS)}", file=sys.stderr)
+    print(
+        f"check_fresh_install: started, lists {', '.join(TOOLS)}; watch_file returned "
+        f"{images['watch_file']} frames, frames_at {images['frames_at']}",
+        file=sys.stderr,
+    )
 
 
 if __name__ == "__main__":
