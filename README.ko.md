@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · **한국어** · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — Claude가 동영상을 보게 하세요
+# reel-lens 🎬 — Claude와 다른 AI 어시스턴트가 동영상을 보게 하세요
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**TikTok, Instagram 릴스, YouTube 동영상, X 게시물 링크를 붙여 넣고 Claude에게 물어보세요.**
-reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하는 로컬 [MCP](https://modelcontextprotocol.io) 서버입니다:
-
-- 📝 **말하는 내용:** 타임스탬프가 포함된 전사문. 내 컴퓨터에서 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 만듭니다
-- 🖼️ **보이는 내용:** 동영상 전체에서 장면마다 한 장씩 뽑은 정지 이미지와 원하는 시점의 정지 이미지
-- 🏷️ **맥락:** 작성자, 캡션, 날짜, 조회수, 좋아요 수
-
-무료이고, API 키도 별도의 클라우드 서비스도 필요 없습니다. 다운로드, 정지 이미지 추출, 전사가 모두 내 컴퓨터에서 이루어집니다.
+**동영상 링크를 붙여 넣으세요. AI 어시스턴트가 영상을 보고 바로 작업을 시작합니다.**
+TikTok, Instagram 릴스, YouTube 동영상, 화면 녹화를 코드, 버그 리포트, 레시피, 메모로 바꿔 보세요. 무료 오픈 소스이고 API 키도 필요 없습니다. 다운로드, 정지 이미지 추출, 전사가 모두 내 컴퓨터에서 이루어집니다.
 
 > 이 문서는 영어 README의 번역입니다. 내용이 다를 경우 [영어 원문](README.md)이 우선합니다.
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 나:     이 릴스를 보고 소개된 앱을 똑같이 만들어 줘: https://www.instagram.com/reel/...
@@ -27,15 +23,37 @@ Claude: [watch_video] 이 릴스는 주간 표와 연속 기록 카운터가 있
         0:12에 습관을 추가하고, 0:27에 다크 모드를 켭니다. 앱은 다음과 같습니다: ...
 ```
 
-**나도 갖고 싶은 걸 봤다면?** 코딩 튜토리얼이나 앱 데모 링크를 붙여 넣고 Claude에게 똑같이 만들어 달라고 하거나, 레시피나 운동 계획을 정리해 달라고 하세요. Claude는 프레임을 보고 말한 내용을 읽으며, 화면에 나온 코드를 확대해서 볼 수도 있습니다. 화면을 녹화하거나 영상을 직접 내려받을 필요가 없습니다.
+## 이런 걸 할 수 있어요
 
-## 지원 사이트
+- 🛠️ **영상에 나온 걸 그대로 만들기:** 앱 데모나 코딩 튜토리얼 링크를 붙여 넣고 *"이걸 보고 똑같은 앱을 만들어 줘."* 라고 하세요. Claude는 화면에서 무슨 일이 일어나는지 보고, 코드를 확대해서 볼 수도 있습니다.
+- 🐞 **화면 녹화를 버그 리포트로 만들기:** 타임스탬프가 붙은 재현 단계와 모든 오류 메시지를 원문 그대로.
+- 🍳 **릴스에서 쓸모 있는 부분만 뽑기:** 분량이 적힌 레시피, 운동 계획, 요약, 번역, 팩트 체크.
+
+reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하는 로컬 [MCP](https://modelcontextprotocol.io) 서버입니다:
+
+- 📝 **말하는 내용:** 타임스탬프가 포함된 전사문. 내 컴퓨터에서 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 만듭니다
+- 🖼️ **보이는 내용:** 동영상 전체에서 장면마다 한 장씩 뽑은 정지 이미지와 원하는 시점의 정지 이미지
+- 🏷️ **맥락:** 작성자, 캡션, 날짜, 조회수, 좋아요 수
+
+## 명령어 하나로 설치
+
+컴퓨터에 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 있으면 이 명령어로 reel-lens를 Claude Code에 추가할 수 있습니다:
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)). ChatGPT 데스크톱 앱, Cursor, VS Code 등 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
+
+## 지원 앱과 사이트
 
 **테스트 완료** (Windows 11, 2026년 12월): TikTok, Instagram 릴스, YouTube, X. 각각 다운로드, 정지 이미지, 전사문을 확인했습니다.
 
 **yt-dlp를 통해 지원, 직접 테스트하지 않음:** Facebook, Reddit, Vimeo, Twitch 클립, Bilibili, 그리고 [yt-dlp가 지원하는 다른 모든 사이트](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). 일부 게시물은 로그인해야 볼 수 있습니다(테스트에서는 Reddit 동영상이 그랬습니다). [문제 해결](#문제-해결)을 참고하세요.
 
 로컬 동영상 파일도 사용할 수 있습니다(mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+**AI 앱:** Claude Code와 Claude Desktop(Windows 11)에서 테스트했습니다. 로컬 MCP 서버를 실행할 수 있는 앱이라면 어디서든 reel-lens를 쓸 수 있습니다. [설정 가이드](docs/clients.md)(영어)는 ChatGPT 데스크톱 앱(Codex), Cursor, VS Code의 GitHub Copilot, Gemini CLI, Windsurf, Zed, LM Studio 등 약 20개 앱을 다룹니다. 이 앱들은 각 제조사의 공식 문서에 따라 설정했으며 아직 직접 테스트하지는 않았습니다.
 
 ## 빠른 시작
 

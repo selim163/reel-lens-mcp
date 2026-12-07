@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **বাংলা** · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · [Filipino](README.fil.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — Claude-কে ভিডিও দেখান
+# reel-lens 🎬 — Claude ও অন্যান্য AI সহকারীকে ভিডিও দেখান
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**TikTok, Instagram Reel, YouTube ভিডিও বা X পোস্টের লিংক পেস্ট করে Claude-কে সেটি নিয়ে প্রশ্ন করুন।**
-reel-lens একটি স্থানীয় [MCP](https://modelcontextprotocol.io) সার্ভার। ভিডিও বুঝতে Claude-এর যা দরকার, তা এই সার্ভার সরবরাহ করে।
-
-- 📝 **কী বলা হয়েছে:** সময়চিহ্নসহ কথার প্রতিলিপি, যা আপনার কম্পিউটারে [faster-whisper](https://github.com/SYSTRAN/faster-whisper) দিয়ে তৈরি হয়
-- 🖼️ **কী দেখা যাচ্ছে:** পুরো ভিডিওর প্রতিটি দৃশ্য থেকে একটি করে স্থিরচিত্র এবং আপনার চাওয়া যেকোনো মুহূর্তের ছবি
-- 🏷️ **প্রাসঙ্গিক তথ্য:** নির্মাতা, পোস্টের ক্যাপশন, তারিখ, ভিউ ও লাইকের সংখ্যা
-
-ব্যবহার বিনামূল্যে। কোনো API কী বা বাড়তি ক্লাউড সেবার প্রয়োজন নেই। ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরি হয় আপনার নিজের কম্পিউটারেই।
+**ভিডিওর লিংক পেস্ট করুন। আপনার AI সহকারী সেটি দেখে কাজে লেগে যাবে।**
+TikTok, Instagram Reel, YouTube ভিডিও আর স্ক্রিন রেকর্ডিংকে কোড, বাগ রিপোর্ট, রেসিপি ও নোটে পরিণত করুন। বিনামূল্যে ও ওপেন সোর্স, কোনো API কী লাগে না: ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরি হয় আপনার নিজের কম্পিউটারেই।
 
 > এটি ইংরেজি README-এর অনুবাদ। কোনো অমিল থাকলে [ইংরেজি সংস্করণ](README.md) অনুসরণ করুন।
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -27,15 +23,39 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
         At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
 
-**কিছু দেখে নিজেও তেমন কিছু বানাতে চান?** কোডিং টিউটোরিয়াল বা অ্যাপের ডেমোর লিংক পেস্ট করে Claude-কে একই জিনিস বানাতে বলুন। চাইলে রান্নার রেসিপি বা ব্যায়ামের পরিকল্পনাও লিখে নিতে পারেন। Claude ছবিগুলো দেখে, কথার প্রতিলিপি পড়ে এবং পর্দায় দেখানো কোড বড় করে দেখতে পারে। আপনাকে স্ক্রিন রেকর্ড করতে বা নিজে ভিডিও ডাউনলোড করতে হবে না।
+## এটি দিয়ে যা করতে পারেন
 
-## যেসব সাইট সমর্থিত
+- 🛠️ **ভিডিওতে যা দেখানো হয়েছে, তা বানিয়ে নিন:** কোনো অ্যাপের ডেমো বা কোডিং টিউটোরিয়ালের লিংক পেস্ট করে বলুন *"এটা দেখে আমাকে হুবহু একই অ্যাপ বানিয়ে দাও।"* স্ক্রিনে কী ঘটছে Claude তা দেখে এবং কোড বড় করে দেখতে পারে।
+- 🐞 **স্ক্রিন রেকর্ডিং থেকে বাগ রিপোর্ট তৈরি করুন:** সময়সহ সমস্যা আবার ঘটানোর ধাপ আর প্রতিটি ত্রুটির বার্তা হুবহু।
+- 🍳 **রিল থেকে কাজের অংশটুকু বের করুন:** পরিমাণসহ রেসিপি, ব্যায়ামের পরিকল্পনা, সারাংশ, অনুবাদ বা তথ্য যাচাই।
+
+reel-lens একটি স্থানীয় [MCP](https://modelcontextprotocol.io) সার্ভার। ভিডিও বুঝতে Claude-এর যা দরকার, তা এই সার্ভার সরবরাহ করে।
+
+- 📝 **কী বলা হয়েছে:** সময়চিহ্নসহ কথার প্রতিলিপি, যা আপনার কম্পিউটারে [faster-whisper](https://github.com/SYSTRAN/faster-whisper) দিয়ে তৈরি হয়
+- 🖼️ **কী দেখা যাচ্ছে:** পুরো ভিডিওর প্রতিটি দৃশ্য থেকে একটি করে স্থিরচিত্র এবং আপনার চাওয়া যেকোনো মুহূর্তের ছবি
+- 🏷️ **প্রাসঙ্গিক তথ্য:** নির্মাতা, পোস্টের ক্যাপশন, তারিখ, ভিউ ও লাইকের সংখ্যা
+
+## একটি কমান্ডেই ইনস্টল
+
+আপনার কম্পিউটারে [uv](https://docs.astral.sh/uv/getting-started/installation/) থাকলে এই কমান্ড reel-lens-কে Claude Code-এ যোগ করে:
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop (এর জন্যও uv লাগবে): [এক্সটেনশন](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ডাউনলোড করে তাতে ডাবল-ক্লিক করুন ([বিস্তারিত](#quick-start))। ChatGPT ডেস্কটপ অ্যাপ, Cursor, VS Code ও অন্যান্য অ্যাপের জন্য [সেটআপ নির্দেশিকা](docs/clients.md) (ইংরেজিতে) অনুসরণ করুন।
+
+## যেগুলোর সঙ্গে কাজ করে
 
 **পরীক্ষা করা হয়েছে** (Windows 11, ডিসেম্বর 2026) TikTok, Instagram Reels, YouTube ও X-এ। প্রতিটি সাইটেই ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরির সুবিধা পরীক্ষা করেছি।
 
 **yt-dlp সমর্থন করে, তবে আমরা পরীক্ষা করিনি:** Facebook, Reddit, Vimeo, Twitch ক্লিপ, Bilibili এবং [yt-dlp সমর্থিত অন্য সব সাইট](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)। কিছু পোস্ট দেখতে লগইন করতে হয়। আমাদের পরীক্ষায় Reddit-এর একটি ভিডিওতে এমনটি হয়েছিল। দেখুন [সমস্যার সমাধান](#troubleshooting)।
 
 কম্পিউটারে রাখা ভিডিও ফাইলও ব্যবহার করা যায় (mp4, mov, m4v, mkv, webm, avi, 3gp)।
+
+**AI অ্যাপ:** Claude Code ও Claude Desktop-এ (Windows 11) পরীক্ষিত। স্থানীয় MCP সার্ভার চালু করতে পারে এমন যেকোনো অ্যাপ reel-lens ব্যবহার করতে পারে। [সেটআপ নির্দেশিকায়](docs/clients.md) (ইংরেজিতে) এমন প্রায় ২০টি অ্যাপের কথা আছে, যেমন ChatGPT ডেস্কটপ অ্যাপ (Codex), Cursor, VS Code-এ GitHub Copilot, Gemini CLI, Windsurf, Zed ও LM Studio। এগুলো আমরা নির্মাতাদের অফিসিয়াল ডকুমেন্টেশন অনুযায়ী সেট আপ করেছি, নিজেরা এখনো পরীক্ষা করিনি।
+
+<a name="quick-start"></a>
 
 ## দ্রুত শুরু করুন
 

@@ -2,7 +2,7 @@
 
 🌐 [English](README.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [हिन्दी](README.hi.md) · [العربية](README.ar.md) · [Português](README.pt-BR.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [বাংলা](README.bn.md) · [Bahasa Indonesia](README.id.md) · [اردو](README.ur.md) · [Tiếng Việt](README.vi.md) · **Filipino** · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Polski](README.pl.md) · [Italiano](README.it.md)
 
-# reel-lens 🎬 — ipanood kay Claude ang mga video
+# reel-lens 🎬 — ipanood kay Claude at sa iba pang AI assistant ang mga video
 
 [![CI](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/selim163/reel-lens-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -10,16 +10,12 @@
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-black)
 
-**I-paste ang link ng TikTok, Instagram Reel, video sa YouTube o post sa X at tanungin si Claude tungkol dito.**
-Ang reel-lens ay isang lokal na [MCP](https://modelcontextprotocol.io) server na nagbibigay kay Claude ng kailangan niya para maunawaan ang video.
-
-- 📝 **Ang sinasabi:** transkripsiyong may mga timestamp, na ginagawa sa computer mo gamit ang [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
-- 🖼️ **Ang ipinapakita:** tig-isang frame mula sa bawat eksena sa buong video, pati mga frame sa anumang oras na hilingin mo
-- 🏷️ **Ang konteksto:** gumawa ng video, caption, petsa, bilang ng mga panonood at like
-
-Libre ito at walang kailangang API key o karagdagang serbisyo sa cloud. Sa computer mo ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon.
+**I-paste ang link ng video. Panonoorin ito ng AI assistant mo at sisimulan ang trabaho.**
+Gawing code, bug report, resipe at notes ang mga TikTok, Instagram Reel, video sa YouTube at screen recording. Libre at open source, walang kailangang API key: sa sarili mong computer ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon.
 
 > Salin ito ng README sa Ingles. Kung may pagkakaiba, sundin ang [bersiyon sa Ingles](README.md).
+
+<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -27,15 +23,39 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
         At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
 
-**May nakita ka bang gusto mo ring gawin?** I-paste ang link ng tutorial sa pagko-code o demo ng app at ipagawa kay Claude ang katulad nito. Puwede mo ring ipasulat ang isang resipe o plano sa pag-eehersisyo. Nakikita ni Claude ang mga frame, nababasa niya ang sinabi at kaya niyang palakihin ang code sa screen. Hindi mo kailangang i-record ang screen o ikaw mismo ang mag-download ng video.
+## Ano ang magagawa mo rito
 
-## Mga suportadong site
+- 🛠️ **Gawin ang ipinapakita ng video:** i-paste ang demo ng app o tutorial sa pagko-code at sabihing *"Panoorin mo ito at gawan mo ako ng kaparehong app."* Nakikita ni Claude ang nangyayari sa screen at kaya niyang palakihin ang code.
+- 🐞 **Gawing bug report ang screen recording:** mga hakbang para maulit ang problema, may mga timestamp, at bawat error message nang eksakto.
+- 🍳 **Kunin ang kapaki-pakinabang na bahagi ng isang reel:** resipe na may sukat, plano sa pag-eehersisyo, buod, salin o pagsusuri kung totoo ang sinasabi.
+
+Ang reel-lens ay isang lokal na [MCP](https://modelcontextprotocol.io) server na nagbibigay kay Claude ng kailangan niya para maunawaan ang video.
+
+- 📝 **Ang sinasabi:** transkripsiyong may mga timestamp, na ginagawa sa computer mo gamit ang [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- 🖼️ **Ang ipinapakita:** tig-isang frame mula sa bawat eksena sa buong video, pati mga frame sa anumang oras na hilingin mo
+- 🏷️ **Ang konteksto:** gumawa ng video, caption, petsa, bilang ng mga panonood at like
+
+## I-install gamit ang isang command
+
+Kapag may [uv](https://docs.astral.sh/uv/getting-started/installation/) na sa computer mo, idinadagdag ng command na ito ang reel-lens sa Claude Code:
+
+```bash
+claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+```
+
+Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito ([detalye](#quick-start)). Para sa ChatGPT desktop app, Cursor, VS Code at iba pang app, sundin ang [gabay sa pag-set up](docs/clients.md) (nasa Ingles).
+
+## Gumagana sa
 
 **Nasubukan na** sa Windows 11 noong Disyembre 2026 ang TikTok, Instagram Reels, YouTube at X. Sinubukan namin sa bawat isa ang pag-download, pagkuha ng mga frame at paggawa ng transkripsiyon.
 
 **Suportado ng yt-dlp pero hindi pa namin nasusubukan:** Facebook, Reddit, Vimeo, mga clip sa Twitch, Bilibili at [lahat ng iba pang site na suportado ng yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). May mga post na makikita lang kapag naka-log in ka, gaya ng isang video sa Reddit na sinubukan namin. Tingnan ang [Paglutas ng mga problema](#troubleshooting).
 
 Puwede rin ang mga video file sa computer mo (mp4, mov, m4v, mkv, webm, avi, 3gp).
+
+**Mga AI app:** nasubukan sa Claude Code at Claude Desktop (Windows 11). Magagamit ang reel-lens ng anumang app na kayang magpatakbo ng lokal na MCP server. Saklaw ng [gabay sa pag-set up](docs/clients.md) (nasa Ingles) ang mga 20 sa mga ito, kabilang ang ChatGPT desktop app (Codex), Cursor, GitHub Copilot sa VS Code, Gemini CLI, Windsurf, Zed at LM Studio. Inayos namin ang mga ito ayon sa opisyal na dokumentasyon ng gumawa at hindi pa namin mismo nasusubukan.
+
+<a name="quick-start"></a>
 
 ## Pagsisimula
 
