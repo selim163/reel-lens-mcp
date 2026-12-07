@@ -57,7 +57,7 @@ def test_every_readme_starts_reel_lens_with_the_pinned_python():
     the inline commands in prose, which test_docs leaves to the translators."""
     for readme in sorted(ROOT.glob("README*.md")):
         text = readme.read_text(encoding="utf-8")
-        starts = re.findall(r"uvx((?: --?[\w=.-]+)*) reel-lens-mcp\b", text)
+        starts = re.findall(r"uvx((?: --[^\s`]+)*) reel-lens-mcp\b", text)
         # Claude Code twice, the install prompt, ChatGPT, --refresh and the troubleshooting entry
         assert len(starts) == 6, readme.name
         assert all(options.split()[:1] == [f"--python={PYTHON}"] for options in starts), readme.name
