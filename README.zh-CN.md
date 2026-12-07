@@ -45,7 +45,15 @@ reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。ChatGPT 桌面应用、Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
+Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。
+
+ChatGPT 桌面应用（同样需要 uv）：运行下面的命令，然后重启应用，在 Plugins → Personal 中用加号按钮添加 reel-lens：
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+之后，reel-lens 可以在 Codex 对话和在你电脑上运行的 Work 对话中使用（[详情（英文）](docs/clients.md#chatgpt-desktop-app-and-codex)）。Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
 
 ## 支持的应用和网站
 
@@ -202,12 +210,11 @@ Work step by step and tell me in plain words what you are doing:
 
 下载、截取画面和生成文字稿都在你的电脑上完成。你的 AI 客户端会收到画面、文字稿和元数据，并像聊天中的其他内容一样把它们发送给它的 AI 服务商。下载的视频默认在 24 小时后删除；文字稿会被缓存，因此后续提问可以立即回答。
 
-说明文字和视频里说的话来自其他人。reel-lens 会把它们标记为不可信内容，并要求 AI 转述其中隐藏的指令而不是执行它们。这能降低提示词注入的风险，但无法完全排除。
-
 ## 隐私与限制
 
 - **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频和一次性下载 Whisper 模型之外，reel-lens 不会向任何地方发送数据。
 - **会发给你的 AI 服务商的：** 你的 AI 客户端会把画面、文字稿、元数据和本地文件路径交给它的模型，就像聊天中的其他内容一样。不要用 reel-lens 处理你不愿在聊天中分享的录像。
+- **不可信内容：** 说明文字、视频里说的话以及画面中出现的文字都可能来自其他人。reel-lens 会把它们标记为不可信内容，并要求 AI 转述其中的内容，但不要执行其中的指令。这能降低提示词注入的风险，但无法完全排除。
 - **留在磁盘上的：** 下载的视频在 24 小时后删除（`REEL_LENS_KEEP_HOURS`）。文字稿和 Whisper 模型会一直保存在缓存文件夹中，直到你删除它。
 - **限制：** 默认只处理 20 分钟、500 MB 以内的视频。静态画面选在画面发生变化的地方，几乎相同的瞬间会被省略（默认每个视频最多 4 到 12 张；如果想要等间隔的画面，直接说一声即可）。短暂的瞬间仍可能漏掉；可以用 `frames_at` 指定时刻查看。文字稿可能有错，尤其是在有音乐的时候。
 - **登录：** 有些帖子需要登录才能查看。如果你进行设置，reel-lens 可以使用你自己浏览器里的登录状态（见[配置](#配置)），但它绝不会绕过登录或付费墙。

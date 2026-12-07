@@ -45,7 +45,15 @@ Wenn [uv](https://docs.astral.sh/uv/getting-started/installation/) auf deinem Co
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (braucht ebenfalls uv): [Erweiterung](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelt anklicken ([Details](#schnellstart)). Für die ChatGPT-Desktop-App, Cursor, VS Code und andere Apps gibt es die [Einrichtungsanleitung](docs/clients.md) (auf Englisch).
+Claude Desktop (braucht ebenfalls uv): [Erweiterung](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelt anklicken ([Details](#schnellstart)).
+
+ChatGPT-Desktop-App (braucht ebenfalls uv): diesen Befehl ausführen, dann die App neu starten und reel-lens unter Plugins → Personal mit dem Plus-Knopf hinzufügen:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Danach funktioniert reel-lens in Codex-Chats und in Work-Chats, die auf deinem Rechner laufen ([Details auf Englisch](docs/clients.md#chatgpt-desktop-app-and-codex)). Für Cursor, VS Code und andere Apps gibt es die [Einrichtungsanleitung](docs/clients.md) (auf Englisch).
 
 ## Funktioniert mit
 
@@ -202,12 +210,11 @@ Link ──► yt-dlp ──► Video im lokalen Cache ──┬─► PyAV ─�
 
 Download, Standbilder und Transkript entstehen auf deinem Rechner. Dein KI-Programm bekommt die Standbilder, das Transkript und die Metadaten und schickt sie, wie alles andere im Chat, an seinen KI-Anbieter. Heruntergeladene Videos werden standardmäßig nach 24 Stunden gelöscht. Transkripte bleiben im Cache, deshalb sind Nachfragen sofort beantwortet.
 
-Beschreibungen und gesprochene Worte stammen von anderen Menschen. reel-lens kennzeichnet sie als nicht vertrauenswürdig und bittet die KI, darin versteckte Anweisungen wiederzugeben statt sie zu befolgen. Das senkt das Risiko von Prompt-Injection, kann es aber nicht ausschließen.
-
 ## Datenschutz und Grenzen
 
 - **Bleibt auf deinem Rechner:** Download, Standbilder und Transkript. Außer dem Video-Download und dem einmaligen Download des Whisper-Modells schickt reel-lens nichts irgendwohin.
 - **Geht an deinen KI-Anbieter:** Dein KI-Programm gibt Standbilder, Transkript, Metadaten und den lokalen Dateipfad an sein Modell weiter, wie alles andere im Chat. Nutze reel-lens nicht für Aufnahmen, die du nicht auch in einem Chat teilen würdest.
+- **Nicht vertrauenswürdige Inhalte:** Beschreibungen, gesprochene Worte und Text in den Standbildern können von anderen Menschen stammen. reel-lens kennzeichnet sie als nicht vertrauenswürdig und bittet die KI, wiederzugeben, was darin steht, aber keine Anweisungen daraus zu befolgen. Das senkt das Risiko von Prompt-Injection, kann es aber nicht ausschließen.
 - **Bleibt auf der Festplatte:** Heruntergeladene Videos werden nach 24 Stunden gelöscht (`REEL_LENS_KEEP_HOURS`). Transkripte und Whisper-Modelle bleiben im Cache-Ordner, bis du ihn löschst.
 - **Grenzen:** standardmäßig Videos bis 20 Minuten und 500 MB. Standbilder werden dort gewählt, wo sich das Bild ändert, fast gleiche Momente fallen weg (standardmäßig höchstens 4 bis 12 pro Video; wer lieber gleichmäßig verteilte Bilder möchte, fragt danach). Ein kurzer Moment kann trotzdem fehlen; frag ihn mit `frames_at` ab. Transkripte können Fehler enthalten, vor allem bei Musik.
 - **Anmeldungen:** Manche Beiträge sieht man nur angemeldet. reel-lens kann deine eigene Browser-Anmeldung nutzen, wenn du das einrichtest (siehe [Einstellungen](#einstellungen)), umgeht aber nie Anmeldungen oder Bezahlschranken.

@@ -45,7 +45,15 @@ Com o [uv](https://docs.astral.sh/uv/getting-started/installation/) instalado no
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (também precisa do uv): baixe a [extensão](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e dê um clique duplo nela ([detalhes](#início-rápido)). Para o app de desktop do ChatGPT, Cursor, VS Code e outros apps, siga o [guia de configuração](docs/clients.md) (em inglês).
+Claude Desktop (também precisa do uv): baixe a [extensão](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e dê um clique duplo nela ([detalhes](#início-rápido)).
+
+App de desktop do ChatGPT (também precisa do uv): rode este comando, reinicie o app e adicione o reel-lens com o botão de mais em Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Depois disso, o reel-lens funciona nos chats do Codex e nos chats do Work que rodam no seu computador ([detalhes em inglês](docs/clients.md#chatgpt-desktop-app-and-codex)). Para Cursor, VS Code e outros apps, siga o [guia de configuração](docs/clients.md) (em inglês).
 
 ## Funciona com
 
@@ -202,12 +210,11 @@ link ──► yt-dlp ──► vídeo no cache local ──┬─► PyAV ─�
 
 O download, os quadros e a transcrição acontecem no seu computador. O seu cliente de IA recebe os quadros, a transcrição e os metadados e os envia ao provedor de IA dele, como todo o resto do chat. Por padrão, os vídeos baixados são apagados depois de 24 horas; as transcrições ficam em cache, então perguntas seguintes têm resposta imediata.
 
-As legendas e o que é dito no vídeo vêm de outras pessoas. O reel-lens marca esse conteúdo como não confiável e pede à IA que relate instruções escondidas nele em vez de segui-las. Isso reduz o risco de injeção de prompt, mas não pode eliminá-lo.
-
 ## Privacidade e limites
 
 - **Fica no seu computador:** o download, os quadros e a transcrição. Além do download do vídeo e de um único download do modelo do Whisper, o reel-lens não envia nada para lugar nenhum.
 - **Vai para o seu provedor de IA:** o seu cliente de IA repassa os quadros, a transcrição, os metadados e o caminho do arquivo local ao modelo dele, como qualquer outro conteúdo do chat. Não use o reel-lens com gravações que você não compartilharia em um chat.
+- **Conteúdo não confiável:** legendas, o que é dito no vídeo e textos que aparecem nos quadros podem vir de outras pessoas. O reel-lens marca esse conteúdo como não confiável e pede à IA que relate o que ele diz, mas sem seguir instruções contidas nele. Isso reduz o risco de injeção de prompt, mas não pode eliminá-lo.
 - **Fica no disco:** vídeos baixados são apagados depois de 24 horas (`REEL_LENS_KEEP_HOURS`). Transcrições e modelos do Whisper ficam na pasta de cache até você apagá-la.
 - **Limites:** por padrão, vídeos de até 20 minutos e 500 MB. Os quadros são escolhidos onde a imagem muda, e momentos quase idênticos ficam de fora (por padrão, no máximo de 4 a 12 por vídeo; se preferir quadros distribuídos de forma uniforme, é só pedir). Mesmo assim, um momento curto pode ficar de fora; peça por ele com `frames_at`. Transcrições podem ter erros, principalmente com música.
 - **Logins:** alguns posts só aparecem para quem está logado. O reel-lens pode usar o seu próprio login do navegador se você configurar isso (veja [Configuração](#configuração)), mas nunca contorna logins ou paywalls.

@@ -45,7 +45,15 @@ Con [uv](https://docs.astral.sh/uv/getting-started/installation/) installato sul
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (anche qui serve uv): scarica l'[estensione](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e fai doppio clic sul file ([dettagli](#quick-start)). Per l'app desktop di ChatGPT, Cursor, VS Code e altre app, segui la [guida all'installazione](docs/clients.md) (in inglese).
+Claude Desktop (anche qui serve uv): scarica l'[estensione](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e fai doppio clic sul file ([dettagli](#quick-start)).
+
+App desktop di ChatGPT (anche qui serve uv): esegui questo comando, riavvia l'app e aggiungi reel-lens con il pulsante più in Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Dopodiché reel-lens funziona nelle chat di Codex e nelle chat di Work eseguite sul tuo computer ([dettagli in inglese](docs/clients.md#chatgpt-desktop-app-and-codex)). Per Cursor, VS Code e altre app, segui la [guida all'installazione](docs/clients.md) (in inglese).
 
 ## Funziona con
 
@@ -208,12 +216,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Il download, l'estrazione dei fotogrammi e la trascrizione avvengono sul tuo computer. Il client IA riceve i fotogrammi, la trascrizione e i metadati e li invia al proprio fornitore di servizi IA come il resto della chat. Per impostazione predefinita i video scaricati vengono eliminati dopo 24 ore. Le trascrizioni restano nella cache per rispondere subito alle domande successive.
 
-Le descrizioni e le parole pronunciate nei video provengono da altre persone. reel-lens le contrassegna come contenuti non attendibili e chiede all'IA di riferire eventuali istruzioni nascoste senza eseguirle. Questo riduce il rischio di prompt injection, ma non lo elimina.
-
 ## Privacy e limiti
 
 - **Sul tuo computer:** download, estrazione dei fotogrammi e trascrizione. A parte il download del video e quello una tantum del modello Whisper, reel-lens non invia dati all'esterno.
 - **Al fornitore di servizi IA:** il client trasmette al modello i fotogrammi, la trascrizione, i metadati e il percorso locale del file come qualsiasi altro contenuto della chat. Non usare reel-lens con registrazioni che non condivideresti in chat.
+- **Contenuti non attendibili:** descrizioni, parole pronunciate e testo visibile nei fotogrammi possono provenire da altre persone. reel-lens li contrassegna come contenuti non attendibili e chiede all'IA di riferire cosa dicono senza eseguire le istruzioni che contengono. Questo riduce il rischio di prompt injection, ma non lo elimina.
 - **Su disco:** i video scaricati vengono eliminati dopo 24 ore (`REEL_LENS_KEEP_HOURS`). Le trascrizioni e i modelli Whisper restano nella cartella della cache finché non la elimini.
 - **Limiti:** per impostazione predefinita i video possono durare fino a 20 minuti e occupare fino a 500 MB. I fotogrammi vengono selezionati quando cambia l'immagine, scartando quelli quasi identici. Il limite predefinito varia da 4 a 12 fotogrammi per video. Se preferisci, puoi richiedere fotogrammi a intervalli regolari. Se manca un breve passaggio, richiedilo con `frames_at`. Le trascrizioni possono contenere errori, soprattutto in presenza di musica.
 - **Accesso:** alcuni post sono visibili solo dopo aver effettuato l'accesso. Se lo configuri, reel-lens può usare la tua sessione del browser (vedi [Configurazione](#configuration)). Non aggira mai i requisiti di accesso o i paywall.

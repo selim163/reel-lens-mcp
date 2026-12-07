@@ -1,5 +1,6 @@
 import functools
 import http.server
+import os
 import shutil
 import sys
 import threading
@@ -54,6 +55,21 @@ def test_explain_download_error_adds_hints():
     assert login.startswith("[Instagram]")
     assert "REEL_LENS_COOKIES_FROM_BROWSER" in login
     assert "watch_file" in dl.explain_download_error("ERROR: Unsupported URL: https://example.com")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "ERROR: unable to open for writing: [Errno 13] Permission denied: 'videos/Generic-reel.mp4.part'",
+        "ERROR: unable to write data: [Errno 28] No space left on device",
+        "ERROR: Unable to create directory: [Errno 30] Read-only file system: 'videos'",
+    ],
+)
+def test_write_failures_point_to_the_download_folder(message):
+    explained = dl.explain_download_error(message)
+    assert explained.startswith(message.removeprefix("ERROR: "))
+    assert "REEL_LENS_CACHE" in explained
+    assert "watch_file" in explained
 
 
 def test_options_keep_stdout_clean_and_pass_cookies(tmp_path, capsys):
@@ -173,6 +189,66 @@ def test_download_enforces_duration_limit(local_site, tmp_path, monkeypatch):
     monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", long_video)
     with pytest.raises(dl.DownloadError, match="limit is 20 minutes"):
         dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path))
+
+
+def _no_fetch(monkeypatch):
+    import yt_dlp
+
+    def fetch(*_args, **_kwargs):
+        pytest.fail("the download folder must be checked before anything is fetched")
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", fetch)
+
+
+@pytest.mark.parametrize("blocked", ["videos", "cache"])
+def test_unusable_download_folder_is_explained_before_fetching(tmp_path, monkeypatch, blocked):
+    """Regression: a download folder that could not be created gave a bare OS error with no way out."""
+    _no_fetch(monkeypatch)
+    cache = tmp_path / "cache"
+    if blocked == "videos":
+        cache.mkdir()
+    (cache / "videos" if blocked == "videos" else cache).write_text("not a folder", encoding="utf-8")
+
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download("https://example.invalid/reel.mp4", Settings(cache_dir=cache))
+
+    message = str(err.value)
+    assert str(cache / "videos") in message
+    assert "REEL_LENS_CACHE" in message
+    assert "watch_file" in message
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="folder permissions are ACLs on Windows")
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root may write to read-only folders")
+def test_read_only_download_folder_is_explained_before_fetching(tmp_path, monkeypatch):
+    """Regression: a download folder without write permission failed only after fetching the page,
+    with yt-dlp's bare "unable to open for writing"."""
+    _no_fetch(monkeypatch)
+    videos = tmp_path / "cache" / "videos"
+    videos.mkdir(parents=True)
+    videos.chmod(0o555)
+    try:
+        with pytest.raises(dl.DownloadError) as err:
+            dl.download("https://example.invalid/reel.mp4", Settings(cache_dir=tmp_path / "cache"))
+    finally:
+        videos.chmod(0o755)
+
+    message = str(err.value)
+    assert str(videos) in message
+    assert "REEL_LENS_CACHE" in message
+
+
+def test_failed_cleanup_does_not_block_a_download(tmp_path, monkeypatch, capsys):
+    def unreadable(_settings):
+        raise PermissionError("cannot list the folder")
+
+    monkeypatch.setattr(dl, "cleanup_videos", unreadable)
+    settings = Settings(cache_dir=tmp_path / "cache")
+
+    assert dl.prepare_download_folder(settings) == settings.cache_dir / "videos"
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "cache cleanup skipped: cannot list the folder" in captured.err
 
 
 def test_stdout_untouched_during_download(local_site, tmp_path, capfd):

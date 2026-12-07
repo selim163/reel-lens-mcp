@@ -45,7 +45,15 @@ Als [uv](https://docs.astral.sh/uv/getting-started/installation/) op je computer
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (heeft ook uv nodig): download de [extensie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik erop ([details](#quick-start)). Voor de ChatGPT-desktopapp, Cursor, VS Code en andere apps volg je de [installatiegids](docs/clients.md) (in het Engels).
+Claude Desktop (heeft ook uv nodig): download de [extensie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik erop ([details](#quick-start)).
+
+ChatGPT-desktopapp (heeft ook uv nodig): voer dit commando uit, start de app opnieuw en voeg reel-lens toe met de plusknop onder Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Daarna werkt reel-lens in Codex-chats en in Work-chats die op je computer draaien ([details in het Engels](docs/clients.md#chatgpt-desktop-app-and-codex)). Voor Cursor, VS Code en andere apps volg je de [installatiegids](docs/clients.md) (in het Engels).
 
 ## Werkt met
 
@@ -208,12 +216,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Downloaden, beelden selecteren en transcriberen gebeuren op je computer. Je AI-client ontvangt de beelden, het transcript en de metadata en stuurt ze net als de rest van de chat door naar de AI-aanbieder. Gedownloade video's worden standaard na 24 uur verwijderd. Transcripten blijven in de cache zodat je meteen antwoord krijgt op vervolgvragen.
 
-Bijschriften en gesproken tekst komen van anderen. reel-lens geeft aan dat deze inhoud mogelijk onbetrouwbaar is en vraagt de AI om verborgen instructies te melden zonder ze uit te voeren. Dit verkleint het risico op promptinjectie, maar sluit het niet uit.
-
 ## Privacy en beperkingen
 
 - **Op je computer:** downloaden, beelden selecteren en transcriberen. Behalve voor het downloaden van de video en het eenmalig ophalen van het Whisper-model verstuurt reel-lens geen gegevens.
 - **Naar je AI-aanbieder:** je AI-client geeft de beelden, het transcript, de metadata en het lokale bestandspad net als de rest van je chat door aan het model. Gebruik reel-lens alleen voor opnamen die je ook in een chat zou delen.
+- **Onbetrouwbare inhoud:** bijschriften, gesproken tekst en tekst in de beelden kunnen van anderen komen. reel-lens markeert ze als onbetrouwbaar en vraagt de AI te melden wat erin staat, maar geen instructies erin uit te voeren. Dit verkleint het risico op promptinjectie, maar sluit het niet uit.
 - **Op schijf:** gedownloade video's worden na 24 uur verwijderd (`REEL_LENS_KEEP_HOURS`). Transcripten en Whisper-modellen blijven in de cachemap staan totdat je die verwijdert.
 - **Grenzen:** standaard maximaal 20 minuten en 500 MB per video. reel-lens selecteert beelden wanneer er iets verandert en slaat vrijwel identieke beelden over. Het standaardmaximum ligt tussen 4 en 12 beelden per video. Je kunt ook om beelden met gelijke tussenpozen vragen. Een kort moment kan ontbreken. Vraag dat dan op met `frames_at`. Transcripten kunnen fouten bevatten, vooral bij muziek.
 - **Inloggen:** sommige berichten zijn alleen zichtbaar als je bent ingelogd. Als je dat instelt, kan reel-lens je eigen browsersessie gebruiken (zie [Configuratie](#configuration)). Het omzeilt nooit een inlogvereiste of betaalmuur.

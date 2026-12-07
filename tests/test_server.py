@@ -99,12 +99,51 @@ def test_frame_and_language_limits(clip, cache_env):
 
 
 def test_frames_at_clamps_to_duration(clip, cache_env):
+    duration = srv.probe(clip).duration
     result = call("frames_at", {"path": str(clip), "seconds": [1, 99]})
     assert not result.is_error
     assert len(images(result)) == 2
-    assert "Frame at 0:03" in " ".join(texts(result))
+    assert f"({duration:.2f} s)" in " ".join(texts(result))
     with pytest.raises(ToolError, match="at least one moment"):
         call("frames_at", {"path": str(clip), "seconds": []})
+
+
+def _final_frame_clip(path, fps=30, count=45):
+    """Red frames, then one blue frame: a message that shows only in the last 1/fps seconds."""
+    import av
+
+    with av.open(str(path), mode="w") as out:
+        stream = out.add_stream("mpeg4", rate=fps)
+        stream.width, stream.height = 64, 64
+        stream.pix_fmt = "yuv420p"
+        for index in range(count):
+            colour = (0, 0, 255) if index == count - 1 else (255, 0, 0)
+            for packet in stream.encode(av.VideoFrame.from_image(Image.new("RGB", (64, 64), colour))):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    return path
+
+
+def _is_blue(image_block) -> bool:
+    picture = Image.open(io.BytesIO(base64.b64decode(image_block.data))).convert("RGB")
+    red, _, blue = picture.resize((1, 1)).getpixel((0, 0))
+    return blue > red
+
+
+def test_frames_at_reaches_the_last_frame(tmp_path, cache_env):
+    """Regression: times were capped 50 ms before the end, so the last frame of a 30 fps clip,
+    such as a final message or slide, could never be shown."""
+    path = _final_frame_clip(tmp_path / "ending.mp4")
+    duration = srv.probe(path).duration
+    assert duration == pytest.approx(1.5)
+
+    result = call("frames_at", {"path": str(path), "seconds": [1.0, 1.48, duration, 99]})
+
+    assert not result.is_error
+    assert [_is_blue(block) for block in images(result)] == [False, True, True]
+    labels = [text for text in texts(result) if text.startswith("Frame at")]
+    assert labels[-1] == f"Frame at 0:01 ({duration:.2f} s)"
 
 
 @pytest.mark.parametrize(
