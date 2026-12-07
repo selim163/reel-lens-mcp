@@ -64,14 +64,6 @@ def _settings() -> Settings:
         raise ToolError(f"Configuration error: {exc}") from exc
 
 
-def _frame_count(requested: int | None, duration: float, settings: Settings) -> int:
-    if requested is None:
-        return auto_frame_count(duration)
-    if not 1 <= requested <= settings.max_frames:
-        raise ToolError(f"frames must be between 1 and {settings.max_frames}")
-    return requested
-
-
 def _frame_times(media_path: Path, duration: float, count: int, scenes: bool, settings: Settings):
     """Moments for the still frames, and a note for the report on how they were chosen."""
     if scenes:
@@ -126,7 +118,9 @@ def _crop(crop: list[float] | None) -> Crop | None:
     return left, top, right, bottom
 
 
-def _language(language: str | None) -> str | None:
+def _validate_options(frames: int | None, language: str | None, settings: Settings) -> str | None:
+    if frames is not None and not 1 <= frames <= settings.max_frames:
+        raise ToolError(f"frames must be between 1 and {settings.max_frames}")
     try:
         return normalize_language(language)
     except ValueError as exc:
@@ -144,7 +138,6 @@ def _analyse(
     scenes: bool = True,
     meta: VideoMeta | None = None,
 ) -> list[str | Image]:
-    language = _language(language)
     try:
         info = probe(media_path)
     except Exception as exc:
@@ -153,7 +146,7 @@ def _analyse(
     still_frames = []
     frames_note: str | None = None
     if info.has_video:
-        count = _frame_count(frames, info.duration, settings)
+        count = frames if frames is not None else auto_frame_count(info.duration)
         times, frames_note = _frame_times(media_path, info.duration, count, scenes, settings)
         still_frames = extract_frames(media_path, times, settings.frame_max_side)
 
@@ -219,6 +212,7 @@ def watch_video(
             Set to false for evenly spaced frames.
     """
     settings = _settings()
+    language = _validate_options(frames, language, settings)
     try:
         meta = download(url, settings)
     except DownloadError as exc:
@@ -263,6 +257,7 @@ def watch_file(
             Set to false for evenly spaced frames.
     """
     settings = _settings()
+    language = _validate_options(frames, language, settings)
     media_path = _local_video(path)
     return _analyse(
         media_path,
