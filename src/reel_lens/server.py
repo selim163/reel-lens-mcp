@@ -320,7 +320,9 @@ def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) 
         info = probe(media_path)
         if not info.has_video:
             raise ToolError("The file has no video track.")
-        upper = max(info.duration - 0.05, 0.0)
+        # The last frame stays on screen until the very end, so the end itself is a valid moment.
+        # Seeking there returns the last frame; times past the end are reported as the end.
+        upper = max(info.duration, 0.0)
         wanted = [min(max(float(s), 0.0), upper) for s in seconds]
         found = extract_frames(media_path, wanted, settings.frame_max_side, area)
     except (av.FFmpegError, OSError, ValueError) as exc:
