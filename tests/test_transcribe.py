@@ -195,6 +195,75 @@ def test_audio_is_decoded_by_us_and_passed_as_samples(tmp_path, clip, monkeypatc
     assert 0.15 < float(np.abs(audio).max()) < 0.3, "the 440 Hz test tone has amplitude 0.2"
 
 
+def _timed_audio_clip(path, rate, times_ms):
+    """A video starting at 2 s with 100 ms audio packets at known playback offsets."""
+    from fractions import Fraction
+
+    import av
+    import numpy as np
+    from PIL import Image
+
+    with av.open(str(path), "w") as out:
+        video = out.add_stream("mpeg4", rate=10)
+        video.width = video.height = 64
+        video.pix_fmt = "yuv420p"
+        audio = out.add_stream("pcm_s16le", rate=rate)
+        audio.layout = "mono"
+        for tick in range(20, 30):
+            frame = av.VideoFrame.from_image(Image.new("RGB", (64, 64), "blue"))
+            frame.pts, frame.time_base = tick, Fraction(1, 10)
+            out.mux(video.encode(frame))
+        out.mux(video.encode())
+        for offset in times_ms:
+            samples = np.full((1, rate // 10), 8000, dtype=np.int16)
+            packet = av.AudioFrame.from_ndarray(samples, format="s16", layout="mono")
+            packet.sample_rate = rate
+            packet.pts, packet.time_base = 2000 + offset, Fraction(1, 1000)
+            out.mux(audio.encode(packet))
+        out.mux(audio.encode())
+    return path
+
+
+@pytest.mark.parametrize("rate", [16000, 48000])
+def test_audio_timeline_keeps_delayed_start_and_gap(tmp_path, rate):
+    path = _timed_audio_clip(tmp_path / "gap.mkv", rate, [200, 300, 700, 800])
+    audio = tr.load_audio(path)
+    assert len(audio) == 14400  # 0.9 s at 16 kHz, relative to the first video frame
+    assert not audio[:3000].any()
+    assert audio[4800] > 0.2
+    assert not audio[6600:11000].any()
+    assert audio[12800] > 0.2
+
+
+def test_audio_timeline_ignores_millisecond_rounding(tmp_path):
+    path = _timed_audio_clip(tmp_path / "jitter.mkv", 16000, [0, 101, 200, 301])
+    assert len(tr.load_audio(path)) == 6400
+
+
+def test_audio_timeline_bounds_padding_before_allocation(tmp_path):
+    path = _timed_audio_clip(tmp_path / "jump.mkv", 16000, [0, 3_600_000])
+    with pytest.raises(ValueError, match="timestamp gaps.*re-export"):
+        tr.load_audio(path)
+
+
+def test_audio_timeline_ignores_old_cached_timestamps(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    path = _timed_audio_clip(tmp_path / "cached.mkv", 16000, [200, 700])
+    settings = Settings(cache_dir=tmp_path)
+    current = tr.cache_path(settings, path, None)
+    old = current.with_name(current.name.removeprefix("timeline2-"))
+    old.parent.mkdir()
+    old.write_text(json.dumps({
+        "language": "en", "language_probability": 1, "model": "small",
+        "segments": [{"start": 0, "end": 0.1, "text": "old timing"}],
+    }), encoding="utf-8")
+    info = SimpleNamespace(language="en", language_probability=1.0)
+    monkeypatch.setattr(tr, "_run", lambda *_: ([], info))
+    assert tr.transcribe(path, settings).segments == []
+    assert old.exists() and current.exists()
+
+
 def test_load_audio_of_a_silent_file_is_empty(silent_clip):
     assert tr.load_audio(silent_clip).size == 0
 
