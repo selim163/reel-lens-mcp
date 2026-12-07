@@ -19,6 +19,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
 - `extension/`: the Claude Desktop extension (MCPB manifest 0.4, server type `uv`); `pyproject.toml` pins the PyPI release, `server/main.py` starts it. `scripts/build_mcpb.py` packs `reel-lens.mcpb` (plus `docs/icon.png` and `LICENSE`), `scripts/check_mcpb.py` checks and starts it; CI job `extension`
 - `docs/clients.md`: setup in about 20 MCP apps besides Claude (ChatGPT/Codex, Cursor, Copilot, Gemini CLI, Zed, LM Studio, …), each with its vendor source; Claude Code and Claude Desktop configurations checked, local image calls verified in a Codex desktop chat on Windows. `tests/test_clients.py` parses every snippet, checks it starts `uvx reel-lens-mcp` as `reel-lens` and holds it to its app's schema (where the entry sits, required keys, timeout units and ranges, the `mcp add` form)
+- `docs/examples.md`: six copy-ready prompts, linked from every README; `docs/demo.gif`: the CSV demo in the README's Tools section (question and answer staged, frames real); `.github/ISSUE_TEMPLATE/client_check.yml`: form for reports from other MCP apps
 - `AGENTS.md`: rules and map for contributors' AI assistants; `CONTRIBUTING.md` has four ways to help with ready-made prompts. Keep AGENTS.md in line with the Rules and Decisions here.
 
 The cache lives in `~/.cache/reel-lens` on every OS (`REEL_LENS_CACHE` overrides it).
@@ -133,9 +134,9 @@ Open (not blocking, from the reviews):
 - Checked in the cloud after the release: `releases/latest/download/reel-lens.mcpb` redirects to the v0.4.0 file; that file, started like Claude Desktop does with a cold uv cache (`scripts/check_mcpb.py` without `--wheel`), installed reel-lens 0.4.0 from PyPI and listed the three tools and `bug_report`; `uvx reel-lens-mcp==0.4.0 setup chatgpt --dry-run` printed its plan and wrote nothing.
 - Not yet tested: installing the released extension in Claude Desktop itself, and `setup chatgpt` in the ChatGPT desktop app.
 
-Open:
+Fixed since (merged 2026-12-07, not yet released):
 
-- `models.py` retries an HTTP 429 from Hugging Face right away, 12 times in under 2 s, then gives up. The CI `whisper` job failed that way when the push and pull_request runs of one commit started together; a user behind a rate limit would hit the same on the first transcript. It should wait (Retry-After or growing pauses) before the next attempt.
+- `models.py` retried an HTTP 429 from Hugging Face right away, 12 times in under 2 s, then gave up (seen in the CI `whisper` job). Since #27 and #39 it waits on 408, 429 and 5xx: as long as `Retry-After` (seconds or an HTTP date) or the `RateLimit` header asks, at least 1, 2, 4 … s (own pauses at most 30 s), and at most 60 s in total per model, so download, frames and transcript fit in Claude Desktop's 180 s tool-call limit. A longer wait ends the download at once and `watch_video`/`watch_file` return the frames with a note on when to try again; 401, 403 and 404 give a clear message at once. Measured in the review over MCP stdio with a local fake hub: a 200 s rate limit gave frames and the note after 0.2 s, the longest wait was 59.5 s; the tests pass in UTC, Berlin, Tokyo and New York time.
 
 ### 2026-12-05, ChatGPT desktop app setup
 
@@ -147,6 +148,27 @@ Open:
 
 - The top of every README now leads with what people get, in this order: banner, language bar, title naming Claude and other AI assistants, a two-line slogan, the place for the demo GIF, the example dialogue, "What you can do with it" (build what a video shows, screen recording to bug report, the useful part of a reel), "Install in one command" (`claude mcp add`, the Claude Desktop extension, both needing uv, and a link to `docs/clients.md`) and "Works with" (the former "Supported sites" plus the AI apps: tested in Claude Code and Claude Desktop, about 20 more set up from vendor docs only). The rest of the README is unchanged.
 - All 19 translations got the same sections, written by Claude; native-speaker review is still outstanding. Newer translations link `#quick-start` through an `<a name="quick-start"></a>` alias, older ones through their own heading. Arabic and Urdu paragraphs that start with Latin text got a leading U+200F.
+
+### 2026-12-07, pull requests #27 to #39
+
+- Merged one by one after an independent review: tests run with the code before and after each change (every new regression test fails with the old code), code mutations, self-made clips and real MCP stdio calls; CI green on every merged head. Not yet released: PyPI still has 0.4.0.
+- #27, #39: the Whisper download waits when Hugging Face says "not now" (see release 0.4.0 above).
+- #30: `watch_video` checks `frames` and `language` before it downloads anything.
+- #31: phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. This needs PyAV 14.1 or newer (`VideoFrame.rotation`); with PyAV 14.0, which `av>=14` still allows, frames stay as stored.
+- #32: a finished transcript is returned even if its cache file can't be written; the cache file is written to a temporary file first and then moved into place.
+- #33: `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut; scene times are no longer rounded down.
+- #34: download errors tell a rate limit (HTTP 429, "too many requests") apart from a login wall; the README troubleshooting says to wait on a rate limit and to use cookies only when the site asks for a login.
+- #36: unreadable files and frames that fail to decode raise `ToolError` with what to try (check that the file plays, re-export as MP4).
+- #37: frame labels use as many decimals as it takes to tell close frames apart, not only tenths.
+- #38: tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them.
+- #29, #35, #28: the prompt collection, the Codex check above with its issue form and README sentence, and the CSV demo in the Tools section (see Layout).
+
+Open (from the review, not blocking):
+
+- Raise the floor to `av>=14.1`, so #31 always applies.
+- #33's tests miss `>=` in place of `>` in the look-ahead check, because the test clips have a keyframe at every cut. A clip with frames at uneven times (like an OBS recording) and a cut on a non-keyframe would catch it.
+- "Privacy and limitations" in the README names captions and spoken words as untrusted, not text shown in the frames (#38); all 20 languages.
+- "Install in one command" in the README doesn't show `uvx reel-lens-mcp@latest setup chatgpt` yet.
 
 ## Releasing
 
@@ -165,7 +187,7 @@ One-time setup (done by the maintainer on pypi.org): trusted publisher for proje
 ## After the first release (for reach)
 
 - Done 2026-12-04: GitHub description, topics (mcp, mcp-server, claude, tiktok, instagram, youtube, whisper, yt-dlp), `main` protected (PR + all five CI checks, admins included), private vulnerability reporting on
-- Reserve the top of every README for the real Streaks/TikTok demo. The CSV example (docs/demo.gif) belongs in the Tools section after the bug report example. All 20 READMEs have translated alt text and a visible caption explaining that the question and answer are staged. The still and close-up came from watch_file and frames_at on a self-made silent clip.
+- Reserve the top of every README for the real Streaks/TikTok demo; its place is marked with `<!-- Reserved for the real Streaks/TikTok demo. -->` in every README, replace that comment in all 20 files at once. The CSV example (docs/demo.gif) belongs in the Tools section after the bug report example. All 20 READMEs have translated alt text and a visible caption explaining that the question and answer are staged. The still and close-up came from watch_file and frames_at on a self-made silent clip.
 - Done 2026-12-04: PyPI with trusted publishing (`uvx reel-lens-mcp`), README commands updated, official MCP Registry entry
 - List the server on MCP directories (mcp.so, glama.ai, Smithery); many read the official registry on their own. Glama already lists `selim163/reel-lens-mcp` from GitHub on its own (checked 2026-12-05). Every submission, account or claim only with the maintainer's explicit OK
 - Done 2026-12-05: one-click Claude Desktop extension (.mcpb), attached to every release since 0.4.0
