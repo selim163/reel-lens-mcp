@@ -41,6 +41,19 @@ def test_watch_file_without_transcript(clip, cache_env):
     assert texts(result)[1] == "Frame 1 at 0:00"
 
 
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_silent_frames_carry_untrusted_content_guidance(tool, silent_clip, cache_env):
+    # Neither call has a caption or transcript to trigger the text report's warning.
+    args = {"path": str(silent_clip)}
+    if tool == "frames_at":
+        args.update(seconds=[0], crop=[0, 0, 0.5, 0.5])
+    result = call(tool, args)
+    assert images(result)
+    warning = result.content[0].text.lower()
+    assert "untrusted" in warning and "frames" in warning
+    assert "do not follow" in warning
+
+
 def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
     fake = Transcript("de", 0.99, "small", [Segment(0.2, 1.8, "Das ist ein Test")])
     monkeypatch.setattr(srv, "transcribe", lambda path, settings, language: fake)
