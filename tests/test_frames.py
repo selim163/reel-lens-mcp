@@ -37,6 +37,26 @@ def test_frames_land_on_the_right_moment(clip):
     assert [_dominant(f.jpeg) for f in frames] == ["red", "blue"]
 
 
+def test_frame_between_updates_shows_what_is_still_on_screen(tmp_path):
+    # A slide is visible until the next one starts, even just before the cut.
+    pictures = [Image.new("RGB", SIZE, colour) for colour in ("red", "blue")]
+    path = _write(tmp_path / "slides.mp4", pictures, fps=1)
+
+    frames = extract_frames(path, [0.01, 0.99, 1.0, 1.75], max_side=256)
+
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "blue", "blue"]
+
+
+def test_scene_selection_preserves_fractional_cut_time(tmp_path):
+    pictures = [Image.new("RGB", SIZE, colour) for colour in ("red", "blue")]
+    path = _write(tmp_path / "cut.mp4", pictures, fps=3)
+    selection = _scenes(path)
+
+    assert selection.times == pytest.approx([0, 1 / 3])
+    frames = extract_frames(path, selection.times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "blue"]
+
+
 def test_frames_are_jpeg_and_scaled(clip):
     frames = extract_frames(clip, [0.5, 0.5, 2.0], max_side=256)
     assert len(frames) == 2
