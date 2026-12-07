@@ -1,9 +1,12 @@
 """Model download against a local fake Hugging Face Hub that stalls on purpose.
 
 Regression for the Windows practice test in December 2026: huggingface_hub hung forever when
-the CDN connection stalled, so the first transcript never finished.
+the CDN connection stalled, so the first transcript never finished. And for CI in December 2026:
+Hugging Face answered 429 and all 12 attempts were spent in 1.6 s without a pause.
 """
 
+import email.message
+import email.utils
 import hashlib
 import http.server
 import json
@@ -11,9 +14,11 @@ import threading
 import time
 from pathlib import Path
 
+import anyio
 import pytest
 
 from reel_lens import models
+from reel_lens import server as srv
 
 REPO = "Org/tiny-model"
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -34,6 +39,15 @@ class FakeHub:
         self.stalls_left = 0
         self.stall_mode = "silent"
         self.corrupt = False
+        # Canned answers before the real one, per file name or "listing": (status, headers).
+        # A list is used up one answer per request; a tuple is the answer every time.
+        self.answers: dict[str, list | tuple] = {}
+
+    def canned(self, key):
+        answer = self.answers.get(key)
+        if isinstance(answer, list):
+            return answer.pop(0) if answer else None
+        return answer
 
     def listing(self):
         siblings = []
@@ -56,10 +70,14 @@ def hub(monkeypatch):
         def do_GET(self):  # noqa: N802
             state.requests.append((self.path, self.headers.get("Range")))
             try:
-                if self.path == f"/api/models/{REPO}/revision/main?blobs=true":
-                    return self._send(200, json.dumps(state.listing()).encode(), "application/json")
                 prefix = f"/{REPO}/resolve/{SHA}/"
                 name = self.path[len(prefix):] if self.path.startswith(prefix) else None
+                listing = self.path == f"/api/models/{REPO}/revision/main?blobs=true"
+                canned = state.canned("listing" if listing else name)
+                if canned:
+                    return self._send(canned[0], b"not now", "text/plain", canned[1])
+                if listing:
+                    return self._send(200, json.dumps(state.listing()).encode(), "application/json")
                 if name not in FILES:
                     return self._send(404, b"not found", "text/plain")
                 data = FILES[name]
@@ -89,8 +107,10 @@ def hub(monkeypatch):
             except (ConnectionError, OSError):
                 pass
 
-        def _send(self, code, body, kind):
+        def _send(self, code, body, kind, headers=None):
             self.send_response(code)
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -174,3 +194,186 @@ def test_repo_for():
 def test_model_dir_is_a_safe_folder_name(tmp_path):
     assert models.model_dir(tmp_path, "Systran/faster-whisper-small") == tmp_path / "Systran--faster-whisper-small"
     assert Path(models.model_dir(tmp_path, "a/../b")).parent == tmp_path
+
+
+@pytest.fixture
+def pauses(monkeypatch):
+    """Record the pauses instead of waiting."""
+    taken: list[float] = []
+    monkeypatch.setattr(models, "_sleep", taken.append)
+    return taken
+
+
+def requests_for(hub, name):
+    return [p for p, _ in hub.requests if p.endswith("/" + name)]
+
+
+RATE_LIMITED = {"RateLimit": '"resolvers";r=0;t=20', "RateLimit-Policy": '"fixed window";"resolvers";q=3000;w=300'}
+
+
+def test_rate_limited_file_waits_as_long_as_the_hub_asks(hub, tmp_path, pauses):
+    hub.answers["config.json"] = [(429, {"Retry-After": "7"}), (429, RATE_LIMITED), (503, {})]
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "config.json").read_bytes() == FILES["config.json"]
+    assert (path / models.MARKER).is_file()
+    # Retry-After 7 s; RateLimit t=20 plus one second; no hint: the backoff (1, 2, then 4 s).
+    assert pauses == [7.0, 21.0, 4.0]
+    assert len(requests_for(hub, "config.json")) == 4
+
+
+def test_rate_limited_file_list_waits_too(hub, tmp_path, pauses):
+    hub.answers["listing"] = [(429, {"RateLimit": '"api";r=0;t=3'})]
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / models.MARKER).is_file()
+    assert pauses == [4.0]
+
+
+def test_rate_limit_pauses_do_not_use_up_the_attempts(hub, tmp_path, pauses):
+    hub.answers["model.bin"] = [(429, {})] * (FAST.attempts + 1)
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "model.bin").read_bytes() == MODEL_BIN
+    assert pauses == [1, 2, 4, 8, 16]
+
+
+def test_endless_rate_limit_gives_up_with_a_clear_message(hub, tmp_path, pauses):
+    hub.answers["config.json"] = (429, {"Retry-After": "20"})
+    with pytest.raises(models.ModelDownloadError) as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    message = str(caught.value)
+    assert "limiting downloads" in message and "HTTP 429" in message
+    assert "in about 1 minute;" in message
+    assert "stalling" not in message
+    assert pauses == [20.0, 20.0, 20.0]  # exactly the 60 s budget; a fourth would pass it
+    assert sum(pauses) <= FAST.max_wait_s
+    assert len(requests_for(hub, "config.json")) == 4
+    assert not (tmp_path / "Org--tiny-model" / models.MARKER).exists()
+
+
+def test_wait_longer_than_the_budget_gives_up_at_once(hub, tmp_path, pauses):
+    hub.answers["listing"] = (429, {"Retry-After": "3600"})
+    with pytest.raises(models.ModelDownloadError, match="in about 60 minutes"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert pauses == []
+    assert len(hub.requests) == 1
+
+
+def test_wait_the_budget_covers_is_taken_in_one_pause(hub, tmp_path, pauses):
+    hub.answers["config.json"] = [(429, {"Retry-After": "45"})]
+    models.ensure_model(REPO, tmp_path, models.FetchPolicy())
+    assert pauses == [45.0]  # backoff_max_s caps only our own guesses, not what the Hub asks for
+
+
+def test_backoff_without_hints_doubles_up_to_its_cap(hub, tmp_path, pauses):
+    hub.answers["config.json"] = (503, {})
+    policy = models.FetchPolicy(window_s=0.5, min_bytes=1000, attempts=4, chunk=4096,
+                                backoff_s=1, backoff_max_s=8, max_wait_s=23)
+    with pytest.raises(models.ModelDownloadError, match=r"HTTP 503\).*in a few minutes"):
+        models.ensure_model(REPO, tmp_path, policy)
+    assert pauses == [1, 2, 4, 8, 8]  # exactly the budget of 23 s; one more would pass it
+
+
+def test_short_retry_after_still_backs_off(hub, tmp_path, pauses):
+    hub.answers["config.json"] = [(429, {"Retry-After": "0"}), (429, {"Retry-After": "1"}), (429, {"Retry-After": "1"})]
+    models.ensure_model(REPO, tmp_path, FAST)
+    assert pauses == [1, 2, 4]
+
+
+@pytest.mark.parametrize("code", [408, 429, 500, 502, 503, 504])
+def test_every_not_now_answer_pauses(hub, tmp_path, pauses, code):
+    hub.answers["vocabulary.txt"] = [(code, {})]
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "vocabulary.txt").is_file()
+    assert pauses == [1.0]
+
+
+def test_the_budget_counts_for_the_whole_model(hub, tmp_path, pauses):
+    hub.answers["listing"] = [(429, {"Retry-After": "40"})]
+    hub.answers["config.json"] = [(429, {"Retry-After": "40"})]
+    with pytest.raises(models.ModelDownloadError, match="limiting downloads"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert pauses == [40.0]
+
+
+def test_default_budget_fits_claude_desktop_tool_calls(hub, tmp_path, pauses):
+    """Claude Desktop ends a tool call after 180 s (Chat and Cowork, unless mcpToolTimeoutSec is
+    set), and progress messages don't extend it. A six-minute wait cost the frames along with the
+    transcript (independent review of #27). The download, the frames and the transcript need room."""
+    policy = models.FetchPolicy()
+    assert policy.max_wait_s <= 60
+    assert policy.backoff_max_s <= policy.max_wait_s
+    hub.answers["listing"] = (429, {"RateLimit": '"api";r=0;t=200'})  # within the Hub's 300 s window
+    started = time.monotonic()
+    with pytest.raises(models.ModelDownloadError, match="in about 4 minutes"):
+        models.ensure_model(REPO, tmp_path, policy)
+    assert pauses == []
+    assert time.monotonic() - started < 5
+
+
+def test_partial_download_resumes_after_a_rate_limit(hub, tmp_path, pauses):
+    folder = tmp_path / "Org--tiny-model"
+    folder.mkdir()
+    (folder / "model.bin.part").write_bytes(MODEL_BIN[:100_000])
+    hub.answers["model.bin"] = [(429, {"Retry-After": "2"})]
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "model.bin").read_bytes() == MODEL_BIN
+    assert pauses == [2.0]
+    ranges = [r for p, r in hub.requests if p.endswith("/model.bin")]
+    assert ranges == ["bytes=100000-", "bytes=100000-"]
+
+
+def test_refused_file_gives_a_clear_error(hub, tmp_path, pauses):
+    """A 404 for one file used to end in FileNotFoundError for the missing .part file."""
+    hub.answers["tokenizer.json"] = (404, {})
+    with pytest.raises(models.ModelDownloadError, match=r"refused to send tokenizer.json .*HTTP 404"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert pauses == []
+    assert len(requests_for(hub, "tokenizer.json")) == 1
+
+
+def headers(**values):
+    message = email.message.Message()
+    for key, value in values.items():
+        message[key.replace("_", "-")] = value
+    return message
+
+
+def test_server_wait_reads_retry_after_and_ratelimit():
+    assert models.server_wait(headers(Retry_After="120")) == 120
+    soon = email.utils.formatdate(time.time() + 90, usegmt=True)  # "... GMT", the usual form
+    assert 85 <= models.server_wait(headers(Retry_After=soon)) <= 91
+    past = email.utils.formatdate(time.time() - 600)  # "-0000": a date without a time zone
+    assert models.server_wait(headers(Retry_After=past)) == 0
+    assert models.server_wait(headers(RateLimit='"resolvers";r=0;t=55')) == 56
+    assert models.server_wait(headers(RateLimit='"api";r=12;t=55')) is None  # requests left: not the reason
+    assert models.server_wait(headers(RateLimit='"api";r=0;t=5, "resolvers";r=0;t=40')) == 41
+    assert models.server_wait(headers(Retry_After="soon")) is None
+    assert models.server_wait(headers()) is None
+    assert models.server_wait(None) is None
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset to switch the time zone")
+def test_retry_after_date_without_zone_is_utc(monkeypatch):
+    """A date marked -0000 is UTC, also on a computer that runs on another time zone."""
+    for zone in ("Europe/Berlin", "Asia/Tokyo", "America/New_York"):
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+        try:
+            soon = email.utils.formatdate(time.time() + 90)  # localtime=False writes "-0000"
+            assert soon.endswith("-0000")
+            assert 85 <= models.server_wait(headers(Retry_After=soon)) <= 91, zone
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+
+
+def test_rate_limit_reaches_the_model_with_frames(hub, tmp_path, pauses, clip, cache_env, monkeypatch):
+    """The first transcript under a rate limit: frames still come, and the note says what to do."""
+    hub.answers["config.json"] = (429, {"RateLimit": '"resolvers";r=0;t=239'})
+    monkeypatch.setenv("REEL_LENS_WHISPER_MODEL", REPO)
+    result = anyio.run(srv.server.call_tool, "watch_file", {"path": str(clip), "frames": 2})
+    assert not result.is_error
+    report = result.content[0].text
+    assert "Transcript: failed (Hugging Face is limiting downloads" in report
+    assert "Try again in about 4 minutes" in report
+    assert "Frames and caption are still below" in report
+    assert sum(1 for block in result.content if block.type == "image") == 2
