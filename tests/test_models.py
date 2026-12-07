@@ -382,3 +382,54 @@ def test_rate_limit_reaches_the_model_with_frames(hub, tmp_path, pauses, clip, c
     assert "Try again in about 4 minutes" in report
     assert "Frames and caption are still below" in report
     assert sum(1 for block in result.content if block.type == "image") == 2
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(__import__("os").environ.get("REEL_LENS_INTEGRATION") != "1", reason="set REEL_LENS_INTEGRATION=1")
+def test_temporary_measure_pinned_files(capsys):
+    """TEMPORARY, removed in the next commit: Hugging Face can't be reached from the container that
+    builds this change, so CI measures what the fixed file list will hold. For every repo faster-whisper
+    knows: the revision of main, and for each file the model needs its size and SHA-256. LFS files
+    take the SHA-256 the Hub publishes; regular files are downloaded, checked against size and git
+    blob id, and hashed here."""
+    import fnmatch
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+
+    from faster_whisper.utils import _MODELS
+
+    def get(url):
+        for _ in range(8):
+            try:
+                with urlopen(Request(url, headers={"User-Agent": models.USER_AGENT}), timeout=60) as r:
+                    return r.read()
+            except HTTPError as exc:
+                if exc.code not in models.RETRY_LATER:
+                    raise
+                time.sleep(min(120.0, models.server_wait(exc.headers) or 10.0))
+        raise RuntimeError(f"gave up on {url}")
+
+    pins = {}
+    for repo in sorted(set(_MODELS.values())):
+        data = json.loads(get(f"https://huggingface.co/api/models/{repo}/revision/main?blobs=true"))
+        sha = data["sha"]
+        files = []
+        for s in data["siblings"]:
+            name = s["rfilename"]
+            if not any(fnmatch.fnmatch(name, p) for p in models.ALLOW_PATTERNS):
+                continue
+            size = s["size"]
+            lfs = s.get("lfs")
+            if lfs:
+                assert lfs["size"] == size
+                digest = lfs["sha256"]
+            else:
+                body = get(f"https://huggingface.co/{repo}/resolve/{sha}/{name}")
+                assert len(body) == size, (repo, name)
+                blob = hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
+                assert blob == s["blobId"], (repo, name)
+                digest = hashlib.sha256(body).hexdigest()
+            files.append([name, size, digest, s["blobId"], bool(lfs)])
+        pins[repo] = {"sha": sha, "files": files}
+    with capsys.disabled():
+        print("\nPINS-BEGIN " + json.dumps(pins, sort_keys=True) + " PINS-END")
