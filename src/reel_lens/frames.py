@@ -103,7 +103,7 @@ def _frame_at(container, stream, seconds: float):
     image = last.to_image()
     # Phone recordings often store landscape pixels with a display rotation.
     # Apply quarter turns before interpreting crop coordinates in the displayed picture.
-    rotation = getattr(last, "rotation", 0) % 360  # older PyAV lacks VideoFrame.rotation
+    rotation = last.rotation % 360
     if rotation in (90, 180, 270):
         image = image.rotate(rotation, expand=True)
     return image
