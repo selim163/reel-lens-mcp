@@ -314,8 +314,13 @@ class _Auth:
         return True
 
 
-def _seconds(text: str) -> float:
-    return float(min(int(text), int(LONGEST_HINT_S)))
+def _seconds(digits: str, extra: int = 0) -> float:
+    """A wait in whole seconds plus extra, cut to LONGEST_HINT_S. A long run of digits is not converted
+    at all: int() refuses more than 4,300 of them."""
+    digits = digits.lstrip("0") or "0"
+    if len(digits) > 12:
+        return LONGEST_HINT_S
+    return min(float(int(digits) + extra), LONGEST_HINT_S)
 
 
 def server_wait(headers) -> float | None:
@@ -345,7 +350,7 @@ def server_wait(headers) -> float | None:
         left = re.search(r";\s*r=([0-9]+)", item)
         reset = re.search(r";\s*t=([0-9]+)", item)
         if left and reset and int(left.group(1)) == 0:
-            waits.append(_seconds(reset.group(1)) + 1)
+            waits.append(_seconds(reset.group(1), extra=1))
     return float(max(waits)) if waits else None
 
 
