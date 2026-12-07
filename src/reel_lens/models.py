@@ -11,6 +11,15 @@ try: as long as it asks for, else 1, 2, 4 ... seconds, within one time budget pe
 once only used up the attempts in under two seconds (seen in CI in December 2026). The budget is
 short on purpose: a tool call has to answer within the client's limit (Claude Desktop: 180 s), and
 a note with the frames beats a timeout without them.
+
+The models faster-whisper knows are pinned in PINNED: one revision each, with every file's size and
+SHA-256. So they need no call to the Hub's API, whose rate limit is the lower one (500 requests per
+5 minutes without an account, against 3,000 for files), and every file is checked, not only the
+large ones. Other repos (REEL_LENS_WHISPER_MODEL=org/name) still ask the API for their file list.
+
+A user's HF_TOKEN goes to the Hub for its higher limits, but only to HF_ENDPOINT itself, never to
+the CDN or any other host a redirect points to (urllib would copy it there), never over plain HTTP
+to another machine, and never into a log line or a message.
 """
 
 from __future__ import annotations
@@ -18,6 +27,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import http.client
+import ipaddress
 import json
 import math
 import os
@@ -28,8 +38,8 @@ from datetime import timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import Request, urlopen
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import __version__
 from .log import log
@@ -42,6 +52,127 @@ USER_AGENT = f"reel-lens-mcp/{__version__}"
 RETRY_LATER = frozenset({408, 429, 500, 502, 503, 504})
 # Answers that won't change on another try.
 REFUSED = frozenset({401, 403, 404})
+# A wait hint above this is nonsense; it is cut down so it stays a finite number of seconds.
+LONGEST_HINT_S = 7 * 24 * 3600.0
+
+# name, size in bytes, SHA-256
+PinnedFile = tuple[str, int, str]
+# Every repo faster-whisper 1.2.1 knows (faster_whisper.utils._MODELS) -> (revision, files): the
+# revision of main on 2026-12-07 and the files faster_whisper.utils.download_model asks for. Measured
+# from GitHub Actions: SHA-256 as the Hub lists it for LFS files (model.bin), the others downloaded and
+# hashed after their git blob id matched the Hub's. Sizes and blob ids cross-checked over a second
+# connection. A model renamed on the Hub (mobiuslabsgmbh -> dropbox-dash) still answers at the old name.
+PINNED: dict[str, tuple[str, tuple[PinnedFile, ...]]] = {
+    "Systran/faster-distil-whisper-large-v2": ("fe9b404fc56de3f7c38606ef9ba6fd83526d05e4", (
+        ("config.json", 2657, "721df87877126490ba0060bbecac3e75d66ea49daceed46c376c59680cdd922f"),
+        ("model.bin", 1512556667, "b415593cd109c0418d42ecb106c40ae45c8229cb4090e67db12243901e071ab3"),
+        ("preprocessor_config.json", 339, "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"),
+        ("tokenizer.json", 2481187, "56633aee7338579d67d4ee85651f79f690c640d13a652465e5afbe79c437dfa8"),
+        ("vocabulary.json", 1068103, "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47"),
+    )),
+    "Systran/faster-distil-whisper-large-v3": ("c3058b475261292e64a0412df1d2681c06260fab", (
+        ("config.json", 2690, "90c55f775cc4e0bb17293d0bf12f96557a486f20dea886fabd8e6075a3588b21"),
+        ("model.bin", 1512927867, "b79368e19b6623813609431a6e5ee309a71506701ebc49fd7820e692dec7c5f5"),
+        ("preprocessor_config.json", 340, "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"),
+        ("tokenizer.json", 2480617, "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca"),
+        ("vocabulary.json", 1068114, "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"),
+    )),
+    "Systran/faster-distil-whisper-medium.en": ("80ddfce281f77766d8943d63109199fc8145dfa5", (
+        ("config.json", 2574, "8fbd09f4b35e38db19b1cf43ed4d812b8da7c6b791aafbc93b37dc82f198ab70"),
+        ("model.bin", 788826555, "d4cb75d823dcd2647191064da76f026774c06c036908f38456165368d0e2d66a"),
+        ("preprocessor_config.json", 339, "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"),
+        ("tokenizer.json", 2405678, "79eb6cded9fd5d31cc83def0bc5fc9b3afa4973df1da4c7fbc89c44adfa8fe32"),
+        ("vocabulary.json", 825480, "4dadfee7c4a871665f65c06037f5f5ec893fb2d7f5eb4cf11063618e31dbe11a"),
+    )),
+    "Systran/faster-distil-whisper-small.en": ("ef77d90526ccd62cde3808ee70626a01e5cf83e4", (
+        ("config.json", 2812, "b571ae8022a34c1df50876a65b5f813a5c22e5ee3b87bc0e4db5662dfc9c2c3d"),
+        ("model.bin", 332308257, "1187de3982cdcf962a2fb8f797e429fb4651b875b18fe9ce50b58b52fc9072b7"),
+        ("preprocessor_config.json", 339, "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d"),
+        ("tokenizer.json", 2405466, "c9c77688528c0509abbd41873edab16384b8f041531b1d3092ab4d1d83a02a50"),
+        ("vocabulary.json", 825480, "4dadfee7c4a871665f65c06037f5f5ec893fb2d7f5eb4cf11063618e31dbe11a"),
+    )),
+    "Systran/faster-whisper-base": ("ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66", (
+        ("config.json", 2309, "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a"),
+        ("model.bin", 145217532, "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9"),
+        ("tokenizer.json", 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+        ("vocabulary.txt", 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+    )),
+    "Systran/faster-whisper-base.en": ("3d3d5dee26484f91867d81cb899cfcf72b96be6c", (
+        ("config.json", 2227, "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb"),
+        ("model.bin", 145216508, "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef"),
+        ("tokenizer.json", 2128466, "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"),
+        ("vocabulary.txt", 422309, "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"),
+    )),
+    "Systran/faster-whisper-large-v1": ("b07c8d4be0be90092aa01a29c975077acb8d15c9", (
+        ("config.json", 2352, "98eb866f6d98c38224aa2f13fc9854f75fa01280714e945f7e803aa8b16e2b4b"),
+        ("model.bin", 3086912962, "a3cce8081a5414206ab09a80aa410ebf9965feef52adafeead13f4a83398b1d1"),
+        ("tokenizer.json", 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+        ("vocabulary.txt", 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+    )),
+    "Systran/faster-whisper-large-v2": ("f0fe81560cb8b68660e564f55dd99207059c092e", (
+        ("config.json", 2796, "d86b7a7664a12559d644aa210a32ce9a7e03913e794b7ea4fb7182de69e273a7"),
+        ("model.bin", 3086912962, "bf2a9746382e1aa7ffff6b3a0d137ed9edbd9670c3b87e5d35f5e85e70d0333a"),
+        ("tokenizer.json", 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+        ("vocabulary.txt", 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+    )),
+    "Systran/faster-whisper-large-v3": ("edaa852ec7e145841d8ffdb056a99866b5f0a478", (
+        ("config.json", 2394, "a9306624f5ec14270a014b647e5c316b6e03a662c369758d1b90697a7b0655b9"),
+        ("model.bin", 3087284237, "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1"),
+        ("preprocessor_config.json", 340, "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"),
+        ("tokenizer.json", 2480617, "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca"),
+        ("vocabulary.json", 1068114, "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"),
+    )),
+    "Systran/faster-whisper-medium": ("08e178d48790749d25932bbc082711ddcfdfbc4f", (
+        ("config.json", 2257, "3622a2ddc41ec0e0fd4e68c13c6830f03b90c38d89aaad184de02c8c642cf807"),
+        ("model.bin", 1527906378, "9b45e1009dcc4ab601eff815b61d80e60ce3fd8c74c1a14f4a282258286b51ae"),
+        ("tokenizer.json", 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+        ("vocabulary.txt", 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+    )),
+    "Systran/faster-whisper-medium.en": ("a29b04bd15381511a9af671baec01072039215e3", (
+        ("config.json", 2643, "4a1848ebabe7938d9797c15a2e8e4ce1d36e6fd4a43d096ae5955257c67c7962"),
+        ("model.bin", 1527904330, "11b220779aea4c6f3ce9d2549c8a95ea869ed84066864b999531ef53e594fe5b"),
+        ("tokenizer.json", 2128466, "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"),
+        ("vocabulary.txt", 422309, "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"),
+    )),
+    "Systran/faster-whisper-small": ("536b0662742c02347bc0e980a01041f333bce120", (
+        ("config.json", 2370, "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"),
+        ("model.bin", 483546902, "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671"),
+        ("tokenizer.json", 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+        ("vocabulary.txt", 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+    )),
+    "Systran/faster-whisper-small.en": ("d1d751a5f8271d482d14ca55d9e2deeebbae577f", (
+        ("config.json", 2657, "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae"),
+        ("model.bin", 483545366, "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a"),
+        ("tokenizer.json", 2128466, "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"),
+        ("vocabulary.txt", 422309, "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"),
+    )),
+    "Systran/faster-whisper-tiny": ("d90ca5fe260221311c53c58e660288d3deb8d356", (
+        ("config.json", 2249, "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8"),
+        ("model.bin", 75538270, "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1"),
+        ("tokenizer.json", 2203239, "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab"),
+        ("vocabulary.txt", 459861, "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"),
+    )),
+    "Systran/faster-whisper-tiny.en": ("0d3d19a32d3338f10357c0889762bd8d64bbdeba", (
+        ("config.json", 2317, "14b1b421a90349bc551b881461426b561a874049cb9e4c4864f2ca384f6a7cc5"),
+        ("model.bin", 75537502, "1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a"),
+        ("tokenizer.json", 2128466, "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df"),
+        ("vocabulary.txt", 422309, "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf"),
+    )),
+    "distil-whisper/distil-large-v3.5-ct2": ("9793ccc07920e0f830e1dba0343efcdf0ef8c903", (
+        ("config.json", 2690, "90c55f775cc4e0bb17293d0bf12f96557a486f20dea886fabd8e6075a3588b21"),
+        ("model.bin", 1512927867, "c58b88b8585ffcd2135fddaaf421ce72cb223b32edea70d156aed1dea319a119"),
+        ("preprocessor_config.json", 340, "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"),
+        ("tokenizer.json", 2480645, "b3c8202bbf06d8ee4232c5984baa563784ac4737e2e7fdc42fa180200d3cfcdb"),
+        ("vocabulary.json", 1068114, "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"),
+    )),
+    "mobiuslabsgmbh/faster-whisper-large-v3-turbo": ("0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf", (
+        ("config.json", 2263, "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e"),
+        ("model.bin", 1617884929, "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"),
+        ("preprocessor_config.json", 340, "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"),
+        ("tokenizer.json", 2710337, "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"),
+        ("vocabulary.json", 1068114, "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"),
+    )),
+}
 
 _sleep = time.sleep  # tests replace it to record the pauses instead of waiting
 
@@ -95,9 +226,96 @@ def model_dir(models_root: Path, repo: str) -> Path:
     return models_root / re.sub(r"[^A-Za-z0-9._-]", "--", repo)
 
 
-def _open(url: str, timeout: float, headers: dict[str, str] | None = None):
+@dataclass(frozen=True)
+class ModelFile:
+    name: str
+    size: int | None
+    sha256: str | None
+
+
+def hf_token() -> str | None:
+    """The HF_TOKEN the user set, or None. Never logged, never put into a message."""
+    token = os.environ.get("HF_TOKEN", "").strip()
+    if not token:
+        return None
+    if not re.fullmatch(r"[\x21-\x7e]+", token):
+        # A space or line break would end the header early, and a ValueError from http.client
+        # would carry the value into the error message.
+        log("HF_TOKEN holds spaces, line breaks or other characters a token never has; not using it")
+        return None
+    return token
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port or {"https": 443, "http": 80}.get(scheme)
+    except ValueError:
+        port = -1
+    return scheme, (parts.hostname or "").lower(), port
+
+
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def token_allowed(url: str) -> bool:
+    """True if HF_TOKEN may go with a request for url: the Hub itself (same scheme, host and port as
+    HF_ENDPOINT) over HTTPS, or a server on this machine (tests, local mirrors)."""
+    scheme, host, port = _origin(url)
+    if (scheme, host, port) != _origin(endpoint()) or not host:
+        return False
+    return scheme == "https" or _is_loopback(host)
+
+
+class _TokenRedirect(HTTPRedirectHandler):
+    """Follows redirects as urllib does, but carries the token only where token_allowed says so.
+
+    The token goes into an unredirected header, which urllib never copies to the next request; this
+    handler puts it back when the redirect stays on the Hub (a renamed repo, a cached file)."""
+
+    def __init__(self, token: str | None) -> None:
+        self.token = token
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and self.token and token_allowed(new.full_url):
+            new.add_unredirected_header("Authorization", f"Bearer {self.token}")
+        return new
+
+
+def _open(url: str, timeout: float, headers: dict[str, str] | None = None, token: str | None = None):
     request = Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
-    return urlopen(request, timeout=timeout)
+    if token and token_allowed(url):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    # A new opener each time, so proxy settings are read when the request is made.
+    return build_opener(_TokenRedirect(token)).open(request, timeout=timeout)
+
+
+class _Auth:
+    """HF_TOKEN for one model download. If the Hub refuses it (an old or revoked token set for other
+    tools), the rest of the download goes on without it: public models need none."""
+
+    def __init__(self) -> None:
+        self.token = hf_token()
+
+    def refused(self, exc: HTTPError, what: str) -> bool:
+        """True if the request should be repeated without the token."""
+        if not self.token or exc.code not in (401, 403):
+            return False
+        log(f"{what}: Hugging Face did not accept HF_TOKEN (HTTP {exc.code}); going on without it")
+        self.token = None
+        return True
+
+
+def _seconds(text: str) -> float:
+    return float(min(int(text), int(LONGEST_HINT_S)))
 
 
 def server_wait(headers) -> float | None:
@@ -109,33 +327,41 @@ def server_wait(headers) -> float | None:
     """
     if headers is None:
         return None
-    retry_after = (headers.get("Retry-After") or "").strip()
-    if retry_after.isdigit():
-        return float(retry_after)
+    retry_after = str(headers.get("Retry-After") or "").strip()
+    # ASCII digits only: str.isdigit() also accepts '²', which float() then rejects.
+    if re.fullmatch(r"[0-9]+", retry_after):
+        return _seconds(retry_after)
     if retry_after:
         try:
             when = parsedate_to_datetime(retry_after)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             when = None
         if when is not None:
             if when.tzinfo is None:
                 when = when.replace(tzinfo=timezone.utc)
-            return max(0.0, when.timestamp() - time.time())
+            return min(max(0.0, when.timestamp() - time.time()), LONGEST_HINT_S)
     waits = []
-    for item in (headers.get("RateLimit") or "").split(","):
-        left = re.search(r";\s*r=(\d+)", item)
-        reset = re.search(r";\s*t=(\d+)", item)
+    for item in str(headers.get("RateLimit") or "").split(","):
+        left = re.search(r";\s*r=([0-9]+)", item)
+        reset = re.search(r";\s*t=([0-9]+)", item)
         if left and reset and int(left.group(1)) == 0:
-            waits.append(int(reset.group(1)) + 1)
+            waits.append(_seconds(reset.group(1)) + 1)
     return float(max(waits)) if waits else None
 
 
+def _when(asked: float | None) -> str:
+    if not asked or math.isnan(asked):
+        return "in a few minutes"
+    if asked > 48 * 3600:  # also infinity: no point naming a time
+        return "later"
+    if asked > 2 * 3600:
+        return f"in about {math.ceil(asked / 3600)} hours"
+    minutes = max(1, math.ceil(asked / 60))
+    return f"in about {minutes} minute{'s' if minutes > 1 else ''}"
+
+
 def _not_now_message(code: int, asked: float | None) -> str:
-    if asked:
-        minutes = max(1, math.ceil(asked / 60))
-        when = f"in about {minutes} minute{'s' if minutes > 1 else ''}"
-    else:
-        when = "in a few minutes"
+    when = _when(asked)
     if code == 429:
         return (
             "Hugging Face is limiting downloads from this internet connection right now (HTTP 429 Too Many "
@@ -169,14 +395,24 @@ class _Patience:
         self.waited += delay
 
 
-def _listing(repo: str, timeout: float, patience: _Patience) -> tuple[str, list[dict]]:
+def _files(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tuple[str, list[ModelFile]]:
+    """Revision and files of a model: from PINNED without a request, else from the Hub's API."""
+    if repo in PINNED:
+        revision, files = PINNED[repo]
+        return revision, [ModelFile(name, size, sha256) for name, size, sha256 in files]
+    return _listing(repo, timeout, patience, auth)
+
+
+def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tuple[str, list[ModelFile]]:
     url = f"{endpoint()}/api/models/{quote(repo)}/revision/main?blobs=true"
     while True:
         try:
-            with _open(url, timeout) as response:
+            with _open(url, timeout, token=auth.token) as response:
                 data = json.loads(response.read().decode("utf-8"))
             break
         except HTTPError as exc:
+            if auth.refused(exc, f"{repo} file list"):
+                continue
             if exc.code in REFUSED:
                 raise ModelDownloadError(
                     f"The Whisper model {repo} does not exist on Hugging Face ({exc.code})."
@@ -196,7 +432,11 @@ def _listing(repo: str, timeout: float, patience: _Patience) -> tuple[str, list[
     ]
     if not any(s["rfilename"] == "model.bin" for s in wanted):
         raise ModelDownloadError(f"{repo} is not a faster-whisper model (no model.bin).")
-    return data["sha"], wanted
+    files = []
+    for s in wanted:
+        lfs = s.get("lfs") or {}
+        files.append(ModelFile(s["rfilename"], s.get("size") or lfs.get("size"), lfs.get("sha256")))
+    return data["sha"], files
 
 
 class _Stalled(Exception):
@@ -218,12 +458,14 @@ def fetch_file(
     sha256: str | None,
     policy: FetchPolicy,
     patience: _Patience | None = None,
+    auth: _Auth | None = None,
 ) -> None:
     """Download url to dest. Stalled attempts are resumed from the partial file.
 
     "Not now" answers (429, 5xx) don't count as attempts; they pause, within the patience budget.
     """
     patience = patience or _Patience(policy)
+    auth = auth or _Auth()
     part = dest.with_name(dest.name + ".part")
     last_error: Exception | None = None
     attempt = 0
@@ -236,7 +478,7 @@ def fetch_file(
             break
         headers = {"Range": f"bytes={have}-"} if have else {}
         try:
-            with _open(url, policy.window_s, headers) as response:
+            with _open(url, policy.window_s, headers, auth.token) as response:
                 if have and response.status != 206:
                     have = 0  # the server ignored the Range header, start over
                 with part.open("ab" if have else "wb") as out:
@@ -258,6 +500,8 @@ def fetch_file(
         except HTTPError as exc:
             if exc.code == 416 and size is not None and have >= size:
                 break
+            if auth.refused(exc, dest.name):
+                continue
             if exc.code in REFUSED:
                 raise ModelDownloadError(
                     f"Hugging Face refused to send {dest.name} of the Whisper model (HTTP {exc.code}). "
@@ -296,21 +540,19 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
     if (target / MARKER).is_file():
         return target
 
-    patience = _Patience(policy)
-    sha, files = _listing(repo, policy.window_s, patience)
+    patience, auth = _Patience(policy), _Auth()
+    sha, files = _files(repo, policy.window_s, patience, auth)
     target.mkdir(parents=True, exist_ok=True)
-    total = sum(f.get("size") or 0 for f in files)
-    log(f"downloading Whisper model '{model}' ({total / 1e6:.0f} MB) to {target}")
+    total = sum(f.size or 0 for f in files)
+    with_token = " with HF_TOKEN" if auth.token and token_allowed(endpoint()) else ""
+    log(f"downloading Whisper model '{model}' ({total / 1e6:.0f} MB) to {target}{with_token}")
     started = time.monotonic()
     for item in files:
-        name = item["rfilename"]
-        dest = target / name
-        lfs = item.get("lfs") or {}
-        size = item.get("size") or lfs.get("size")
-        if dest.is_file() and (size is None or dest.stat().st_size == size):
+        dest = target / item.name
+        if dest.is_file() and (item.size is None or dest.stat().st_size == item.size):
             continue
-        url = f"{endpoint()}/{quote(repo)}/resolve/{sha}/{quote(name)}"
-        fetch_file(url, dest, size, lfs.get("sha256"), policy, patience)
+        url = f"{endpoint()}/{quote(repo)}/resolve/{sha}/{quote(item.name)}"
+        fetch_file(url, dest, item.size, item.sha256, policy, patience, auth)
     (target / MARKER).write_text(json.dumps({"repo": repo, "sha": sha}), encoding="utf-8")
     log(f"Whisper model '{model}' ready after {time.monotonic() - started:.0f} s")
     return target
