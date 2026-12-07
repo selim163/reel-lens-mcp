@@ -29,8 +29,14 @@ def test_real_transcription(tmp_path, monkeypatch):
     clip = make_video(tmp_path / "speech.mp4", seconds=4.0, speech_wav=wav)
 
     from reel_lens.config import Settings
+    from reel_lens.models import FetchPolicy, ensure_model
     from reel_lens.transcribe import transcribe
 
-    result = transcribe(clip, Settings.from_env(), "en")
+    settings = Settings.from_env()
+    # CI runners share IP addresses, and two runs of one commit start together, so Hugging Face may
+    # rate-limit the download. A tool call gives up after a minute to stay within client time limits;
+    # this test has no client and may wait out a whole rate-limit window (300 s) instead.
+    ensure_model(settings.whisper_model, settings.cache_dir / "models", FetchPolicy(max_wait_s=600))
+    result = transcribe(clip, settings, "en")
     text = " ".join(s.text for s in result.segments).lower()
     assert "test" in text, text
