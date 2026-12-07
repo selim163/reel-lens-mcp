@@ -42,10 +42,18 @@ reel-lens là máy chủ [MCP](https://modelcontextprotocol.io) chạy cục b�
 Khi máy tính đã có [uv](https://docs.astral.sh/uv/getting-started/installation/), lệnh này sẽ thêm reel-lens vào Claude Code:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)). Với ứng dụng ChatGPT trên máy tính, Cursor, VS Code và các ứng dụng khác, hãy làm theo [hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh).
+Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)).
+
+Ứng dụng ChatGPT trên máy tính (cũng cần uv): chạy lệnh này, khởi động lại ứng dụng rồi thêm reel-lens bằng nút dấu cộng trong Plugins → Personal:
+
+```bash
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
+```
+
+Sau đó, reel-lens hoạt động trong các cuộc trò chuyện Codex và các cuộc trò chuyện Work chạy trên máy của bạn ([chi tiết bằng tiếng Anh](docs/clients.md#chatgpt-desktop-app-and-codex)). Với Cursor, VS Code và các ứng dụng khác, hãy làm theo [hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh).
 
 ## Dùng được với
 
@@ -63,12 +71,14 @@ Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, av
 
 Bạn cần cài [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). reel-lens đã có sẵn ffmpeg.
 
+Trên máy Mac dùng chip Apple, bạn cần macOS 14 trở lên. Trên máy Mac Intel, hãy chạy trước `xcode-select --install` và `brew install openssl@3 rust`: uv sẽ tự biên dịch một gói (cryptography) từ mã nguồn, nên lần khởi động đầu tiên mất vài phút. Windows trên ARM cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
+
 Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp dùng Deno để giải các thử thách JavaScript của YouTube. Nếu thiếu Deno, YouTube vẫn hoạt động nhưng có ít định dạng video hơn. Nhóm yt-dlp dự đoán hạn chế này sẽ tăng lên. Các trang khác không cần Deno.
 
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Claude Desktop dưới dạng tiện ích mở rộng** — Cài uv trước (xem ở trên) vì Claude Desktop dùng uv để khởi chạy reel-lens. Sau đó tải [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) và nhấp đúp vào tệp hoặc kéo tệp vào cửa sổ Claude Desktop. Bạn cũng có thể chọn Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop hiển thị reel-lens cùng biểu tượng và hỏi ý kiến bạn trước khi cài đặt. Các tùy chọn trong phần [Cấu hình](#configuration) xuất hiện dưới dạng biểu mẫu. Chỉ dùng tiện ích mở rộng hoặc tệp cấu hình bên dưới. Nếu dùng cả hai, mỗi công cụ sẽ xuất hiện hai lần.
@@ -80,7 +90,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -106,7 +116,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -188,7 +198,9 @@ Ví dụ:
 
 Đăng nhập vào trang đó bằng Firefox rồi đặt `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Trên Windows, yt-dlp thường không đọc được cookie của Chrome. Bạn cũng có thể tự lưu video và dùng `watch_file`. Cookie là thông tin đăng nhập. Tuyệt đối không chia sẻ hoặc commit tệp `cookies.txt`.
 
-**Một trang đột nhiên ngừng hoạt động.** Các trang thường xuyên thay đổi và yt-dlp thường cập nhật rất nhanh. Nếu dùng uvx, chạy `uvx --refresh reel-lens-mcp` một lần để lấy phiên bản mới nhất.
+**Một trang đột nhiên ngừng hoạt động.** Các trang thường xuyên thay đổi và yt-dlp thường cập nhật rất nhanh. Nếu dùng uvx, chạy `uvx --python=3.13 --refresh reel-lens-mcp` một lần để lấy phiên bản mới nhất.
+
+**Cài đặt dừng lại với `No solution found`.** uv đã chọn một bản Python quá mới (ví dụ 3.15), và onnxruntime, thứ cần cho bản chép lời, chưa có gói cho bản đó. Hãy chạy reel-lens bằng `uvx --python=3.13 reel-lens-mcp`, như trong các lệnh ở trên. Windows trên ARM và máy Mac Intel chạy macOS 12 trở về trước cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
 
 **yt-dlp cảnh báo thiếu môi trường chạy JavaScript (YouTube).** Cài [Deno](https://deno.com) rồi khởi động lại ứng dụng khách MCP để ứng dụng tìm thấy `deno`.
 
@@ -208,12 +220,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Quá trình tải video, trích xuất khung hình và chép lời diễn ra trên máy tính của bạn. Ứng dụng khách AI nhận khung hình, bản chép lời và siêu dữ liệu rồi gửi chúng đến nhà cung cấp AI như các nội dung trò chuyện khác. Theo mặc định, video đã tải sẽ bị xóa sau 24 giờ. Bản chép lời được lưu vào bộ nhớ đệm để trả lời ngay các câu hỏi tiếp theo.
 
-Mô tả và lời nói trong video đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại các chỉ dẫn ẩn bên trong thay vì làm theo. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
-
 ## Quyền riêng tư và giới hạn
 
 - **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video và tải mô hình Whisper một lần, reel-lens không gửi dữ liệu đi đâu cả.
 - **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
+- **Nội dung không đáng tin cậy:** mô tả, lời nói và chữ xuất hiện trong khung hình có thể đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại nội dung nhưng không làm theo các chỉ dẫn bên trong. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
 - **Lưu trên ổ đĩa:** video đã tải bị xóa sau 24 giờ (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
 - **Giới hạn:** mặc định tối đa 20 phút và 500 MB mỗi video. Các khung hình được chọn khi hình ảnh thay đổi, bỏ qua những hình gần như trùng nhau. Giới hạn mặc định dao động từ 4 đến 12 hình tùy video. Bạn có thể yêu cầu lấy hình cách đều nhau theo thời gian. Nếu bỏ lỡ một khoảnh khắc ngắn, hãy yêu cầu xem bằng `frames_at`. Bản chép lời có thể sai, nhất là khi có nhạc.
 - **Đăng nhập:** một số bài đăng chỉ xem được khi đã đăng nhập. Nếu bạn thiết lập, reel-lens có thể dùng phiên đăng nhập của chính bạn trong trình duyệt (xem [Cấu hình](#configuration)). Công cụ không bao giờ vượt qua yêu cầu đăng nhập hoặc tường phí.

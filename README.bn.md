@@ -42,10 +42,18 @@ reel-lens একটি স্থানীয় [MCP](https://modelcontextprotoc
 আপনার কম্পিউটারে [uv](https://docs.astral.sh/uv/getting-started/installation/) থাকলে এই কমান্ড reel-lens-কে Claude Code-এ যোগ করে:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (এর জন্যও uv লাগবে): [এক্সটেনশন](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ডাউনলোড করে তাতে ডাবল-ক্লিক করুন ([বিস্তারিত](#quick-start))। ChatGPT ডেস্কটপ অ্যাপ, Cursor, VS Code ও অন্যান্য অ্যাপের জন্য [সেটআপ নির্দেশিকা](docs/clients.md) (ইংরেজিতে) অনুসরণ করুন।
+Claude Desktop (এর জন্যও uv লাগবে): [এক্সটেনশন](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ডাউনলোড করে তাতে ডাবল-ক্লিক করুন ([বিস্তারিত](#quick-start))।
+
+ChatGPT ডেস্কটপ অ্যাপ (এর জন্যও uv লাগবে): এই কমান্ডটি চালান, তারপর অ্যাপটি আবার চালু করে Plugins → Personal-এ প্লাস বোতাম দিয়ে reel-lens যোগ করুন:
+
+```bash
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
+```
+
+এরপর reel-lens Codex চ্যাটে এবং আপনার কম্পিউটারে চলা Work চ্যাটে কাজ করবে ([বিস্তারিত, ইংরেজিতে](docs/clients.md#chatgpt-desktop-app-and-codex))। Cursor, VS Code ও অন্যান্য অ্যাপের জন্য [সেটআপ নির্দেশিকা](docs/clients.md) (ইংরেজিতে) অনুসরণ করুন।
 
 ## যেগুলোর সঙ্গে কাজ করে
 
@@ -63,12 +71,14 @@ Claude Desktop (এর জন্যও uv লাগবে): [এক্সটে�
 
 আপনার [uv](https://docs.astral.sh/uv/getting-started/installation/) লাগবে (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`)। reel-lens-এর সঙ্গেই ffmpeg দেওয়া আছে।
 
+Apple silicon-যুক্ত Mac-এ macOS 14 বা তার নতুন সংস্করণ লাগবে। Intel Mac-এ আগে `xcode-select --install` এবং `brew install openssl@3 rust` চালান: সেখানে uv একটি প্যাকেজ (cryptography) সোর্স থেকে তৈরি করে, তাই প্রথমবার চালু হতে কয়েক মিনিট লাগে। ARM-এ চলা Windows-এর জন্য অন্য Python লাগে: [সেটআপ নির্দেশিকা](docs/clients.md#before-you-start) দেখুন।
+
 YouTube-এর জন্য চাইলে [Deno](https://deno.com) ইনস্টল করতে পারেন (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। YouTube-এর JavaScript চ্যালেঞ্জ সমাধান করতে yt-dlp এটি ব্যবহার করে। Deno ছাড়াও YouTube কাজ করে, তবে কম ভিডিও ফরম্যাট পাওয়া যায়। yt-dlp দলের ধারণা, ভবিষ্যতে এই সীমাবদ্ধতা আরও বাড়বে। অন্য সাইটের জন্য এটি লাগে না।
 
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **এক্সটেনশন হিসেবে Claude Desktop** — আগে uv ইনস্টল করুন (উপরে দেখুন, Claude Desktop এটি দিয়েই reel-lens চালায়), তারপর [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ডাউনলোড করে ডাবল-ক্লিক করুন, অথবা Claude Desktop-এর উইন্ডোতে টেনে আনুন (অথবা Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop আইকনসহ reel-lens দেখায় এবং ইনস্টল করার আগে অনুমতি চায়; [কনফিগারেশন](#configuration) অংশের সেটিংস একটি ফর্ম হিসেবে দেখা যায়। এক্সটেনশন অথবা নিচের কনফিগ ফাইল, যেকোনো একটি ব্যবহার করুন, দুটো একসঙ্গে নয়; না হলে প্রতিটি টুল দুবার দেখা যাবে।
@@ -80,7 +90,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -106,7 +116,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -188,7 +198,9 @@ Windows 11 চালিত একটি কম্পিউটারে শুধ
 
 Firefox-এ সাইটটিতে লগইন করে `REEL_LENS_COOKIES_FROM_BROWSER=firefox` সেট করুন। Windows-এ yt-dlp প্রায়ই Chrome-এর কুকি পড়তে পারে না। চাইলে নিজে ভিডিও সেভ করে `watch_file` ব্যবহার করুন। কুকি দিয়ে আপনার অ্যাকাউন্টে প্রবেশ করা যায়। কখনো `cookies.txt` অন্যকে দেবেন না বা গিটে কমিট করবেন না।
 
-**কোনো সাইট হঠাৎ কাজ করা বন্ধ করেছে।** সাইটগুলো প্রায়ই বদলায়। yt-dlp-ও দ্রুত সেই অনুযায়ী আপডেট হয়। uvx ব্যবহার করলে সর্বশেষ সংস্করণ পেতে একবার `uvx --refresh reel-lens-mcp` চালান।
+**কোনো সাইট হঠাৎ কাজ করা বন্ধ করেছে।** সাইটগুলো প্রায়ই বদলায়। yt-dlp-ও দ্রুত সেই অনুযায়ী আপডেট হয়। uvx ব্যবহার করলে সর্বশেষ সংস্করণ পেতে একবার `uvx --python=3.13 --refresh reel-lens-mcp` চালান।
+
+**ইনস্টলেশন `No solution found` দেখিয়ে থেমে যায়।** uv খুব নতুন একটি Python বেছে নিয়েছে (যেমন 3.15), আর প্রতিলিপির জন্য দরকারি onnxruntime-এর এখনও সেই সংস্করণের জন্য কোনো প্যাকেজ নেই। ওপরের কমান্ডগুলোর মতো `uvx --python=3.13 reel-lens-mcp` দিয়ে reel-lens চালু করুন। ARM-এ চলা Windows এবং macOS 12 বা তার পুরোনো সংস্করণের Intel Mac-এর জন্য অন্য Python লাগে: [সেটআপ নির্দেশিকা](docs/clients.md#before-you-start) দেখুন।
 
 **yt-dlp জানাচ্ছে যে JavaScript রানটাইম পাওয়া যায়নি (YouTube)।** [Deno](https://deno.com) ইনস্টল করে MCP ক্লায়েন্ট আবার চালু করুন, যাতে সেটি `deno` খুঁজে পায়।
 
@@ -208,12 +220,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরি আপনার কম্পিউটারেই হয়। আপনার AI ক্লায়েন্ট ছবি, প্রতিলিপি ও মেটাডেটা গ্রহণ করে এবং চ্যাটের অন্যান্য বিষয়বস্তুর মতো সেগুলোও AI সেবাদাতার কাছে পাঠায়। ডিফল্ট সেটিংসে ডাউনলোড করা ভিডিও 24 ঘণ্টা পর মুছে ফেলা হয়। প্রতিলিপি ক্যাশে থাকে বলে পরের প্রশ্নগুলোর উত্তর সঙ্গে সঙ্গে পাওয়া যায়।
 
-ক্যাপশন ও ভিডিওতে বলা কথা অন্যদের কাছ থেকে আসে। reel-lens এগুলোকে অবিশ্বস্ত বিষয়বস্তু হিসেবে চিহ্নিত করে এবং এর মধ্যে লুকানো নির্দেশ পালন না করে সেগুলোর কথা জানাতে AI-কে বলে। এতে প্রম্পট ইনজেকশনের ঝুঁকি কমে, তবে পুরোপুরি দূর হয় না।
-
 ## গোপনীয়তা ও সীমাবদ্ধতা
 
 - **আপনার কম্পিউটারে যা হয়:** ভিডিও ডাউনলোড, স্থিরচিত্র সংগ্রহ ও প্রতিলিপি তৈরি। ভিডিও ডাউনলোড এবং একবার Whisper মডেল ডাউনলোড করা ছাড়া reel-lens কোথাও কিছু পাঠায় না।
 - **AI সেবাদাতার কাছে যা যায়:** চ্যাটের অন্যান্য বিষয়বস্তুর মতো আপনার AI ক্লায়েন্ট ছবি, প্রতিলিপি, মেটাডেটা ও স্থানীয় ফাইলের পাথ মডেলের কাছে পাঠায়। যে রেকর্ডিং চ্যাটে শেয়ার করতে চান না, সেটির জন্য reel-lens ব্যবহার করবেন না।
+- **অবিশ্বস্ত বিষয়বস্তু:** ক্যাপশন, ভিডিওতে বলা কথা এবং স্থিরচিত্রে দেখা যাওয়া লেখা অন্যদের কাছ থেকে আসতে পারে। reel-lens এগুলোকে অবিশ্বস্ত হিসেবে চিহ্নিত করে এবং AI-কে বলে এগুলোতে কী আছে তা জানাতে, কিন্তু এর ভেতরের নির্দেশ পালন না করতে। এতে প্রম্পট ইনজেকশনের ঝুঁকি কমে, তবে পুরোপুরি দূর হয় না।
 - **ডিস্কে যা থাকে:** ডাউনলোড করা ভিডিও 24 ঘণ্টা পর মুছে ফেলা হয় (`REEL_LENS_KEEP_HOURS`)। আপনি ক্যাশ ফোল্ডারটি না মোছা পর্যন্ত প্রতিলিপি ও Whisper মডেল সেখানে থাকে।
 - **সীমা:** ডিফল্টভাবে ভিডিও সর্বোচ্চ 20 মিনিটের এবং 500 MB পর্যন্ত হতে পারে। দৃশ্য বদলালে ছবি নেওয়া হয়। প্রায় একই রকম ছবি বাদ দেওয়া হয়। ডিফল্টভাবে ভিডিওভেদে ছবির সর্বোচ্চ সংখ্যা 4 থেকে 12। চাইলে সমান সময়ের ব্যবধানে ছবি চাইতে পারেন। ক্ষণিকের কোনো দৃশ্য বাদ পড়লে `frames_at` দিয়ে সেটি চেয়ে নিন। প্রতিলিপিতে ভুল থাকতে পারে, বিশেষ করে সংগীত থাকলে।
 - **লগইন:** কিছু পোস্ট দেখতে লগইন করতে হয়। সেটিংসে অনুমতি দিলে reel-lens ব্রাউজারে আপনার নিজের লগইন সেশন ব্যবহার করতে পারে (দেখুন [কনফিগারেশন](#configuration))। এটি কখনো লগইনের শর্ত বা পেওয়াল এড়িয়ে যায় না।

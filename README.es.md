@@ -42,10 +42,18 @@ reel-lens es un servidor [MCP](https://modelcontextprotocol.io) local que le da 
 Con [uv](https://docs.astral.sh/uv/getting-started/installation/) instalado en tu ordenador, este comando añade reel-lens a Claude Code:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (también necesita uv): descarga la [extensión](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) y haz doble clic en ella ([detalles](#inicio-rápido)). Para la app de escritorio de ChatGPT, Cursor, VS Code y otras apps, sigue la [guía de configuración](docs/clients.md) (en inglés).
+Claude Desktop (también necesita uv): descarga la [extensión](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) y haz doble clic en ella ([detalles](#inicio-rápido)).
+
+App de escritorio de ChatGPT (también necesita uv): ejecuta este comando, reinicia la app y añade reel-lens con el botón más en Plugins → Personal:
+
+```bash
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
+```
+
+Después, reel-lens funciona en los chats de Codex y en los chats de Work que se ejecutan en tu ordenador ([detalles en inglés](docs/clients.md#chatgpt-desktop-app-and-codex)). Para Cursor, VS Code y otras apps, sigue la [guía de configuración](docs/clients.md) (en inglés).
 
 ## Funciona con
 
@@ -61,12 +69,14 @@ También funcionan los archivos de vídeo locales (mp4, mov, m4v, mkv, webm, avi
 
 Necesitas [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg viene incluido con reel-lens.
 
+En un Mac con Apple silicon necesitas macOS 14 o posterior. En un Mac con Intel, ejecuta antes `xcode-select --install` y `brew install openssl@3 rust`: uv compila allí un paquete (cryptography) desde el código fuente, lo que tarda unos minutos en el primer inicio. Windows en ARM necesita otro Python: consulta la [guía de configuración](docs/clients.md#before-you-start).
+
 Opcional, para YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp lo usa para resolver los retos de JavaScript de YouTube. Sin él, YouTube sigue funcionando, pero con menos formatos de vídeo, y yt-dlp espera que esto empeore. Los demás sitios no lo necesitan.
 
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Claude Desktop como extensión**: instala primero uv (ver arriba; Claude Desktop inicia reel-lens con él) y luego descarga [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) y haz doble clic en él o arrástralo a la ventana de Claude Desktop (o Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop muestra reel-lens con su icono y pregunta antes de instalarlo; las opciones de [Configuración](#configuración) aparecen como un formulario. Usa la extensión o el archivo de configuración de abajo, no ambos, o cada herramienta aparecerá dos veces.
@@ -78,7 +88,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -104,7 +114,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -182,7 +192,9 @@ Ejemplo:
 
 Inicia sesión en el sitio con Firefox y define `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. En Windows, yt-dlp a menudo no puede leer las cookies de Chrome. O guarda tú mismo el vídeo y usa `watch_file`. Las cookies son credenciales: nunca compartas ni subas un `cookies.txt`.
 
-**Un sitio deja de funcionar de repente** Los sitios cambian a menudo y yt-dlp se adapta rápido. Con uvx, ejecuta una vez `uvx --refresh reel-lens-mcp` para obtener la versión más reciente.
+**Un sitio deja de funcionar de repente** Los sitios cambian a menudo y yt-dlp se adapta rápido. Con uvx, ejecuta una vez `uvx --python=3.13 --refresh reel-lens-mcp` para obtener la versión más reciente.
+
+**La instalación se detiene con `No solution found`** uv eligió un Python demasiado nuevo (por ejemplo 3.15) y onnxruntime, que necesitan las transcripciones, todavía no tiene paquetes para él. Inicia reel-lens con `uvx --python=3.13 reel-lens-mcp`, como en los comandos de arriba. Windows en ARM y los Mac con Intel y macOS 12 o anterior necesitan otro Python: consulta la [guía de configuración](docs/clients.md#before-you-start).
 
 **yt-dlp avisa de que falta un entorno de ejecución de JavaScript (YouTube)** Instala [Deno](https://deno.com) y reinicia tu cliente MCP para que encuentre `deno`.
 
@@ -202,12 +214,11 @@ enlace ──► yt-dlp ──► vídeo en caché local ──┬─► PyAV �
 
 La descarga, los fotogramas y la transcripción se hacen en tu ordenador. Tu cliente de IA recibe los fotogramas, la transcripción y los metadatos y los envía a su proveedor de IA, como todo lo demás del chat. Por defecto, los vídeos descargados se borran a las 24 horas; las transcripciones se guardan en caché para que las preguntas siguientes sean instantáneas.
 
-Las descripciones y lo que se dice en un vídeo vienen de otras personas. reel-lens los marca como contenido no fiable y pide a la IA que comunique las instrucciones escondidas en ellos en lugar de seguirlas. Esto reduce el riesgo de inyección de prompts, pero no puede descartarlo.
-
 ## Privacidad y límites
 
 - **Se queda en tu ordenador:** la descarga, los fotogramas y la transcripción. Aparte de la descarga del vídeo y de una única descarga del modelo de Whisper, reel-lens no envía nada a ningún sitio.
 - **Va a tu proveedor de IA:** tu cliente de IA pasa los fotogramas, la transcripción, los metadatos y la ruta del archivo local a su modelo, como cualquier otro contenido del chat. No uses reel-lens con grabaciones que no compartirías en un chat.
+- **Contenido no fiable:** las descripciones, lo que se dice en el vídeo y el texto que aparece en los fotogramas pueden venir de otras personas. reel-lens los marca como contenido no fiable y pide a la IA que cuente lo que dicen, pero que no siga las instrucciones que contengan. Esto reduce el riesgo de inyección de prompts, pero no puede descartarlo.
 - **Se queda en el disco:** los vídeos descargados se borran a las 24 horas (`REEL_LENS_KEEP_HOURS`). Las transcripciones y los modelos de Whisper se quedan en la carpeta de caché hasta que la borres.
 - **Límites:** por defecto, vídeos de hasta 20 minutos y 500 MB. Los fotogramas se eligen donde cambia la imagen y se omiten los momentos casi idénticos (por defecto, como máximo de 4 a 12 por vídeo; si prefieres fotogramas repartidos de forma uniforme, pídelo). Aun así puede faltar un momento corto; pídelo con `frames_at`. Las transcripciones pueden contener errores, sobre todo con música.
 - **Inicios de sesión:** algunas publicaciones solo se ven con la sesión iniciada. reel-lens puede usar tu propia sesión del navegador si lo configuras (consulta [Configuración](#configuración)), pero nunca se salta inicios de sesión ni muros de pago.

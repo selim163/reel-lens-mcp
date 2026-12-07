@@ -42,10 +42,18 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 إذا كان [uv](https://docs.astral.sh/uv/getting-started/installation/) مثبتًا على حاسوبك، فهذا الأمر يضيف reel-lens إلى Claude Code:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)). أما تطبيق ChatGPT لسطح المكتب وCursor وVS Code والتطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
+في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)).
+
+تطبيق ChatGPT لسطح المكتب (يلزم uv هنا أيضًا): شغّل هذا الأمر، ثم أعد تشغيل التطبيق وأضف reel-lens بزر الإضافة في Plugins → Personal:
+
+```bash
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
+```
+
+بعد ذلك يعمل reel-lens في محادثات Codex وفي محادثات Work التي تعمل على حاسوبك ([التفاصيل بالإنجليزية](docs/clients.md#chatgpt-desktop-app-and-codex)). أما Cursor وVS Code والتطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
 
 ## يعمل مع
 
@@ -61,12 +69,14 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 
 تحتاج إلى [uv](https://docs.astral.sh/uv/getting-started/installation/) (في Windows: ‏`winget install astral-sh.uv`، وفي macOS: ‏`brew install uv`، وفي Linux: ‏`curl -LsSf https://astral.sh/uv/install.sh | sh`). يأتي ffmpeg مع reel-lens.
 
+على أجهزة Mac بشريحة Apple تحتاج إلى macOS 14 أو أحدث. على أجهزة Mac بمعالج Intel شغّل أولًا `xcode-select --install` و `brew install openssl@3 rust`: إذ يبني uv هناك حزمة واحدة (cryptography) من الشيفرة المصدرية، ويستغرق التشغيل الأول بضع دقائق. يحتاج Windows على ARM إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
+
 اختياري لـ YouTube: ‏[Deno](https://deno.com) (في Windows: ‏`winget install DenoLand.Deno`، وفي macOS: ‏`brew install deno`). يستخدمه yt-dlp لحل تحديات JavaScript في YouTube. بدونه يظل YouTube يعمل، لكن بصيغ فيديو أقل، ويتوقع yt-dlp أن يزداد ذلك سوءًا. المواقع الأخرى لا تحتاج إليه.
 
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين.
@@ -78,7 +88,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -104,7 +114,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -182,7 +192,9 @@ Work step by step and tell me in plain words what you are doing:
 
 سجّل الدخول إلى الموقع في Firefox واضبط `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. في Windows كثيرًا ما يعجز yt-dlp عن قراءة ملفات تعريف الارتباط من Chrome. أو احفظ الفيديو بنفسك واستخدم `watch_file`. ملفات تعريف الارتباط بيانات دخول: لا تشارك ملف `cookies.txt` ولا ترفعه إلى المستودع أبدًا.
 
-**توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --refresh reel-lens-mcp` للحصول على أحدث إصدار.
+**توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --python=3.13 --refresh reel-lens-mcp` للحصول على أحدث إصدار.
+
+**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وأجهزة Mac بمعالج Intel التي تعمل بنظام macOS 12 أو أقدم إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
 
 **يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
 
@@ -202,12 +214,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 يجري التنزيل واستخراج اللقطات والتفريغ النصي على حاسوبك. يتلقى عميل الذكاء الاصطناعي اللقطات والنص المفرّغ والبيانات الوصفية ويرسلها إلى مزوّد الذكاء الاصطناعي الخاص به، مثل أي محتوى آخر في المحادثة. تُحذف الفيديوهات المنزّلة افتراضيًا بعد 24 ساعة، وتبقى النصوص المفرّغة في ذاكرة التخزين المؤقت لتأتي إجابات الأسئلة التالية فورًا.
 
-تأتي الأوصاف ومحتوى النصوص المفرّغة من أشخاص لا تعرفهم. يضع reel-lens عليها علامة محتوى غير موثوق، ويطلب من الذكاء الاصطناعي الإبلاغ عن التعليمات المخفية فيها بدلًا من تنفيذها. هذا يقلّل خطر حقن الأوامر (prompt injection)، لكنه لا يستبعده تمامًا.
-
 ## الخصوصية والحدود
 
 - **يبقى على حاسوبك:** التنزيل واستخراج اللقطات والتفريغ النصي. باستثناء تنزيل الفيديو وتنزيل نموذج Whisper مرة واحدة، لا يرسل reel-lens أي شيء إلى أي مكان.
 - **يذهب إلى مزوّد الذكاء الاصطناعي:** يمرّر عميل الذكاء الاصطناعي اللقطات والنص المفرّغ والبيانات الوصفية ومسار الملف المحلي إلى نموذجه، مثل أي محتوى آخر في المحادثة. لا تستخدم reel-lens مع تسجيلات لن تشاركها في محادثة.
+- **محتوى غير موثوق:** قد تأتي الأوصاف والكلام المنطوق والنصوص الظاهرة في اللقطات من أشخاص آخرين. يضع reel-lens عليها علامة محتوى غير موثوق، ويطلب من الذكاء الاصطناعي أن ينقل ما تقوله دون أن ينفّذ التعليمات الواردة فيها. هذا يقلّل خطر حقن الأوامر (prompt injection)، لكنه لا يستبعده تمامًا.
 - **يبقى على القرص:** تُحذف الفيديوهات المنزّلة بعد 24 ساعة (`REEL_LENS_KEEP_HOURS`). تبقى النصوص المفرّغة ونماذج Whisper في مجلد التخزين المؤقت حتى تحذفه.
 - **الحدود:** افتراضيًا فيديوهات حتى 20 دقيقة و500 MB. تُختار اللقطات الثابتة حيث تتغير الصورة، وتُحذف اللحظات المتطابقة تقريبًا (افتراضيًا من 4 إلى 12 لقطة كحد أقصى لكل فيديو؛ وإن فضّلت لقطات موزعة بالتساوي فاطلب ذلك). ومع ذلك قد تفوت لحظة قصيرة؛ اطلبها باستخدام `frames_at`. قد تحتوي النصوص المفرّغة على أخطاء، خاصة مع الموسيقى.
 - **تسجيل الدخول:** بعض المنشورات لا تظهر إلا بعد تسجيل الدخول. يمكن لـ reel-lens استخدام تسجيل دخولك في متصفحك إذا ضبطت ذلك (راجع [الإعدادات](#الإعدادات))، لكنه لا يتجاوز أبدًا تسجيل الدخول أو جدران الدفع.

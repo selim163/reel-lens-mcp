@@ -16,7 +16,7 @@ import anyio
 import pytest
 from PIL import Image
 
-from reel_lens import __version__, installer
+from reel_lens import PYTHON, __version__, installer
 from reel_lens import server as srv
 
 
@@ -84,7 +84,7 @@ def test_setup_writes_plugin_and_personal_marketplace(home, capsys):
 
     server = read_json(plugin(home) / ".mcp.json")["mcpServers"]["reel-lens"]
     assert server["type"] == "stdio"
-    assert server["args"] == ["reel-lens-mcp"]
+    assert server["args"] == [f"--python={PYTHON}", "reel-lens-mcp"]
     assert Path(server["command"]).name.lower().startswith("uvx") or server["command"] == "uvx"
     assert server["startup_timeout_sec"] == 120 and server["tool_timeout_sec"] == 600
 
