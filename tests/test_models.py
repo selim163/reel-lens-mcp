@@ -621,3 +621,11 @@ def test_server_wait_gives_none_or_a_finite_wait(value):
         assert wait is None or (math.isfinite(wait) and 0 <= wait <= models.LONGEST_HINT_S), (value, wait)
         models._not_now_message(429, wait)  # must not raise either
 
+
+
+def test_server_wait_cuts_long_hints_to_seven_days():
+    assert models.server_wait(headers(Retry_After="0" * 30 + "7")) == 7  # leading zeros are still seconds
+    assert models.server_wait(headers(Retry_After="9" * 12)) == models.LONGEST_HINT_S
+    assert models.server_wait(headers(Retry_After="9" * 5000)) == models.LONGEST_HINT_S
+    assert models.server_wait(headers(RateLimit='"api";r=0;t=604799')) == models.LONGEST_HINT_S == 7 * 24 * 3600
+    assert models.server_wait(headers(RateLimit='"api";r=0;t=' + "9" * 5000)) == models.LONGEST_HINT_S
