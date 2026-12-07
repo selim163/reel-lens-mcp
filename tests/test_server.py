@@ -74,6 +74,47 @@ def test_transcription_failure_still_returns_frames(clip, cache_env, monkeypatch
     assert len(images(result)) == 2
 
 
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_empty_decode_suggests_recovery(tool, silent_clip, cache_env, monkeypatch):
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [])
+    args = {"path": str(silent_clip)}
+    if tool == "frames_at":
+        args["seconds"] = [1]
+    with pytest.raises(ToolError, match="video track.*re-export"):
+        call(tool, args)
+
+
+def test_empty_decode_keeps_useful_speech(clip, cache_env, monkeypatch):
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [])
+    speech = Transcript("en", 0.99, "small", [Segment(0, 1, "still audible", unsure=True)])
+    monkeypatch.setattr(srv, "transcribe", lambda *args: speech)
+    result = call("watch_file", {"path": str(clip)})
+    report = texts(result)[0]
+    assert "still audible" in report
+    assert "re-export" in report
+    assert "no video track" not in report
+    assert "Rely on the frames" not in report
+    assert not images(result)
+
+
+def test_empty_decode_keeps_link_caption(silent_clip, cache_env, monkeypatch):
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [])
+    meta = srv.VideoMeta(path=silent_clip, source="local fixture", caption="Example caption")
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
+    result = call("watch_video", {"url": "http://127.0.0.1/clip"})
+    report = texts(result)[0]
+    assert "Example caption" in report and "re-export" in report
+    assert "no video track" not in report
+
+
+def test_empty_decode_distinguishes_audio_only(tmp_path, cache_env):
+    from conftest import make_video
+
+    path = make_video(tmp_path / "sound.mp4", with_video=False)
+    result = call("watch_file", {"path": str(path), "transcribe": False})
+    assert "no video track" in texts(result)[0]
+
+
 def test_silent_clip_notes_missing_audio(silent_clip, cache_env):
     result = call("watch_file", {"path": str(silent_clip), "frames": 1})
     assert "no audio track" in texts(result)[0]
