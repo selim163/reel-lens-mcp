@@ -42,7 +42,7 @@ O reel-lens é um servidor [MCP](https://modelcontextprotocol.io) local que dá 
 Com o [uv](https://docs.astral.sh/uv/getting-started/installation/) instalado no computador, este comando adiciona o reel-lens ao Claude Code:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 Claude Desktop (também precisa do uv): baixe a [extensão](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e dê um clique duplo nela ([detalhes](#início-rápido)).
@@ -50,7 +50,7 @@ Claude Desktop (também precisa do uv): baixe a [extensão](https://github.com/s
 App de desktop do ChatGPT (também precisa do uv): rode este comando, reinicie o app e adicione o reel-lens com o botão de mais em Plugins → Personal:
 
 ```bash
-uvx reel-lens-mcp@latest setup chatgpt
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
 Depois disso, o reel-lens funciona nos chats do Codex e nos chats do Work que rodam no seu computador ([detalhes em inglês](docs/clients.md#chatgpt-desktop-app-and-codex)). Para Cursor, VS Code e outros apps, siga o [guia de configuração](docs/clients.md) (em inglês).
@@ -74,7 +74,7 @@ Opcional, para o YouTube: [Deno](https://deno.com) (Windows: `winget install Den
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Claude Desktop como extensão**: instale o uv antes (veja acima; o Claude Desktop inicia o reel-lens com ele) e depois baixe o [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e clique duas vezes nele ou arraste-o para a janela do Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). O Claude Desktop mostra o reel-lens com o ícone dele e pergunta antes de instalar; as opções de [Configuração](#configuração) viram um formulário. Use a extensão ou o arquivo de configuração abaixo, não os dois, senão cada ferramenta aparece duas vezes.
@@ -86,7 +86,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -112,7 +112,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -190,7 +190,9 @@ Exemplo:
 
 Faça login no site pelo Firefox e defina `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. No Windows, o yt-dlp muitas vezes não consegue ler os cookies do Chrome. Ou salve o vídeo você mesmo e use `watch_file`. Cookies são credenciais: nunca compartilhe nem faça commit de um `cookies.txt`.
 
-**Um site para de funcionar de repente** Os sites mudam com frequência e o yt-dlp acompanha rápido. Com o uvx, rode uma vez `uvx --refresh reel-lens-mcp` para pegar a versão mais nova.
+**Um site para de funcionar de repente** Os sites mudam com frequência e o yt-dlp acompanha rápido. Com o uvx, rode uma vez `uvx --python=3.13 --refresh reel-lens-mcp` para pegar a versão mais nova.
+
+**A instalação para com `No solution found`** O uv escolheu um Python novo demais (por exemplo 3.15), e o onnxruntime, de que as transcrições precisam, ainda não tem pacotes para ele. Inicie o reel-lens com `uvx --python=3.13 reel-lens-mcp`, como nos comandos acima. Windows em ARM e macOS 12 precisam de outro Python: veja o [guia de configuração](docs/clients.md#before-you-start).
 
 **O yt-dlp avisa que falta um runtime de JavaScript (YouTube)** Instale o [Deno](https://deno.com) e reinicie seu cliente MCP para que ele encontre o `deno`.
 

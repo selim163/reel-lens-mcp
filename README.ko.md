@@ -42,7 +42,7 @@ reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하�
 컴퓨터에 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 있으면 이 명령어로 reel-lens를 Claude Code에 추가할 수 있습니다:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)).
@@ -50,7 +50,7 @@ Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.
 ChatGPT 데스크톱 앱(마찬가지로 uv 필요): 이 명령을 실행한 다음 앱을 다시 시작하고 Plugins → Personal에서 더하기 버튼으로 reel-lens를 추가하세요.
 
 ```bash
-uvx reel-lens-mcp@latest setup chatgpt
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
 그러면 Codex 채팅과 내 컴퓨터에서 실행되는 Work 채팅에서 reel-lens를 쓸 수 있습니다([자세히(영어)](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code 등 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
@@ -74,7 +74,7 @@ YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다.
@@ -86,7 +86,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -112,7 +112,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -190,7 +190,9 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다. Claude Deskto
 
 Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`를 설정하세요. Windows에서는 yt-dlp가 Chrome의 쿠키를 읽지 못하는 경우가 많습니다. 아니면 동영상을 직접 저장한 뒤 `watch_file`을 사용하세요. 쿠키는 로그인 정보입니다. `cookies.txt`를 절대 공유하거나 커밋하지 마세요.
 
-**사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
+**사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --python=3.13 --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
+
+**설치가 `No solution found`로 멈출 때** uv가 너무 새로운 Python(예: 3.15)을 골랐는데, 전사문에 필요한 onnxruntime에는 아직 그 버전용 패키지가 없습니다. 위 명령처럼 `uvx --python=3.13 reel-lens-mcp`로 reel-lens를 시작하세요. ARM 기반 Windows와 macOS 12에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
 
 **yt-dlp가 JavaScript 런타임이 없다고 경고할 때(YouTube)** [Deno](https://deno.com)를 설치하고, MCP 클라이언트가 `deno`를 찾을 수 있도록 다시 시작하세요.
 

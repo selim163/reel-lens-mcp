@@ -42,7 +42,7 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 إذا كان [uv](https://docs.astral.sh/uv/getting-started/installation/) مثبتًا على حاسوبك، فهذا الأمر يضيف reel-lens إلى Claude Code:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)).
@@ -50,7 +50,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 تطبيق ChatGPT لسطح المكتب (يلزم uv هنا أيضًا): شغّل هذا الأمر، ثم أعد تشغيل التطبيق وأضف reel-lens بزر الإضافة في Plugins → Personal:
 
 ```bash
-uvx reel-lens-mcp@latest setup chatgpt
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
 بعد ذلك يعمل reel-lens في محادثات Codex وفي محادثات Work التي تعمل على حاسوبك ([التفاصيل بالإنجليزية](docs/clients.md#chatgpt-desktop-app-and-codex)). أما Cursor وVS Code والتطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
@@ -74,7 +74,7 @@ uvx reel-lens-mcp@latest setup chatgpt
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين.
@@ -86,7 +86,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -112,7 +112,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -190,7 +190,9 @@ Work step by step and tell me in plain words what you are doing:
 
 سجّل الدخول إلى الموقع في Firefox واضبط `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. في Windows كثيرًا ما يعجز yt-dlp عن قراءة ملفات تعريف الارتباط من Chrome. أو احفظ الفيديو بنفسك واستخدم `watch_file`. ملفات تعريف الارتباط بيانات دخول: لا تشارك ملف `cookies.txt` ولا ترفعه إلى المستودع أبدًا.
 
-**توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --refresh reel-lens-mcp` للحصول على أحدث إصدار.
+**توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --python=3.13 --refresh reel-lens-mcp` للحصول على أحدث إصدار.
+
+**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وmacOS 12 إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
 
 **يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
 

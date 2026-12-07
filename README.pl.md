@@ -42,7 +42,7 @@ reel-lens to lokalny serwer [MCP](https://modelcontextprotocol.io), który dosta
 Jeśli masz na komputerze [uv](https://docs.astral.sh/uv/getting-started/installation/), to polecenie doda reel-lens do Claude Code:
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 Claude Desktop (również wymaga uv): pobierz [rozszerzenie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) i kliknij je dwukrotnie ([szczegóły](#quick-start)).
@@ -50,7 +50,7 @@ Claude Desktop (również wymaga uv): pobierz [rozszerzenie](https://github.com/
 Aplikacja ChatGPT na komputer (również wymaga uv): wykonaj to polecenie, uruchom ponownie aplikację i dodaj reel-lens przyciskiem z plusem w Plugins → Personal:
 
 ```bash
-uvx reel-lens-mcp@latest setup chatgpt
+uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
 Potem reel-lens działa w czatach Codex i w czatach Work uruchomionych na Twoim komputerze ([szczegóły po angielsku](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code i inne aplikacje skonfigurujesz według [instrukcji konfiguracji](docs/clients.md) (po angielsku).
@@ -76,7 +76,7 @@ Do obsługi YouTube możesz dodatkowo zainstalować [Deno](https://deno.com) (Wi
 **Claude Code**
 
 ```bash
-claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
 **Rozszerzenie do Claude Desktop** — Najpierw zainstaluj uv (patrz wyżej). Claude Desktop używa go do uruchamiania reel-lens. Następnie pobierz [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) i kliknij plik dwukrotnie lub przeciągnij go do okna Claude Desktop. Możesz też wybrać Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop wyświetli reel-lens wraz z ikoną i poprosi o zgodę na instalację. Ustawienia z sekcji [Konfiguracja](#configuration) pojawią się w formularzu. Wybierz albo rozszerzenie, albo opisany poniżej plik konfiguracyjny. Jeśli użyjesz obu, każde narzędzie pojawi się dwukrotnie.
@@ -88,7 +88,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
   "mcpServers": {
     "reel-lens": {
       "command": "uvx",
-      "args": ["reel-lens-mcp"]
+      "args": ["--python=3.13", "reel-lens-mcp"]
     }
   }
 }
@@ -114,7 +114,7 @@ Work step by step and tell me in plain words what you are doing:
    `brew install uv`, otherwise https://docs.astral.sh/uv/getting-started/installation/) and run it
    only after I say yes.
 2. If you are Claude Code, run:
-   claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
+   claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
    Then run `claude mcp list` and confirm that reel-lens is connected. Tell me that the tools appear
    in new sessions.
 3. If I use Claude Desktop instead: find claude_desktop_config.json (Claude Desktop: Settings ->
@@ -196,7 +196,9 @@ Przykład:
 
 Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. W systemie Windows yt-dlp często nie może odczytać ciasteczek Chrome. Możesz też samodzielnie zapisać film i użyć `watch_file`. Ciasteczka umożliwiają dostęp do konta. Nigdy nie udostępniaj pliku `cookies.txt` ani nie dodawaj go do commitu.
 
-**Serwis nagle przestał działać.** Serwisy często się zmieniają, a yt-dlp szybko się do nich dostosowuje. Jeśli używasz uvx, uruchom raz `uvx --refresh reel-lens-mcp`, aby pobrać najnowszą wersję.
+**Serwis nagle przestał działać.** Serwisy często się zmieniają, a yt-dlp szybko się do nich dostosowuje. Jeśli używasz uvx, uruchom raz `uvx --python=3.13 --refresh reel-lens-mcp`, aby pobrać najnowszą wersję.
+
+**Instalacja kończy się komunikatem `No solution found`.** uv wybrał zbyt nowego Pythona (np. 3.15), a onnxruntime, potrzebny do transkrypcji, nie ma jeszcze dla niego pakietów. Uruchom reel-lens poleceniem `uvx --python=3.13 reel-lens-mcp`, tak jak w poleceniach powyżej. Windows na ARM i macOS 12 potrzebują innej wersji Pythona: zobacz [instrukcję konfiguracji](docs/clients.md#before-you-start).
 
 **yt-dlp ostrzega o braku środowiska uruchomieniowego JavaScript (YouTube).** Zainstaluj [Deno](https://deno.com) i uruchom ponownie klienta MCP, aby mógł znaleźć `deno`.
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -49,6 +50,19 @@ def test_registry_entry_asks_for_the_pinned_python():
     assert [(a["type"], a["name"], a["value"]) for a in package["runtimeArguments"]] == [
         ("named", "--python", PYTHON)
     ]
+
+
+def test_every_readme_starts_reel_lens_with_the_pinned_python():
+    """tests/test_docs.py keeps the translations' commands equal to English; this checks English and
+    the inline commands in prose, which test_docs leaves to the translators."""
+    for readme in sorted(ROOT.glob("README*.md")):
+        text = readme.read_text(encoding="utf-8")
+        starts = re.findall(r"uvx((?: --?[\w=.-]+)*) reel-lens-mcp\b", text)
+        # Claude Code twice, the install prompt, ChatGPT, --refresh and the troubleshooting entry
+        assert len(starts) == 6, readme.name
+        assert all(options.split()[:1] == [f"--python={PYTHON}"] for options in starts), readme.name
+        assert re.findall(r'"args": \[(.*)\]', text) == [f'"--python={PYTHON}", "reel-lens-mcp"']
+        assert "`No solution found`" in text, f"{readme.name} has no troubleshooting entry"
 
 
 def test_fresh_install_check_runs_the_documented_command():
