@@ -10,6 +10,7 @@ import email.utils
 import hashlib
 import http.server
 import json
+import socket
 import threading
 import time
 from pathlib import Path
@@ -355,15 +356,19 @@ def test_server_wait_reads_retry_after_and_ratelimit():
 def test_retry_after_date_without_zone_is_utc(monkeypatch):
     """A date marked -0000 is UTC, also on a computer that runs on another time zone."""
     for zone in ("Europe/Berlin", "Asia/Tokyo", "America/New_York"):
-        monkeypatch.setenv("TZ", zone)
-        time.tzset()
-        try:
-            soon = email.utils.formatdate(time.time() + 90)  # localtime=False writes "-0000"
-            assert soon.endswith("-0000")
-            assert 85 <= models.server_wait(headers(Retry_After=soon)) <= 91, zone
-        finally:
-            monkeypatch.undo()
+        # A context of its own: monkeypatch.undo() would also undo the autouse offline guard.
+        with monkeypatch.context() as patch:
+            patch.setenv("TZ", zone)
             time.tzset()
+            try:
+                soon = email.utils.formatdate(time.time() + 90)  # localtime=False writes "-0000"
+                assert soon.endswith("-0000")
+                assert 85 <= models.server_wait(headers(Retry_After=soon)) <= 91, zone
+            finally:
+                patch.undo()
+                time.tzset()
+    # The autouse offline guard from conftest must still be on (monkeypatch.undo() removed it).
+    assert "Guard" in socket.socket.connect.__qualname__, socket.socket.connect.__qualname__
 
 
 def test_rate_limit_reaches_the_model_with_frames(hub, tmp_path, pauses, clip, cache_env, monkeypatch):
