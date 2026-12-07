@@ -165,7 +165,7 @@ One-time setup (done by the maintainer on pypi.org): trusted publisher for proje
 ## After the first release (for reach)
 
 - Done 2026-12-04: GitHub description, topics (mcp, mcp-server, claude, tiktok, instagram, youtube, whisper, yt-dlp), `main` protected (PR + all five CI checks, admins included), private vulnerability reporting on
-- A short demo GIF at the top of the README (link in, answer out), made with a self-made video. Its place is marked in every README with `<!-- Demo GIF goes here ... -->` above the example dialogue; replace that comment in all 20 files at once
+- Reserve the top of every README for the real Streaks/TikTok demo. The CSV example (docs/demo.gif) belongs in the Tools section after the bug report example. All 20 READMEs have translated alt text and a visible caption explaining that the question and answer are staged. The still and close-up came from watch_file and frames_at on a self-made silent clip.
 - Done 2026-12-04: PyPI with trusted publishing (`uvx reel-lens-mcp`), README commands updated, official MCP Registry entry
 - List the server on MCP directories (mcp.so, glama.ai, Smithery); many read the official registry on their own. Glama already lists `selim163/reel-lens-mcp` from GitHub on its own (checked 2026-12-05). Every submission, account or claim only with the maintainer's explicit OK
 - Done 2026-12-05: one-click Claude Desktop extension (.mcpb), attached to every release since 0.4.0

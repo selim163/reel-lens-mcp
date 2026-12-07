@@ -15,7 +15,7 @@ TikTok videolarını, Instagram Reels videolarını, YouTube videolarını ve ek
 
 > Bu belge İngilizce README'nin çevirisidir. Farklılık olması durumunda [İngilizce sürüm](README.md) esas alınır.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -138,6 +138,10 @@ Work step by step and tell me in plain words what you are doing:
 **Döküm olmadan hızlıca göz atma.** Ekran kayıtları veya konuşma olmayan klipler için yalnızca birkaç kare isteyebilirsin. Örneğin *"C:\Videos\bug.mp4 dosyasına 6 kareyle bak, konuşma dökümü çıkarma."* Whisper çalışmadığı için saniyeler içinde yanıt alırsın.
 
 **Ekran kaydından hata raporu.** `bug_report` istemi, ekran kaydını hata raporuna dönüştürür. Raporda hatayı yeniden oluşturma adımları zaman damgalarıyla birlikte verilir, beklenen ve gerçekleşen davranış açıklanır ve görünen tüm hata iletileri aynen aktarılır. Claude'dan küçük yazıları büyütmesi ve parolaları, e-posta adreslerini ve diğer özel bilgileri `[redacted]` ile değiştirmesi istenir. Claude Code'da `/mcp__reel-lens__bug_report` yaz. MCP istemlerini destekleyen diğer uygulamalarda bu istemi reel-lens altında bulabilirsin. İstem desteği yoksa doğrudan *"Şu ekran kaydından bir hata raporu oluştur: C:\Users\me\Videos\bug.mp4"* diyebilirsin.
+
+![Videoda 0:02’de reel-lens, CSV olarak dışa aktarırken kısa süre görünen hata mesajını büyütür. Dışa aktarmadan önce en az bir sütun seçmek gerekir.](docs/demo.gif)
+
+*Bu GIF’teki soru ve yanıt, işleyişi göstermek için kurgulandı. Video kareleri ve büyütülmüş görüntü reel-lens ile elde edildi.*
 
 ## Ne kadar hızlı?
 

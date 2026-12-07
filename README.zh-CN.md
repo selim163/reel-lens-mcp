@@ -15,7 +15,7 @@
 
 > 本文是英文 README 的翻译。如有出入，以[英文版](README.md)为准。
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 你：     看看这个 reel，照着做一个一模一样的应用：https://www.instagram.com/reel/...
@@ -136,6 +136,10 @@ Work step by step and tell me in plain words what you are doing:
 **不生成文字稿的快速查看：** 对于屏幕录像或没有人声的视频，可以只要几张画面、不要文字稿，例如 *“用 6 张画面查看 C:\Videos\bug.mp4，不要文字稿。”* 因为不运行 Whisper，几秒钟就能得到回答。
 
 **从屏幕录像生成错误报告：** 提示词 `bug_report` 能把屏幕录像整理成错误报告：带时间戳的复现步骤、预期行为与实际行为，以及画面上出现的每条错误信息（逐字照录）。Claude 会按指示放大画面来读小字，并把密码、电子邮件地址和其他个人信息替换为 `[redacted]`。在 Claude Code 中输入 `/mcp__reel-lens__bug_report`；其他支持 MCP 提示词的应用会在 reel-lens 下列出它。如果应用不支持提示词，直接这样问即可：*“把这段屏幕录像整理成错误报告：C:\Users\me\Videos\bug.mp4”*。
+
+![在视频的第 2 秒，reel-lens 放大了导出 CSV 时一闪而过的报错信息。导出前需要至少选择一列。](docs/demo.gif)
+
+*这张 GIF 中的提问和回答是为演示而编写的示例。视频帧和局部放大图均由 reel-lens 实际返回。*
 
 ## 速度如何？
 

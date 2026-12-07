@@ -15,7 +15,7 @@ Mach aus TikToks, Instagram-Reels, YouTube-Videos und Bildschirmaufnahmen Code, 
 
 > Übersetzung der englischen Anleitung. Wenn etwas abweicht, gilt die [englische Fassung](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 Du:     Schau dir dieses Reel an und bau mir genau die App, die es zeigt: https://www.instagram.com/reel/...
@@ -136,6 +136,10 @@ Beispiele für Fragen:
 **Schneller Blick ohne Transkript:** Bei Bildschirmaufnahmen oder Clips ohne Sprache frag nach wenigen Standbildern und ohne Transkript, zum Beispiel *„Schau dir C:\Videos\fehler.mp4 mit 6 Standbildern und ohne Transkript an.“* Die Antwort kommt nach Sekunden, weil Whisper dann nicht läuft.
 
 **Fehlerberichte aus Bildschirmaufnahmen:** Der Prompt `bug_report` macht aus einer Bildschirmaufnahme einen Fehlerbericht: Schritte zum Nachstellen mit Zeitmarken, erwartetes und tatsächliches Verhalten und jede sichtbare Fehlermeldung im Wortlaut. Claude wird angewiesen, für kleine Schrift heranzuzoomen und Passwörter, E-Mail-Adressen und andere private Daten durch `[redacted]` zu ersetzen. In Claude Code tippst du `/mcp__reel-lens__bug_report`; andere Apps, die MCP-Prompts unterstützen, zeigen ihn unter reel-lens an. Ohne Prompt-Unterstützung fragst du einfach: *„Mach aus dieser Bildschirmaufnahme einen Fehlerbericht: C:\Users\me\Videos\bug.mp4“*.
+
+![Bei 0:02 vergrößert reel-lens die kurz eingeblendete Fehlermeldung zum CSV-Export. Vor dem Export muss mindestens eine Spalte ausgewählt sein.](docs/demo.gif)
+
+*Frage und Antwort in diesem GIF sind zur Veranschaulichung inszeniert. Die Einzelbilder und den vergrößerten Ausschnitt hat reel-lens geliefert.*
 
 ## Wie schnell ist es?
 

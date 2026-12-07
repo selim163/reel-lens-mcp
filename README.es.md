@@ -15,7 +15,7 @@ Convierte TikToks, Reels de Instagram, vídeos de YouTube y grabaciones de panta
 
 > Esta es una traducción del README en inglés. Si algo no coincide, vale la [versión en inglés](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 Tú:     Mira este reel y hazme exactamente la app que muestra: https://www.instagram.com/reel/...
@@ -136,6 +136,10 @@ Ideas de peticiones:
 **Vistazo rápido sin transcripción:** para grabaciones de pantalla o clips sin voz, pide pocos fotogramas y ninguna transcripción, por ejemplo *«Mira C:\Videos\error.mp4 con 6 fotogramas y sin transcripción».* Responde en segundos porque Whisper no se ejecuta.
 
 **Informes de errores a partir de grabaciones de pantalla:** el prompt `bug_report` convierte una grabación de pantalla en un informe de error: pasos para reproducirlo con marcas de tiempo, comportamiento esperado y real, y cada mensaje de error visible palabra por palabra. Se le pide a Claude que amplíe la imagen para leer texto pequeño y que sustituya contraseñas, direcciones de correo y otros datos privados por `[redacted]`. En Claude Code, escribe `/mcp__reel-lens__bug_report`; otras aplicaciones compatibles con prompts MCP lo muestran bajo reel-lens. Si no admiten prompts, basta con pedir: *«Convierte esta grabación de pantalla en un informe de error: C:\Users\me\Videos\bug.mp4»*.
+
+![En el segundo 2, reel-lens amplía el mensaje de error que aparece brevemente al exportar a CSV. Hay que seleccionar al menos una columna antes de exportar.](docs/demo.gif)
+
+*La pregunta y la respuesta de este GIF se prepararon para ilustrar el proceso. Los fotogramas y la ampliación se obtuvieron con reel-lens.*
 
 ## ¿Qué tan rápido es?
 

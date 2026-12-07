@@ -15,7 +15,7 @@ Trasforma TikTok, Reel di Instagram, video di YouTube e registrazioni dello sche
 
 > Questa è una traduzione del README in inglese. In caso di discrepanze fa fede la [versione inglese](README.md).
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -138,6 +138,10 @@ Esempi di prompt:
 **Anteprima rapida senza trascrizione.** Per le registrazioni dello schermo o le clip senza parlato, chiedi solo qualche fotogramma, ad esempio *«Guarda C:\Videos\bug.mp4 usando 6 fotogrammi, senza trascrizione»*. La risposta arriva in pochi secondi perché Whisper non viene avviato.
 
 **Segnalazioni di bug dalle registrazioni dello schermo.** Il prompt `bug_report` trasforma una registrazione dello schermo in una segnalazione di bug. Include i passaggi per riprodurre il problema con i relativi riferimenti temporali, il comportamento previsto e quello effettivo e il testo esatto di ogni messaggio di errore visibile. A Claude viene chiesto di ingrandire i caratteri piccoli e di sostituire password, indirizzi email e altri dati privati con `[redacted]`. In Claude Code digita `/mcp__reel-lens__bug_report`. Nelle altre app che supportano i prompt MCP lo trovi sotto reel-lens. Se l'app non supporta i prompt, basta chiedere *«Crea una segnalazione di bug da questa registrazione dello schermo: C:\Users\me\Videos\bug.mp4»*.
+
+![A 0:02 reel-lens ingrandisce il messaggio di errore che appare per un attimo durante l’esportazione in CSV. Prima di esportare occorre selezionare almeno una colonna.](docs/demo.gif)
+
+*La domanda e la risposta in questa GIF sono state preparate per illustrare il procedimento. I fotogrammi e il dettaglio ingrandito provengono da reel-lens.*
 
 ## Quanto è veloce?
 

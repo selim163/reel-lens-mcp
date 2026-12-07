@@ -15,7 +15,7 @@ Maak van TikToks, Instagram Reels, YouTube-video's en schermopnames code, bugrap
 
 > Dit is een vertaling van de Engelse README. Bij verschillen is de [Engelse versie](README.md) leidend.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -138,6 +138,10 @@ Voorbeeldprompts:
 **Snel kijken zonder transcript.** Bij schermopnamen of clips zonder spraak kun je om een paar beelden zonder transcript vragen. Bijvoorbeeld *"Bekijk C:\Videos\bug.mp4 met 6 beelden en zonder transcript."* Je krijgt binnen enkele seconden antwoord omdat Whisper niet wordt gestart.
 
 **Een bugrapport maken van een schermopname.** De prompt `bug_report` zet een schermopname om in een bugrapport met de stappen om de fout te reproduceren, bijbehorende tijdcodes, verwacht en werkelijk gedrag en de letterlijke tekst van alle zichtbare foutmeldingen. Claude krijgt de opdracht in te zoomen op kleine tekst en wachtwoorden, e-mailadressen en andere privégegevens te vervangen door `[redacted]`. Typ in Claude Code `/mcp__reel-lens__bug_report`. In andere apps die MCP-prompts ondersteunen vind je de prompt onder reel-lens. Ondersteunt je app geen prompts? Vraag dan gewoon *"Maak een bugrapport van deze schermopname: C:\Users\me\Videos\bug.mp4"*.
+
+![Op 0:02 vergroot reel-lens de foutmelding die bij het exporteren naar CSV kort in beeld verschijnt. Selecteer eerst minstens één kolom.](docs/demo.gif)
+
+*De vraag en het antwoord in deze GIF zijn bedacht om de werkwijze te laten zien. De videobeelden en de uitvergroting komen van reel-lens.*
 
 ## Hoe snel werkt het?
 

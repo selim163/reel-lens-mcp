@@ -15,7 +15,7 @@ TikTok、Instagram リール、YouTube 動画、画面録画から、コード�
 
 > これは英語版 README の翻訳です。内容に違いがある場合は[英語版](README.md)が優先されます。
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 あなた: このリールを見て、紹介されているアプリをそっくりそのまま作って。 https://www.instagram.com/reel/...
@@ -136,6 +136,10 @@ Work step by step and tell me in plain words what you are doing:
 **文字起こしなしでさっと確認：** 画面録画や話し声のない動画では、静止画を数枚だけ、文字起こしなしで頼みましょう。例：*「C:\Videos\bug.mp4 を静止画 6 枚、文字起こしなしで見て。」* Whisper が動かないので、数秒で答えが返ってきます。
 
 **画面録画からバグレポート:** プロンプト `bug_report` は画面録画をバグレポートにまとめます。タイムスタンプ付きの再現手順、期待される動作と実際の動作、画面に表示されたすべてのエラーメッセージ（原文どおり）が含まれます。Claude には、小さな文字は拡大して読み、パスワードやメールアドレスなどの個人情報を `[redacted]` に置き換えるよう指示されます。Claude Code では `/mcp__reel-lens__bug_report` と入力します。MCP プロンプトに対応した他のアプリでは reel-lens の下に表示されます。プロンプトに対応していない場合は、*「この画面録画からバグレポートを作って: C:\Users\me\Videos\bug.mp4」* と頼むだけで構いません。
+
+![動画の2秒地点で、CSVのエクスポート時に一瞬だけ表示されたエラーメッセージをreel-lensが拡大します。エクスポートするには、列を少なくとも1つ選択する必要があります。](docs/demo.gif)
+
+*このGIFの質問と回答は、使い方を説明するために用意した例です。動画のフレームと拡大画像は、実際にreel-lensで取得したものです。*
 
 ## 速さは？
 

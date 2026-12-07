@@ -15,7 +15,7 @@ Biến video TikTok, Reel trên Instagram, video YouTube và bản quay màn hì
 
 > Đây là bản dịch README tiếng Anh. Nếu có khác biệt, hãy lấy [bản tiếng Anh](README.md) làm chuẩn.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -138,6 +138,10 @@ Một số yêu cầu mẫu:
 **Xem nhanh mà không cần chép lời.** Với bản quay màn hình hoặc clip không có lời nói, hãy yêu cầu vài khung hình và bỏ qua bước chép lời, chẳng hạn *"Xem C:\Videos\bug.mp4 với 6 khung hình, không cần chép lời."* Bạn sẽ nhận được câu trả lời sau vài giây vì Whisper không phải chạy.
 
 **Tạo báo cáo lỗi từ bản quay màn hình.** Mẫu yêu cầu `bug_report` tạo báo cáo gồm các bước tái hiện lỗi kèm mốc thời gian, kết quả mong đợi, kết quả thực tế và nguyên văn mọi thông báo lỗi nhìn thấy được. Claude được yêu cầu phóng to chữ nhỏ và thay mật khẩu, địa chỉ email cùng các dữ liệu riêng tư khác bằng `[redacted]`. Trong Claude Code, gõ `/mcp__reel-lens__bug_report`. Các ứng dụng khác hỗ trợ mẫu yêu cầu MCP sẽ liệt kê mẫu này trong mục reel-lens. Nếu ứng dụng không hỗ trợ, bạn chỉ cần nói *"Tạo báo cáo lỗi từ bản quay màn hình này: C:\Users\me\Videos\bug.mp4"*.
+
+![Ở giây thứ 2, reel-lens phóng to thông báo lỗi thoáng hiện khi xuất tệp CSV. Cần chọn ít nhất một cột trước khi xuất.](docs/demo.gif)
+
+*Câu hỏi và câu trả lời trong ảnh GIF này được dàn dựng để minh họa cách sử dụng. Các khung hình và phần ảnh phóng to đều do reel-lens cung cấp.*
 
 ## Mất bao lâu?
 

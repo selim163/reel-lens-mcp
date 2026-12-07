@@ -96,6 +96,20 @@ def test_rtl_paragraphs_start_right_to_left(lang):
 
 
 @pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_demo_has_alt_text(path):
+    descriptions = re.findall(r"^!\[([^\]\n]*)\]\(docs/demo\.gif\)$", prose(read(path)), re.M)
+    assert len(descriptions) == 1 and descriptions[0].strip()
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_csv_demo_has_a_caption_in_the_tools_section(path):
+    # The heading is translated, but the tool signature is shared by every README.
+    sections = re.split(r"^## ", prose(read(path)), flags=re.M)
+    (tools,) = [section for section in sections if "`frames_at(path, seconds, crop?)`" in section]
+    assert re.search(r"\]\(docs/demo\.gif\)\n\n\*\S[^\n]+\*$", tools, re.M)
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
 def test_language_bar_itself_lists_each_other_readme_once(path):
     (bar,) = [line for line in read(path).splitlines() if line.startswith("🌐")]
     assert sorted(LINK.findall(bar)) == sorted(p.name for p in ALL if p != path)

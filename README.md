@@ -13,7 +13,7 @@
 **Paste a video link. Your AI assistant watches it and gets to work.**
 Turn TikToks, Instagram Reels, YouTube videos and screen recordings into code, bug reports, recipes and notes. Free and open source, no API keys: download, still frames and transcript run on your own computer.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -134,6 +134,10 @@ Ideas for prompts:
 **Quick look without transcript:** for screen recordings or clips without speech, ask for a few frames and no transcript, for example *"Look at C:\Videos\bug.mp4 with 6 frames and no transcript."* It answers in seconds because Whisper does not run.
 
 **Bug reports from screen recordings:** the prompt `bug_report` turns a screen recording into a bug report: steps to reproduce with timestamps, expected and actual behaviour, and every visible error message word for word. Claude is asked to zoom in to read small text and to replace passwords, e-mail addresses and other private data with `[redacted]`. In Claude Code, type `/mcp__reel-lens__bug_report`; other apps that support MCP prompts list it under reel-lens. Without prompt support, just ask: *"Turn this screen recording into a bug report: C:\Users\me\Videos\bug.mp4"*.
+
+![At 0:02, reel-lens zooms in on a brief CSV export error. Select at least one column before exporting.](docs/demo.gif)
+
+*The question and answer in this GIF are staged to illustrate the workflow. The video frames and close-up came from reel-lens.*
 
 ## How fast is it?
 

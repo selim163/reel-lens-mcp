@@ -15,7 +15,7 @@ TikTok, Instagram 릴스, YouTube 동영상, 화면 녹화를 코드, 버그 리
 
 > 이 문서는 영어 README의 번역입니다. 내용이 다를 경우 [영어 원문](README.md)이 우선합니다.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 나:     이 릴스를 보고 소개된 앱을 똑같이 만들어 줘: https://www.instagram.com/reel/...
@@ -136,6 +136,10 @@ Work step by step and tell me in plain words what you are doing:
 **전사 없이 빠르게 보기:** 화면 녹화나 말소리가 없는 영상은 정지 이미지 몇 장만, 전사 없이 요청하세요. 예: *"C:\Videos\bug.mp4를 정지 이미지 6장으로, 전사 없이 봐 줘."* Whisper가 실행되지 않으므로 몇 초 만에 답이 옵니다.
 
 **화면 녹화로 버그 리포트 만들기:** 프롬프트 `bug_report`는 화면 녹화를 버그 리포트로 바꿉니다. 타임스탬프가 붙은 재현 단계, 예상 동작과 실제 동작, 화면에 보이는 모든 오류 메시지(원문 그대로)가 들어갑니다. Claude는 작은 글자를 확대해서 읽고 비밀번호, 이메일 주소 및 기타 개인 정보를 `[redacted]`로 바꾸도록 지시받습니다. Claude Code에서는 `/mcp__reel-lens__bug_report`를 입력하세요. MCP 프롬프트를 지원하는 다른 앱에서는 reel-lens 아래에 표시됩니다. 프롬프트를 지원하지 않는 앱에서는 이렇게 요청하면 됩니다: *"이 화면 녹화로 버그 리포트를 만들어 줘: C:\Users\me\Videos\bug.mp4"*.
+
+![영상의 2초 지점에서 reel-lens가 CSV를 내보낼 때 잠깐 나타난 오류 메시지를 확대합니다. 내보내려면 열을 하나 이상 선택해야 합니다.](docs/demo.gif)
+
+*이 GIF의 질문과 답변은 사용 방법을 보여 주기 위해 연출한 예시입니다. 동영상 프레임과 확대 이미지는 실제로 reel-lens에서 가져왔습니다.*
 
 ## 얼마나 빠른가요?
 

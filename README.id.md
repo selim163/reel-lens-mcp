@@ -15,7 +15,7 @@ Ubah video TikTok, Reel Instagram, video YouTube, dan rekaman layar menjadi kode
 
 > Ini terjemahan README bahasa Inggris. Jika ada perbedaan, [versi bahasa Inggris](README.md) yang berlaku.
 
-<!-- Demo GIF goes here (docs/demo.gif), recorded with a self-made video. -->
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -138,6 +138,10 @@ Contoh prompt:
 **Lihat sekilas tanpa transkrip.** Untuk rekaman layar atau klip tanpa percakapan, minta beberapa gambar saja, misalnya *"Lihat C:\Videos\bug.mp4 dengan 6 gambar tanpa transkrip."* Hasilnya tersedia dalam hitungan detik karena Whisper tidak dijalankan.
 
 **Laporan bug dari rekaman layar.** Prompt `bug_report` mengubah rekaman layar menjadi laporan bug yang memuat langkah untuk mereproduksi masalah beserta penanda waktu, perilaku yang diharapkan dan yang terjadi, serta setiap pesan kesalahan persis seperti yang terlihat. Claude diminta memperbesar teks kecil dan mengganti kata sandi, alamat email, serta data pribadi lainnya dengan `[redacted]`. Di Claude Code, ketik `/mcp__reel-lens__bug_report`. Aplikasi lain yang mendukung prompt MCP menampilkannya di bawah reel-lens. Jika aplikasi Anda tidak mendukung prompt, cukup minta *"Buat laporan bug dari rekaman layar ini: C:\Users\me\Videos\bug.mp4"*.
+
+![Pada detik ke-2, reel-lens memperbesar pesan kesalahan yang muncul sekilas saat ekspor CSV. Pilih setidaknya satu kolom sebelum mengekspor.](docs/demo.gif)
+
+*Pertanyaan dan jawaban dalam GIF ini disusun khusus untuk memperagakan cara kerjanya. Frame video dan bagian yang diperbesar berasal dari reel-lens.*
 
 ## Seberapa cepat?
 
