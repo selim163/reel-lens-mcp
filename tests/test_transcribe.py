@@ -23,6 +23,58 @@ def test_cache_path_is_stable_and_keyed(tmp_path, clip):
     assert first != tr.cache_path(Settings(cache_dir=tmp_path, whisper_model="medium"), clip, "de")
 
 
+def _speech_is_the_text_in_the_file(monkeypatch):
+    """Fake recogniser: the "speech" is the text at the start and end of the file."""
+    from types import SimpleNamespace
+
+    def words(media):
+        return media.read_bytes().decode("ascii").replace("\0", " ").split()
+
+    def run(_settings, audio, _language):
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        return [SimpleNamespace(start=0, end=1, text=" ".join(audio))], info
+
+    monkeypatch.setattr(tr, "load_audio", words)
+    monkeypatch.setattr(tr, "_run", run)
+
+
+@pytest.mark.parametrize(
+    ("edit", "keep_time"),
+    [("start", False), ("middle", False), ("start", True), ("end", True)],
+    ids=["start-same-second", "middle-same-second", "start-same-timestamp", "end-same-timestamp"],
+)
+def test_cache_tells_same_size_edits_apart(tmp_path, monkeypatch, edit, keep_time):
+    """Regression: the cache key was path, size and whole seconds, so a file re-saved at the same size
+    within the same second (or by a tool that keeps the timestamp) returned the old transcript."""
+    import os
+
+    _speech_is_the_text_in_the_file(monkeypatch)
+    settings = Settings(cache_dir=tmp_path / "cache")
+    media = tmp_path / "take.mp4"
+    padding = "\0" * 100_000  # longer than a sample, so the middle part is never read
+    words = {"start": "first take", "middle": "scene one", "end": "ends here"}
+    stamp = 1_800_000_000_200_000_000  # nanoseconds
+
+    def save(parts, nanoseconds):
+        media.write_bytes(padding.join(parts.values()).encode("ascii"))
+        os.utime(media, ns=(nanoseconds, nanoseconds))
+        return " ".join(parts.values())
+
+    first = save(words, stamp)
+    assert tr.transcribe(media, settings).segments[0].text == first
+
+    edits = {"start": "second go!", "middle": "scene two", "end": "ends now!"}
+    assert len(edits[edit]) == len(words[edit])  # same file size
+    second = save({**words, edit: edits[edit]}, stamp if keep_time else stamp + 500_000_000)
+    assert tr.transcribe(media, settings).segments[0].text == second
+
+    def no_model(*_args):
+        raise AssertionError("an unchanged file must be read from the cache")
+
+    monkeypatch.setattr(tr, "_run", no_model)
+    assert tr.transcribe(media, settings).segments[0].text == second
+
+
 def test_cached_transcript_skips_the_model(tmp_path, clip, monkeypatch):
     settings = Settings(cache_dir=tmp_path)
     path = tr.cache_path(settings, clip, None)
