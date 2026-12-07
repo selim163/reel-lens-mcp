@@ -113,6 +113,21 @@ def test_frames_at_with_crop(screen, cache_env):
     assert "cropped to [left, top, right, bottom] = [0.5, 0.5, 1, 1]" in texts(result)[0]
 
 
+@pytest.mark.parametrize("crop", [[0.30, 0.10, 0.35, 0.15], [0.80, 0.80, 0.85, 0.85]])
+def test_exact_minimum_crop_returns_pixels(screen, cache_env, crop):
+    result = call("frames_at", {"path": str(screen), "seconds": [1], "crop": crop})
+    (picture,) = images(result)
+    jpeg = base64.b64decode(picture.data)
+    assert Image.open(io.BytesIO(jpeg)).size == (80, 45)
+    assert is_close(colour(jpeg), RED if crop[0] < 0.5 else BLUE)
+
+
+@pytest.mark.parametrize("crop", [[0, 0, 0.049999999999999996, 1], [0, 0.10, 1, 0.149999999999]])
+def test_just_under_minimum_crop_is_rejected(screen, cache_env, crop):
+    with pytest.raises(ToolError, match="at least 0.05"):
+        call("frames_at", {"path": str(screen), "seconds": [1], "crop": crop})
+
+
 def test_frames_at_without_crop_is_unchanged(screen, cache_env):
     result = call("frames_at", {"path": str(screen), "seconds": [1]})
     assert "cropped" not in texts(result)[0]
