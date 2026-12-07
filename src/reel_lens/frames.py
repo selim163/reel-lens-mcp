@@ -85,25 +85,38 @@ def _fit(image, max_side: int, crop: Crop | None = None):
     return image
 
 
-def _frame_at(container, stream, seconds: float):
+def _frames_at(container, stream, times: list[float]):
+    """Walk nearby requests in playback order and seek across longer gaps."""
     start = float(stream.start_time * stream.time_base) if stream.start_time else 0.0
-    wanted = start + seconds
-    container.seek(max(int(wanted / stream.time_base), 0), stream=stream, backward=True, any_frame=False)
-    last = None
-    for frame in container.decode(stream):
-        # A frame stays visible until the next presentation timestamp. Looking ahead
-        # must not replace it with a future slide or reveal an error before it appears.
-        if last is not None and frame.time is not None and frame.time > wanted + 1e-9:
-            break
-        last = frame
-        if frame.time is not None and frame.time >= wanted:
-            break
-    if last is None:
-        return None
-    image = last.to_image()
+    previous = None
+    for seconds in times:
+        wanted = start + seconds
+        if previous is None or seconds - previous > 0.5:
+            offset = max(int(wanted / stream.time_base), 0)
+            container.seek(offset, stream=stream, backward=True, any_frame=False)
+            decoded = container.decode(stream)
+            current = next(decoded, None)
+            following = None
+        previous = seconds
+        if current is None:
+            continue
+
+        # A frame stays visible until the next presentation timestamp. Keep the
+        # look-ahead for the next request, including when both fall between frames.
+        while current.time is None or current.time < wanted:
+            if following is None:
+                following = next(decoded, None)
+            if following is None or (following.time is not None and following.time > wanted + 1e-9):
+                break
+            current, following = following, None
+        yield seconds, current
+
+
+def _display_image(frame):
+    image = frame.to_image()
     # Phone recordings often store landscape pixels with a display rotation.
     # Apply quarter turns before interpreting crop coordinates in the displayed picture.
-    rotation = last.rotation % 360
+    rotation = frame.rotation % 360
     if rotation in (90, 180, 270):
         image = image.rotate(rotation, expand=True)
     return image
@@ -119,11 +132,8 @@ def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop |
             return frames
         stream = container.streams.video[0]
         stream.thread_type = "AUTO"
-        for t in sorted(set(seconds)):
-            image = _frame_at(container, stream, t)
-            if image is None:
-                continue
-            image = _fit(image, max_side, crop)
+        for t, frame in _frames_at(container, stream, sorted(set(seconds))):
+            image = _fit(_display_image(frame), max_side, crop)
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=82, optimize=True)
             frames.append(Frame(seconds=t, jpeg=buffer.getvalue(), width=image.width, height=image.height))

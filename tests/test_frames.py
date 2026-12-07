@@ -91,6 +91,34 @@ def test_scene_selection_preserves_fractional_cut_time(tmp_path):
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "blue"]
 
 
+def test_nearby_frames_share_seeks_and_match_individual_requests(clip, monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    # Include a duplicate, both sides of the cut, an exact timestamp and a distant group.
+    times = [3.25, 1.99, 2.0, 2.01, 1.99, 2.09, 3.20, 4.0]
+    crop = (0, 0, 0.5, 0.5)
+    expected = [extract_frames(clip, [t], 128, crop)[0] for t in sorted(set(times))]
+    assert [_dominant(f.jpeg) for f in expected[:3]] == ["red", "blue", "blue"]
+    seeks = []
+    original_open = av.open
+
+    @contextmanager
+    def count_seeks(*args, **kwargs):
+        with original_open(*args, **kwargs) as video:
+            def seek(offset, **options):
+                seeks.append(offset)
+                return video.seek(offset, **options)
+
+            yield SimpleNamespace(streams=video.streams, seek=seek, decode=video.decode)
+
+    monkeypatch.setattr(av, "open", count_seeks)
+    assert extract_frames(clip, times, 128, crop) == expected
+    assert len(seeks) == 3
+
+
 def test_frames_are_jpeg_and_scaled(clip):
     frames = extract_frames(clip, [0.5, 0.5, 2.0], max_side=256)
     assert len(frames) == 2
