@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Biến bản quay màn hình thành báo cáo lỗi:** các bước tái hiện lỗi kèm mốc thời gian và từng thông báo lỗi nguyên văn.
 - 🍳 **Lấy phần hữu ích từ một reel:** công thức nấu ăn kèm định lượng, lịch tập luyện, bản tóm tắt, bản dịch hoặc kiểm chứng thông tin.
 
+[Các câu lệnh mẫu có thể sao chép để phân tích video (tiếng Anh)](docs/examples.md)
+
 reel-lens là máy chủ [MCP](https://modelcontextprotocol.io) chạy cục bộ, cung cấp cho Claude những thông tin cần thiết để hiểu video.
 
 - 📝 **Lời nói:** bản chép lời có mốc thời gian, được tạo ngay trên máy của bạn bằng [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

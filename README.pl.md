@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Zamienić nagranie ekranu w zgłoszenie błędu:** kroki do odtworzenia problemu ze znacznikami czasu i każdy komunikat o błędzie słowo w słowo.
 - 🍳 **Wyciągnąć z rolki to, co przydatne:** przepis z ilościami, plan treningowy, podsumowanie, tłumaczenie albo sprawdzenie faktów.
 
+[Przykładowe prompty do skopiowania (po angielsku)](docs/examples.md)
+
 reel-lens to lokalny serwer [MCP](https://modelcontextprotocol.io), który dostarcza Claude informacji potrzebnych do zrozumienia filmu.
 
 - 📝 **Co słychać:** transkrypcja ze znacznikami czasu, tworzona na Twoim komputerze za pomocą [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

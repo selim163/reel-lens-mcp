@@ -29,6 +29,8 @@ Claude: [watch_video] El reel muestra un registro de hábitos con una cuadrícul
 - 🐞 **Convertir una grabación de pantalla en un informe de error:** los pasos para reproducirlo con marcas de tiempo y cada mensaje de error al pie de la letra.
 - 🍳 **Sacar lo útil de un reel:** una receta con cantidades, un plan de entrenamiento, un resumen, una traducción o una verificación de datos.
 
+[Ejemplos de prompts para tus vídeos (en inglés)](docs/examples.md)
+
 reel-lens es un servidor [MCP](https://modelcontextprotocol.io) local que le da a Claude lo que necesita para entender un vídeo:
 
 - 📝 **Lo que se dice:** una transcripción con marcas de tiempo, creada en tu equipo con [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Gawing bug report ang screen recording:** mga hakbang para maulit ang problema, may mga timestamp, at bawat error message nang eksakto.
 - 🍳 **Kunin ang kapaki-pakinabang na bahagi ng isang reel:** resipe na may sukat, plano sa pag-eehersisyo, buod, salin o pagsusuri kung totoo ang sinasabi.
 
+[Mga prompt na puwedeng kopyahin para sa sarili mong video (sa Ingles)](docs/examples.md)
+
 Ang reel-lens ay isang lokal na [MCP](https://modelcontextprotocol.io) server na nagbibigay kay Claude ng kailangan niya para maunawaan ang video.
 
 - 📝 **Ang sinasabi:** transkripsiyong may mga timestamp, na ginagawa sa computer mo gamit ang [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

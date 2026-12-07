@@ -29,6 +29,8 @@ Claude: [watch_video] O reel mostra um app de hábitos com uma grade semanal e u
 - 🐞 **Transformar uma gravação de tela em relatório de bug:** passos para reproduzir com marcações de tempo e cada mensagem de erro ao pé da letra.
 - 🍳 **Tirar o que importa de um reel:** uma receita com as quantidades, um plano de treino, um resumo, uma tradução ou uma checagem de fatos.
 
+[Exemplos de prompts para copiar e usar com seus vídeos (em inglês)](docs/examples.md)
+
 O reel-lens é um servidor [MCP](https://modelcontextprotocol.io) local que dá ao Claude o que ele precisa para entender um vídeo:
 
 - 📝 **O que é dito:** uma transcrição com marcação de tempo, feita no seu computador com o [faster-whisper](https://github.com/SYSTRAN/faster-whisper)

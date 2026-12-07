@@ -160,6 +160,11 @@ def test_language_bar_reaches_every_other_readme(path):
 
 
 @pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_prompt_examples_are_reachable(path):
+    assert "docs/examples.md" in LINK.findall(prose(read(path)))
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
 def test_local_links_and_anchors_resolve(path):
     for target in LINK.findall(read(path)):
         if target.startswith(("http://", "https://")):

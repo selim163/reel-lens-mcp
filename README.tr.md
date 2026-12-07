@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Ekran kaydından hata raporu çıkar:** sorunu yeniden oluşturma adımları zaman damgalarıyla, her hata mesajı da kelimesi kelimesine.
 - 🍳 **Bir videodaki işe yarar kısmı al:** ölçüleriyle bir tarif, bir antrenman programı, bir özet, bir çeviri veya bir doğruluk kontrolü.
 
+[Videolarınız için kopyalayabileceğiniz örnek istemler (İngilizce)](docs/examples.md)
+
 reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur.
 
 - 📝 **Ne söyleniyor?** Bilgisayarında [faster-whisper](https://github.com/SYSTRAN/faster-whisper) ile oluşturulan zaman damgalı konuşma dökümü
