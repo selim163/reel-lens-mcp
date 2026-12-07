@@ -71,6 +71,8 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 আপনার [uv](https://docs.astral.sh/uv/getting-started/installation/) লাগবে (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`)। reel-lens-এর সঙ্গেই ffmpeg দেওয়া আছে।
 
+Apple silicon-যুক্ত Mac-এ macOS 14 বা তার নতুন সংস্করণ লাগবে। Intel Mac-এ আগে `xcode-select --install` এবং `brew install openssl@3 rust` চালান: সেখানে uv একটি প্যাকেজ (cryptography) সোর্স থেকে তৈরি করে, তাই প্রথমবার চালু হতে কয়েক মিনিট লাগে। ARM-এ চলা Windows-এর জন্য অন্য Python লাগে: [সেটআপ নির্দেশিকা](docs/clients.md#before-you-start) দেখুন।
+
 YouTube-এর জন্য চাইলে [Deno](https://deno.com) ইনস্টল করতে পারেন (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। YouTube-এর JavaScript চ্যালেঞ্জ সমাধান করতে yt-dlp এটি ব্যবহার করে। Deno ছাড়াও YouTube কাজ করে, তবে কম ভিডিও ফরম্যাট পাওয়া যায়। yt-dlp দলের ধারণা, ভবিষ্যতে এই সীমাবদ্ধতা আরও বাড়বে। অন্য সাইটের জন্য এটি লাগে না।
 
 **Claude Code**
@@ -198,7 +200,7 @@ Firefox-এ সাইটটিতে লগইন করে `REEL_LENS_COOKIES_F
 
 **কোনো সাইট হঠাৎ কাজ করা বন্ধ করেছে।** সাইটগুলো প্রায়ই বদলায়। yt-dlp-ও দ্রুত সেই অনুযায়ী আপডেট হয়। uvx ব্যবহার করলে সর্বশেষ সংস্করণ পেতে একবার `uvx --python=3.13 --refresh reel-lens-mcp` চালান।
 
-**ইনস্টলেশন `No solution found` দেখিয়ে থেমে যায়।** uv খুব নতুন একটি Python বেছে নিয়েছে (যেমন 3.15), আর প্রতিলিপির জন্য দরকারি onnxruntime-এর এখনও সেই সংস্করণের জন্য কোনো প্যাকেজ নেই। ওপরের কমান্ডগুলোর মতো `uvx --python=3.13 reel-lens-mcp` দিয়ে reel-lens চালু করুন। ARM-এ চলা Windows এবং macOS 12-এর জন্য অন্য Python লাগে: [সেটআপ নির্দেশিকা](docs/clients.md#before-you-start) দেখুন।
+**ইনস্টলেশন `No solution found` দেখিয়ে থেমে যায়।** uv খুব নতুন একটি Python বেছে নিয়েছে (যেমন 3.15), আর প্রতিলিপির জন্য দরকারি onnxruntime-এর এখনও সেই সংস্করণের জন্য কোনো প্যাকেজ নেই। ওপরের কমান্ডগুলোর মতো `uvx --python=3.13 reel-lens-mcp` দিয়ে reel-lens চালু করুন। ARM-এ চলা Windows এবং macOS 12 বা তার পুরোনো সংস্করণের Intel Mac-এর জন্য অন্য Python লাগে: [সেটআপ নির্দেশিকা](docs/clients.md#before-you-start) দেখুন।
 
 **yt-dlp জানাচ্ছে যে JavaScript রানটাইম পাওয়া যায়নি (YouTube)।** [Deno](https://deno.com) ইনস্টল করে MCP ক্লায়েন্ট আবার চালু করুন, যাতে সেটি `deno` খুঁজে পায়।
 

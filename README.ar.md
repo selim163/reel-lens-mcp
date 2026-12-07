@@ -69,6 +69,8 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 تحتاج إلى [uv](https://docs.astral.sh/uv/getting-started/installation/) (في Windows: ‏`winget install astral-sh.uv`، وفي macOS: ‏`brew install uv`، وفي Linux: ‏`curl -LsSf https://astral.sh/uv/install.sh | sh`). يأتي ffmpeg مع reel-lens.
 
+على أجهزة Mac بشريحة Apple تحتاج إلى macOS 14 أو أحدث. على أجهزة Mac بمعالج Intel شغّل أولًا `xcode-select --install` و `brew install openssl@3 rust`: إذ يبني uv هناك حزمة واحدة (cryptography) من الشيفرة المصدرية، ويستغرق التشغيل الأول بضع دقائق. يحتاج Windows على ARM إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
+
 اختياري لـ YouTube: ‏[Deno](https://deno.com) (في Windows: ‏`winget install DenoLand.Deno`، وفي macOS: ‏`brew install deno`). يستخدمه yt-dlp لحل تحديات JavaScript في YouTube. بدونه يظل YouTube يعمل، لكن بصيغ فيديو أقل، ويتوقع yt-dlp أن يزداد ذلك سوءًا. المواقع الأخرى لا تحتاج إليه.
 
 **Claude Code**
@@ -192,7 +194,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --python=3.13 --refresh reel-lens-mcp` للحصول على أحدث إصدار.
 
-**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وmacOS 12 إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
+**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وأجهزة Mac بمعالج Intel التي تعمل بنظام macOS 12 أو أقدم إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
 
 **يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
 

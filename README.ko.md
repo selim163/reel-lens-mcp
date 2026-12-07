@@ -69,6 +69,8 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 필요합니다(Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg는 reel-lens에 포함되어 있습니다.
 
+Apple 실리콘 Mac에는 macOS 14 이상이 필요합니다. Intel Mac에서는 먼저 `xcode-select --install`과 `brew install openssl@3 rust`를 실행하세요. uv가 패키지 하나(cryptography)를 소스에서 빌드하므로 첫 실행에 몇 분이 걸립니다. ARM 기반 Windows에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
+
 YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp는 YouTube의 JavaScript 챌린지를 풀 때 Deno를 사용합니다. 없어도 YouTube는 작동하지만 받을 수 있는 동영상 형식이 줄어들고, yt-dlp는 앞으로 더 나빠질 것으로 봅니다. 다른 사이트에는 필요하지 않습니다.
 
 **Claude Code**
@@ -192,7 +194,7 @@ Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSE
 
 **사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --python=3.13 --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
 
-**설치가 `No solution found`로 멈출 때** uv가 너무 새로운 Python(예: 3.15)을 골랐는데, 전사문에 필요한 onnxruntime에는 아직 그 버전용 패키지가 없습니다. 위 명령처럼 `uvx --python=3.13 reel-lens-mcp`로 reel-lens를 시작하세요. ARM 기반 Windows와 macOS 12에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
+**설치가 `No solution found`로 멈출 때** uv가 너무 새로운 Python(예: 3.15)을 골랐는데, 전사문에 필요한 onnxruntime에는 아직 그 버전용 패키지가 없습니다. 위 명령처럼 `uvx --python=3.13 reel-lens-mcp`로 reel-lens를 시작하세요. ARM 기반 Windows와 macOS 12 이하의 Intel Mac에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
 
 **yt-dlp가 JavaScript 런타임이 없다고 경고할 때(YouTube)** [Deno](https://deno.com)를 설치하고, MCP 클라이언트가 `deno`를 찾을 수 있도록 다시 시작하세요.
 

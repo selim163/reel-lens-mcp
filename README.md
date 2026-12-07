@@ -67,6 +67,8 @@ Local video files work too (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg ships with reel-lens.
 
+On a Mac with Apple silicon you need macOS 14 or newer. On an Intel Mac, first run `xcode-select --install` and `brew install openssl@3 rust`: uv then builds one package (cryptography) from source, which takes a few minutes on the first start. Windows on ARM needs a different Python: see the [setup guide](docs/clients.md#before-you-start).
+
 Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp uses it to solve YouTube's JavaScript challenges. Without it YouTube still works, but with fewer video formats, and yt-dlp expects that to get worse. Other sites don't need it.
 
 **Claude Code**
@@ -190,7 +192,7 @@ Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. 
 
 **A site suddenly stops working** Sites change often and yt-dlp follows quickly. With uvx, run `uvx --python=3.13 --refresh reel-lens-mcp` once to pick up the newest version.
 
-**Installation stops with `No solution found`** uv picked a Python that is too new (such as 3.15), and onnxruntime, which the transcripts need, has no packages for it yet. Start reel-lens with `uvx --python=3.13 reel-lens-mcp`, as in the commands above. Windows on ARM and macOS 12 need a different Python: see the [setup guide](docs/clients.md#before-you-start).
+**Installation stops with `No solution found`** uv picked a Python that is too new (such as 3.15), and onnxruntime, which the transcripts need, has no packages for it yet. Start reel-lens with `uvx --python=3.13 reel-lens-mcp`, as in the commands above. Windows on ARM and Intel Macs with macOS 12 or older need a different Python: see the [setup guide](docs/clients.md#before-you-start).
 
 **yt-dlp warns about a missing JavaScript runtime (YouTube)** Install [Deno](https://deno.com) and restart your MCP client so it finds `deno`.
 

@@ -1,6 +1,6 @@
 """Start reel-lens with the command from docs/clients.md on a computer without a Python of its own.
 
-    python scripts/check_fresh_install.py dist/<wheel> [--python-request <request>]
+    python scripts/check_fresh_install.py dist/<wheel> [--python-request <request>] [--may-build <pkg>]
 
 uv chooses the Python for `uvx` itself. On a computer without one, it downloads the newest Python
 it knows. Since Python 3.15 came out, that broke every new installation: onnxruntime, which
@@ -10,12 +10,16 @@ saw this.
 
 This script takes the command at the top of docs/clients.md, the one every app setup builds on,
 and runs it the way a new user would: uv may only use Pythons it downloads itself into an empty
-folder (UV_PYTHON_PREFERENCE=only-managed), with an empty cache and no uv config. `--from <wheel>`
+folder (UV_PYTHON_PREFERENCE=only-managed), with an empty cache and no uv config, and without
+building any package from source (UV_NO_BUILD=1), because most users have no compiler; CI runners
+do, so a build there would hide what users get. `--from <wheel>`
 installs this commit's code in place of the PyPI release. In that environment it loads the native
 libraries (PyAV, CTranslate2, onnxruntime) and writes a two-second clip, then starts the server,
 lists the tools and calls `watch_file` (without transcript) and `frames_at` on the clip over MCP
 stdio. It reports which Python uv downloaded. `--python-request` replaces the Python the command
-asks for, for platforms that need another one. Transcription is left out: it would download a
+asks for, for platforms that need another one. `--may-build <package>` allows building that
+package from source (and no other), for platforms where no wheels exist (Intel Macs:
+cryptography); the output then shows what was built. Transcription is left out: it would download a
 Whisper model in every job (the CI job `whisper` covers it).
 
 Needs uv on PATH, the mcp package in the Python that runs this script, and internet.
@@ -83,9 +87,10 @@ def with_python(options: list[str], request: str) -> list[str]:
     return [f"--python={request}", *kept]
 
 
-def fresh_env(home: Path) -> dict[str, str]:
+def fresh_env(home: Path, may_build: bool = False) -> dict[str, str]:
     """The environment of a computer where uv has never run and no Python is installed."""
-    env = {k: v for k, v in os.environ.items() if k not in ("UV_PYTHON", "UV_MANAGED_PYTHON")}
+    hidden = ("UV_PYTHON", "UV_MANAGED_PYTHON", "UV_NO_BUILD")
+    env = {k: v for k, v in os.environ.items() if k not in hidden}
     env.update(
         UV_PYTHON_PREFERENCE="only-managed",  # the runner's own Pythons stay invisible
         UV_PYTHON_INSTALL_DIR=str(home / "python"),
@@ -93,7 +98,14 @@ def fresh_env(home: Path) -> dict[str, str]:
         UV_TOOL_DIR=str(home / "tools"),
         UV_NO_CONFIG="1",
     )
+    if not may_build:
+        env["UV_NO_BUILD"] = "1"  # the runner's compilers stay unused
     return env
+
+
+def built_packages(uv_output: str) -> list[str]:
+    """Packages uv built from source, from its `Built <name>==<version>` lines."""
+    return sorted(set(re.findall(r"^\s*Built (\S+?)==\S+$", uv_output, re.M)))
 
 
 def downloaded_pythons(folder: Path) -> list[str]:
@@ -105,12 +117,19 @@ def downloaded_pythons(folder: Path) -> list[str]:
     )
 
 
-def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, str], cwd: Path) -> None:
-    """Install the environment, load its native libraries and write the test clip."""
+def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, str], cwd: Path) -> list[str]:
+    """Install the environment, load its native libraries and write the test clip.
+
+    Returns the packages uv built from source."""
     command = [*uvx_and_options, "--from", str(wheel), "python", "-c", PREPARE, str(clip)]
-    result = subprocess.run(command, env=env, cwd=cwd, timeout=START_TIMEOUT_S, check=False)
+    result = subprocess.run(
+        command, env=env, cwd=cwd, timeout=START_TIMEOUT_S, check=False,
+        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    )
+    sys.stderr.write(result.stderr)
     if result.returncode != 0 or not clip.is_file():
         fail(f"installing on a computer without Python failed (exit {result.returncode}, uv's message above)")
+    return built_packages(result.stderr)
 
 
 def start(command: list[str], env: dict[str, str], cwd: Path, clip: Path) -> tuple[list[str], dict[str, object]]:
@@ -146,6 +165,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("wheel", type=Path, help="the wheel to install in place of the PyPI release")
     parser.add_argument("--python-request", help="ask uv for this Python instead of the documented one")
+    parser.add_argument(
+        "--may-build", action="append", default=[], metavar="PACKAGE",
+        help="allow uv to build this package from source (repeatable); by default nothing is built",
+    )
     args = parser.parse_args()
 
     tokens = documented_command()
@@ -163,9 +186,12 @@ def main() -> None:
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         home = Path(tmp)
-        env = fresh_env(home)
+        env = fresh_env(home, may_build=bool(args.may_build))
         clip = home / "clip.mp4"
-        prepare([uvx, *options], wheel, clip, env, home)
+        built = prepare([uvx, *options], wheel, clip, env, home)
+        print(f"check_fresh_install: built from source: {', '.join(built) or 'nothing'}", file=sys.stderr)
+        if unexpected := sorted(set(built) - set(args.may_build)):
+            fail(f"uv built {unexpected} from source, which users without a compiler can't do")
         pythons = downloaded_pythons(home / "python")
         print(f"check_fresh_install: uv downloaded {', '.join(pythons) or 'no Python'}", file=sys.stderr)
         command = [uvx, *options, "--from", str(wheel), PACKAGE]

@@ -69,6 +69,8 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 Нужен [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg уже входит в reel-lens.
 
+На Mac с процессором Apple нужна macOS 14 или новее. На Mac с процессором Intel сначала выполните `xcode-select --install` и `brew install openssl@3 rust`: там uv собирает один пакет (cryptography) из исходников, и первый запуск занимает несколько минут. Windows на ARM нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
+
 Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
 
 **Claude Code**
@@ -192,7 +194,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **Сайт внезапно перестал работать** Сайты часто меняются, а yt-dlp быстро успевает за ними. С uvx один раз выполните `uvx --python=3.13 --refresh reel-lens-mcp`, чтобы получить самую новую версию.
 
-**Установка останавливается с `No solution found`** uv выбрал слишком новый Python (например, 3.15), а для onnxruntime, который нужен для расшифровки, пакетов под него ещё нет. Запускайте reel-lens командой `uvx --python=3.13 reel-lens-mcp`, как в командах выше. Windows на ARM и macOS 12 нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
+**Установка останавливается с `No solution found`** uv выбрал слишком новый Python (например, 3.15), а для onnxruntime, который нужен для расшифровки, пакетов под него ещё нет. Запускайте reel-lens командой `uvx --python=3.13 reel-lens-mcp`, как в командах выше. Windows на ARM и Mac с процессором Intel на macOS 12 и более ранних версиях нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
 
 **yt-dlp предупреждает, что нет среды выполнения JavaScript (YouTube)** Установите [Deno](https://deno.com) и перезапустите MCP-клиент, чтобы он нашёл `deno`.
 

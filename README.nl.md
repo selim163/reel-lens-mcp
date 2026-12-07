@@ -71,6 +71,8 @@ Lokale videobestanden werken ook (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 Je hebt [uv](https://docs.astral.sh/uv/getting-started/installation/) nodig (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg wordt meegeleverd met reel-lens.
 
+Op een Mac met Apple silicon heb je macOS 14 of nieuwer nodig. Voer op een Intel-Mac eerst `xcode-select --install` en `brew install openssl@3 rust` uit: uv bouwt daar één pakket (cryptography) vanuit de broncode, wat bij de eerste start een paar minuten duurt. Windows op ARM heeft een andere Python nodig: zie de [installatiegids](docs/clients.md#before-you-start).
+
 Voor YouTube kun je ook [Deno](https://deno.com) installeren (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp gebruikt Deno om de JavaScript-opgaven van YouTube op te lossen. Zonder Deno werkt YouTube nog steeds, maar zijn er minder videoformaten beschikbaar. Het team van yt-dlp verwacht dat die keuze nog beperkter wordt. Voor andere sites heb je Deno niet nodig.
 
 **Claude Code**
@@ -198,7 +200,7 @@ Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in
 
 **Een site werkt plotseling niet meer.** Sites veranderen vaak en yt-dlp speelt daar snel op in. Gebruik je uvx, voer dan één keer `uvx --python=3.13 --refresh reel-lens-mcp` uit om de nieuwste versie op te halen.
 
-**De installatie stopt met `No solution found`.** uv heeft een te nieuwe Python gekozen (bijvoorbeeld 3.15) en onnxruntime, dat nodig is voor de transcripten, heeft daar nog geen pakketten voor. Start reel-lens met `uvx --python=3.13 reel-lens-mcp`, zoals in de commando's hierboven. Windows op ARM en macOS 12 hebben een andere Python nodig: zie de [installatiegids](docs/clients.md#before-you-start).
+**De installatie stopt met `No solution found`.** uv heeft een te nieuwe Python gekozen (bijvoorbeeld 3.15) en onnxruntime, dat nodig is voor de transcripten, heeft daar nog geen pakketten voor. Start reel-lens met `uvx --python=3.13 reel-lens-mcp`, zoals in de commando's hierboven. Windows op ARM en Intel-Macs met macOS 12 of ouder hebben een andere Python nodig: zie de [installatiegids](docs/clients.md#before-you-start).
 
 **yt-dlp meldt dat er geen JavaScript-runtime is (YouTube).** Installeer [Deno](https://deno.com) en start je MCP-client opnieuw zodat die `deno` kan vinden.
 

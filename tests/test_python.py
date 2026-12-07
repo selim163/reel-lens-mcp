@@ -65,6 +65,18 @@ def test_every_readme_starts_reel_lens_with_the_pinned_python():
         assert "`No solution found`" in text, f"{readme.name} has no troubleshooting entry"
 
 
+
+def test_docs_say_what_macs_need():
+    """Apple silicon needs macOS 14 (PyAV), Intel Macs build cryptography (SUPPORT): every README
+    and the guide say so with the same commands."""
+    assert support.SUPPORT[PYTHON]["macOS 13 Apple silicon"] == "builds av"
+    assert support.SUPPORT[PYTHON]["macOS Intel"] == "builds cryptography"
+    for doc in [*sorted(ROOT.glob("README*.md")), ROOT / "docs" / "clients.md"]:
+        text = doc.read_text(encoding="utf-8")
+        assert "`xcode-select --install`" in text, doc.name
+        assert "`brew install openssl@3 rust`" in text, doc.name
+        assert "macOS 14" in text, doc.name
+
 def test_fresh_install_check_runs_the_documented_command():
     assert fresh.documented_command() == ["uvx", f"--python={PYTHON}", "reel-lens-mcp"]
 
@@ -87,6 +99,22 @@ def test_fresh_install_check_hides_every_other_python(tmp_path, monkeypatch):
         assert Path(env[name]).parent == tmp_path
 
 
+def test_fresh_install_check_builds_nothing_unless_allowed(tmp_path, monkeypatch):
+    """CI runners have compilers, most users don't: a source build would hide a missing wheel."""
+    monkeypatch.setenv("UV_NO_BUILD", "0")
+    assert fresh.fresh_env(tmp_path)["UV_NO_BUILD"] == "1"
+    assert "UV_NO_BUILD" not in fresh.fresh_env(tmp_path, may_build=True)
+    uv_output = (
+        "Resolved 56 packages in 1.2s\n"
+        "   Building cryptography==51.0.1\n"
+        "      Built cryptography==51.0.1\n"
+        " + av==19.0.2\n"
+        "Built: nothing else\n"
+    )
+    assert fresh.built_packages(uv_output) == ["cryptography"]
+    assert fresh.built_packages("Installed 56 packages in 30ms\n") == []
+
+
 def test_downloaded_pythons_leave_out_the_minor_version_links(tmp_path):
     for name in ("cpython-3.13.18-linux-x86_64-gnu", "cpython-3.13-linux-x86_64-gnu", ".lock"):
         (tmp_path / name).mkdir()
@@ -97,39 +125,71 @@ def test_downloaded_pythons_leave_out_the_minor_version_links(tmp_path):
 def test_ci_starts_everything_on_a_computer_without_python():
     jobs = CI["jobs"]
     matrix = jobs["fresh-install"]["strategy"]["matrix"]
-    assert {"ubuntu-24.04", "windows-latest"} <= set(matrix["os"])
-    assert any(os.startswith("macos") for os in matrix["os"])
+    assert {"ubuntu-24.04", "windows-latest", "macos-15"} <= set(matrix["os"])
+    # Only Intel Macs may build a package from source, and only the one without Intel wheels.
+    allowed = {entry["os"]: entry["may-build"] for entry in matrix["include"] if "may-build" in entry}
+    assert allowed == {"macos-15-intel": support.SUPPORT[PYTHON]["macOS Intel"].removeprefix("builds ")}
     (start,) = [s for s in jobs["extension"]["steps"] if "check_mcpb.py" in s.get("run", "")]
     assert start["env"]["UV_PYTHON_PREFERENCE"] == "only-managed"
     assert "runner.temp" in start["env"]["UV_PYTHON_INSTALL_DIR"]
 
 
 def test_pinned_python_installs_wherever_any_python_does():
-    """The pin is the Python with the widest support; Windows ARM64 needs an x64 Python."""
+    """The pin is the Python with the widest support; Windows ARM64 needs an x64 Python, and Macs
+    before macOS 14 on Apple silicon and Intel Macs build one package from source."""
     pinned = support.SUPPORT[PYTHON]
-    assert all(pinned >= platforms for platforms in support.SUPPORT.values())
-    assert set(support.PLATFORMS) - pinned == {"Windows ARM64"}
+    for cells in support.SUPPORT.values():
+        assert all(support.rank(pinned[p]) >= support.rank(cells[p]) for p in support.PLATFORMS)
+    assert {p: cell for p, cell in pinned.items() if cell != support.YES} == {
+        "Windows ARM64": "no",
+        "macOS 13 Apple silicon": "builds av",
+        "macOS Intel": "builds cryptography",
+    }
     assert set(support.SUPPORT) == set(support.VERSIONS)
+    assert all(set(cells) == set(support.PLATFORMS) for cells in support.SUPPORT.values())
 
 
-def test_support_check_reports_new_and_lost_wheels(monkeypatch):
-    measured = dict(support.SUPPORT)
-    assert support.differences(measured, PYTHON) == []
+def test_support_check_tells_wheels_from_source_builds(monkeypatch):
+    def fake_compile(version, platform, *extra):
+        wheels_only = "--only-binary" in extra
+        return {
+            ("3.13", "Linux x86_64"): {"av": "19.0.2", "mcp": "2.3.0"},
+            ("3.13", "macOS 13 Apple silicon"): {"av": "15.1.0" if wheels_only else "19.0.2", "mcp": "2.3.0"},
+            ("3.13", "macOS Intel"): None if wheels_only else {"cryptography": "51.0.1"},
+        }.get((version, platform))
+
+    monkeypatch.setattr(support, "_compile", fake_compile)
+    assert support.status("3.13", "Linux x86_64") == "yes"
+    assert support.status("3.13", "macOS 13 Apple silicon") == "builds av"
+    assert support.status("3.13", "macOS Intel") == "builds from source"
+    assert support.status("3.15", "Linux x86_64") == "no"
+
+
+def test_support_check_reports_new_and_lost_wheels():
+    def measured_with(version, **cells):
+        table = {v: dict(c) for v, c in support.SUPPORT.items()}
+        table[version].update(cells)
+        return table
+
+    assert support.differences(measured_with(PYTHON), PYTHON) == []
 
     # onnxruntime ships wheels for 3.15 on Linux only: news, but no reason to raise the pin.
-    measured["3.15"] = frozenset({"Linux x86_64"})
-    notes = support.differences(measured, PYTHON)
-    assert notes == ["Python 3.15 now installs on Linux x86_64 (new wheels)."]
+    notes = support.differences(measured_with("3.15", **{"Linux x86_64": "yes"}), PYTHON)
+    assert notes == ["Python 3.15 on Linux x86_64: yes (was no)."]
 
-    # ... and later everywhere 3.13 installs: time to raise the pin.
-    measured["3.15"] = support.SUPPORT[PYTHON]
-    notes = support.differences(measured, PYTHON)
-    assert len(notes) == 2 and "consider raising reel_lens.PYTHON" in notes[1]
+    # ... and later wherever 3.13 installs, as well as 3.13 does: time to raise the pin.
+    notes = support.differences(measured_with("3.15", **support.SUPPORT[PYTHON]), PYTHON)
+    assert len(notes) == 7 and "consider raising reel_lens.PYTHON" in notes[-1]  # 6 platforms + advice
+
+    # cryptography ships Intel Mac wheels again: news for the pinned Python.
+    notes = support.differences(measured_with(PYTHON, **{"macOS Intel": "yes"}), PYTHON)
+    assert notes == [f"Python {PYTHON} on macOS Intel: yes (was builds cryptography)."]
 
     # A dependency drops wheels for the pinned Python on one platform.
-    measured = dict(support.SUPPORT, **{PYTHON: support.SUPPORT[PYTHON] - {"macOS Intel"}})
-    assert support.differences(measured, PYTHON) == [
-        f"Python {PYTHON} no longer installs on macOS Intel; new installations there fail."
+    notes = support.differences(measured_with(PYTHON, **{"Linux ARM64": "builds ctranslate2"}), PYTHON)
+    assert notes == [
+        f"Python {PYTHON} on Linux ARM64: builds ctranslate2 (was yes); "
+        "new installations there fail or need build tools."
     ]
 
 
@@ -139,4 +199,5 @@ def test_support_table_marks_the_pinned_python():
     (pinned,) = [r for r in rows if "(pinned)" in r]
     assert pinned.startswith(f"| **{PYTHON}** (pinned) |")
     assert pinned.count("| no ") == 1  # Windows ARM64
+    assert pinned.count("| builds ") == 2  # PyAV on macOS 13, cryptography on Intel Macs
     assert support.pinned_python() == PYTHON

@@ -71,6 +71,8 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 آپ کو [uv](https://docs.astral.sh/uv/getting-started/installation/) کی ضرورت ہے (Windows پر `winget install astral-sh.uv`، macOS پر `brew install uv` اور Linux پر `curl -LsSf https://astral.sh/uv/install.sh | sh`)۔ ffmpeg پہلے ہی reel-lens کے ساتھ شامل ہے۔
 
+جن Mac میں Apple silicon ہو، ان پر macOS 14 یا اس سے نیا ورژن چاہیے۔ Intel والے Mac پر پہلے `xcode-select --install` اور `brew install openssl@3 rust` چلائیں: وہاں uv ایک پیکج (cryptography) سورس سے بناتا ہے، اس لیے پہلی بار شروع ہونے میں چند منٹ لگتے ہیں۔ ARM والے Windows کو دوسرا Python چاہیے: [سیٹ اپ گائیڈ](docs/clients.md#before-you-start) دیکھیں۔
+
 ‏YouTube کے لیے آپ چاہیں تو [Deno](https://deno.com) بھی انسٹال کر سکتے ہیں (Windows پر `winget install DenoLand.Deno` اور macOS پر `brew install deno`)۔ yt-dlp اسے YouTube کے JavaScript چیلنج حل کرنے کے لیے استعمال کرتا ہے۔ اس کے بغیر بھی YouTube کام کرتا ہے مگر ویڈیو کے کم فارمیٹ دستیاب ہوتے ہیں۔ yt-dlp کی ٹیم کے مطابق یہ پابندی مزید بڑھ سکتی ہے۔ دوسری سائٹس کو اس کی ضرورت نہیں۔
 
 **Claude Code**
@@ -198,7 +200,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **کوئی سائٹ اچانک کام کرنا چھوڑ دے۔** سائٹس اکثر بدلتی رہتی ہیں اور yt-dlp جلد ہی ان تبدیلیوں کے مطابق اپ ڈیٹ ہو جاتا ہے۔ اگر آپ uvx استعمال کرتے ہیں تو تازہ ترین ورژن حاصل کرنے کے لیے ایک بار `uvx --python=3.13 --refresh reel-lens-mcp` چلائیں۔
 
-**انسٹالیشن `No solution found` پر رک جاتی ہے۔** uv نے بہت نیا Python چن لیا (مثلاً 3.15)، اور تحریری نقل کے لیے ضروری onnxruntime کے پاس ابھی اس کے لیے کوئی پیکج نہیں ہے۔ اوپر والی کمانڈز کی طرح reel-lens کو `uvx --python=3.13 reel-lens-mcp` سے شروع کریں۔ ARM والے Windows اور macOS 12 کو دوسرا Python چاہیے: [سیٹ اپ گائیڈ](docs/clients.md#before-you-start) دیکھیں۔
+**انسٹالیشن `No solution found` پر رک جاتی ہے۔** uv نے بہت نیا Python چن لیا (مثلاً 3.15)، اور تحریری نقل کے لیے ضروری onnxruntime کے پاس ابھی اس کے لیے کوئی پیکج نہیں ہے۔ اوپر والی کمانڈز کی طرح reel-lens کو `uvx --python=3.13 reel-lens-mcp` سے شروع کریں۔ ARM والے Windows اور macOS 12 یا اس سے پرانے Intel Mac کو دوسرا Python چاہیے: [سیٹ اپ گائیڈ](docs/clients.md#before-you-start) دیکھیں۔
 
 **‏yt-dlp خبردار کرتا ہے کہ JavaScript رن ٹائم دستیاب نہیں (YouTube)۔** [Deno](https://deno.com) انسٹال کریں اور اپنا MCP کلائنٹ دوبارہ شروع کریں تاکہ اسے `deno` مل جائے۔
 

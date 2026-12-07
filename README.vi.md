@@ -71,6 +71,8 @@ Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, av
 
 Bạn cần cài [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). reel-lens đã có sẵn ffmpeg.
 
+Trên máy Mac dùng chip Apple, bạn cần macOS 14 trở lên. Trên máy Mac Intel, hãy chạy trước `xcode-select --install` và `brew install openssl@3 rust`: uv sẽ tự biên dịch một gói (cryptography) từ mã nguồn, nên lần khởi động đầu tiên mất vài phút. Windows trên ARM cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
+
 Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp dùng Deno để giải các thử thách JavaScript của YouTube. Nếu thiếu Deno, YouTube vẫn hoạt động nhưng có ít định dạng video hơn. Nhóm yt-dlp dự đoán hạn chế này sẽ tăng lên. Các trang khác không cần Deno.
 
 **Claude Code**
@@ -198,7 +200,7 @@ Ví dụ:
 
 **Một trang đột nhiên ngừng hoạt động.** Các trang thường xuyên thay đổi và yt-dlp thường cập nhật rất nhanh. Nếu dùng uvx, chạy `uvx --python=3.13 --refresh reel-lens-mcp` một lần để lấy phiên bản mới nhất.
 
-**Cài đặt dừng lại với `No solution found`.** uv đã chọn một bản Python quá mới (ví dụ 3.15), và onnxruntime, thứ cần cho bản chép lời, chưa có gói cho bản đó. Hãy chạy reel-lens bằng `uvx --python=3.13 reel-lens-mcp`, như trong các lệnh ở trên. Windows trên ARM và macOS 12 cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
+**Cài đặt dừng lại với `No solution found`.** uv đã chọn một bản Python quá mới (ví dụ 3.15), và onnxruntime, thứ cần cho bản chép lời, chưa có gói cho bản đó. Hãy chạy reel-lens bằng `uvx --python=3.13 reel-lens-mcp`, như trong các lệnh ở trên. Windows trên ARM và máy Mac Intel chạy macOS 12 trở về trước cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
 
 **yt-dlp cảnh báo thiếu môi trường chạy JavaScript (YouTube).** Cài [Deno](https://deno.com) rồi khởi động lại ứng dụng khách MCP để ứng dụng tìm thấy `deno`.
 

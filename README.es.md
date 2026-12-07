@@ -69,6 +69,8 @@ También funcionan los archivos de vídeo locales (mp4, mov, m4v, mkv, webm, avi
 
 Necesitas [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg viene incluido con reel-lens.
 
+En un Mac con Apple silicon necesitas macOS 14 o posterior. En un Mac con Intel, ejecuta antes `xcode-select --install` y `brew install openssl@3 rust`: uv compila allí un paquete (cryptography) desde el código fuente, lo que tarda unos minutos en el primer inicio. Windows en ARM necesita otro Python: consulta la [guía de configuración](docs/clients.md#before-you-start).
+
 Opcional, para YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp lo usa para resolver los retos de JavaScript de YouTube. Sin él, YouTube sigue funcionando, pero con menos formatos de vídeo, y yt-dlp espera que esto empeore. Los demás sitios no lo necesitan.
 
 **Claude Code**
@@ -192,7 +194,7 @@ Inicia sesión en el sitio con Firefox y define `REEL_LENS_COOKIES_FROM_BROWSER=
 
 **Un sitio deja de funcionar de repente** Los sitios cambian a menudo y yt-dlp se adapta rápido. Con uvx, ejecuta una vez `uvx --python=3.13 --refresh reel-lens-mcp` para obtener la versión más reciente.
 
-**La instalación se detiene con `No solution found`** uv eligió un Python demasiado nuevo (por ejemplo 3.15) y onnxruntime, que necesitan las transcripciones, todavía no tiene paquetes para él. Inicia reel-lens con `uvx --python=3.13 reel-lens-mcp`, como en los comandos de arriba. Windows en ARM y macOS 12 necesitan otro Python: consulta la [guía de configuración](docs/clients.md#before-you-start).
+**La instalación se detiene con `No solution found`** uv eligió un Python demasiado nuevo (por ejemplo 3.15) y onnxruntime, que necesitan las transcripciones, todavía no tiene paquetes para él. Inicia reel-lens con `uvx --python=3.13 reel-lens-mcp`, como en los comandos de arriba. Windows en ARM y los Mac con Intel y macOS 12 o anterior necesitan otro Python: consulta la [guía de configuración](docs/clients.md#before-you-start).
 
 **yt-dlp avisa de que falta un entorno de ejecución de JavaScript (YouTube)** Instala [Deno](https://deno.com) y reinicia tu cliente MCP para que encuentre `deno`.
 

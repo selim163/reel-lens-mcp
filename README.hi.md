@@ -69,6 +69,8 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 आपको [uv](https://docs.astral.sh/uv/getting-started/installation/) चाहिए (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`)। ffmpeg, reel-lens के साथ ही आता है।
 
+Apple silicon वाले Mac पर macOS 14 या उससे नया चाहिए। Intel Mac पर पहले `xcode-select --install` और `brew install openssl@3 rust` चलाएँ: वहाँ uv एक पैकेज (cryptography) को सोर्स से बनाता है, इसलिए पहली बार शुरू होने में कुछ मिनट लगते हैं। ARM वाले Windows को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
+
 YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। yt-dlp इससे YouTube की JavaScript चुनौतियाँ हल करता है। इसके बिना भी YouTube चलता है, लेकिन कम वीडियो फ़ॉर्मैट मिलते हैं, और yt-dlp के अनुसार आगे यह और बिगड़ेगा। बाकी साइटों को इसकी ज़रूरत नहीं है।
 
 **Claude Code**
@@ -192,7 +194,7 @@ Firefox में उस साइट पर लॉग इन करें औ�
 
 **कोई साइट अचानक काम करना बंद कर दे** साइटों में अक्सर बदलाव होते हैं और yt-dlp भी जल्द ही उनके अनुसार अपडेट हो जाता है। uvx के साथ एक बार `uvx --python=3.13 --refresh reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
 
-**इंस्टॉलेशन `No solution found` पर रुक जाए** uv ने बहुत नया Python चुन लिया (जैसे 3.15), और ट्रांसक्रिप्ट के लिए ज़रूरी onnxruntime के पास उसके लिए अभी कोई पैकेज नहीं है। ऊपर के कमांड की तरह reel-lens को `uvx --python=3.13 reel-lens-mcp` से शुरू करें। ARM वाले Windows और macOS 12 को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
+**इंस्टॉलेशन `No solution found` पर रुक जाए** uv ने बहुत नया Python चुन लिया (जैसे 3.15), और ट्रांसक्रिप्ट के लिए ज़रूरी onnxruntime के पास उसके लिए अभी कोई पैकेज नहीं है। ऊपर के कमांड की तरह reel-lens को `uvx --python=3.13 reel-lens-mcp` से शुरू करें। ARM वाले Windows और macOS 12 या उससे पुराने Intel Mac को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
 
 **yt-dlp चेतावनी दे कि JavaScript रनटाइम नहीं है (YouTube)** [Deno](https://deno.com) इंस्टॉल करें और अपना MCP क्लाइंट फिर से शुरू करें, ताकि उसे `deno` मिल जाए।
 
