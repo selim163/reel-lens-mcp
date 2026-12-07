@@ -15,7 +15,7 @@ TikTok, Instagram 릴스, YouTube 동영상, 화면 녹화를 코드, 버그 리
 
 > 이 문서는 영어 README의 번역입니다. 내용이 다를 경우 [영어 원문](README.md)이 우선합니다.
 
-![영상의 2초 지점에서 reel-lens가 CSV를 내보낼 때 잠깐 나타난 오류 메시지를 확대합니다. 내보내려면 열을 하나 이상 선택해야 합니다.](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 나:     이 릴스를 보고 소개된 앱을 똑같이 만들어 줘: https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] 이 릴스는 주간 표와 연속 기록 카운터가 있
 - 🛠️ **영상에 나온 걸 그대로 만들기:** 앱 데모나 코딩 튜토리얼 링크를 붙여 넣고 *"이걸 보고 똑같은 앱을 만들어 줘."* 라고 하세요. Claude는 화면에서 무슨 일이 일어나는지 보고, 코드를 확대해서 볼 수도 있습니다.
 - 🐞 **화면 녹화를 버그 리포트로 만들기:** 타임스탬프가 붙은 재현 단계와 모든 오류 메시지를 원문 그대로.
 - 🍳 **릴스에서 쓸모 있는 부분만 뽑기:** 분량이 적힌 레시피, 운동 계획, 요약, 번역, 팩트 체크.
+
+[복사해서 쓸 수 있는 동영상 분석 프롬프트 예시(영어)](docs/examples.md)
 
 reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하는 로컬 [MCP](https://modelcontextprotocol.io) 서버입니다:
 
@@ -135,6 +137,10 @@ Work step by step and tell me in plain words what you are doing:
 
 **화면 녹화로 버그 리포트 만들기:** 프롬프트 `bug_report`는 화면 녹화를 버그 리포트로 바꿉니다. 타임스탬프가 붙은 재현 단계, 예상 동작과 실제 동작, 화면에 보이는 모든 오류 메시지(원문 그대로)가 들어갑니다. Claude는 작은 글자를 확대해서 읽고 비밀번호, 이메일 주소 및 기타 개인 정보를 `[redacted]`로 바꾸도록 지시받습니다. Claude Code에서는 `/mcp__reel-lens__bug_report`를 입력하세요. MCP 프롬프트를 지원하는 다른 앱에서는 reel-lens 아래에 표시됩니다. 프롬프트를 지원하지 않는 앱에서는 이렇게 요청하면 됩니다: *"이 화면 녹화로 버그 리포트를 만들어 줘: C:\Users\me\Videos\bug.mp4"*.
 
+![영상의 2초 지점에서 reel-lens가 CSV를 내보낼 때 잠깐 나타난 오류 메시지를 확대합니다. 내보내려면 열을 하나 이상 선택해야 합니다.](docs/demo.gif)
+
+*이 GIF의 질문과 답변은 사용 방법을 보여 주기 위해 연출한 예시입니다. 동영상 프레임과 확대 이미지는 실제로 reel-lens에서 가져왔습니다.*
+
 ## 얼마나 빠른가요?
 
 Windows 11 PC 한 대에서, CPU만 사용하고 기본 모델 `small`로 측정했습니다:
@@ -172,7 +178,9 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다. Claude Deskto
 
 ## 문제 해결
 
-**"login required" 또는 "rate-limit"가 나올 때(Instagram, X, Reddit 등)** Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`를 설정하세요. Windows에서는 yt-dlp가 Chrome의 쿠키를 읽지 못하는 경우가 많습니다. 아니면 동영상을 직접 저장한 뒤 `watch_file`을 사용하세요. 쿠키는 로그인 정보입니다. `cookies.txt`를 절대 공유하거나 커밋하지 마세요.
+**"login required" 또는 "rate-limit"가 나올 때(Instagram, X, Reddit 등)** HTTP 429 오류가 발생하거나 요청 횟수 제한에 도달하면 잠시 기다렸다가 다시 시도하세요. 사이트에 로그인이 필요한 경우에만 아래 단계를 따르세요.
+
+Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`를 설정하세요. Windows에서는 yt-dlp가 Chrome의 쿠키를 읽지 못하는 경우가 많습니다. 아니면 동영상을 직접 저장한 뒤 `watch_file`을 사용하세요. 쿠키는 로그인 정보입니다. `cookies.txt`를 절대 공유하거나 커밋하지 마세요.
 
 **사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
 

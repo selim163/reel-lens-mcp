@@ -15,7 +15,7 @@
 
 > 本文是英文 README 的翻译。如有出入，以[英文版](README.md)为准。
 
-![在视频的第 2 秒，reel-lens 放大了导出 CSV 时一闪而过的报错信息。导出前需要至少选择一列。](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 你：     看看这个 reel，照着做一个一模一样的应用：https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] 这个 reel 展示了一个习惯打卡应用，带周视�
 - 🛠️ **做出视频里展示的东西：** 粘贴应用演示或编程教程的链接，然后说 *“看看这个，给我做一个一样的应用。”* Claude 能看到屏幕上发生的事，还能放大代码。
 - 🐞 **把录屏变成错误报告：** 带时间点的复现步骤，以及逐字照录的每条错误信息。
 - 🍳 **从短视频里提取有用的内容：** 带用量的菜谱、训练计划、摘要、翻译或事实核查。
+
+[可直接复制使用的视频分析提示词示例（英文）](docs/examples.md)
 
 reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为 Claude 提供理解视频所需的一切：
 
@@ -135,6 +137,10 @@ Work step by step and tell me in plain words what you are doing:
 
 **从屏幕录像生成错误报告：** 提示词 `bug_report` 能把屏幕录像整理成错误报告：带时间戳的复现步骤、预期行为与实际行为，以及画面上出现的每条错误信息（逐字照录）。Claude 会按指示放大画面来读小字，并把密码、电子邮件地址和其他个人信息替换为 `[redacted]`。在 Claude Code 中输入 `/mcp__reel-lens__bug_report`；其他支持 MCP 提示词的应用会在 reel-lens 下列出它。如果应用不支持提示词，直接这样问即可：*“把这段屏幕录像整理成错误报告：C:\Users\me\Videos\bug.mp4”*。
 
+![在视频的第 2 秒，reel-lens 放大了导出 CSV 时一闪而过的报错信息。导出前需要至少选择一列。](docs/demo.gif)
+
+*这张 GIF 中的提问和回答是为演示而编写的示例。视频帧和局部放大图均由 reel-lens 实际返回。*
+
 ## 速度如何？
 
 在一台 Windows 11 电脑上测得，仅使用 CPU，默认模型 `small`：
@@ -172,7 +178,9 @@ Work step by step and tell me in plain words what you are doing:
 
 ## 常见问题
 
-**出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
+**出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 如果出现 HTTP 429 错误或请求次数达到上限，请稍后重试。只有在网站要求登录时，才需要执行以下步骤。
+
+在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
 
 **某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --refresh reel-lens-mcp` 即可获取最新版本。
 

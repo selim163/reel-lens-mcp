@@ -145,7 +145,7 @@ Open:
 
 ### 2026-12-05, README first impression
 
-- The top of every README now leads with what people get, in this order: banner, language bar, title naming Claude and other AI assistants, a two-line slogan, the demo GIF, the example dialogue, "What you can do with it" (build what a video shows, screen recording to bug report, the useful part of a reel), "Install in one command" (`claude mcp add`, the Claude Desktop extension, both needing uv, and a link to `docs/clients.md`) and "Works with" (the former "Supported sites" plus the AI apps: tested in Claude Code and Claude Desktop, about 20 more set up from vendor docs only). The rest of the README is unchanged.
+- The top of every README now leads with what people get, in this order: banner, language bar, title naming Claude and other AI assistants, a two-line slogan, the place for the demo GIF, the example dialogue, "What you can do with it" (build what a video shows, screen recording to bug report, the useful part of a reel), "Install in one command" (`claude mcp add`, the Claude Desktop extension, both needing uv, and a link to `docs/clients.md`) and "Works with" (the former "Supported sites" plus the AI apps: tested in Claude Code and Claude Desktop, about 20 more set up from vendor docs only). The rest of the README is unchanged.
 - All 19 translations got the same sections, written by Claude; native-speaker review is still outstanding. Newer translations link `#quick-start` through an `<a name="quick-start"></a>` alias, older ones through their own heading. Arabic and Urdu paragraphs that start with Latin text got a leading U+200F.
 
 ## Releasing
@@ -165,7 +165,7 @@ One-time setup (done by the maintainer on pypi.org): trusted publisher for proje
 ## After the first release (for reach)
 
 - Done 2026-12-04: GitHub description, topics (mcp, mcp-server, claude, tiktok, instagram, youtube, whisper, yt-dlp), `main` protected (PR + all five CI checks, admins included), private vulnerability reporting on
-- Done 2026-12-05: All 20 READMEs show `docs/demo.gif` with translated alt text. The demo illustrates a CSV export error in a self-made silent clip. The still and close-up come from `watch_file` and `frames_at` at 0:02. The question and answer are illustrative.
+- Reserve the top of every README for the real Streaks/TikTok demo. The CSV example (docs/demo.gif) belongs in the Tools section after the bug report example. All 20 READMEs have translated alt text and a visible caption explaining that the question and answer are staged. The still and close-up came from watch_file and frames_at on a self-made silent clip.
 - Done 2026-12-04: PyPI with trusted publishing (`uvx reel-lens-mcp`), README commands updated, official MCP Registry entry
 - List the server on MCP directories (mcp.so, glama.ai, Smithery); many read the official registry on their own. Glama already lists `selim163/reel-lens-mcp` from GitHub on its own (checked 2026-12-05). Every submission, account or claim only with the maintainer's explicit OK
 - Done 2026-12-05: one-click Claude Desktop extension (.mcpb), attached to every release since 0.4.0

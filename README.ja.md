@@ -15,7 +15,7 @@ TikTok、Instagram リール、YouTube 動画、画面録画から、コード�
 
 > これは英語版 README の翻訳です。内容に違いがある場合は[英語版](README.md)が優先されます。
 
-![動画の2秒地点で、CSVのエクスポート時に一瞬だけ表示されたエラーメッセージをreel-lensが拡大します。エクスポートするには、列を少なくとも1つ選択する必要があります。](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 あなた: このリールを見て、紹介されているアプリをそっくりそのまま作って。 https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] このリールでは、週ごとの表と連続記録カ�
 - 🛠️ **動画に映っているものを作る：** アプリのデモやプログラミングのチュートリアルを貼って *「これを見て、同じアプリを作って」* と頼むだけ。Claude は画面で何が起きているかを見て、コードを拡大して読むこともできます。
 - 🐞 **画面録画をバグレポートにする：** タイムスタンプ付きの再現手順と、すべてのエラーメッセージを一字一句そのまま。
 - 🍳 **リールから役立つ部分だけを取り出す：** 分量入りのレシピ、トレーニングメニュー、要約、翻訳、ファクトチェック。
+
+[コピーして使える動画分析用プロンプトの例（英語）](docs/examples.md)
 
 reel-lens はローカルで動く [MCP](https://modelcontextprotocol.io) サーバーで、Claude が動画を理解するために必要なものを渡します：
 
@@ -135,6 +137,10 @@ Work step by step and tell me in plain words what you are doing:
 
 **画面録画からバグレポート:** プロンプト `bug_report` は画面録画をバグレポートにまとめます。タイムスタンプ付きの再現手順、期待される動作と実際の動作、画面に表示されたすべてのエラーメッセージ（原文どおり）が含まれます。Claude には、小さな文字は拡大して読み、パスワードやメールアドレスなどの個人情報を `[redacted]` に置き換えるよう指示されます。Claude Code では `/mcp__reel-lens__bug_report` と入力します。MCP プロンプトに対応した他のアプリでは reel-lens の下に表示されます。プロンプトに対応していない場合は、*「この画面録画からバグレポートを作って: C:\Users\me\Videos\bug.mp4」* と頼むだけで構いません。
 
+![動画の2秒地点で、CSVのエクスポート時に一瞬だけ表示されたエラーメッセージをreel-lensが拡大します。エクスポートするには、列を少なくとも1つ選択する必要があります。](docs/demo.gif)
+
+*このGIFの質問と回答は、使い方を説明するために用意した例です。動画のフレームと拡大画像は、実際にreel-lensで取得したものです。*
+
 ## 速さは？
 
 Windows 11 の PC 1 台で、CPU のみ、デフォルトのモデル `small` で計測：
@@ -172,7 +178,9 @@ MCP 設定の `env` ブロックで環境変数を設定します。Claude Deskt
 
 ## トラブルシューティング
 
-**「login required」や「rate-limit」と出る（Instagram、X、Reddit など）** Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=firefox` を設定してください。Windows では yt-dlp が Chrome の Cookie を読めないことがよくあります。または自分で動画を保存して `watch_file` を使ってください。Cookie はログイン情報です。`cookies.txt` は絶対に共有したりコミットしたりしないでください。
+**「login required」や「rate-limit」と出る（Instagram、X、Reddit など）** HTTP 429 が表示された場合やリクエスト数の上限に達した場合は、しばらく待ってから再試行してください。以下の手順は、サイトへのログインが必要な場合にのみ行ってください。
+
+Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=firefox` を設定してください。Windows では yt-dlp が Chrome の Cookie を読めないことがよくあります。または自分で動画を保存して `watch_file` を使ってください。Cookie はログイン情報です。`cookies.txt` は絶対に共有したりコミットしたりしないでください。
 
 **あるサイトが急に使えなくなった** サイトはよく変わりますが、yt-dlp はすぐに追随します。uvx の場合は `uvx --refresh reel-lens-mcp` を一度実行すると最新版になります。
 

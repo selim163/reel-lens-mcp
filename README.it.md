@@ -15,7 +15,7 @@ Trasforma TikTok, Reel di Instagram, video di YouTube e registrazioni dello sche
 
 > Questa è una traduzione del README in inglese. In caso di discrepanze fa fede la [versione inglese](README.md).
 
-![A 0:02 reel-lens ingrandisce il messaggio di errore che appare per un attimo durante l’esportazione in CSV. Prima di esportare occorre selezionare almeno una colonna.](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🛠️ **Realizzare ciò che mostra un video:** incolla la demo di un'app o un tutorial di programmazione e chiedi *"Guarda questo video e creami la stessa app."* Claude vede cosa succede sullo schermo e può ingrandire il codice.
 - 🐞 **Trasformare una registrazione dello schermo in una segnalazione di bug:** i passaggi per riprodurre il problema con i minutaggi e ogni messaggio di errore parola per parola.
 - 🍳 **Estrarre ciò che serve da un reel:** una ricetta con le dosi, un programma di allenamento, un riassunto, una traduzione o una verifica dei fatti.
+
+[Esempi di prompt da copiare per i tuoi video (in inglese)](docs/examples.md)
 
 reel-lens è un server [MCP](https://modelcontextprotocol.io) locale che fornisce a Claude ciò che serve per capire un video.
 
@@ -137,6 +139,10 @@ Esempi di prompt:
 
 **Segnalazioni di bug dalle registrazioni dello schermo.** Il prompt `bug_report` trasforma una registrazione dello schermo in una segnalazione di bug. Include i passaggi per riprodurre il problema con i relativi riferimenti temporali, il comportamento previsto e quello effettivo e il testo esatto di ogni messaggio di errore visibile. A Claude viene chiesto di ingrandire i caratteri piccoli e di sostituire password, indirizzi email e altri dati privati con `[redacted]`. In Claude Code digita `/mcp__reel-lens__bug_report`. Nelle altre app che supportano i prompt MCP lo trovi sotto reel-lens. Se l'app non supporta i prompt, basta chiedere *«Crea una segnalazione di bug da questa registrazione dello schermo: C:\Users\me\Videos\bug.mp4»*.
 
+![A 0:02 reel-lens ingrandisce il messaggio di errore che appare per un attimo durante l’esportazione in CSV. Prima di esportare occorre selezionare almeno una colonna.](docs/demo.gif)
+
+*La domanda e la risposta in questa GIF sono state preparate per illustrare il procedimento. I fotogrammi e il dettaglio ingrandito provengono da reel-lens.*
+
 ## Quanto è veloce?
 
 Tempi misurati su un solo PC Windows 11, usando esclusivamente la CPU e il modello predefinito `small`.
@@ -178,7 +184,9 @@ Esempio:
 
 ## Risoluzione dei problemi
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Accedi al sito da Firefox e imposta `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Su Windows spesso yt-dlp non riesce a leggere i cookie di Chrome. Puoi anche salvare il video per conto tuo e usare `watch_file`. I cookie sono credenziali di accesso. Non condividere mai un file `cookies.txt` e non includerlo mai in un commit.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Se ricevi un errore HTTP 429 o raggiungi il limite di richieste, attendi prima di riprovare. Segui questi passaggi solo se il sito richiede l’accesso.
+
+Accedi al sito da Firefox e imposta `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Su Windows spesso yt-dlp non riesce a leggere i cookie di Chrome. Puoi anche salvare il video per conto tuo e usare `watch_file`. I cookie sono credenziali di accesso. Non condividere mai un file `cookies.txt` e non includerlo mai in un commit.
 
 **Un sito smette improvvisamente di funzionare.** I siti cambiano spesso e yt-dlp si adegua rapidamente. Se usi uvx, esegui una volta `uvx --refresh reel-lens-mcp` per ottenere la versione più recente.
 

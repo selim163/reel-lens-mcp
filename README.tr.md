@@ -15,7 +15,7 @@ TikTok videolarını, Instagram Reels videolarını, YouTube videolarını ve ek
 
 > Bu belge İngilizce README'nin çevirisidir. Farklılık olması durumunda [İngilizce sürüm](README.md) esas alınır.
 
-![Videoda 0:02’de reel-lens, CSV olarak dışa aktarırken kısa süre görünen hata mesajını büyütür. Dışa aktarmadan önce en az bir sütun seçmek gerekir.](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🛠️ **Videoda gösterileni yap:** bir uygulama demosunun veya kodlama dersinin bağlantısını yapıştır ve *"Bunu izle ve bana aynı uygulamayı yap."* de. Claude ekranda olanları görür ve kodu büyütebilir.
 - 🐞 **Ekran kaydından hata raporu çıkar:** sorunu yeniden oluşturma adımları zaman damgalarıyla, her hata mesajı da kelimesi kelimesine.
 - 🍳 **Bir videodaki işe yarar kısmı al:** ölçüleriyle bir tarif, bir antrenman programı, bir özet, bir çeviri veya bir doğruluk kontrolü.
+
+[Videolarınız için kopyalayabileceğiniz örnek istemler (İngilizce)](docs/examples.md)
 
 reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur.
 
@@ -137,6 +139,10 @@ Work step by step and tell me in plain words what you are doing:
 
 **Ekran kaydından hata raporu.** `bug_report` istemi, ekran kaydını hata raporuna dönüştürür. Raporda hatayı yeniden oluşturma adımları zaman damgalarıyla birlikte verilir, beklenen ve gerçekleşen davranış açıklanır ve görünen tüm hata iletileri aynen aktarılır. Claude'dan küçük yazıları büyütmesi ve parolaları, e-posta adreslerini ve diğer özel bilgileri `[redacted]` ile değiştirmesi istenir. Claude Code'da `/mcp__reel-lens__bug_report` yaz. MCP istemlerini destekleyen diğer uygulamalarda bu istemi reel-lens altında bulabilirsin. İstem desteği yoksa doğrudan *"Şu ekran kaydından bir hata raporu oluştur: C:\Users\me\Videos\bug.mp4"* diyebilirsin.
 
+![Videoda 0:02’de reel-lens, CSV olarak dışa aktarırken kısa süre görünen hata mesajını büyütür. Dışa aktarmadan önce en az bir sütun seçmek gerekir.](docs/demo.gif)
+
+*Bu GIF’teki soru ve yanıt, işleyişi göstermek için kurgulandı. Video kareleri ve büyütülmüş görüntü reel-lens ile elde edildi.*
+
 ## Ne kadar hızlı?
 
 Ölçümler Windows 11 yüklü tek bir bilgisayarda, yalnızca CPU ve varsayılan `small` modeli kullanılarak yapıldı.
@@ -178,7 +184,9 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 
 ## Sorun giderme
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** HTTP 429 hatası alırsanız veya istek sınırına ulaşırsanız bir süre bekleyip yeniden deneyin. Aşağıdaki adımları yalnızca site oturum açmanızı gerektiriyorsa uygulayın.
+
+Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
 
 **Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --refresh reel-lens-mcp` komutunu bir kez çalıştır.
 

@@ -15,7 +15,7 @@ Biến video TikTok, Reel trên Instagram, video YouTube và bản quay màn hì
 
 > Đây là bản dịch README tiếng Anh. Nếu có khác biệt, hãy lấy [bản tiếng Anh](README.md) làm chuẩn.
 
-![Ở giây thứ 2, reel-lens phóng to thông báo lỗi thoáng hiện khi xuất tệp CSV. Cần chọn ít nhất một cột trước khi xuất.](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🛠️ **Làm ra thứ mà video giới thiệu:** dán video demo ứng dụng hoặc hướng dẫn lập trình rồi yêu cầu *"Xem video này và làm cho tôi một ứng dụng y hệt."* Claude thấy những gì diễn ra trên màn hình và có thể phóng to đoạn mã.
 - 🐞 **Biến bản quay màn hình thành báo cáo lỗi:** các bước tái hiện lỗi kèm mốc thời gian và từng thông báo lỗi nguyên văn.
 - 🍳 **Lấy phần hữu ích từ một reel:** công thức nấu ăn kèm định lượng, lịch tập luyện, bản tóm tắt, bản dịch hoặc kiểm chứng thông tin.
+
+[Các câu lệnh mẫu có thể sao chép để phân tích video (tiếng Anh)](docs/examples.md)
 
 reel-lens là máy chủ [MCP](https://modelcontextprotocol.io) chạy cục bộ, cung cấp cho Claude những thông tin cần thiết để hiểu video.
 
@@ -137,6 +139,10 @@ Một số yêu cầu mẫu:
 
 **Tạo báo cáo lỗi từ bản quay màn hình.** Mẫu yêu cầu `bug_report` tạo báo cáo gồm các bước tái hiện lỗi kèm mốc thời gian, kết quả mong đợi, kết quả thực tế và nguyên văn mọi thông báo lỗi nhìn thấy được. Claude được yêu cầu phóng to chữ nhỏ và thay mật khẩu, địa chỉ email cùng các dữ liệu riêng tư khác bằng `[redacted]`. Trong Claude Code, gõ `/mcp__reel-lens__bug_report`. Các ứng dụng khác hỗ trợ mẫu yêu cầu MCP sẽ liệt kê mẫu này trong mục reel-lens. Nếu ứng dụng không hỗ trợ, bạn chỉ cần nói *"Tạo báo cáo lỗi từ bản quay màn hình này: C:\Users\me\Videos\bug.mp4"*.
 
+![Ở giây thứ 2, reel-lens phóng to thông báo lỗi thoáng hiện khi xuất tệp CSV. Cần chọn ít nhất một cột trước khi xuất.](docs/demo.gif)
+
+*Câu hỏi và câu trả lời trong ảnh GIF này được dàn dựng để minh họa cách sử dụng. Các khung hình và phần ảnh phóng to đều do reel-lens cung cấp.*
+
 ## Mất bao lâu?
 
 Đo trên một máy tính Windows 11, chỉ dùng CPU và mô hình mặc định `small`.
@@ -178,7 +184,9 @@ Ví dụ:
 
 ## Khắc phục sự cố
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Đăng nhập vào trang đó bằng Firefox rồi đặt `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Trên Windows, yt-dlp thường không đọc được cookie của Chrome. Bạn cũng có thể tự lưu video và dùng `watch_file`. Cookie là thông tin đăng nhập. Tuyệt đối không chia sẻ hoặc commit tệp `cookies.txt`.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Nếu gặp lỗi HTTP 429 hoặc đạt giới hạn số yêu cầu, hãy đợi một lúc rồi thử lại. Chỉ làm theo các bước dưới đây nếu trang web yêu cầu đăng nhập.
+
+Đăng nhập vào trang đó bằng Firefox rồi đặt `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Trên Windows, yt-dlp thường không đọc được cookie của Chrome. Bạn cũng có thể tự lưu video và dùng `watch_file`. Cookie là thông tin đăng nhập. Tuyệt đối không chia sẻ hoặc commit tệp `cookies.txt`.
 
 **Một trang đột nhiên ngừng hoạt động.** Các trang thường xuyên thay đổi và yt-dlp thường cập nhật rất nhanh. Nếu dùng uvx, chạy `uvx --refresh reel-lens-mcp` một lần để lấy phiên bản mới nhất.
 

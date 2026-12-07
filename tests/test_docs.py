@@ -102,6 +102,14 @@ def test_demo_has_alt_text(path):
 
 
 @pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_csv_demo_has_a_caption_in_the_tools_section(path):
+    # The heading is translated, but the tool signature is shared by every README.
+    sections = re.split(r"^## ", prose(read(path)), flags=re.M)
+    (tools,) = [section for section in sections if "`frames_at(path, seconds, crop?)`" in section]
+    assert re.search(r"\]\(docs/demo\.gif\)\n\n\*\S[^\n]+\*$", tools, re.M)
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
 def test_language_bar_itself_lists_each_other_readme_once(path):
     (bar,) = [line for line in read(path).splitlines() if line.startswith("🌐")]
     assert sorted(LINK.findall(bar)) == sorted(p.name for p in ALL if p != path)
@@ -163,6 +171,11 @@ def test_language_bar_reaches_every_other_readme(path):
     links = set(LINK.findall(read(path)))
     missing = {p.name for p in ALL if p != path} - links
     assert not missing
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_prompt_examples_are_reachable(path):
+    assert "docs/examples.md" in LINK.findall(prose(read(path)))
 
 
 @pytest.mark.parametrize("path", ALL, ids=names(ALL))

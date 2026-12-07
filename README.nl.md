@@ -15,7 +15,7 @@ Maak van TikToks, Instagram Reels, YouTube-video's en schermopnames code, bugrap
 
 > Dit is een vertaling van de Engelse README. Bij verschillen is de [Engelse versie](README.md) leidend.
 
-![Op 0:02 vergroot reel-lens de foutmelding die bij het exporteren naar CSV kort in beeld verschijnt. Selecteer eerst minstens één kolom.](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🛠️ **Bouwen wat een video laat zien:** plak een app-demo of een programmeerles en vraag *"Bekijk dit en bouw dezelfde app voor me."* Claude ziet wat er op het scherm gebeurt en kan inzoomen op code.
 - 🐞 **Van een schermopname een bugrapport maken:** stappen om het probleem na te bootsen, met tijdstempels, en elke foutmelding letterlijk.
 - 🍳 **Het bruikbare uit een reel halen:** een recept met hoeveelheden, een trainingsschema, een samenvatting, een vertaling of een factcheck.
+
+[Voorbeeldprompts voor je eigen video’s (Engels)](docs/examples.md)
 
 reel-lens is een lokale [MCP](https://modelcontextprotocol.io)-server die Claude de informatie geeft die nodig is om een video te begrijpen.
 
@@ -137,6 +139,10 @@ Voorbeeldprompts:
 
 **Een bugrapport maken van een schermopname.** De prompt `bug_report` zet een schermopname om in een bugrapport met de stappen om de fout te reproduceren, bijbehorende tijdcodes, verwacht en werkelijk gedrag en de letterlijke tekst van alle zichtbare foutmeldingen. Claude krijgt de opdracht in te zoomen op kleine tekst en wachtwoorden, e-mailadressen en andere privégegevens te vervangen door `[redacted]`. Typ in Claude Code `/mcp__reel-lens__bug_report`. In andere apps die MCP-prompts ondersteunen vind je de prompt onder reel-lens. Ondersteunt je app geen prompts? Vraag dan gewoon *"Maak een bugrapport van deze schermopname: C:\Users\me\Videos\bug.mp4"*.
 
+![Op 0:02 vergroot reel-lens de foutmelding die bij het exporteren naar CSV kort in beeld verschijnt. Selecteer eerst minstens één kolom.](docs/demo.gif)
+
+*De vraag en het antwoord in deze GIF zijn bedacht om de werkwijze te laten zien. De videobeelden en de uitvergroting komen van reel-lens.*
+
 ## Hoe snel werkt het?
 
 Gemeten op één Windows 11-pc, met alleen de CPU en het standaardmodel `small`.
@@ -178,7 +184,9 @@ Voorbeeld:
 
 ## Problemen oplossen
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in. Onder Windows kan yt-dlp de cookies van Chrome vaak niet lezen. Je kunt ook de video zelf opslaan en `watch_file` gebruiken. Cookies geven toegang tot je account. Deel `cookies.txt` nooit en neem het bestand nooit op in een commit.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Wacht bij HTTP 429 of te veel verzoeken even voordat je het opnieuw probeert. Volg de onderstaande stappen alleen als de site vereist dat je inlogt.
+
+Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in. Onder Windows kan yt-dlp de cookies van Chrome vaak niet lezen. Je kunt ook de video zelf opslaan en `watch_file` gebruiken. Cookies geven toegang tot je account. Deel `cookies.txt` nooit en neem het bestand nooit op in een commit.
 
 **Een site werkt plotseling niet meer.** Sites veranderen vaak en yt-dlp speelt daar snel op in. Gebruik je uvx, voer dan één keer `uvx --refresh reel-lens-mcp` uit om de nieuwste versie op te halen.
 

@@ -15,7 +15,7 @@ Ubah video TikTok, Reel Instagram, video YouTube, dan rekaman layar menjadi kode
 
 > Ini terjemahan README bahasa Inggris. Jika ada perbedaan, [versi bahasa Inggris](README.md) yang berlaku.
 
-![Pada detik ke-2, reel-lens memperbesar pesan kesalahan yang muncul sekilas saat ekspor CSV. Pilih setidaknya satu kolom sebelum mengekspor.](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -28,6 +28,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🛠️ **Membuat apa yang ditunjukkan video:** tempel demo aplikasi atau tutorial pemrograman lalu minta *"Tonton ini dan buatkan saya aplikasi yang sama."* Claude melihat apa yang terjadi di layar dan bisa memperbesar kode.
 - 🐞 **Mengubah rekaman layar menjadi laporan bug:** langkah-langkah untuk mereproduksi masalah lengkap dengan penanda waktu dan setiap pesan error kata demi kata.
 - 🍳 **Mengambil bagian yang berguna dari sebuah reel:** resep dengan takaran, jadwal latihan, ringkasan, terjemahan, atau pengecekan fakta.
+
+[Contoh prompt yang bisa disalin untuk video Anda (dalam bahasa Inggris)](docs/examples.md)
 
 reel-lens adalah server [MCP](https://modelcontextprotocol.io) lokal yang menyediakan informasi yang dibutuhkan Claude untuk memahami video.
 
@@ -137,6 +139,10 @@ Contoh prompt:
 
 **Laporan bug dari rekaman layar.** Prompt `bug_report` mengubah rekaman layar menjadi laporan bug yang memuat langkah untuk mereproduksi masalah beserta penanda waktu, perilaku yang diharapkan dan yang terjadi, serta setiap pesan kesalahan persis seperti yang terlihat. Claude diminta memperbesar teks kecil dan mengganti kata sandi, alamat email, serta data pribadi lainnya dengan `[redacted]`. Di Claude Code, ketik `/mcp__reel-lens__bug_report`. Aplikasi lain yang mendukung prompt MCP menampilkannya di bawah reel-lens. Jika aplikasi Anda tidak mendukung prompt, cukup minta *"Buat laporan bug dari rekaman layar ini: C:\Users\me\Videos\bug.mp4"*.
 
+![Pada detik ke-2, reel-lens memperbesar pesan kesalahan yang muncul sekilas saat ekspor CSV. Pilih setidaknya satu kolom sebelum mengekspor.](docs/demo.gif)
+
+*Pertanyaan dan jawaban dalam GIF ini disusun khusus untuk memperagakan cara kerjanya. Frame video dan bagian yang diperbesar berasal dari reel-lens.*
+
 ## Seberapa cepat?
 
 Pengukuran dilakukan di satu PC Windows 11, hanya menggunakan CPU dan model bawaan `small`.
@@ -178,7 +184,9 @@ Contoh:
 
 ## Pemecahan masalah
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Di Windows, yt-dlp sering tidak bisa membaca cookie Chrome. Anda juga bisa menyimpan video sendiri dan menggunakan `watch_file`. Cookie adalah kredensial. Jangan pernah membagikan `cookies.txt` atau memasukkannya ke dalam commit.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Jika muncul HTTP 429 atau batas permintaan tercapai, tunggu sebelum mencoba lagi. Ikuti langkah berikut hanya jika situs mengharuskan Anda masuk.
+
+Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Di Windows, yt-dlp sering tidak bisa membaca cookie Chrome. Anda juga bisa menyimpan video sendiri dan menggunakan `watch_file`. Cookie adalah kredensial. Jangan pernah membagikan `cookies.txt` atau memasukkannya ke dalam commit.
 
 **Situs tiba-tiba tidak berfungsi.** Situs sering berubah dan yt-dlp biasanya cepat menyesuaikan diri. Jika menggunakan uvx, jalankan `uvx --refresh reel-lens-mcp` sekali untuk mendapatkan versi terbaru.
 

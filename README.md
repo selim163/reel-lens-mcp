@@ -13,7 +13,7 @@
 **Paste a video link. Your AI assistant watches it and gets to work.**
 Turn TikToks, Instagram Reels, YouTube videos and screen recordings into code, bug reports, recipes and notes. Free and open source, no API keys: download, still frames and transcript run on your own computer.
 
-![At 0:02, reel-lens zooms in on a brief CSV export error. Select at least one column before exporting.](docs/demo.gif)
+<!-- Reserved for the real Streaks/TikTok demo. -->
 
 ```text
 You:    Watch this reel and build me exactly the app it shows: https://www.instagram.com/reel/...
@@ -26,6 +26,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🛠️ **Build what a video shows:** paste an app demo or a coding tutorial and ask *"Watch this and build me the same app."* Claude sees what happens on screen and can zoom in on code.
 - 🐞 **Turn a screen recording into a bug report:** steps to reproduce with timestamps and every error message word for word.
 - 🍳 **Get the useful part out of a reel:** a recipe with amounts, a workout plan, a summary, a translation or a fact check.
+
+[Copy a prompt for your own video](docs/examples.md)
 
 reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Claude what it needs to understand a video:
 
@@ -133,6 +135,10 @@ Ideas for prompts:
 
 **Bug reports from screen recordings:** the prompt `bug_report` turns a screen recording into a bug report: steps to reproduce with timestamps, expected and actual behaviour, and every visible error message word for word. Claude is asked to zoom in to read small text and to replace passwords, e-mail addresses and other private data with `[redacted]`. In Claude Code, type `/mcp__reel-lens__bug_report`; other apps that support MCP prompts list it under reel-lens. Without prompt support, just ask: *"Turn this screen recording into a bug report: C:\Users\me\Videos\bug.mp4"*.
 
+![At 0:02, reel-lens zooms in on a brief CSV export error. Select at least one column before exporting.](docs/demo.gif)
+
+*The question and answer in this GIF are staged to illustrate the workflow. The video frames and close-up came from reel-lens.*
+
 ## How fast is it?
 
 Measured on one Windows 11 PC, CPU only, with the default model `small`:
@@ -170,7 +176,9 @@ Example:
 
 ## Troubleshooting
 
-**"login required" or "rate-limit" (Instagram, X, Reddit, …)** Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. On Windows yt-dlp often can't read Chrome's cookies. Or save the video yourself and use `watch_file`. Cookies are credentials: never share or commit a `cookies.txt`.
+**"login required" or "rate-limit" (Instagram, X, Reddit, …)** For HTTP 429 or a rate limit, wait before trying again. Only follow the login steps below if the site requires you to sign in.
+
+Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. On Windows yt-dlp often can't read Chrome's cookies. Or save the video yourself and use `watch_file`. Cookies are credentials: never share or commit a `cookies.txt`.
 
 **A site suddenly stops working** Sites change often and yt-dlp follows quickly. With uvx, run `uvx --refresh reel-lens-mcp` once to pick up the newest version.
 
