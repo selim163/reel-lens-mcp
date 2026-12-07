@@ -20,7 +20,9 @@ classifiers = [
 ]
 dependencies = [
     "mcp>=2.3,<3",
-    "yt-dlp[default]>=2025.11.12",  # default: yt-dlp-ejs (YouTube challenge solver) at the version this yt-dlp expects
+    # default: yt-dlp-ejs (YouTube challenge solver) at the version this yt-dlp expects.
+    # 2026.7.4 is the first release without a known advisory (CVE-2026-50023: shortcut files from crafted extensions).
+    "yt-dlp[default]>=2026.7.4",
     "faster-whisper>=1.1,<2",
     "av>=14.1",  # VideoFrame.rotation for phone recordings
     "numpy>=1.24",
@@ -60,5 +62,7 @@ branch = true
 source_pkgs = ["reel_lens"]
 
 [tool.coverage.report]
-# Raise it as tests grow, never lower it. Measured 93.5 % with branches on Linux (2026-12-07).
+# Raise it as tests grow, never lower it. Measured 93.49 % with branches on Linux (2026-12-07).
+# precision = 2, because with 0 the total is rounded first and 92.51 % would pass.
 fail_under = 93
+precision = 2

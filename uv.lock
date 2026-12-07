@@ -1786,7 +1786,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.12" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.17" },
-    { name = "yt-dlp", extras = ["default"], specifier = ">=2025.11.12" },
+    { name = "yt-dlp", extras = ["default"], specifier = ">=2026.7.4" },
 ]
 provides-extras = ["dev"]
 
