@@ -108,9 +108,17 @@ def render(
             elif unsure:
                 warning = "Note: lines marked (unsure) may contain words Whisper misheard or invented."
             used = 0
-            for s in transcript.segments:
+            segments = transcript.segments
+            for index, s in enumerate(segments):
                 marker = "(unsure) " if s.unsure else ""
-                line = f"[{timestamp(s.start)}–{timestamp(s.end)}] {marker}{s.text}"
+                start, end = timestamp(s.start), timestamp(s.end)
+                following = segments[index + 1] if index + 1 < len(segments) else None
+                # Speech that runs on ends where the next line starts. Printing that time twice
+                # costs tokens and adds nothing; a pause or the last line keeps its end.
+                if following is not None and timestamp(following.start) == end:
+                    line = f"[{start}] {marker}{s.text}"
+                else:
+                    line = f"[{start}–{end}] {marker}{s.text}"
                 used += len(line)
                 if used > TRANSCRIPT_LIMIT:
                     untrusted.append(f"[…] transcript cut after {TRANSCRIPT_LIMIT} characters")

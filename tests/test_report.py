@@ -98,6 +98,36 @@ def test_each_report_gets_a_new_fence():
     assert fence and fence[0] not in second
 
 
+def test_transcript_prints_an_end_time_only_where_it_adds_something():
+    segments = [
+        Segment(0.0, 4.2, "runs on"),  # ends at 0:04, where the next line starts
+        Segment(4.2, 8.9, "pause after this"),  # 0:08, next line at 0:11
+        Segment(11.0, 15.0, "overlaps", unsure=True),  # 0:15, next line already at 0:14
+        Segment(14.5, 19.0, "same second"),  # 0:19, next line at 0:19.6
+        Segment(19.6, 23.0, "last line"),
+    ]
+    text = render(source="s", media=MediaInfo(30.0, True, True), frames=[], transcript=Transcript("en", 0.9, "small", segments))
+    lines = [line for line in text.splitlines() if line.startswith("[")]
+    assert lines == [
+        "[0:00] runs on",
+        "[0:04–0:08] pause after this",
+        "[0:11–0:15] (unsure) overlaps",
+        "[0:14] same second",
+        "[0:19–0:23] last line",
+    ]
+
+
+def test_compact_transcript_lines_are_shorter():
+    """Lines that run on lose their end time: about 5 characters per line in a 20-minute talk."""
+    segments = [Segment(i * 4.0, (i + 1) * 4.0, "a sentence of about the usual length") for i in range(300)]
+    text = render(source="s", media=MediaInfo(1200.0, True, True), frames=[], transcript=Transcript("en", 0.9, "small", segments))
+    lines = [line for line in text.splitlines() if line.startswith("[")]
+    assert len(lines) == 300
+    assert sum("–" in line for line in lines) == 1  # only the last line keeps its end
+    assert lines[1] == "[0:04] a sentence of about the usual length"
+    assert lines[-1] == "[19:56–20:00] a sentence of about the usual length"
+
+
 def test_very_long_transcript_is_cut():
     from reel_lens.report import TRANSCRIPT_LIMIT
 
@@ -110,8 +140,7 @@ def test_unsure_lines_are_marked_and_explained():
     media = MediaInfo(10.0, True, True)
     mostly_music = Transcript("en", 0.6, "small", [Segment(0.0, 8.0, "invented words", unsure=True), Segment(8.0, 9.0, "hi")])
     text = render(source="s", media=media, frames=[], transcript=mostly_music)
-    assert "[0:00–0:08] (unsure) invented words" in text
-    assert "[0:08–0:09] hi" in text
+    assert "[0:00] (unsure) invented words\n[0:08–0:09] hi" in text
     assert "probably has music" in text
     one_line = Transcript("en", 0.9, "small", [Segment(0.0, 8.0, "clear"), Segment(8.0, 9.0, "mumble", unsure=True)])
     text = render(source="s", media=media, frames=[], transcript=one_line)
