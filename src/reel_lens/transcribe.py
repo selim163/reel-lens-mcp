@@ -20,6 +20,8 @@ SAMPLE_RATE = 16000
 # had an average log probability between -0.10 and -0.18 per segment, invented text over music
 # between -0.49 and -0.67. Segments below this line are marked as unsure, never dropped.
 UNSURE_LOGPROB = -0.4
+# Bytes read from the start and from the end of a file for its transcript cache key.
+CACHE_SAMPLE_BYTES = 64 * 1024
 _models: dict[tuple[str, str, str], object] = {}
 _lock = threading.Lock()
 _gpu_unusable = False
@@ -54,8 +56,16 @@ def normalize_language(language: str | None) -> str | None:
 
 def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     stat = media.stat()
-    identity = f"{media.resolve()}|{stat.st_size}|{int(stat.st_mtime)}"
-    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:16]
+    identity = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|".encode("utf-8"))
+    # A file re-saved at the same size can keep its timestamp: some tools copy it, and FAT drives
+    # count only every 2 seconds. The start and the end of a video file usually hold its index,
+    # which changes with the content, so they are part of the key too (a quick read, not a full hash).
+    with media.open("rb") as file:
+        identity.update(file.read(CACHE_SAMPLE_BYTES))
+        if stat.st_size > CACHE_SAMPLE_BYTES:
+            file.seek(max(stat.st_size - CACHE_SAMPLE_BYTES, CACHE_SAMPLE_BYTES))
+            identity.update(file.read(CACHE_SAMPLE_BYTES))
+    digest = identity.hexdigest()[:16]
     model = re.sub(r"[^A-Za-z0-9._-]", "_", settings.whisper_model)
     return settings.cache_dir / "transcripts" / f"{digest}-{model}-{language or 'auto'}.json"
 

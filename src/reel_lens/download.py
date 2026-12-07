@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -119,6 +120,14 @@ def pick_filepath(info: dict[str, Any]) -> Path | None:
     return Path(candidate) if candidate else None
 
 
+FOLDER_HINT = (
+    "Check that reel-lens's download folder can be created and written to and that the disk has space, "
+    "or set REEL_LENS_CACHE to another folder in the MCP server's settings. Alternatively save the "
+    "video yourself and use watch_file."
+)
+WRITE_FAILURES = ("unable to open for writing", "unable to write data", "unable to create directory")
+
+
 def explain_download_error(message: str) -> str:
     text = message.removeprefix("ERROR: ").strip()
     lower = text.lower()
@@ -135,6 +144,8 @@ def explain_download_error(message: str) -> str:
         hints.append("yt-dlp does not know this site. Save the video yourself and use watch_file.")
     if "ffmpeg" in lower:
         hints.append("ffmpeg is missing or broken. Install it (winget install ffmpeg) or reinstall reel-lens.")
+    if any(phrase in lower for phrase in WRITE_FAILURES):
+        hints.append(FOLDER_HINT)
     return " ".join([text, *hints])
 
 
@@ -177,6 +188,26 @@ def cleanup_videos(settings: Settings, now: float | None = None) -> int:
     return removed
 
 
+def prepare_download_folder(settings: Settings) -> Path:
+    """Remove old downloads and check that a new one can be written, before anything is fetched.
+
+    Otherwise a missing or read-only folder shows up only after yt-dlp has fetched the page, as a
+    bare OS error without a way out.
+    """
+    try:
+        cleanup_videos(settings)
+    except OSError as exc:
+        log(f"cache cleanup skipped: {exc}")
+    target_dir = settings.cache_dir / "videos"
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=target_dir):
+            pass
+    except OSError as exc:
+        raise DownloadError(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}") from exc
+    return target_dir
+
+
 def import_yt_dlp() -> Any:
     """Import yt-dlp with its plugin system switched off.
 
@@ -194,9 +225,7 @@ def download(url: str, settings: Settings) -> VideoMeta:
     url = validate_url(url)
     yt_dlp = import_yt_dlp()
 
-    cleanup_videos(settings)
-    target_dir = settings.cache_dir / "videos"
-    target_dir.mkdir(parents=True, exist_ok=True)
+    target_dir = prepare_download_folder(settings)
     try:
         with yt_dlp.YoutubeDL(build_options(settings, target_dir)) as ydl:
             info = first_entry(ydl.extract_info(url, download=False))
