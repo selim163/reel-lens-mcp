@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import tempfile
 import threading
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -178,6 +179,13 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
             for s in segments
         ],
     )
-    cached_file.parent.mkdir(parents=True, exist_ok=True)
-    cached_file.write_text(json.dumps(asdict(transcript), ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        cached_file.parent.mkdir(parents=True, exist_ok=True)
+        # Keep partial JSON out of concurrent reads. Replace on the same filesystem.
+        with tempfile.TemporaryDirectory(dir=cached_file.parent) as directory:
+            temporary = Path(directory) / "transcript.json"
+            temporary.write_text(json.dumps(asdict(transcript), ensure_ascii=False, indent=1), encoding="utf-8")
+            temporary.replace(cached_file)
+    except OSError as exc:
+        log(f"could not cache transcript: {exc}")
     return transcript
