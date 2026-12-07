@@ -18,7 +18,7 @@ from .config import Settings
 from .download import DownloadError, VideoMeta, cleanup_videos, download
 from .frames import Crop, auto_frame_count, extract_frames, pick_scenes, probe, sample_times
 from .log import log
-from .report import moments, render, timestamp
+from .report import NO_DECODED_FRAMES, moments, render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".3gp"}
@@ -181,7 +181,12 @@ def _analyse(
             transcript = transcribe(media_path, settings, language)
         except Exception as exc:
             log(f"transcription failed: {exc!r}")
-            note = f"failed ({exc}). Frames and caption are still below."
+            note = f"failed ({exc})."
+            if still_frames:
+                note += " Frames and caption are still below."
+
+    if info.has_video and not still_frames and meta is None and not (transcript and transcript.segments):
+        raise ToolError(NO_DECODED_FRAMES)
 
     text = render(
         source=source,
@@ -332,11 +337,12 @@ def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) 
         found = extract_frames(media_path, wanted, settings.frame_max_side, area)
     except (av.FFmpegError, OSError, ValueError) as exc:
         raise _read_error(exc) from exc
+    if not found:
+        raise ToolError(NO_DECODED_FRAMES)
     header = f"{len(found)} frames from {media_path} (duration {timestamp(info.duration)})"
     if area:
         header += ", cropped to [left, top, right, bottom] = [" + ", ".join(f"{v:g}" for v in area) + "]"
-    if found:
-        header += "\n" + FRAME_NOTICE
+    header += "\n" + FRAME_NOTICE
     content: list[str | Image] = [header]
     for frame in found:
         content.append(f"Frame at {timestamp(frame.seconds)} ({frame.seconds:.2f} s)")
