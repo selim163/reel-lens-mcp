@@ -143,6 +143,7 @@ Fixed since (merged 2026-12-07, not yet released):
 - `reel-lens-mcp setup chatgpt` (#21, in 0.4.0) and its guide in `docs/clients.md` (#25). 26 offline tests in `tests/test_installer.py` (fresh setup, other entries and unknown keys kept, refresh, broken or foreign files left alone, dry run, remove, links, first backup kept, hidden marketplaces, full uvx path, stdout empty, CLI hand-over, read-only tools); `tests/test_clients.py` runs every documented setup line through the real parser with `--dry-run`. 18 builder mutations and 23 + 11 review mutations: all relevant ones caught after three review rounds.
 - Checked against the Codex source and OpenAI's plugin docs (marketplace and manifest format, `.mcp.json` fields, home folder lookup, approval rule); `uvx reel-lens-mcp@latest setup chatgpt` from PyPI 0.4.0 on Linux with a cold uv cache: setup, `--remove` and `--dry-run` exit 0, nothing on stdout.
 - On 2026-12-07 an already connected Codex desktop chat on Windows called `watch_file` and `frames_at` on a new silent local clip. The returned crops showed the correct error code at 2.00 and 2.90 seconds only. See PR #35 for the calls. This did not test installation, the ChatGPT interface, raised limits, links, transcription or the Remote tab.
+- 2026-12-07: "Install in one command" in all 20 READMEs shows `uvx reel-lens-mcp@latest setup chatgpt` in its own code block, with the steps in the app (restart, Plugins → Personal, plus button) and a link to the ChatGPT section of `docs/clients.md` (#41). "Privacy and limitations" has an "Untrusted content" item that names text shown in the still frames too (#38); it replaces the paragraph above the section that named only captions and speech. Still not tested in the ChatGPT desktop app itself.
 
 ### 2026-12-05, README first impression
 
@@ -167,8 +168,6 @@ Open (from the review, not blocking):
 
 - Raise the floor to `av>=14.1`, so #31 always applies.
 - #33's tests miss `>=` in place of `>` in the look-ahead check, because the test clips have a keyframe at every cut. A clip with frames at uneven times (like an OBS recording) and a cut on a non-keyframe would catch it.
-- "Privacy and limitations" in the README names captions and spoken words as untrusted, not text shown in the frames (#38); all 20 languages.
-- "Install in one command" in the README doesn't show `uvx reel-lens-mcp@latest setup chatgpt` yet.
 
 ## Releasing
 
