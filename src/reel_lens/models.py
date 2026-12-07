@@ -8,7 +8,9 @@ HTTP Range request on a fresh connection. Large files are checked against their 
 
 When the Hub says "not now" (HTTP 429 rate limit, or a temporary 5xx), we pause before the next
 try: as long as it asks for, else 1, 2, 4 ... seconds, within one time budget per model. Retrying at
-once only used up the attempts in under two seconds (seen in CI in December 2026).
+once only used up the attempts in under two seconds (seen in CI in December 2026). The budget is
+short on purpose: a tool call has to answer within the client's limit (Claude Desktop: 180 s), and
+a note with the frames beats a timeout without them.
 """
 
 from __future__ import annotations
@@ -55,11 +57,14 @@ class FetchPolicy:
     attempts: int = 12
     chunk: int = 1 << 16
     # Pauses after "not now" answers: what the Hub asks for, at least backoff_s * 2**n, at most
-    # backoff_max_s unless the Hub asks for more, and max_wait_s in total per model. Six minutes
-    # cover one whole Hugging Face rate-limit window (five minutes) plus the time it named.
+    # backoff_max_s unless the Hub asks for more, and max_wait_s in total per model. A wait the
+    # budget can't cover ends the download at once, with a note saying when to try again.
+    # 60 s leave the model download, frames and transcript room within Claude Desktop's 180 s
+    # tool-call limit (Chat and Cowork, unless mcpToolTimeoutSec is set); Hugging Face's
+    # rate-limit window is 300 s, so many 429s name a longer wait and end at once.
     backoff_s: float = 1.0
-    backoff_max_s: float = 60.0
-    max_wait_s: float = 360.0
+    backoff_max_s: float = 30.0
+    max_wait_s: float = 60.0
 
 
 def endpoint() -> str:

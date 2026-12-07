@@ -229,21 +229,21 @@ def test_rate_limited_file_list_waits_too(hub, tmp_path, pauses):
 
 
 def test_rate_limit_pauses_do_not_use_up_the_attempts(hub, tmp_path, pauses):
-    hub.answers["model.bin"] = [(429, {})] * (FAST.attempts + 2)
+    hub.answers["model.bin"] = [(429, {})] * (FAST.attempts + 1)
     path = models.ensure_model(REPO, tmp_path, FAST)
     assert (path / "model.bin").read_bytes() == MODEL_BIN
-    assert len(pauses) == FAST.attempts + 2
+    assert pauses == [1, 2, 4, 8, 16]
 
 
 def test_endless_rate_limit_gives_up_with_a_clear_message(hub, tmp_path, pauses):
-    hub.answers["config.json"] = (429, {"Retry-After": "100"})
+    hub.answers["config.json"] = (429, {"Retry-After": "20"})
     with pytest.raises(models.ModelDownloadError) as caught:
         models.ensure_model(REPO, tmp_path, FAST)
     message = str(caught.value)
     assert "limiting downloads" in message and "HTTP 429" in message
-    assert "in about 2 minutes" in message
+    assert "in about 1 minute;" in message
     assert "stalling" not in message
-    assert pauses == [100.0, 100.0, 100.0]  # a fourth would pass the six minutes
+    assert pauses == [20.0, 20.0, 20.0]  # exactly the 60 s budget; a fourth would pass it
     assert sum(pauses) <= FAST.max_wait_s
     assert len(requests_for(hub, "config.json")) == 4
     assert not (tmp_path / "Org--tiny-model" / models.MARKER).exists()
@@ -255,6 +255,12 @@ def test_wait_longer_than_the_budget_gives_up_at_once(hub, tmp_path, pauses):
         models.ensure_model(REPO, tmp_path, FAST)
     assert pauses == []
     assert len(hub.requests) == 1
+
+
+def test_wait_the_budget_covers_is_taken_in_one_pause(hub, tmp_path, pauses):
+    hub.answers["config.json"] = [(429, {"Retry-After": "45"})]
+    models.ensure_model(REPO, tmp_path, models.FetchPolicy())
+    assert pauses == [45.0]  # backoff_max_s caps only our own guesses, not what the Hub asks for
 
 
 def test_backoff_without_hints_doubles_up_to_its_cap(hub, tmp_path, pauses):
@@ -281,11 +287,26 @@ def test_every_not_now_answer_pauses(hub, tmp_path, pauses, code):
 
 
 def test_the_budget_counts_for_the_whole_model(hub, tmp_path, pauses):
-    hub.answers["listing"] = [(429, {"Retry-After": "200"})]
-    hub.answers["config.json"] = [(429, {"Retry-After": "200"})]
+    hub.answers["listing"] = [(429, {"Retry-After": "40"})]
+    hub.answers["config.json"] = [(429, {"Retry-After": "40"})]
     with pytest.raises(models.ModelDownloadError, match="limiting downloads"):
         models.ensure_model(REPO, tmp_path, FAST)
-    assert pauses == [200.0]
+    assert pauses == [40.0]
+
+
+def test_default_budget_fits_claude_desktop_tool_calls(hub, tmp_path, pauses):
+    """Claude Desktop ends a tool call after 180 s (Chat and Cowork, unless mcpToolTimeoutSec is
+    set), and progress messages don't extend it. A six-minute wait cost the frames along with the
+    transcript (independent review of #27). The download, the frames and the transcript need room."""
+    policy = models.FetchPolicy()
+    assert policy.max_wait_s <= 60
+    assert policy.backoff_max_s <= policy.max_wait_s
+    hub.answers["listing"] = (429, {"RateLimit": '"api";r=0;t=200'})  # within the Hub's 300 s window
+    started = time.monotonic()
+    with pytest.raises(models.ModelDownloadError, match="in about 4 minutes"):
+        models.ensure_model(REPO, tmp_path, policy)
+    assert pauses == []
+    assert time.monotonic() - started < 5
 
 
 def test_partial_download_resumes_after_a_rate_limit(hub, tmp_path, pauses):
@@ -318,7 +339,7 @@ def headers(**values):
 
 def test_server_wait_reads_retry_after_and_ratelimit():
     assert models.server_wait(headers(Retry_After="120")) == 120
-    soon = email.utils.format_datetime(email.utils.localtime().fromtimestamp(time.time() + 90), usegmt=False)
+    soon = email.utils.formatdate(time.time() + 90, usegmt=True)  # "... GMT", the usual form
     assert 85 <= models.server_wait(headers(Retry_After=soon)) <= 91
     past = email.utils.formatdate(time.time() - 600)  # "-0000": a date without a time zone
     assert models.server_wait(headers(Retry_After=past)) == 0
@@ -328,6 +349,21 @@ def test_server_wait_reads_retry_after_and_ratelimit():
     assert models.server_wait(headers(Retry_After="soon")) is None
     assert models.server_wait(headers()) is None
     assert models.server_wait(None) is None
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset to switch the time zone")
+def test_retry_after_date_without_zone_is_utc(monkeypatch):
+    """A date marked -0000 is UTC, also on a computer that runs on another time zone."""
+    for zone in ("Europe/Berlin", "Asia/Tokyo", "America/New_York"):
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+        try:
+            soon = email.utils.formatdate(time.time() + 90)  # localtime=False writes "-0000"
+            assert soon.endswith("-0000")
+            assert 85 <= models.server_wait(headers(Retry_After=soon)) <= 91, zone
+        finally:
+            monkeypatch.undo()
+            time.tzset()
 
 
 def test_rate_limit_reaches_the_model_with_frames(hub, tmp_path, pauses, clip, cache_env, monkeypatch):
