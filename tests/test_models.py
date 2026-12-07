@@ -518,9 +518,12 @@ def test_without_hf_token_no_authorization_is_sent(hub, tmp_path, monkeypatch):
     assert hub.auth and all(value is None for _, value in hub.auth)
 
 
-def test_rejected_hf_token_is_dropped_and_the_download_goes_on(hub, tmp_path, monkeypatch, capfd):
+@pytest.mark.parametrize("pinned", [False, True], ids=["file-list-refused", "file-refused"])
+def test_rejected_hf_token_is_dropped_and_the_download_goes_on(hub, tmp_path, monkeypatch, capfd, pinned):
     """A stale HF_TOKEN set for other tools must not stop reel-lens: public models need no token."""
     monkeypatch.setenv("HF_TOKEN", TOKEN)
+    if pinned:
+        pin_fake_repo(monkeypatch)
     hub.reject_tokens = True
     path = models.ensure_model(REPO, tmp_path, FAST)
     assert (path / "model.bin").read_bytes() == MODEL_BIN
@@ -585,6 +588,7 @@ def test_superscript_digit_in_retry_after_backs_off(hub, tmp_path, pauses):
     [
         {"Retry-After": "9" * 400},  # float() gives infinity, the message then raised OverflowError
         {"RateLimit": '"resolvers";r=0;t=' + "9" * 400},  # int too large to convert to float
+        {"Retry-After": "9" * 5000},  # int() refuses more than 4,300 digits
         {"Retry-After": "Fri, 31 Dec 9999 23:59:59 GMT"},  # gave "in about 4223 million minutes"
     ],
 )
@@ -608,11 +612,12 @@ def test_long_waits_are_told_in_hours(hub, tmp_path, pauses, seconds, when):
 
 @pytest.mark.parametrize(
     "value",
-    ["\u00b2", "\u00b3", "\u00b9", "\u0663", "9" * 400, "1e400", "inf", "nan", "-5", "+5", "1.5", " 7 ", "0x10"],
+    ["\u00b2", "\u00b3", "\u00b9", "\u0663", "9" * 400, "9" * 5000, "0" * 30 + "7", "1e400", "inf", "nan", "-5", "+5", "1.5", " 7 ", "0x10",
+     "Fri, 31 Dec 9999 23:59:59 GMT", "Mon, 1 Jan 2026 00:00:00 +9999", "Mon, 1 Jan 99999999999999999999 00:00:00 GMT"],
 )
 def test_server_wait_gives_none_or_a_finite_wait(value):
     for answer in (headers(Retry_After=value), headers(RateLimit=f'"api";r=0;t={value}')):
         wait = models.server_wait(answer)
-        assert wait is None or (math.isfinite(wait) and wait >= 0), (value, wait)
+        assert wait is None or (math.isfinite(wait) and 0 <= wait <= models.LONGEST_HINT_S), (value, wait)
         models._not_now_message(429, wait)  # must not raise either
 
