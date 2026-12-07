@@ -19,6 +19,11 @@ def test_moments_show_tenths_only_when_seconds_repeat():
     assert moments([]) == []
 
 
+def test_moments_distinguish_close_frames_without_rounding_across_a_cut():
+    assert moments([0.01, 0.04, 0.29]) == ["0:00.01", "0:00.04", "0:00.29"]
+    assert moments([59.991, 59.999, 60.0]) == ["0:59.991", "0:59.999", "1:00.000"]
+
+
 def test_render_full_report():
     meta = VideoMeta(
         path=Path("x.mp4"),
