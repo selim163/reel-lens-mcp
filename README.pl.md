@@ -180,7 +180,9 @@ Przykład:
 
 ## Rozwiązywanie problemów
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. W systemie Windows yt-dlp często nie może odczytać ciasteczek Chrome. Możesz też samodzielnie zapisać film i użyć `watch_file`. Ciasteczka umożliwiają dostęp do konta. Nigdy nie udostępniaj pliku `cookies.txt` ani nie dodawaj go do commitu.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Jeśli pojawi się błąd HTTP 429 lub przekroczysz limit żądań, odczekaj chwilę przed kolejną próbą. Wykonaj poniższe kroki tylko wtedy, gdy serwis wymaga zalogowania.
+
+Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. W systemie Windows yt-dlp często nie może odczytać ciasteczek Chrome. Możesz też samodzielnie zapisać film i użyć `watch_file`. Ciasteczka umożliwiają dostęp do konta. Nigdy nie udostępniaj pliku `cookies.txt` ani nie dodawaj go do commitu.
 
 **Serwis nagle przestał działać.** Serwisy często się zmieniają, a yt-dlp szybko się do nich dostosowuje. Jeśli używasz uvx, uruchom raz `uvx --refresh reel-lens-mcp`, aby pobrać najnowszą wersję.
 

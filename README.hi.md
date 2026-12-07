@@ -174,7 +174,9 @@ Work step by step and tell me in plain words what you are doing:
 
 ## समस्या समाधान
 
-**"login required" या "rate-limit" (Instagram, X, Reddit, …)** Firefox में उस साइट पर लॉग इन करें और `REEL_LENS_COOKIES_FROM_BROWSER=firefox` सेट करें। Windows पर yt-dlp अक्सर Chrome की कुकीज़ नहीं पढ़ पाता। या वीडियो खुद सेव करें और `watch_file` इस्तेमाल करें। कुकीज़ लॉग इन की जानकारी हैं: `cookies.txt` कभी किसी से साझा या कमिट न करें।
+**"login required" या "rate-limit" (Instagram, X, Reddit, …)** HTTP 429 दिखे या अनुरोधों की सीमा पूरी हो जाए तो कुछ देर बाद फिर कोशिश करें। नीचे दिए गए चरण तभी अपनाएँ जब साइट पर लॉग इन करना ज़रूरी हो।
+
+Firefox में उस साइट पर लॉग इन करें और `REEL_LENS_COOKIES_FROM_BROWSER=firefox` सेट करें। Windows पर yt-dlp अक्सर Chrome की कुकीज़ नहीं पढ़ पाता। या वीडियो खुद सेव करें और `watch_file` इस्तेमाल करें। कुकीज़ लॉग इन की जानकारी हैं: `cookies.txt` कभी किसी से साझा या कमिट न करें।
 
 **कोई साइट अचानक काम करना बंद कर दे** साइटों में अक्सर बदलाव होते हैं और yt-dlp भी जल्द ही उनके अनुसार अपडेट हो जाता है। uvx के साथ एक बार `uvx --refresh reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
 

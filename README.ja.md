@@ -174,7 +174,9 @@ MCP 設定の `env` ブロックで環境変数を設定します。Claude Deskt
 
 ## トラブルシューティング
 
-**「login required」や「rate-limit」と出る（Instagram、X、Reddit など）** Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=firefox` を設定してください。Windows では yt-dlp が Chrome の Cookie を読めないことがよくあります。または自分で動画を保存して `watch_file` を使ってください。Cookie はログイン情報です。`cookies.txt` は絶対に共有したりコミットしたりしないでください。
+**「login required」や「rate-limit」と出る（Instagram、X、Reddit など）** HTTP 429 が表示された場合やリクエスト数の上限に達した場合は、しばらく待ってから再試行してください。以下の手順は、サイトへのログインが必要な場合にのみ行ってください。
+
+Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=firefox` を設定してください。Windows では yt-dlp が Chrome の Cookie を読めないことがよくあります。または自分で動画を保存して `watch_file` を使ってください。Cookie はログイン情報です。`cookies.txt` は絶対に共有したりコミットしたりしないでください。
 
 **あるサイトが急に使えなくなった** サイトはよく変わりますが、yt-dlp はすぐに追随します。uvx の場合は `uvx --refresh reel-lens-mcp` を一度実行すると最新版になります。
 

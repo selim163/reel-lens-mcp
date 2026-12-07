@@ -180,7 +180,9 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 
 ## Sorun giderme
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** HTTP 429 hatası alırsanız veya istek sınırına ulaşırsanız bir süre bekleyip yeniden deneyin. Aşağıdaki adımları yalnızca site oturum açmanızı gerektiriyorsa uygulayın.
+
+Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
 
 **Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --refresh reel-lens-mcp` komutunu bir kez çalıştır.
 

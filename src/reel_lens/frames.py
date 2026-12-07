@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -92,10 +91,22 @@ def _frame_at(container, stream, seconds: float):
     container.seek(max(int(wanted / stream.time_base), 0), stream=stream, backward=True, any_frame=False)
     last = None
     for frame in container.decode(stream):
+        # A frame stays visible until the next presentation timestamp. Looking ahead
+        # must not replace it with a future slide or reveal an error before it appears.
+        if last is not None and frame.time is not None and frame.time > wanted + 1e-9:
+            break
         last = frame
         if frame.time is not None and frame.time >= wanted:
             break
-    return last.to_image() if last is not None else None
+    if last is None:
+        return None
+    image = last.to_image()
+    # Phone recordings often store landscape pixels with a display rotation.
+    # Apply quarter turns before interpreting crop coordinates in the displayed picture.
+    rotation = getattr(last, "rotation", 0) % 360  # older PyAV lacks VideoFrame.rotation
+    if rotation in (90, 180, 270):
+        image = image.rotate(rotation, expand=True)
+    return image
 
 
 def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop | None = None) -> list[Frame]:
@@ -335,5 +346,5 @@ def pick_scenes(path: Path, duration: float, count: int) -> SceneSelection | Non
     if not samples:
         return None
     chosen, distinct = _select(_group(samples, duration), count, duration)
-    # Rounded down, so that extract_frames lands on the sampled frame and not on the one after it.
-    return SceneSelection(times=sorted(math.floor(s.seconds * 100) / 100 for s in chosen), scenes=distinct)
+    # Rounding down can move a sample just before a cut and select the previous scene.
+    return SceneSelection(times=sorted(s.seconds for s in chosen), scenes=distinct)

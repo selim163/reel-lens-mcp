@@ -180,7 +180,9 @@ Voorbeeld:
 
 ## Problemen oplossen
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in. Onder Windows kan yt-dlp de cookies van Chrome vaak niet lezen. Je kunt ook de video zelf opslaan en `watch_file` gebruiken. Cookies geven toegang tot je account. Deel `cookies.txt` nooit en neem het bestand nooit op in een commit.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Wacht bij HTTP 429 of te veel verzoeken even voordat je het opnieuw probeert. Volg de onderstaande stappen alleen als de site vereist dat je inlogt.
+
+Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in. Onder Windows kan yt-dlp de cookies van Chrome vaak niet lezen. Je kunt ook de video zelf opslaan en `watch_file` gebruiken. Cookies geven toegang tot je account. Deel `cookies.txt` nooit en neem het bestand nooit op in een commit.
 
 **Een site werkt plotseling niet meer.** Sites veranderen vaak en yt-dlp speelt daar snel op in. Gebruik je uvx, voer dan één keer `uvx --refresh reel-lens-mcp` uit om de nieuwste versie op te halen.
 
