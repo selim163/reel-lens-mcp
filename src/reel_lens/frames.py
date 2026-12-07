@@ -85,31 +85,81 @@ def _fit(image, max_side: int, crop: Crop | None = None):
     return image
 
 
+def _advance(decoded, current, following, wanted):
+    """Keep the visible frame and at most one frame of look-ahead."""
+    while current is not None and (current.time is None or current.time < wanted):
+        if following is None:
+            following = next(decoded, None)
+        if following is None or (following.time is not None and following.time > wanted + 1e-9):
+            break
+        current, following = following, None
+    return current, following
+
+
+def _new_keyframe(stream, previous_offset, buffered, offset):
+    """Seek if the new request can start at a later keyframe."""
+    if getattr(stream.codec_context.codec, "intra_only", False):
+        return True
+    if buffered.pts is not None and buffered.pts >= offset:
+        return False
+    entries = getattr(stream, "index_entries", None)
+    if entries and hasattr(entries, "search_timestamp"):
+        index = entries.search_timestamp(offset, backward=True, any_frame=False)
+        # Index timestamps can be decode times. Compare in the seek time domain.
+        return index < 0 or entries[index].timestamp > previous_offset
+
+    # Older PyAV versions lack the index API. Probe the seek position without
+    # decoding or disturbing the active iterator. Unknown positions need a seek.
+    import av
+
+    with av.open(stream.container.name) as probe:
+        video = probe.streams.video[0]
+        probe.seek(offset, stream=video, backward=True, any_frame=False)
+        packet = next(probe.demux(video), None)
+        return packet is None or packet.pts is None or buffered.pts is None or packet.pts > buffered.pts
+
+
 def _frames_at(container, stream, times: list[float]):
-    """Walk nearby requests in playback order and seek across longer gaps."""
+    """Reuse nearby frames only while forward decoding can cover the request."""
+    import av
+
     start = float(stream.start_time * stream.time_base) if stream.start_time else 0.0
     previous = None
+    previous_offset = 0
+    current = following = decoded = None
+    first_error = None
+    returned = False
     for seconds in times:
         wanted = start + seconds
-        if previous is None or seconds - previous > 0.5:
-            offset = max(int(wanted / stream.time_base), 0)
-            container.seek(offset, stream=stream, backward=True, any_frame=False)
-            decoded = container.decode(stream)
-            current = next(decoded, None)
-            following = None
-        previous = seconds
-        if current is None:
-            continue
+        offset = max(int(wanted / stream.time_base), 0)
+        reuse = False
+        if previous is not None and seconds - previous <= 0.5:
+            try:
+                if not _new_keyframe(stream, previous_offset, following or current, offset):
+                    current, following = _advance(decoded, current, following, wanted)
+                    # EOF cannot confirm which frame a separate seek would find.
+                    reuse = following is not None or (current.time is not None and current.time >= wanted)
+            except av.FFmpegError:
+                pass  # A fresh seek may skip the damaged packet.
 
-        # A frame stays visible until the next presentation timestamp. Keep the
-        # look-ahead for the next request, including when both fall between frames.
-        while current.time is None or current.time < wanted:
-            if following is None:
-                following = next(decoded, None)
-            if following is None or (following.time is not None and following.time > wanted + 1e-9):
-                break
-            current, following = following, None
+        if not reuse:
+            previous = None
+            decoded = current = following = None
+            try:
+                container.seek(offset, stream=stream, backward=True, any_frame=False)
+                decoded = container.decode(stream)
+                current, following = _advance(decoded, next(decoded, None), None, wanted)
+            except av.FFmpegError as exc:
+                # Keep readable requests and preserve the normal error if all fail.
+                first_error = first_error or exc
+                continue
+            if current is None:
+                continue
+        previous, previous_offset = seconds, offset
+        returned = True
         yield seconds, current
+    if not returned and first_error is not None:
+        raise first_error
 
 
 def _display_image(frame):
