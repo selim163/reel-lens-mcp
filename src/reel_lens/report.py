@@ -12,6 +12,10 @@ from .transcribe import Transcript
 CAPTION_LIMIT = 4000
 FIELD_LIMIT = 200
 TRANSCRIPT_LIMIT = 60_000
+NO_DECODED_FRAMES = (
+    "The file has a video track, but no frames could be decoded at the requested times. "
+    "Try another moment with frames_at, or re-export the video as MP4."
+)
 
 
 def _one_line(value: object, limit: int = FIELD_LIMIT) -> str:
@@ -97,9 +101,10 @@ def render(
             if unsure and unsure >= total / 2:
                 warning = (
                     "Note: Whisper is unsure about most of the transcript above. The video probably has "
-                    "music and little or no speech, so those words may be invented. Rely on the frames "
-                    "and the caption instead."
+                    "music and little or no speech, so those words may be invented."
                 )
+                if frames:
+                    warning += " Rely on the frames and the caption instead."
             elif unsure:
                 warning = "Note: lines marked (unsure) may contain words Whisper misheard or invented."
             used = 0
@@ -144,6 +149,8 @@ def render(
             + (f" {frames_note}" if frames_note else "")
             + " Use frames_at with the local file for other moments."
         )
+    elif media.has_video:
+        lines.append("No still frames. " + NO_DECODED_FRAMES)
     else:
         lines.append("No still frames (the file has no video track).")
     return "\n".join(lines)
