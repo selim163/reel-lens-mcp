@@ -47,6 +47,40 @@ def test_frame_between_updates_shows_what_is_still_on_screen(tmp_path):
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "blue", "blue"]
 
 
+def test_exact_non_keyframe_boundary_with_uneven_timestamps(tmp_path):
+    from fractions import Fraction
+
+    import av
+
+    # A small status indicator changes between keyframes in a variable-rate recording.
+    path = tmp_path / "indicator.mp4"
+    with av.open(str(path), "w") as out:
+        stream = out.add_stream("mpeg4", rate=100)
+        stream.width, stream.height = 320, 180
+        stream.pix_fmt = "yuv420p"
+        stream.codec_context.time_base = Fraction(1, 100)
+        stream.codec_context.max_b_frames = 0
+        for tick in (0, 7, 23, 41):
+            picture = Image.new("RGB", (320, 180), "gray")
+            picture.paste("red" if tick < 23 else "blue", (0, 0, 32, 32))
+            frame = av.VideoFrame.from_image(picture)
+            frame.pts = tick
+            frame.time_base = Fraction(1, 100)
+            for packet in stream.encode(frame):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+
+    # Check the encoded fixture. A keyframe at the cut would bypass the look-ahead.
+    with av.open(str(path)) as video:
+        decoded = list(video.decode(video=0))
+        assert [frame.time for frame in decoded] == pytest.approx([0, 0.07, 0.23, 0.41])
+        assert not decoded[2].key_frame
+
+    frames = extract_frames(path, [0.229, 0.230, 0.231], max_side=320, crop=(0, 0, 0.1, 0.15))
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "blue", "blue"]
+
+
 def test_scene_selection_preserves_fractional_cut_time(tmp_path):
     pictures = [Image.new("RGB", SIZE, colour) for colour in ("red", "blue")]
     path = _write(tmp_path / "cut.mp4", pictures, fps=3)
