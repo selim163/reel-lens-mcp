@@ -145,6 +145,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-15, macos-15-intel]
+        include:
+          # Windows on ARM: ctranslate2 has no ARM64 wheels, so the documented command can't work
+          # there. An x64 Python runs under Windows' emulation and takes the x64 wheels.
+          - os: windows-11-arm
+            python-request: cpython-3.13-windows-x86_64-none
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -163,7 +168,9 @@ jobs:
           path: dist/
       - run: python -m pip install uv==0.13.13 "mcp>=2.3,<3"
       - name: Start the documented command on a computer without Python
-        run: python scripts/check_fresh_install.py dist/*.whl
+        run: python scripts/check_fresh_install.py dist/*.whl ${PYTHON_REQUEST:+--python-request "$PYTHON_REQUEST"}
+        env:
+          PYTHON_REQUEST: ${{ matrix.python-request }}
 
   security:
     # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: pip-audit on the
