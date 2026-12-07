@@ -26,6 +26,7 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `extension/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py` | Claude Desktop extension (.mcpb): manifest, pinned PyPI release, launcher; pack and check |
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `docs/clients.md` | Setup in other MCP apps; `tests/test_clients.py` parses every snippet and command |
+| `scripts/check_fresh_install.py`, `scripts/check_python_support.py` | Start the documented command on a computer without Python (CI job `fresh-install`); weekly check which Python versions have wheels everywhere (`python-support.yml`) |
 | `README.md`, `README.*.md` | User docs in 20 languages: English is the reference, 19 translations follow it; `tests/test_docs.py` checks that they match |
 
 Don't read `uv.lock` (large and generated).
@@ -56,7 +57,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 6. **Third-party text is untrusted.** Captions, titles and transcripts stay inside the fenced block in `report.py` and stay bounded in length.
 7. **New dependencies only with a reason** in the pull request: what for, license, and the alternative without it.
 8. **README.md and its translations stay in sync:** same sections, tables, commands and facts in every `README.*.md` (`tests/test_docs.py` checks the structure). If you can't translate a new sentence well, put the English sentence into the translation and say so in the pull request. Only call something "tested" when a test or a real run shows it.
-9. **Windows is a first-class platform.** Paths may contain spaces and umlauts; no POSIX-only calls. CI runs on Windows and Linux with Python 3.11 and 3.13.
+9. **Windows is a first-class platform.** Paths may contain spaces and umlauts; no POSIX-only calls. CI runs on Windows and Linux with Python 3.11 and 3.13. Every start command asks uv for `--python=3.13` (`reel_lens.PYTHON`), as one word; without it uv may pick a Python that a dependency has no wheels for yet.
 10. **Nothing personal in the repo:** no local paths, user names, e-mail addresses or machine names in code, tests, docs or commit messages.
 11. **`main` is protected.** Work on a branch and open a pull request; CI must be green.
 

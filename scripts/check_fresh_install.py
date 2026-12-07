@@ -1,0 +1,219 @@
+"""Start reel-lens with the command from docs/clients.md on a computer without a Python of its own.
+
+    python scripts/check_fresh_install.py dist/<wheel> [--python-request <request>] [--may-build <pkg>]
+
+uv chooses the Python for `uvx` itself. On a computer without one, it downloads the newest Python
+it knows. Since Python 3.15 came out, that broke every new installation: onnxruntime, which
+faster-whisper needs, has no wheels for 3.15 yet, so `uvx reel-lens-mcp` stopped with "No solution
+found" before reel-lens even started. Runners in CI always have a Python, so the other jobs never
+saw this.
+
+This script takes the command at the top of docs/clients.md, the one every app setup builds on,
+and runs it the way a new user would: uv may only use Pythons it downloads itself into an empty
+folder (UV_PYTHON_PREFERENCE=only-managed), with an empty cache and no uv config, and without
+building any package from source (UV_NO_BUILD=1), because most users have no compiler; CI runners
+do, so a build there would hide what users get. `--from <wheel>`
+installs this commit's code in place of the PyPI release. In that environment it loads the native
+libraries (PyAV, CTranslate2, onnxruntime) and writes a two-second clip, then starts the server,
+lists the tools and calls `watch_file` (without transcript) and `frames_at` on the clip over MCP
+stdio. It reports which Python uv downloaded. `--python-request` replaces the Python the command
+asks for, for platforms that need another one. `--may-build <package>` allows building that
+package from source (and no other), for platforms where no wheels exist (Intel Macs:
+cryptography); the output then shows what was built. Transcription is left out: it would download a
+Whisper model in every job (the CI job `whisper` covers it).
+
+Needs uv on PATH, the mcp package in the Python that runs this script, and internet.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GUIDE = ROOT / "docs" / "clients.md"
+PACKAGE = "reel-lens-mcp"
+TOOLS = ["frames_at", "watch_file", "watch_video"]
+START_TIMEOUT_S = 900  # the first start downloads Python and about 190 MB of packages
+# Runs with the Python of the installed environment: loads the native libraries and writes a
+# silent two-second clip, red then blue, to the path in argv[1].
+PREPARE = """
+import sys
+import av, ctranslate2, faster_whisper, onnxruntime
+from PIL import Image
+with av.open(sys.argv[1], mode="w") as out:
+    stream = out.add_stream("mpeg4", rate=10)
+    stream.width, stream.height = 64, 64
+    stream.pix_fmt = "yuv420p"
+    for i in range(20):
+        color = (220, 30, 30) if i < 10 else (30, 30, 220)
+        for packet in stream.encode(av.VideoFrame.from_image(Image.new("RGB", (64, 64), color))):
+            out.mux(packet)
+    for packet in stream.encode():
+        out.mux(packet)
+print(
+    f"av {av.__version__}, ctranslate2 {ctranslate2.__version__}, "
+    f"onnxruntime {onnxruntime.__version__}, faster-whisper {faster_whisper.__version__}",
+    file=sys.stderr,
+)
+"""
+
+
+def fail(message: str) -> None:
+    sys.exit(f"check_fresh_install: {message}")
+
+
+def documented_command(guide: Path = GUIDE) -> list[str]:
+    """The first command block of the guide: `uvx [options] reel-lens-mcp`."""
+    match = re.search(r"^```sh\n(.+?)\n```", guide.read_text(encoding="utf-8"), re.M)
+    if match is None:
+        fail(f"no sh block in {guide.name}")
+    tokens = shlex.split(match.group(1))
+    if tokens[0] != "uvx" or tokens[-1] != PACKAGE:
+        fail(f"the first command in {guide.name} is {match.group(1)!r}, expected `uvx ... {PACKAGE}`")
+    return tokens
+
+
+def with_python(options: list[str], request: str) -> list[str]:
+    """The uvx options with the Python request replaced by `request` (or added)."""
+    kept = [o for o in options if not o.startswith("--python=")]
+    return [f"--python={request}", *kept]
+
+
+def fresh_env(home: Path, may_build: bool = False) -> dict[str, str]:
+    """The environment of a computer where uv has never run and no Python is installed."""
+    hidden = ("UV_PYTHON", "UV_MANAGED_PYTHON", "UV_NO_BUILD")
+    env = {k: v for k, v in os.environ.items() if k not in hidden}
+    env.update(
+        UV_PYTHON_PREFERENCE="only-managed",  # the runner's own Pythons stay invisible
+        UV_PYTHON_INSTALL_DIR=str(home / "python"),
+        UV_CACHE_DIR=str(home / "cache"),
+        UV_TOOL_DIR=str(home / "tools"),
+        UV_NO_CONFIG="1",
+    )
+    if not may_build:
+        env["UV_NO_BUILD"] = "1"  # the runner's compilers stay unused
+    return env
+
+
+def built_packages(uv_output: str) -> list[str]:
+    """Packages uv built from source, from its `Built <name>==<version>` lines."""
+    return sorted(set(re.findall(r"^\s*Built (\S+?)==\S+$", uv_output, re.M)))
+
+
+def downloaded_pythons(folder: Path) -> list[str]:
+    """Pythons uv installed, without the links it adds per minor version."""
+    if not folder.is_dir():
+        return []
+    return sorted(
+        p.name for p in folder.iterdir() if re.match(r"cpython-\d+\.\d+\.\d+", p.name)
+    )
+
+
+def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, str], cwd: Path) -> list[str]:
+    """Install the environment, load its native libraries and write the test clip.
+
+    Returns the packages uv built from source."""
+    command = [*uvx_and_options, "--from", str(wheel), "python", "-c", PREPARE, str(clip)]
+    result = subprocess.run(
+        command, env=env, cwd=cwd, timeout=START_TIMEOUT_S, check=False,
+        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    )
+    sys.stderr.write(result.stderr)
+    if result.returncode != 0 or not clip.is_file():
+        fail(f"installing on a computer without Python failed (exit {result.returncode}, uv's message above)")
+    return built_packages(result.stderr)
+
+
+def start(command: list[str], env: dict[str, str], cwd: Path, clip: Path) -> tuple[list[str], dict[str, object]]:
+    """Tool names, and per tool call the number of images, or the error text if it failed."""
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    params = StdioServerParameters(command=command[0], args=command[1:], env=env, cwd=str(cwd))
+    calls = {
+        "watch_file": {"path": str(clip), "transcribe": False},
+        "frames_at": {"path": str(clip), "seconds": [0.5, 1.5]},
+    }
+
+    async def run() -> tuple[list[str], dict[str, object]]:
+        with anyio.fail_after(START_TIMEOUT_S):
+            async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+                await session.initialize()
+                names = sorted(tool.name for tool in (await session.list_tools()).tools)
+                images: dict[str, object] = {}
+                for name, arguments in calls.items():
+                    result = await session.call_tool(name, arguments)
+                    if result.is_error:
+                        images[name] = " ".join(getattr(c, "text", c.type) for c in result.content)
+                    else:
+                        images[name] = sum(1 for c in result.content if c.type == "image")
+                return names, images
+
+    return anyio.run(run)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("wheel", type=Path, help="the wheel to install in place of the PyPI release")
+    parser.add_argument("--python-request", help="ask uv for this Python instead of the documented one")
+    parser.add_argument(
+        "--may-build", action="append", default=[], metavar="PACKAGE",
+        help="allow uv to build this package from source (repeatable); by default nothing is built",
+    )
+    args = parser.parse_args()
+
+    tokens = documented_command()
+    options = tokens[1:-1]
+    if args.python_request:
+        options = with_python(options, args.python_request)
+    uvx = shutil.which("uvx")
+    if uvx is None:
+        fail("uvx is not on PATH")
+    wheel = args.wheel.resolve()
+    if not wheel.is_file():
+        fail(f"{wheel} does not exist")
+    shown = shlex.join(["uvx", *options, PACKAGE])
+    print(f"check_fresh_install: {shown} (with --from {wheel.name})", file=sys.stderr)
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        home = Path(tmp)
+        env = fresh_env(home, may_build=bool(args.may_build))
+        clip = home / "clip.mp4"
+        built = prepare([uvx, *options], wheel, clip, env, home)
+        print(f"check_fresh_install: built from source: {', '.join(built) or 'nothing'}", file=sys.stderr)
+        if unexpected := sorted(set(built) - set(args.may_build)):
+            fail(f"uv built {unexpected} from source, which users without a compiler can't do")
+        pythons = downloaded_pythons(home / "python")
+        print(f"check_fresh_install: uv downloaded {', '.join(pythons) or 'no Python'}", file=sys.stderr)
+        command = [uvx, *options, "--from", str(wheel), PACKAGE]
+        try:
+            names, images = start(command, env, home, clip)
+        except Exception as exc:  # uv's own message is in the log above
+            fail(f"`{shown}` did not start on a computer without Python: {exc!r}")
+    if names != TOOLS:
+        fail(f"the server lists {names}, expected {TOOLS}")
+    if not (isinstance(images["watch_file"], int) and images["watch_file"] >= 1 and images["frames_at"] == 2):
+        fail(f"expected frames from watch_file and 2 from frames_at, got {images}")
+    requested = next((o.split("=", 1)[1] for o in options if o.startswith("--python=")), None)
+    if requested and re.fullmatch(r"\d+\.\d+", requested):
+        wrong = [p for p in pythons if not p.startswith(f"cpython-{requested}.")]
+        if wrong or not pythons:
+            fail(f"asked for Python {requested}, uv downloaded {pythons}")
+    print(
+        f"check_fresh_install: started, lists {', '.join(TOOLS)}; watch_file returned "
+        f"{images['watch_file']} frames, frames_at {images['frames_at']}",
+        file=sys.stderr,
+    )
+
+
+if __name__ == "__main__":
+    main()
