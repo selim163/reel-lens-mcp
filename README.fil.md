@@ -45,7 +45,15 @@ Kapag may [uv](https://docs.astral.sh/uv/getting-started/installation/) na sa co
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito ([detalye](#quick-start)). Para sa ChatGPT desktop app, Cursor, VS Code at iba pang app, sundin ang [gabay sa pag-set up](docs/clients.md) (nasa Ingles).
+Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito ([detalye](#quick-start)).
+
+ChatGPT desktop app (kailangan din ng uv): patakbuhin ang command na ito, i-restart ang app, at idagdag ang reel-lens gamit ang plus button sa Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Pagkatapos nito, gagana ang reel-lens sa mga Codex chat at sa mga Work chat na tumatakbo sa computer mo ([detalye sa Ingles](docs/clients.md#chatgpt-desktop-app-and-codex)). Para sa Cursor, VS Code at iba pang app, sundin ang [gabay sa pag-set up](docs/clients.md) (nasa Ingles).
 
 ## Gumagana sa
 
@@ -208,12 +216,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Sa computer mo ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon. Natatanggap ng AI client mo ang mga frame, transkripsiyon at metadata at ipinapadala ang mga ito sa AI provider nito gaya ng iba pang nilalaman ng chat. Sa default na setting, binubura ang mga na-download na video makalipas ang 24 na oras. Nananatili sa cache ang mga transkripsiyon para masagot agad ang mga susunod na tanong.
 
-Galing sa ibang tao ang mga caption at ang mga salitang binibigkas. Minamarkahan ng reel-lens ang mga ito bilang nilalamang hindi mapagkakatiwalaan. Hinihiling nito sa AI na iulat ang anumang nakatagong tagubilin sa halip na sundin ang mga ito. Nababawasan ang panganib ng prompt injection pero hindi ito lubusang nawawala.
-
 ## Privacy at mga limitasyon
 
 - **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video at sa minsanang pag-download ng modelo ng Whisper, walang ipinapadalang datos ang reel-lens.
 - **Napupunta sa AI provider mo:** ipinapasa ng AI client sa modelo ang mga frame, transkripsiyon, metadata at lokal na file path gaya ng iba pang nilalaman ng chat. Huwag gamitin ang reel-lens sa mga recording na ayaw mong ibahagi sa chat.
+- **Hindi mapagkakatiwalaang nilalaman:** maaaring galing sa ibang tao ang mga caption, ang mga salitang binibigkas at ang tekstong nakikita sa mga frame. Minamarkahan ng reel-lens ang mga ito bilang hindi mapagkakatiwalaan at hinihiling sa AI na iulat ang sinasabi ng mga ito pero huwag sundin ang mga tagubilin dito. Nababawasan ang panganib ng prompt injection pero hindi ito lubusang nawawala.
 - **Nananatili sa disk:** binubura ang mga na-download na video makalipas ang 24 na oras (`REEL_LENS_KEEP_HOURS`). Nananatili ang mga transkripsiyon at modelo ng Whisper sa cache folder hanggang sa burahin mo ito.
 - **Mga limitasyon:** sa default na setting, hanggang 20 minuto at 500 MB bawat video. Pinipili ang mga frame kapag nagbago ang larawan at nilalaktawan ang halos magkakaparehong kuha. Ang default na pinakamataas na bilang ay mula 4 hanggang 12 depende sa video. Puwede ka ring humiling ng mga frame na pantay ang agwat ng oras. Kung may nakaligtaang maikling eksena, hilingin ito gamit ang `frames_at`. Posibleng magkamali ang transkripsiyon, lalo na kapag may musika.
 - **Pag-log in:** may mga post na makikita lang kapag naka-log in ka. Kung ise-set up mo ito, magagamit ng reel-lens ang sarili mong login sa browser (tingnan ang [Mga setting](#configuration)). Hindi nito kailanman nilalampasan ang mga kinakailangan sa pag-log in o pagbabayad.

@@ -45,7 +45,15 @@ Jika [uv](https://docs.astral.sh/uv/getting-started/installation/) sudah ada di 
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)). Untuk aplikasi desktop ChatGPT, Cursor, VS Code, dan aplikasi lain, ikuti [panduan penyiapan](docs/clients.md) (dalam bahasa Inggris).
+Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)).
+
+Aplikasi desktop ChatGPT (juga butuh uv): jalankan perintah ini, mulai ulang aplikasinya, lalu tambahkan reel-lens dengan tombol plus di Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Setelah itu, reel-lens bisa dipakai di obrolan Codex dan di obrolan Work yang berjalan di komputer Anda ([detail dalam bahasa Inggris](docs/clients.md#chatgpt-desktop-app-and-codex)). Untuk Cursor, VS Code, dan aplikasi lain, ikuti [panduan penyiapan](docs/clients.md) (dalam bahasa Inggris).
 
 ## Bisa dipakai dengan
 
@@ -208,12 +216,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda. Klien AI menerima gambar, transkrip, dan metadata, lalu mengirimkannya ke penyedia AI seperti isi percakapan lainnya. Secara default, video yang diunduh dihapus setelah 24 jam. Transkrip disimpan di cache agar pertanyaan lanjutan bisa langsung dijawab.
 
-Deskripsi dan ucapan dalam video berasal dari orang lain. reel-lens menandainya sebagai konten yang tidak tepercaya dan meminta AI melaporkan instruksi tersembunyi tanpa menjalankannya. Ini mengurangi risiko injeksi prompt, tetapi tidak menghilangkannya.
-
 ## Privasi dan batasan
 
 - **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video dan mengunduh model Whisper satu kali, reel-lens tidak mengirim data ke mana pun.
 - **Ke penyedia AI:** klien AI meneruskan gambar, transkrip, metadata, dan jalur berkas lokal ke modelnya seperti isi percakapan lain. Jangan gunakan reel-lens untuk rekaman yang tidak ingin Anda bagikan dalam percakapan.
+- **Konten tidak tepercaya:** deskripsi, ucapan dalam video, dan teks yang tampak pada gambar bisa berasal dari orang lain. reel-lens menandainya sebagai konten yang tidak tepercaya dan meminta AI menyampaikan isinya tanpa menjalankan instruksi di dalamnya. Ini mengurangi risiko injeksi prompt, tetapi tidak menghilangkannya.
 - **Di disk:** video yang diunduh dihapus setelah 24 jam (`REEL_LENS_KEEP_HOURS`). Transkrip dan model Whisper tetap berada di folder cache sampai Anda menghapusnya.
 - **Batas:** secara default, durasi video maksimal 20 menit dan ukurannya maksimal 500 MB. Gambar dipilih saat tampilan berubah. Gambar yang hampir sama dilewati. Batas bawaan berkisar antara 4 dan 12 gambar per video. Anda juga bisa meminta gambar dengan selang waktu yang sama. Jika ada momen singkat yang terlewat, minta gambar dengan `frames_at`. Transkrip bisa keliru, terutama jika ada musik.
 - **Akses akun:** beberapa postingan hanya terlihat setelah Anda masuk. Jika dikonfigurasi, reel-lens bisa menggunakan sesi Anda sendiri di peramban (lihat [Konfigurasi](#configuration)). reel-lens tidak pernah melewati persyaratan masuk atau pembatasan konten berbayar.

@@ -338,6 +338,19 @@ def test_setup_command_in_the_text_matches_the_block():
     assert set(commands) == {line for _, line in setup_lines()}, commands
 
 
+def test_readme_shows_the_same_setup_command():
+    """"Install in one command" in the README repeats the command; tests/test_docs.py keeps the
+    translations' code blocks equal to the English one, this keeps that one equal to the guide."""
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    shown = [
+        line.strip()
+        for _, code in FENCE.findall(readme)
+        for line in code.splitlines()
+        if line.strip().startswith(COMMAND) and re.search(r"\bsetup\b", line)
+    ]
+    assert shown == [line for _, line in setup_lines()]
+
+
 @pytest.mark.parametrize("heading,line", setup_lines())
 def test_setup_commands_work(heading, line, tmp_path, monkeypatch):
     """`@latest`, because an older reel-lens in uv's cache doesn't know `setup` and would start the

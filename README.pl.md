@@ -45,7 +45,15 @@ Jeśli masz na komputerze [uv](https://docs.astral.sh/uv/getting-started/install
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (również wymaga uv): pobierz [rozszerzenie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) i kliknij je dwukrotnie ([szczegóły](#quick-start)). Aplikację ChatGPT na komputer, Cursor, VS Code i inne aplikacje skonfigurujesz według [instrukcji konfiguracji](docs/clients.md) (po angielsku).
+Claude Desktop (również wymaga uv): pobierz [rozszerzenie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) i kliknij je dwukrotnie ([szczegóły](#quick-start)).
+
+Aplikacja ChatGPT na komputer (również wymaga uv): wykonaj to polecenie, uruchom ponownie aplikację i dodaj reel-lens przyciskiem z plusem w Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Potem reel-lens działa w czatach Codex i w czatach Work uruchomionych na Twoim komputerze ([szczegóły po angielsku](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code i inne aplikacje skonfigurujesz według [instrukcji konfiguracji](docs/clients.md) (po angielsku).
 
 ## Działa z
 
@@ -208,12 +216,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Pobieranie, wyodrębnianie kadrów i transkrypcja odbywają się na Twoim komputerze. Klient AI otrzymuje kadry, transkrypcję i metadane, po czym wysyła je do dostawcy AI tak jak pozostałą treść rozmowy. Domyślnie pobrane filmy są usuwane po 24 godzinach. Transkrypcje trafiają do pamięci podręcznej, dzięki czemu od razu otrzymujesz odpowiedzi na kolejne pytania.
 
-Opisy wpisów i wypowiedzi pochodzą od innych osób. reel-lens oznacza je jako niezaufane i prosi AI o zrelacjonowanie ukrytych w nich instrukcji bez ich wykonywania. Zmniejsza to ryzyko ataku typu prompt injection, ale go nie wyklucza.
-
 ## Prywatność i ograniczenia
 
 - **Na Twoim komputerze:** pobieranie, wyodrębnianie kadrów i transkrypcja. Poza pobraniem filmu i jednorazowym pobraniem modelu Whisper reel-lens nigdzie nie wysyła danych.
 - **Do dostawcy AI:** klient AI przekazuje modelowi kadry, transkrypcję, metadane i lokalną ścieżkę pliku tak jak pozostałą treść rozmowy. Nie używaj reel-lens do nagrań, których nie chcesz udostępniać na czacie.
+- **Niezaufane treści:** opisy, wypowiedzi i tekst widoczny na kadrach mogą pochodzić od innych osób. reel-lens oznacza je jako niezaufane i prosi AI o zrelacjonowanie ich treści bez wykonywania zawartych w nich instrukcji. Zmniejsza to ryzyko ataku typu prompt injection, ale go nie wyklucza.
 - **Na dysku:** pobrane filmy są usuwane po 24 godzinach (`REEL_LENS_KEEP_HOURS`). Transkrypcje i modele Whisper pozostają w folderze pamięci podręcznej, dopóki go nie usuniesz.
 - **Limity:** domyślnie do 20 minut i 500 MB na film. Kadry są wybierane przy zmianach obrazu, a niemal identyczne ujęcia są pomijane. Domyślny limit wynosi od 4 do 12 kadrów zależnie od filmu. Możesz też poprosić o kadry w równych odstępach czasu. Krótki fragment może zostać pominięty. Poproś o niego za pomocą `frames_at`. Transkrypcje mogą zawierać błędy, zwłaszcza gdy słychać muzykę.
 - **Logowanie:** niektóre wpisy widać tylko po zalogowaniu. Po odpowiednim skonfigurowaniu reel-lens może użyć Twojej sesji w przeglądarce (zobacz [Konfiguracja](#configuration)). Nigdy nie omija wymogu logowania ani opłat za dostęp.

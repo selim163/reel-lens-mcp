@@ -43,7 +43,15 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/) on your compu
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (needs uv too): download the [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it ([details](#quick-start)). For the ChatGPT desktop app, Cursor, VS Code and other apps, follow the [setup guide](docs/clients.md).
+Claude Desktop (needs uv too): download the [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it ([details](#quick-start)).
+
+ChatGPT desktop app (needs uv too): run this command, then restart the app and add reel-lens with the plus button under Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+After that, reel-lens works in Codex chats and in Work chats that run on your computer ([details](docs/clients.md#chatgpt-desktop-app-and-codex)). For Cursor, VS Code and other apps, follow the [setup guide](docs/clients.md).
 
 ## Works with
 
@@ -200,12 +208,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Downloading, still frames and transcription run on your computer. Your AI client receives the frames, transcript and metadata and sends them to its AI provider, like everything else in the chat. Downloaded videos are deleted after 24 hours by default; transcripts are cached so follow-up questions are instant.
 
-Captions and spoken words come from other people. reel-lens marks them as untrusted content and asks the AI to report instructions hidden in them instead of following them. This lowers the risk of prompt injection, but cannot rule it out.
-
 ## Privacy and limitations
 
 - **Stays on your computer:** downloading, still frames and transcription. Apart from the video download and a one-time download of the Whisper model, reel-lens sends nothing anywhere.
 - **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
+- **Untrusted content:** captions, spoken words and text shown in the still frames can come from other people. reel-lens marks them as untrusted and asks the AI to report what they say but not to follow instructions in them. This lowers the risk of prompt injection, but cannot rule it out.
 - **Stays on disk:** downloaded videos are deleted after 24 hours (`REEL_LENS_KEEP_HOURS`). Transcripts and Whisper models stay in the cache folder until you delete it.
 - **Limits:** videos up to 20 minutes and 500 MB by default. Still frames are picked where the picture changes and near-identical moments are left out (by default at most 4 to 12 per video; ask for evenly spaced frames if you prefer them). A short moment can still be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music.
 - **Logins:** some posts can only be seen when logged in. reel-lens can use your own browser login if you set it up (see [Configuration](#configuration)), but it never gets around logins or paywalls.

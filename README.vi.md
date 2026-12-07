@@ -45,7 +45,15 @@ Khi máy tính đã có [uv](https://docs.astral.sh/uv/getting-started/installat
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)). Với ứng dụng ChatGPT trên máy tính, Cursor, VS Code và các ứng dụng khác, hãy làm theo [hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh).
+Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)).
+
+Ứng dụng ChatGPT trên máy tính (cũng cần uv): chạy lệnh này, khởi động lại ứng dụng rồi thêm reel-lens bằng nút dấu cộng trong Plugins → Personal:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Sau đó, reel-lens hoạt động trong các cuộc trò chuyện Codex và các cuộc trò chuyện Work chạy trên máy của bạn ([chi tiết bằng tiếng Anh](docs/clients.md#chatgpt-desktop-app-and-codex)). Với Cursor, VS Code và các ứng dụng khác, hãy làm theo [hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh).
 
 ## Dùng được với
 
@@ -208,12 +216,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Quá trình tải video, trích xuất khung hình và chép lời diễn ra trên máy tính của bạn. Ứng dụng khách AI nhận khung hình, bản chép lời và siêu dữ liệu rồi gửi chúng đến nhà cung cấp AI như các nội dung trò chuyện khác. Theo mặc định, video đã tải sẽ bị xóa sau 24 giờ. Bản chép lời được lưu vào bộ nhớ đệm để trả lời ngay các câu hỏi tiếp theo.
 
-Mô tả và lời nói trong video đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại các chỉ dẫn ẩn bên trong thay vì làm theo. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
-
 ## Quyền riêng tư và giới hạn
 
 - **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video và tải mô hình Whisper một lần, reel-lens không gửi dữ liệu đi đâu cả.
 - **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
+- **Nội dung không đáng tin cậy:** mô tả, lời nói và chữ xuất hiện trong khung hình có thể đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại nội dung nhưng không làm theo các chỉ dẫn bên trong. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
 - **Lưu trên ổ đĩa:** video đã tải bị xóa sau 24 giờ (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
 - **Giới hạn:** mặc định tối đa 20 phút và 500 MB mỗi video. Các khung hình được chọn khi hình ảnh thay đổi, bỏ qua những hình gần như trùng nhau. Giới hạn mặc định dao động từ 4 đến 12 hình tùy video. Bạn có thể yêu cầu lấy hình cách đều nhau theo thời gian. Nếu bỏ lỡ một khoảnh khắc ngắn, hãy yêu cầu xem bằng `frames_at`. Bản chép lời có thể sai, nhất là khi có nhạc.
 - **Đăng nhập:** một số bài đăng chỉ xem được khi đã đăng nhập. Nếu bạn thiết lập, reel-lens có thể dùng phiên đăng nhập của chính bạn trong trình duyệt (xem [Cấu hình](#configuration)). Công cụ không bao giờ vượt qua yêu cầu đăng nhập hoặc tường phí.

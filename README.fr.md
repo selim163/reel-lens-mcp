@@ -45,7 +45,15 @@ Si [uv](https://docs.astral.sh/uv/getting-started/installation/) est installé s
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (nécessite aussi uv) : téléchargez l'[extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) et double-cliquez dessus ([détails](#démarrage-rapide)). Pour l'application de bureau ChatGPT, Cursor, VS Code et les autres applications, suivez le [guide d'installation](docs/clients.md) (en anglais).
+Claude Desktop (nécessite aussi uv) : téléchargez l'[extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) et double-cliquez dessus ([détails](#démarrage-rapide)).
+
+Application de bureau ChatGPT (nécessite aussi uv) : lancez cette commande, redémarrez l'application, puis ajoutez reel-lens avec le bouton plus dans Plugins → Personal :
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Ensuite, reel-lens fonctionne dans les conversations Codex et dans les conversations Work exécutées sur votre ordinateur ([détails en anglais](docs/clients.md#chatgpt-desktop-app-and-codex)). Pour Cursor, VS Code et les autres applications, suivez le [guide d'installation](docs/clients.md) (en anglais).
 
 ## Compatible avec
 
@@ -202,12 +210,11 @@ lien ──► yt-dlp ──► vidéo en cache local ──┬─► PyAV ─�
 
 Le téléchargement, les images fixes et la transcription se font sur votre ordinateur. Votre client IA reçoit les images, la transcription et les métadonnées et les envoie à son fournisseur d'IA, comme tout le reste de la conversation. Par défaut, les vidéos téléchargées sont supprimées au bout de 24 heures ; les transcriptions restent en cache pour que les questions suivantes soient instantanées.
 
-Les légendes et les paroles d'une vidéo viennent d'autres personnes. reel-lens les marque comme contenu non fiable et demande à l'IA de signaler les instructions qui y sont cachées au lieu de les suivre. Cela réduit le risque d'injection de prompt, sans pouvoir l'exclure.
-
 ## Confidentialité et limites
 
 - **Reste sur votre ordinateur :** le téléchargement, les images fixes et la transcription. À part le téléchargement de la vidéo et un téléchargement unique du modèle Whisper, reel-lens n'envoie rien nulle part.
 - **Part chez votre fournisseur d'IA :** votre client IA transmet les images, la transcription, les métadonnées et le chemin du fichier local à son modèle, comme tout autre contenu de la conversation. N'utilisez pas reel-lens avec des enregistrements que vous ne partageriez pas dans une conversation.
+- **Contenu non fiable :** les légendes, les paroles et le texte visible sur les images fixes peuvent venir d'autres personnes. reel-lens les marque comme contenu non fiable et demande à l'IA de rapporter ce qu'ils disent sans suivre les instructions qu'ils contiennent. Cela réduit le risque d'injection de prompt, sans pouvoir l'exclure.
 - **Reste sur le disque :** les vidéos téléchargées sont supprimées au bout de 24 heures (`REEL_LENS_KEEP_HOURS`). Les transcriptions et les modèles Whisper restent dans le dossier de cache jusqu'à ce que vous le supprimiez.
 - **Limites :** par défaut, vidéos jusqu'à 20 minutes et 500 Mo. Les images fixes sont choisies là où l'image change, et les moments presque identiques sont omis (par défaut 4 à 12 images au maximum par vidéo ; demandez des images réparties uniformément si vous préférez). Un court moment peut tout de même manquer ; demandez-le avec `frames_at`. Les transcriptions peuvent contenir des erreurs, surtout sur de la musique.
 - **Connexions :** certains posts ne sont visibles qu'une fois connecté. reel-lens peut utiliser votre propre connexion du navigateur si vous la configurez (voir [Configuration](#configuration)), mais il ne contourne jamais les connexions ni les paywalls.
