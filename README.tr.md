@@ -45,7 +45,15 @@ Bilgisayarında [uv](https://docs.astral.sh/uv/getting-started/installation/) ku
 claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 ```
 
-Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). ChatGPT masaüstü uygulaması, Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
+Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)).
+
+ChatGPT masaüstü uygulaması (bunun için de uv gerekir): bu komutu çalıştır, ardından uygulamayı yeniden başlat ve reel-lens'i Plugins → Personal altında artı düğmesiyle ekle:
+
+```bash
+uvx reel-lens-mcp@latest setup chatgpt
+```
+
+Bundan sonra reel-lens, Codex sohbetlerinde ve bilgisayarında çalışan Work sohbetlerinde kullanılabilir ([İngilizce ayrıntılar](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
 
 ## Neyle çalışır?
 
@@ -208,12 +216,11 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bilgisayarında yapılır. Yapay zekâ istemcin kareleri, dökümü ve üst verileri alır ve diğer sohbet içerikleri gibi yapay zekâ sağlayıcısına gönderir. Varsayılan olarak indirilen videolar 24 saat sonra silinir. Dökümler önbellekte tutulduğu için devam sorularına hemen yanıt alırsın.
 
-Gönderi açıklamaları ve videoda söylenenler başkalarından gelir. reel-lens bunları güvenilmeyen içerik olarak işaretler ve yapay zekâdan içlerine gizlenmiş talimatları uygulamak yerine aktarmasını ister. Bu, istem enjeksiyonu riskini azaltır ancak tamamen ortadan kaldırmaz.
-
 ## Gizlilik ve sınırlamalar
 
 - **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek ve Whisper modelini bir kez almak dışında reel-lens hiçbir yere veri göndermez.
 - **Yapay zekâ sağlayıcına giden bilgiler:** İstemcin kareleri, dökümü, üst verileri ve yerel dosya yolunu diğer sohbet içerikleri gibi modele iletir. Sohbette paylaşmayacağın kayıtlar için reel-lens kullanma.
+- **Güvenilmeyen içerik:** Gönderi açıklamaları, videoda söylenenler ve karelerde görünen yazılar başkalarından gelebilir. reel-lens bunları güvenilmeyen içerik olarak işaretler ve yapay zekâdan ne dediklerini aktarmasını ama içlerindeki talimatları uygulamamasını ister. Bu, istem enjeksiyonu riskini azaltır ancak tamamen ortadan kaldırmaz.
 - **Diskte kalanlar:** İndirilen videolar 24 saat sonra silinir (`REEL_LENS_KEEP_HOURS`). Dökümler ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır.
 - **Sınırlar:** Varsayılan olarak videolar en fazla 20 dakika ve 500 MB olabilir. Görüntünün değiştiği anlardan kareler seçilir, neredeyse aynı olanlar atlanır. Varsayılan üst sınır videoya göre 4 ile 12 kare arasında değişir. İstersen eşit aralıklarla kare alınmasını isteyebilirsin. Kısa bir an gözden kaçarsa `frames_at` ile o anı iste. Özellikle müzik varken dökümde hatalar olabilir.
 - **Oturum açma:** Bazı gönderileri yalnızca oturum açtıktan sonra görebilirsin. Gerekli ayarları yaparsan reel-lens tarayıcıdaki kendi oturumunu kullanabilir (bkz. [Yapılandırma](#configuration)). Oturum açma veya ödeme zorunluluğunu hiçbir zaman aşmaz.
