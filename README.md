@@ -27,6 +27,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Turn a screen recording into a bug report:** steps to reproduce with timestamps and every error message word for word.
 - 🍳 **Get the useful part out of a reel:** a recipe with amounts, a workout plan, a summary, a translation or a fact check.
 
+[Copy a prompt for your own video](docs/examples.md)
+
 reel-lens is a local [MCP](https://modelcontextprotocol.io) server that gives Claude what it needs to understand a video:
 
 - 📝 **What is said:** a timestamped transcript, made on your machine with [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -51,7 +53,7 @@ Claude Desktop (needs uv too): download the [extension](https://github.com/selim
 
 Local video files work too (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**AI apps:** tested in Claude Code and Claude Desktop (Windows 11). Every app that can start a local MCP server can use reel-lens. The [setup guide](docs/clients.md) covers about 20 of them, including the ChatGPT desktop app (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed and LM Studio. In a Codex desktop chat on Windows, we verified local video frames and zoomed crops. The other setups follow vendor documentation and remain untested.
+**AI apps:** tested in Claude Code and Claude Desktop (Windows 11). Every app that can start a local MCP server can use reel-lens. The [setup guide](docs/clients.md) covers about 20 of them, including the ChatGPT desktop app (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed and LM Studio. In an already connected Codex desktop chat on Windows, we read an error message at 0:02 in a local video using a crop from `frames_at`. The other setups follow vendor documentation and remain untested.
 
 ## Quick start
 
@@ -170,7 +172,9 @@ Example:
 
 ## Troubleshooting
 
-**"login required" or "rate-limit" (Instagram, X, Reddit, …)** Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. On Windows yt-dlp often can't read Chrome's cookies. Or save the video yourself and use `watch_file`. Cookies are credentials: never share or commit a `cookies.txt`.
+**"login required" or "rate-limit" (Instagram, X, Reddit, …)** For HTTP 429 or a rate limit, wait before trying again. Only follow the login steps below if the site requires you to sign in.
+
+Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. On Windows yt-dlp often can't read Chrome's cookies. Or save the video yourself and use `watch_file`. Cookies are credentials: never share or commit a `cookies.txt`.
 
 **A site suddenly stops working** Sites change often and yt-dlp follows quickly. With uvx, run `uvx --refresh reel-lens-mcp` once to pick up the newest version.
 

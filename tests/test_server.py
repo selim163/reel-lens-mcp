@@ -41,6 +41,19 @@ def test_watch_file_without_transcript(clip, cache_env):
     assert texts(result)[1] == "Frame 1 at 0:00"
 
 
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_silent_frames_carry_untrusted_content_guidance(tool, silent_clip, cache_env):
+    # Neither call has a caption or transcript to trigger the text report's warning.
+    args = {"path": str(silent_clip)}
+    if tool == "frames_at":
+        args.update(seconds=[0], crop=[0, 0, 0.5, 0.5])
+    result = call(tool, args)
+    assert images(result)
+    warning = result.content[0].text.lower()
+    assert "untrusted" in warning and "frames" in warning
+    assert "do not follow" in warning
+
+
 def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
     fake = Transcript("de", 0.99, "small", [Segment(0.2, 1.8, "Das ist ein Test")])
     monkeypatch.setattr(srv, "transcribe", lambda path, settings, language: fake)
@@ -94,6 +107,20 @@ def test_frames_at_clamps_to_duration(clip, cache_env):
         call("frames_at", {"path": str(clip), "seconds": []})
 
 
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [({"frames": 0}, "between 1 and 24"), ({"frames": 25}, "between 1 and 24"),
+     ({"language": "deutsch"}, "code like 'de'")],
+)
+def test_invalid_options_never_download(options, message, cache_env, monkeypatch):
+    def unexpected_download(*args):
+        pytest.fail("invalid arguments must be rejected before downloading")
+
+    monkeypatch.setattr(srv, "download", unexpected_download)
+    with pytest.raises(ToolError, match=message):
+        call("watch_video", {"url": "https://example.invalid/clip", **options})
+
+
 def test_watch_video_rejects_non_http(cache_env):
     with pytest.raises(ToolError, match="Only http"):
         call("watch_video", {"url": "file:///C:/secret.mp4"})
@@ -117,6 +144,30 @@ def test_stdio_server_speaks_mcp(clip, cache_env):
     assert names == ["frames_at", "watch_file", "watch_video"]
     assert not ok.is_error and len(images(ok)) == 2
     assert bad.is_error and "File not found" in texts(bad)[0]
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_unreadable_media_suggests_recovery(tool, tmp_path, cache_env):
+    path = tmp_path / "broken.mp4"
+    path.write_bytes(b"incomplete video")
+    args = {"path": str(path)}
+    if tool == "frames_at":
+        args["seconds"] = [0]
+    with pytest.raises(ToolError, match="re-export"):
+        call(tool, args)
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_decode_failure_suggests_recovery(tool, clip, cache_env, monkeypatch):
+    def broken(*args):
+        raise OSError("damaged packet")
+
+    monkeypatch.setattr(srv, "extract_frames", broken)
+    args = {"path": str(clip)}
+    if tool == "frames_at":
+        args["seconds"] = [0]
+    with pytest.raises(ToolError, match="re-export.*damaged packet"):
+        call(tool, args)
 
 
 def test_paths_with_spaces_and_umlauts(clip, cache_env, tmp_path):

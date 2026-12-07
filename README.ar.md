@@ -29,6 +29,8 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 - 🐞 **حوّل تسجيل الشاشة إلى تقرير خطأ:** خطوات إعادة المشكلة مع أوقاتها، وكل رسالة خطأ بنصها الحرفي.
 - 🍳 **استخرج المفيد من المقطع:** وصفة بالمقادير، أو خطة تمارين، أو ملخص، أو ترجمة، أو تحقق من صحة المعلومات.
 
+[أمثلة بالإنجليزية يمكنك نسخها لتحليل مقاطع الفيديو](docs/examples.md)
+
 ‏reel-lens خادم [MCP](https://modelcontextprotocol.io) محلي يمنح Claude ما يحتاجه لفهم الفيديو:
 
 - 📝 **ما يُقال:** نص مفرّغ بطوابع زمنية، يُنشأ على جهازك باستخدام [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -53,7 +55,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 
 ملفات الفيديو المحلية تعمل أيضًا (mp4 وmov وm4v وmkv وwebm وavi و3gp).
 
-**تطبيقات الذكاء الاصطناعي:** مُختبَر في Claude Code وClaude Desktop (Windows 11). يمكن لأي تطبيق قادر على تشغيل خادم MCP محلي أن يستخدم reel-lens. يغطي [دليل الإعداد](docs/clients.md) (بالإنجليزية) نحو 20 تطبيقًا، من بينها تطبيق ChatGPT لسطح المكتب (Codex) وCursor وGitHub Copilot في VS Code وGemini CLI وWindsurf وZed وLM Studio. في محادثة على تطبيق Codex لسطح المكتب بنظام Windows، تحقّقنا من عرض إطارات فيديو محلي وتكبير أجزاء منها. تستند بقية تعليمات الإعداد إلى وثائق المطوّرين ولم نختبرها بعد.
+**تطبيقات الذكاء الاصطناعي:** مُختبَر في Claude Code وClaude Desktop (Windows 11). يمكن لأي تطبيق قادر على تشغيل خادم MCP محلي أن يستخدم reel-lens. يغطي [دليل الإعداد](docs/clients.md) (بالإنجليزية) نحو 20 تطبيقًا، من بينها تطبيق ChatGPT لسطح المكتب (Codex) وCursor وGitHub Copilot في VS Code وGemini CLI وWindsurf وZed وLM Studio. في محادثة على تطبيق Codex لسطح المكتب بنظام Windows كانت متصلة بالأداة مسبقًا، قرأنا رسالة خطأ عند 0:02 من فيديو محلي في جزء من الصورة أرجعته أداة `frames_at`. تستند بقية تعليمات الإعداد إلى وثائق المطوّرين ولم نختبرها بعد.
 
 ## البدء السريع
 
@@ -172,7 +174,9 @@ Work step by step and tell me in plain words what you are doing:
 
 ## حل المشكلات
 
-**ظهور «login required» أو «rate-limit» ‏(Instagram وX وReddit وغيرها)** سجّل الدخول إلى الموقع في Firefox واضبط `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. في Windows كثيرًا ما يعجز yt-dlp عن قراءة ملفات تعريف الارتباط من Chrome. أو احفظ الفيديو بنفسك واستخدم `watch_file`. ملفات تعريف الارتباط بيانات دخول: لا تشارك ملف `cookies.txt` ولا ترفعه إلى المستودع أبدًا.
+**ظهور «login required» أو «rate-limit» ‏(Instagram وX وReddit وغيرها)** إذا ظهر الخطأ HTTP 429 أو تجاوزت الحد المسموح للطلبات، فانتظر قبل إعادة المحاولة. اتبع الخطوات التالية فقط إذا كان الموقع يتطلب تسجيل الدخول.
+
+سجّل الدخول إلى الموقع في Firefox واضبط `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. في Windows كثيرًا ما يعجز yt-dlp عن قراءة ملفات تعريف الارتباط من Chrome. أو احفظ الفيديو بنفسك واستخدم `watch_file`. ملفات تعريف الارتباط بيانات دخول: لا تشارك ملف `cookies.txt` ولا ترفعه إلى المستودع أبدًا.
 
 **توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --refresh reel-lens-mcp` للحصول على أحدث إصدار.
 

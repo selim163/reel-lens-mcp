@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Mengubah rekaman layar menjadi laporan bug:** langkah-langkah untuk mereproduksi masalah lengkap dengan penanda waktu dan setiap pesan error kata demi kata.
 - 🍳 **Mengambil bagian yang berguna dari sebuah reel:** resep dengan takaran, jadwal latihan, ringkasan, terjemahan, atau pengecekan fakta.
 
+[Contoh prompt yang bisa disalin untuk video Anda (dalam bahasa Inggris)](docs/examples.md)
+
 reel-lens adalah server [MCP](https://modelcontextprotocol.io) lokal yang menyediakan informasi yang dibutuhkan Claude untuk memahami video.
 
 - 📝 **Apa yang diucapkan:** transkrip dengan penanda waktu yang dibuat di komputer Anda menggunakan [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -53,7 +55,7 @@ Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/
 
 Berkas video lokal juga bisa digunakan (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Aplikasi AI:** sudah diuji di Claude Code dan Claude Desktop (Windows 11). Setiap aplikasi yang bisa menjalankan server MCP lokal dapat memakai reel-lens. [Panduan penyiapan](docs/clients.md) (dalam bahasa Inggris) membahas sekitar 20 aplikasi, termasuk aplikasi desktop ChatGPT (Codex), Cursor, GitHub Copilot di VS Code, Gemini CLI, Windsurf, Zed, dan LM Studio. Dalam obrolan di aplikasi desktop Codex pada Windows, kami berhasil melihat frame video lokal dan memperbesar bagian tertentu. Panduan lainnya mengacu pada dokumentasi pengembang dan belum kami uji.
+**Aplikasi AI:** sudah diuji di Claude Code dan Claude Desktop (Windows 11). Setiap aplikasi yang bisa menjalankan server MCP lokal dapat memakai reel-lens. [Panduan penyiapan](docs/clients.md) (dalam bahasa Inggris) membahas sekitar 20 aplikasi, termasuk aplikasi desktop ChatGPT (Codex), Cursor, GitHub Copilot di VS Code, Gemini CLI, Windsurf, Zed, dan LM Studio. Dalam obrolan di aplikasi desktop Codex pada Windows yang sudah terhubung, kami dapat membaca pesan kesalahan pada 0:02 dalam video lokal dari potongan gambar yang dihasilkan `frames_at`. Panduan lainnya mengacu pada dokumentasi pengembang dan belum kami uji.
 
 <a name="quick-start"></a>
 
@@ -178,7 +180,9 @@ Contoh:
 
 ## Pemecahan masalah
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Di Windows, yt-dlp sering tidak bisa membaca cookie Chrome. Anda juga bisa menyimpan video sendiri dan menggunakan `watch_file`. Cookie adalah kredensial. Jangan pernah membagikan `cookies.txt` atau memasukkannya ke dalam commit.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Jika muncul HTTP 429 atau batas permintaan tercapai, tunggu sebelum mencoba lagi. Ikuti langkah berikut hanya jika situs mengharuskan Anda masuk.
+
+Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Di Windows, yt-dlp sering tidak bisa membaca cookie Chrome. Anda juga bisa menyimpan video sendiri dan menggunakan `watch_file`. Cookie adalah kredensial. Jangan pernah membagikan `cookies.txt` atau memasukkannya ke dalam commit.
 
 **Situs tiba-tiba tidak berfungsi.** Situs sering berubah dan yt-dlp biasanya cepat menyesuaikan diri. Jika menggunakan uvx, jalankan `uvx --refresh reel-lens-mcp` sekali untuk mendapatkan versi terbaru.
 

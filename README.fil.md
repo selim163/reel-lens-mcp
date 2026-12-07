@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Gawing bug report ang screen recording:** mga hakbang para maulit ang problema, may mga timestamp, at bawat error message nang eksakto.
 - 🍳 **Kunin ang kapaki-pakinabang na bahagi ng isang reel:** resipe na may sukat, plano sa pag-eehersisyo, buod, salin o pagsusuri kung totoo ang sinasabi.
 
+[Mga prompt na puwedeng kopyahin para sa sarili mong video (sa Ingles)](docs/examples.md)
+
 Ang reel-lens ay isang lokal na [MCP](https://modelcontextprotocol.io) server na nagbibigay kay Claude ng kailangan niya para maunawaan ang video.
 
 - 📝 **Ang sinasabi:** transkripsiyong may mga timestamp, na ginagawa sa computer mo gamit ang [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -53,7 +55,7 @@ Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.
 
 Puwede rin ang mga video file sa computer mo (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Mga AI app:** nasubukan sa Claude Code at Claude Desktop (Windows 11). Magagamit ang reel-lens ng anumang app na kayang magpatakbo ng lokal na MCP server. Saklaw ng [gabay sa pag-set up](docs/clients.md) (nasa Ingles) ang mga 20 sa mga ito, kabilang ang ChatGPT desktop app (Codex), Cursor, GitHub Copilot sa VS Code, Gemini CLI, Windsurf, Zed at LM Studio. Sa isang chat sa Codex desktop app sa Windows, nasubukan naming tingnan ang mga frame ng lokal na video at palakihin ang mga bahagi nito. Batay sa dokumentasyon ng mga gumawa ang iba pang setup at hindi pa namin nasusubukan ang mga ito.
+**Mga AI app:** nasubukan sa Claude Code at Claude Desktop (Windows 11). Magagamit ang reel-lens ng anumang app na kayang magpatakbo ng lokal na MCP server. Saklaw ng [gabay sa pag-set up](docs/clients.md) (nasa Ingles) ang mga 20 sa mga ito, kabilang ang ChatGPT desktop app (Codex), Cursor, GitHub Copilot sa VS Code, Gemini CLI, Windsurf, Zed at LM Studio. Sa isang nakakonekta nang chat sa Codex desktop app sa Windows, nabasa namin ang mensahe ng error sa 0:02 ng isang lokal na video gamit ang bahagi ng frame na ibinalik ng `frames_at`. Batay sa dokumentasyon ng mga gumawa ang iba pang setup at hindi pa namin nasusubukan ang mga ito.
 
 <a name="quick-start"></a>
 
@@ -178,7 +180,9 @@ Halimbawa:
 
 ## Paglutas ng mga problema
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Sa Windows, madalas na hindi mabasa ng yt-dlp ang cookies ng Chrome. Puwede mo ring i-save ang video at gamitin ang `watch_file`. Nagagamit ang cookies para makapasok sa account mo. Huwag kailanman ibahagi o i-commit ang `cookies.txt`.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Kung lumabas ang HTTP 429 o naabot mo ang limitasyon sa mga request, maghintay bago subukang muli. Sundin lang ang mga hakbang na ito kung kailangan mong mag-log in sa site.
+
+Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Sa Windows, madalas na hindi mabasa ng yt-dlp ang cookies ng Chrome. Puwede mo ring i-save ang video at gamitin ang `watch_file`. Nagagamit ang cookies para makapasok sa account mo. Huwag kailanman ibahagi o i-commit ang `cookies.txt`.
 
 **Biglang hindi na gumagana ang isang site.** Madalas magbago ang mga site at mabilis namang umangkop ang yt-dlp. Kung gumagamit ka ng uvx, patakbuhin nang isang beses ang `uvx --refresh reel-lens-mcp` para makuha ang pinakabagong bersiyon.
 

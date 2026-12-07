@@ -29,6 +29,8 @@ Claude: [watch_video] Das Reel zeigt einen Habit-Tracker mit Wochenraster und Se
 - 🐞 **Aus einer Bildschirmaufnahme einen Fehlerbericht machen:** Schritte zum Nachstellen mit Zeitangaben und jede Fehlermeldung im Wortlaut.
 - 🍳 **Das Nützliche aus einem Reel holen:** ein Rezept mit Mengen, einen Trainingsplan, eine Zusammenfassung, eine Übersetzung oder einen Faktencheck.
 
+[Prompts für eigene Videos zum Kopieren (Englisch)](docs/examples.md)
+
 reel-lens ist ein lokaler [MCP](https://modelcontextprotocol.io)-Server. Er gibt Claude alles, was es braucht, um ein Video zu verstehen:
 
 - 📝 **Was gesagt wird:** Transkript mit Zeitstempeln, erstellt auf deinem Rechner mit [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -53,7 +55,7 @@ Claude Desktop (braucht ebenfalls uv): [Erweiterung](https://github.com/selim163
 
 Videodateien auf dem PC gehen auch (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**KI-Apps:** getestet in Claude Code und Claude Desktop (Windows 11). Jede App, die einen lokalen MCP-Server starten kann, kann reel-lens nutzen. Die [Einrichtungsanleitung](docs/clients.md) (auf Englisch) beschreibt rund 20 davon, darunter die ChatGPT-Desktop-App (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed und LM Studio. In einem Codex-Desktop-Chat unter Windows haben wir Einzelbilder und vergrößerte Ausschnitte aus lokalen Videos geprüft. Die übrigen Anleitungen beruhen auf Herstellerangaben und sind noch ungetestet.
+**KI-Apps:** getestet in Claude Code und Claude Desktop (Windows 11). Jede App, die einen lokalen MCP-Server starten kann, kann reel-lens nutzen. Die [Einrichtungsanleitung](docs/clients.md) (auf Englisch) beschreibt rund 20 davon, darunter die ChatGPT-Desktop-App (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed und LM Studio. In einem bereits verbundenen Codex-Desktop-Chat unter Windows konnten wir die Fehlermeldung bei 0:02 in einem lokalen Video lesen. Den Bildausschnitt lieferte `frames_at`. Die übrigen Anleitungen beruhen auf Herstellerangaben und sind noch ungetestet.
 
 ## Schnellstart
 
@@ -172,7 +174,9 @@ Beispiel:
 
 ## Wenn etwas nicht klappt
 
-**„login required“ oder „rate-limit“ (Instagram, X, Reddit …)** In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` setzen. Chrome-Cookies kann yt-dlp unter Windows oft nicht lesen. Oder das Video selbst speichern und `watch_file` nutzen. Cookies sind Zugangsdaten: eine `cookies.txt` nie weitergeben oder committen.
+**„login required“ oder „rate-limit“ (Instagram, X, Reddit …)** Bei HTTP 429 oder einem Anfragelimit warte vor dem nächsten Versuch. Die folgenden Schritte sind nur nötig, wenn die Website eine Anmeldung verlangt.
+
+In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` setzen. Chrome-Cookies kann yt-dlp unter Windows oft nicht lesen. Oder das Video selbst speichern und `watch_file` nutzen. Cookies sind Zugangsdaten: eine `cookies.txt` nie weitergeben oder committen.
 
 **Eine Seite funktioniert plötzlich nicht mehr** Die Seiten ändern sich oft, yt-dlp zieht schnell nach. Mit uvx holst du einmal mit `uvx --refresh reel-lens-mcp` die neueste Version.
 

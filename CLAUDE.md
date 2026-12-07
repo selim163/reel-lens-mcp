@@ -141,7 +141,7 @@ Open:
 
 - `reel-lens-mcp setup chatgpt` (#21, in 0.4.0) and its guide in `docs/clients.md` (#25). 26 offline tests in `tests/test_installer.py` (fresh setup, other entries and unknown keys kept, refresh, broken or foreign files left alone, dry run, remove, links, first backup kept, hidden marketplaces, full uvx path, stdout empty, CLI hand-over, read-only tools); `tests/test_clients.py` runs every documented setup line through the real parser with `--dry-run`. 18 builder mutations and 23 + 11 review mutations: all relevant ones caught after three review rounds.
 - Checked against the Codex source and OpenAI's plugin docs (marketplace and manifest format, `.mcp.json` fields, home folder lookup, approval rule); `uvx reel-lens-mcp@latest setup chatgpt` from PyPI 0.4.0 on Linux with a cold uv cache: setup, `--remove` and `--dry-run` exit 0, nothing on stdout.
-- On 2026-12-05 an already connected Codex desktop chat on Windows returned images from a self-made silent clip via `watch_file` and a readable crop via `frames_at`. This did not exercise installation, the plugin list, raised limits, links, transcription or the Remote tab.
+- On 2026-12-07 an already connected Codex desktop chat on Windows called `watch_file` and `frames_at` on a new silent local clip. The returned crops showed the correct error code at 2.00 and 2.90 seconds only. See PR #35 for the calls. This did not test installation, the ChatGPT interface, raised limits, links, transcription or the Remote tab.
 
 ### 2026-12-05, README first impression
 

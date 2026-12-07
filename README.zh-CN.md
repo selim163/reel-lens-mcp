@@ -29,6 +29,8 @@ Claude: [watch_video] 这个 reel 展示了一个习惯打卡应用，带周视�
 - 🐞 **把录屏变成错误报告：** 带时间点的复现步骤，以及逐字照录的每条错误信息。
 - 🍳 **从短视频里提取有用的内容：** 带用量的菜谱、训练计划、摘要、翻译或事实核查。
 
+[可直接复制使用的视频分析提示词示例（英文）](docs/examples.md)
+
 reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为 Claude 提供理解视频所需的一切：
 
 - 📝 **说了什么：** 带时间戳的文字稿，在你的电脑上用 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) 生成
@@ -53,7 +55,7 @@ Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163
 
 本地视频文件同样可用（mp4、mov、m4v、mkv、webm、avi、3gp）。
 
-**AI 应用：** 已在 Claude Code 和 Claude Desktop（Windows 11）上测试。任何能启动本地 MCP 服务器的应用都可以使用 reel-lens。[配置指南](docs/clients.md)（英文）介绍了约 20 款应用，包括 ChatGPT 桌面应用（Codex）、Cursor、VS Code 中的 GitHub Copilot、Gemini CLI、Windsurf、Zed 和 LM Studio。我们在 Windows 版 Codex 桌面应用的对话中验证了本地视频的画面提取和局部放大功能。其他配置依据各厂商的官方文档整理，尚未实测。
+**AI 应用：** 已在 Claude Code 和 Claude Desktop（Windows 11）上测试。任何能启动本地 MCP 服务器的应用都可以使用 reel-lens。[配置指南](docs/clients.md)（英文）介绍了约 20 款应用，包括 ChatGPT 桌面应用（Codex）、Cursor、VS Code 中的 GitHub Copilot、Gemini CLI、Windsurf、Zed 和 LM Studio。在 Windows 版 Codex 桌面应用中，我们通过已连接的对话调用 `frames_at`，从返回的局部画面中读出了本地视频在 0:02 显示的错误信息。其他配置依据各厂商的官方文档整理，尚未实测。
 
 ## 快速开始
 
@@ -172,7 +174,9 @@ Work step by step and tell me in plain words what you are doing:
 
 ## 常见问题
 
-**出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
+**出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 如果出现 HTTP 429 错误或请求次数达到上限，请稍后重试。只有在网站要求登录时，才需要执行以下步骤。
+
+在 Firefox 中登录该网站，并设置 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`。在 Windows 上，yt-dlp 经常无法读取 Chrome 的 cookie。也可以自己保存视频，然后使用 `watch_file`。cookie 就是登录凭证：绝不要分享或提交 `cookies.txt`。
 
 **某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --refresh reel-lens-mcp` 即可获取最新版本。
 

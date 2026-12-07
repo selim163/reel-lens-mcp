@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Biến bản quay màn hình thành báo cáo lỗi:** các bước tái hiện lỗi kèm mốc thời gian và từng thông báo lỗi nguyên văn.
 - 🍳 **Lấy phần hữu ích từ một reel:** công thức nấu ăn kèm định lượng, lịch tập luyện, bản tóm tắt, bản dịch hoặc kiểm chứng thông tin.
 
+[Các câu lệnh mẫu có thể sao chép để phân tích video (tiếng Anh)](docs/examples.md)
+
 reel-lens là máy chủ [MCP](https://modelcontextprotocol.io) chạy cục bộ, cung cấp cho Claude những thông tin cần thiết để hiểu video.
 
 - 📝 **Lời nói:** bản chép lời có mốc thời gian, được tạo ngay trên máy của bạn bằng [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -53,7 +55,7 @@ Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.
 
 Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Ứng dụng AI:** đã thử nghiệm trên Claude Code và Claude Desktop (Windows 11). Mọi ứng dụng có thể khởi chạy máy chủ MCP cục bộ đều dùng được reel-lens. [Hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh) đề cập khoảng 20 ứng dụng, trong đó có ứng dụng ChatGPT trên máy tính (Codex), Cursor, GitHub Copilot trong VS Code, Gemini CLI, Windsurf, Zed và LM Studio. Trong một cuộc trò chuyện trên ứng dụng Codex dành cho Windows, chúng tôi đã kiểm tra việc xem khung hình của video cục bộ và phóng to từng vùng. Các cấu hình còn lại dựa trên tài liệu của nhà phát triển và chưa được chúng tôi kiểm thử.
+**Ứng dụng AI:** đã thử nghiệm trên Claude Code và Claude Desktop (Windows 11). Mọi ứng dụng có thể khởi chạy máy chủ MCP cục bộ đều dùng được reel-lens. [Hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh) đề cập khoảng 20 ứng dụng, trong đó có ứng dụng ChatGPT trên máy tính (Codex), Cursor, GitHub Copilot trong VS Code, Gemini CLI, Windsurf, Zed và LM Studio. Trong một cuộc trò chuyện đã kết nối trên ứng dụng Codex dành cho Windows, chúng tôi đọc được thông báo lỗi ở mốc 0:02 của một video cục bộ nhờ phần ảnh do `frames_at` cắt ra. Các cấu hình còn lại dựa trên tài liệu của nhà phát triển và chưa được chúng tôi kiểm thử.
 
 <a name="quick-start"></a>
 
@@ -178,7 +180,9 @@ Ví dụ:
 
 ## Khắc phục sự cố
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Đăng nhập vào trang đó bằng Firefox rồi đặt `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Trên Windows, yt-dlp thường không đọc được cookie của Chrome. Bạn cũng có thể tự lưu video và dùng `watch_file`. Cookie là thông tin đăng nhập. Tuyệt đối không chia sẻ hoặc commit tệp `cookies.txt`.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Nếu gặp lỗi HTTP 429 hoặc đạt giới hạn số yêu cầu, hãy đợi một lúc rồi thử lại. Chỉ làm theo các bước dưới đây nếu trang web yêu cầu đăng nhập.
+
+Đăng nhập vào trang đó bằng Firefox rồi đặt `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Trên Windows, yt-dlp thường không đọc được cookie của Chrome. Bạn cũng có thể tự lưu video và dùng `watch_file`. Cookie là thông tin đăng nhập. Tuyệt đối không chia sẻ hoặc commit tệp `cookies.txt`.
 
 **Một trang đột nhiên ngừng hoạt động.** Các trang thường xuyên thay đổi và yt-dlp thường cập nhật rất nhanh. Nếu dùng uvx, chạy `uvx --refresh reel-lens-mcp` một lần để lấy phiên bản mới nhất.
 

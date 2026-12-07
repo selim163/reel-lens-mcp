@@ -29,6 +29,8 @@ Claude: [watch_video] このリールでは、週ごとの表と連続記録カ�
 - 🐞 **画面録画をバグレポートにする：** タイムスタンプ付きの再現手順と、すべてのエラーメッセージを一字一句そのまま。
 - 🍳 **リールから役立つ部分だけを取り出す：** 分量入りのレシピ、トレーニングメニュー、要約、翻訳、ファクトチェック。
 
+[コピーして使える動画分析用プロンプトの例（英語）](docs/examples.md)
+
 reel-lens はローカルで動く [MCP](https://modelcontextprotocol.io) サーバーで、Claude が動画を理解するために必要なものを渡します：
 
 - 📝 **話している内容：** タイムスタンプ付きの文字起こし。[faster-whisper](https://github.com/SYSTRAN/faster-whisper) を使ってあなたのマシン上で作成
@@ -53,7 +55,7 @@ Claude Desktop（こちらも uv が必要）：[拡張機能](https://github.co
 
 ローカルの動画ファイルも使えます（mp4、mov、m4v、mkv、webm、avi、3gp）。
 
-**AI アプリ：** Claude Code と Claude Desktop（Windows 11）でテスト済み。ローカルの MCP サーバーを起動できるアプリなら、どれでも reel-lens を使えます。[セットアップガイド](docs/clients.md)（英語）では、ChatGPT デスクトップアプリ（Codex）、Cursor、VS Code の GitHub Copilot、Gemini CLI、Windsurf、Zed、LM Studio など約 20 のアプリを紹介しています。Windows 版 Codex デスクトップアプリのチャットで、ローカル動画のフレーム表示と部分拡大を確認しました。その他の設定は各社の公式ドキュメントに基づくもので、動作は未確認です。
+**AI アプリ：** Claude Code と Claude Desktop（Windows 11）でテスト済み。ローカルの MCP サーバーを起動できるアプリなら、どれでも reel-lens を使えます。[セットアップガイド](docs/clients.md)（英語）では、ChatGPT デスクトップアプリ（Codex）、Cursor、VS Code の GitHub Copilot、Gemini CLI、Windsurf、Zed、LM Studio など約 20 のアプリを紹介しています。Windows 版 Codex デスクトップアプリの接続済みのチャットで、ローカル動画の 0:02 の画像を `frames_at` で切り出し、エラーメッセージを読み取れました。その他の設定は各社の公式ドキュメントに基づくもので、動作は未確認です。
 
 ## クイックスタート
 
@@ -172,7 +174,9 @@ MCP 設定の `env` ブロックで環境変数を設定します。Claude Deskt
 
 ## トラブルシューティング
 
-**「login required」や「rate-limit」と出る（Instagram、X、Reddit など）** Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=firefox` を設定してください。Windows では yt-dlp が Chrome の Cookie を読めないことがよくあります。または自分で動画を保存して `watch_file` を使ってください。Cookie はログイン情報です。`cookies.txt` は絶対に共有したりコミットしたりしないでください。
+**「login required」や「rate-limit」と出る（Instagram、X、Reddit など）** HTTP 429 が表示された場合やリクエスト数の上限に達した場合は、しばらく待ってから再試行してください。以下の手順は、サイトへのログインが必要な場合にのみ行ってください。
+
+Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=firefox` を設定してください。Windows では yt-dlp が Chrome の Cookie を読めないことがよくあります。または自分で動画を保存して `watch_file` を使ってください。Cookie はログイン情報です。`cookies.txt` は絶対に共有したりコミットしたりしないでください。
 
 **あるサイトが急に使えなくなった** サイトはよく変わりますが、yt-dlp はすぐに追随します。uvx の場合は `uvx --refresh reel-lens-mcp` を一度実行すると最新版になります。
 

@@ -29,6 +29,8 @@ Claude: [watch_video] 이 릴스는 주간 표와 연속 기록 카운터가 있
 - 🐞 **화면 녹화를 버그 리포트로 만들기:** 타임스탬프가 붙은 재현 단계와 모든 오류 메시지를 원문 그대로.
 - 🍳 **릴스에서 쓸모 있는 부분만 뽑기:** 분량이 적힌 레시피, 운동 계획, 요약, 번역, 팩트 체크.
 
+[복사해서 쓸 수 있는 동영상 분석 프롬프트 예시(영어)](docs/examples.md)
+
 reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하는 로컬 [MCP](https://modelcontextprotocol.io) 서버입니다:
 
 - 📝 **말하는 내용:** 타임스탬프가 포함된 전사문. 내 컴퓨터에서 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 만듭니다
@@ -53,7 +55,7 @@ Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.
 
 로컬 동영상 파일도 사용할 수 있습니다(mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**AI 앱:** Claude Code와 Claude Desktop(Windows 11)에서 테스트했습니다. 로컬 MCP 서버를 실행할 수 있는 앱이라면 어디서든 reel-lens를 쓸 수 있습니다. [설정 가이드](docs/clients.md)(영어)는 ChatGPT 데스크톱 앱(Codex), Cursor, VS Code의 GitHub Copilot, Gemini CLI, Windsurf, Zed, LM Studio 등 약 20개 앱을 다룹니다. Windows용 Codex 데스크톱 앱의 채팅에서 로컬 동영상의 프레임을 보고 일부를 확대할 수 있음을 확인했습니다. 나머지 설정은 각 개발사의 공식 문서를 참고했으며 아직 직접 테스트하지 않았습니다.
+**AI 앱:** Claude Code와 Claude Desktop(Windows 11)에서 테스트했습니다. 로컬 MCP 서버를 실행할 수 있는 앱이라면 어디서든 reel-lens를 쓸 수 있습니다. [설정 가이드](docs/clients.md)(영어)는 ChatGPT 데스크톱 앱(Codex), Cursor, VS Code의 GitHub Copilot, Gemini CLI, Windsurf, Zed, LM Studio 등 약 20개 앱을 다룹니다. Windows용 Codex 데스크톱 앱에서 이미 연결된 채팅으로 로컬 동영상의 0:02 지점을 확인했습니다. `frames_at`으로 잘라 낸 화면에서 오류 메시지를 읽을 수 있었습니다. 나머지 설정은 각 개발사의 공식 문서를 참고했으며 아직 직접 테스트하지 않았습니다.
 
 ## 빠른 시작
 
@@ -172,7 +174,9 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다. Claude Deskto
 
 ## 문제 해결
 
-**"login required" 또는 "rate-limit"가 나올 때(Instagram, X, Reddit 등)** Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`를 설정하세요. Windows에서는 yt-dlp가 Chrome의 쿠키를 읽지 못하는 경우가 많습니다. 아니면 동영상을 직접 저장한 뒤 `watch_file`을 사용하세요. 쿠키는 로그인 정보입니다. `cookies.txt`를 절대 공유하거나 커밋하지 마세요.
+**"login required" 또는 "rate-limit"가 나올 때(Instagram, X, Reddit 등)** HTTP 429 오류가 발생하거나 요청 횟수 제한에 도달하면 잠시 기다렸다가 다시 시도하세요. 사이트에 로그인이 필요한 경우에만 아래 단계를 따르세요.
+
+Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`를 설정하세요. Windows에서는 yt-dlp가 Chrome의 쿠키를 읽지 못하는 경우가 많습니다. 아니면 동영상을 직접 저장한 뒤 `watch_file`을 사용하세요. 쿠키는 로그인 정보입니다. `cookies.txt`를 절대 공유하거나 커밋하지 마세요.
 
 **사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
 

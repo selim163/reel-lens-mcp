@@ -8,7 +8,7 @@ uvx reel-lens-mcp
 
 This page shows where to enter it in each app. Every section links the vendor documentation it is based on, checked on 5 December 2026. Apps move their menus often: if a step looks different, the linked page is the reference.
 
-**What we checked on Windows.** We checked the Claude Code and Claude Desktop configurations. In an already connected Codex desktop chat, `watch_file` returned four images from a five-second silent recording. At two seconds, `frames_at` enlarged the error message so we could read it. This check covered local images only. Fresh installation, links and transcription in that chat remain unverified. The other setups below follow vendor documentation and still need testing.
+**What we checked on Windows.** We checked the Claude Code and Claude Desktop configurations. In an already connected Codex desktop chat, `watch_file` returned a still at 0:02 from a five-second silent test video. In the crops returned by `frames_at`, we could read the error code at 2.00 and 2.90 seconds. It was absent at 1.90 and 3.00 seconds. This check covered local images only. We did not test a fresh installation, the ChatGPT interface, links or transcription in that check. The other setups below follow vendor documentation and still need testing.
 
 **Try your app.** Make a short recording with a made-up word visible in the top-left quarter throughout. Keep private details off screen. Replace the placeholder below with the full path and leave the word out of your question.
 

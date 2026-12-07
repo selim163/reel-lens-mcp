@@ -35,6 +35,20 @@ def test_pick_filepath():
     assert dl.pick_filepath({}) is None
 
 
+@pytest.mark.parametrize("message", ["HTTP Error 429", "Too Many Requests", "rate-limit reached", "rate limited"])
+def test_rate_limit_suggests_waiting_without_credentials(message):
+    hint = dl.explain_download_error(message)
+    assert "wait" in hint.lower()
+    assert "COOKIES" not in hint
+
+
+def test_ambiguous_rate_limit_and_login_explains_both():
+    hint = dl.explain_download_error("rate-limit reached or login required")
+    assert "wait" in hint.lower()
+    assert "If the site requires" in hint
+    assert "REEL_LENS_COOKIES_FROM_BROWSER" in hint
+
+
 def test_explain_download_error_adds_hints():
     login = dl.explain_download_error("ERROR: [Instagram] abc: Requested content is not available, rate-limit reached or login required")
     assert login.startswith("[Instagram]")

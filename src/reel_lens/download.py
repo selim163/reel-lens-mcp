@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 from dataclasses import dataclass
@@ -122,9 +123,11 @@ def explain_download_error(message: str) -> str:
     text = message.removeprefix("ERROR: ").strip()
     lower = text.lower()
     hints = []
-    if any(word in lower for word in ("login", "log in", "cookies", "rate-limit", "rate limit", "private")):
+    if re.search(r"\b(?:http(?: error)?[ :]+429\b|429 too many|too many requests|rate[- ]limit)", lower):
+        hints.append("The site may be limiting requests. Wait before trying again.")
+    if any(word in lower for word in ("login", "log in", "cookies", "private")):
         hints.append(
-            "The site wants a logged-in session. Set REEL_LENS_COOKIES_FROM_BROWSER=firefox "
+            "If the site requires a login, set REEL_LENS_COOKIES_FROM_BROWSER=firefox "
             "(you must be logged in there) or REEL_LENS_COOKIES_FILE to a cookies.txt export. "
             "Alternatively save the video yourself and use watch_file."
         )

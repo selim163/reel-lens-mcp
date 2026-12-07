@@ -29,6 +29,8 @@ Claude: [watch_video] El reel muestra un registro de hábitos con una cuadrícul
 - 🐞 **Convertir una grabación de pantalla en un informe de error:** los pasos para reproducirlo con marcas de tiempo y cada mensaje de error al pie de la letra.
 - 🍳 **Sacar lo útil de un reel:** una receta con cantidades, un plan de entrenamiento, un resumen, una traducción o una verificación de datos.
 
+[Ejemplos de prompts para tus vídeos (en inglés)](docs/examples.md)
+
 reel-lens es un servidor [MCP](https://modelcontextprotocol.io) local que le da a Claude lo que necesita para entender un vídeo:
 
 - 📝 **Lo que se dice:** una transcripción con marcas de tiempo, creada en tu equipo con [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
@@ -53,7 +55,7 @@ Claude Desktop (también necesita uv): descarga la [extensión](https://github.c
 
 También funcionan los archivos de vídeo locales (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Apps de IA:** probado en Claude Code y Claude Desktop (Windows 11). Cualquier app que pueda iniciar un servidor MCP local puede usar reel-lens. La [guía de configuración](docs/clients.md) (en inglés) cubre unas 20, entre ellas la app de escritorio de ChatGPT (Codex), Cursor, GitHub Copilot en VS Code, Gemini CLI, Windsurf, Zed y LM Studio. En un chat de la aplicación de escritorio de Codex para Windows comprobamos que se pueden ver fotogramas de vídeos locales y ampliar detalles. Las demás configuraciones se basan en la documentación oficial y aún no las hemos probado.
+**Apps de IA:** probado en Claude Code y Claude Desktop (Windows 11). Cualquier app que pueda iniciar un servidor MCP local puede usar reel-lens. La [guía de configuración](docs/clients.md) (en inglés) cubre unas 20, entre ellas la app de escritorio de ChatGPT (Codex), Cursor, GitHub Copilot en VS Code, Gemini CLI, Windsurf, Zed y LM Studio. En un chat de la aplicación de escritorio de Codex para Windows que ya estaba conectado, pudimos leer un mensaje de error en el instante 0:02 de un vídeo local gracias a un recorte de `frames_at`. Las demás configuraciones se basan en la documentación oficial y aún no las hemos probado.
 
 ## Inicio rápido
 
@@ -172,7 +174,9 @@ Ejemplo:
 
 ## Solución de problemas
 
-**«login required» o «rate-limit» (Instagram, X, Reddit, …)** Inicia sesión en el sitio con Firefox y define `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. En Windows, yt-dlp a menudo no puede leer las cookies de Chrome. O guarda tú mismo el vídeo y usa `watch_file`. Las cookies son credenciales: nunca compartas ni subas un `cookies.txt`.
+**«login required» o «rate-limit» (Instagram, X, Reddit, …)** Si aparece el error HTTP 429 o alcanzas el límite de solicitudes, espera antes de volver a intentarlo. Sigue estos pasos solo si el sitio exige iniciar sesión.
+
+Inicia sesión en el sitio con Firefox y define `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. En Windows, yt-dlp a menudo no puede leer las cookies de Chrome. O guarda tú mismo el vídeo y usa `watch_file`. Las cookies son credenciales: nunca compartas ni subas un `cookies.txt`.
 
 **Un sitio deja de funcionar de repente** Los sitios cambian a menudo y yt-dlp se adapta rápido. Con uvx, ejecuta una vez `uvx --refresh reel-lens-mcp` para obtener la versión más reciente.
 

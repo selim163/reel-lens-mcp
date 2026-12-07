@@ -29,6 +29,8 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 - 🐞 **Ekran kaydından hata raporu çıkar:** sorunu yeniden oluşturma adımları zaman damgalarıyla, her hata mesajı da kelimesi kelimesine.
 - 🍳 **Bir videodaki işe yarar kısmı al:** ölçüleriyle bir tarif, bir antrenman programı, bir özet, bir çeviri veya bir doğruluk kontrolü.
 
+[Videolarınız için kopyalayabileceğiniz örnek istemler (İngilizce)](docs/examples.md)
+
 reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur.
 
 - 📝 **Ne söyleniyor?** Bilgisayarında [faster-whisper](https://github.com/SYSTRAN/faster-whisper) ile oluşturulan zaman damgalı konuşma dökümü
@@ -53,7 +55,7 @@ Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim
 
 Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Yapay zekâ uygulamaları:** Claude Code ve Claude Desktop'ta test edildi (Windows 11). Yerel bir MCP sunucusu başlatabilen her uygulama reel-lens'i kullanabilir. [Kurulum kılavuzu](docs/clients.md) (İngilizce) bunlardan yaklaşık 20'sini anlatıyor; aralarında ChatGPT masaüstü uygulaması (Codex), Cursor, VS Code'da GitHub Copilot, Gemini CLI, Windsurf, Zed ve LM Studio var. Windows’ta Codex masaüstü uygulamasındaki bir sohbette yerel bir videonun karelerini görüntülemeyi ve ayrıntıları büyütmeyi denedik. Diğer kurulumlar geliştiricilerin belgelerine dayanıyor ve henüz denenmedi.
+**Yapay zekâ uygulamaları:** Claude Code ve Claude Desktop'ta test edildi (Windows 11). Yerel bir MCP sunucusu başlatabilen her uygulama reel-lens'i kullanabilir. [Kurulum kılavuzu](docs/clients.md) (İngilizce) bunlardan yaklaşık 20'sini anlatıyor; aralarında ChatGPT masaüstü uygulaması (Codex), Cursor, VS Code'da GitHub Copilot, Gemini CLI, Windsurf, Zed ve LM Studio var. Windows’ta Codex masaüstü uygulamasında bağlantısı önceden kurulmuş bir sohbette, yerel bir videonun 0:02 anındaki hata mesajını `frames_at` ile aldığımız görüntü kesitinden okuyabildik. Diğer kurulumlar geliştiricilerin belgelerine dayanıyor ve henüz denenmedi.
 
 <a name="quick-start"></a>
 
@@ -178,7 +180,9 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 
 ## Sorun giderme
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** HTTP 429 hatası alırsanız veya istek sınırına ulaşırsanız bir süre bekleyip yeniden deneyin. Aşağıdaki adımları yalnızca site oturum açmanızı gerektiriyorsa uygulayın.
+
+Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
 
 **Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --refresh reel-lens-mcp` komutunu bir kez çalıştır.
 
