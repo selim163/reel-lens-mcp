@@ -164,10 +164,15 @@ Fixed since (merged 2026-12-07, not yet released):
 - #38: tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them.
 - #29, #35, #28: the prompt collection, the Codex check above with its issue form and README sentence, and the CSV demo in the Tools section (see Layout).
 
-Open (from the review, not blocking):
+### 2026-12-07, follow-ups #41 to #46
 
-- Raise the floor to `av>=14.1`, so #31 always applies.
-- #33's tests miss `>=` in place of `>` in the look-ahead check, because the test clips have a keyframe at every cut. A clip with frames at uneven times (like an OBS recording) and a cut on a non-keyframe would catch it.
+- Merged one by one after an independent review, each with green CI on its final head; not yet released (PyPI still has 0.4.0). The two open points of the entry above are done by #42 and #43.
+- #42: `av>=14.1`, so phone videos are always turned upright (#31; PyAV 14.0 has no `VideoFrame.rotation`). `uv.lock` only records the new floor: re-locking with uv 0.13.10 and 0.13.13 gives the same file, no package version changed.
+- #43: a test clip with frames at uneven times and a cut on a non-keyframe. It catches look-ahead mutations that #33's tests missed (`>= wanted` with or without a small margin).
+- #44: `frames_at` takes times up to the end of the clip, not 50 ms before it, so the last frame (often a final message or error) can be shown. Measured on ten self-made clips whose last frame alone is blue (MP4 with H.264 and B-frames, fragmented MP4, MPEG-4, MOV, MKV without cues, WebM VP8 and VP9, AVI, 3GP, audio 1 s longer than the video): before, 9 of 10 never showed it; now all 10 do, one image per call, also with PyAV 14.1.
+- #45: the transcript cache key adds the modification time in nanoseconds and the first and last 64 KiB of the file, so a file re-saved at the same size gets a new transcript. Transcripts cached by earlier versions are made once more.
+- #46: `watch_video` checks the download folder before it fetches anything and explains a missing, blocked or read-only folder (the folder, the OS error, what to do); yt-dlp's own write errors get the same advice. Measured over MCP stdio with a local test server: before, a file in place of the folder gave "Error executing tool watch_video" with no reason, and a read-only folder fetched the page twice before failing.
+- #41: see the ChatGPT desktop app entry above; a test now ties the README's setup command to the one in `docs/clients.md`.
 
 ## Releasing
 
