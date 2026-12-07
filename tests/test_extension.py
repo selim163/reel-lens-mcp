@@ -21,6 +21,7 @@ import pytest
 from PIL import Image
 
 import reel_lens.server as srv
+from reel_lens import PYTHON
 from reel_lens.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,9 +65,13 @@ def test_manifest_runs_the_server_with_uv():
 def test_bundle_pins_this_release_and_carries_no_code():
     pyproject = tomllib.loads((EXTENSION / "pyproject.toml").read_text(encoding="utf-8"))
     assert pyproject["project"]["dependencies"] == [f"reel-lens-mcp=={SERVER['version']}"]
-    assert pyproject["project"]["requires-python"] == ">=3.11"
+    # uv takes the Python from requires-python, however the host calls `uv run`: the tested one,
+    # not the newest (Python 3.15 has no onnxruntime wheels). The manifest names the versions
+    # reel-lens itself supports.
+    assert pyproject["project"]["requires-python"] == f"=={PYTHON}.*"
     assert pyproject["tool"]["uv"]["package"] is False  # nothing to build, only to install
-    assert MANIFEST["compatibility"]["runtimes"]["python"] == pyproject["project"]["requires-python"]
+    package = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert MANIFEST["compatibility"]["runtimes"]["python"] == package["requires-python"] == ">=3.11"
     assert sorted(p.relative_to(EXTENSION).as_posix() for p in EXTENSION.rglob("*") if p.is_file()) == [
         "manifest.json", "pyproject.toml", "server/main.py",
     ]

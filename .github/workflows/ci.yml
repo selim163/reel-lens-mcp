@@ -123,6 +123,11 @@ jobs:
         run: python scripts/build_mcpb.py build/reel-lens.mcpb
       - name: Check the archive and start it like Claude Desktop
         run: python scripts/check_mcpb.py build/reel-lens.mcpb --wheel dist/*.whl ${TAG:+--tag "$TAG"}
+        env:
+          # As on a computer without Python: uv may only use Pythons it downloads itself, into an
+          # empty folder, so the runner's Python can't hide a Python version without wheels.
+          UV_PYTHON_PREFERENCE: only-managed
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Linux'
         with:
@@ -130,6 +135,51 @@ jobs:
           path: build/reel-lens.mcpb
           if-no-files-found: error
           retention-days: 14
+
+  fresh-install:
+    # The command from docs/clients.md on a computer without a Python of its own, with this
+    # commit's wheel (scripts/check_fresh_install.py). uv then downloads a Python itself, and the
+    # newest one may lack wheels for a dependency: with Python 3.15, `uvx reel-lens-mcp` failed.
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15]
+        include:
+          # Intel Macs: cryptography (mcp -> pyjwt[crypto]) has no x86_64 macOS wheels since 49.0.0,
+          # so uv builds it from source, which needs Rust and OpenSSL. The runner has both; most
+          # users don't. Every other package must still come as a wheel.
+          - os: macos-15-intel
+            may-build: cryptography
+          # Windows on ARM: ctranslate2 has no ARM64 wheels, so the documented command can't work
+          # there. An x64 Python runs under Windows' emulation and takes the x64 wheels.
+          - os: windows-11-arm
+            python-request: cpython-3.13-windows-x86_64-none
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13" # runs the check script only; uv doesn't see it
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - run: python -m pip install uv==0.13.13 "mcp>=2.3,<3"
+      - name: Start the documented command on a computer without Python
+        run: >-
+          python scripts/check_fresh_install.py dist/*.whl
+          ${PYTHON_REQUEST:+--python-request "$PYTHON_REQUEST"}
+          ${MAY_BUILD:+--may-build "$MAY_BUILD"}
+        env:
+          PYTHON_REQUEST: ${{ matrix.python-request }}
+          MAY_BUILD: ${{ matrix.may-build }}
 
   security:
     # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: pip-audit on the
