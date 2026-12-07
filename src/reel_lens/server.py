@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 
@@ -105,7 +106,7 @@ def _read_error(exc: Exception) -> ToolError:
     )
 
 
-MIN_CROP = 0.05
+MIN_CROP = Decimal("0.05")
 CROP_HINT = (
     "crop must be [left, top, right, bottom] as fractions from 0 to 1, "
     "e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter"
@@ -121,7 +122,11 @@ def _crop(crop: list[float] | None) -> Crop | None:
     left, top, right, bottom = (float(v) for v in crop)
     if not all(0.0 <= v <= 1.0 for v in (left, top, right, bottom)):
         raise ToolError(f"{CROP_HINT}; every value must be between 0 and 1")
-    if right - left < MIN_CROP or bottom - top < MIN_CROP:
+    # Compare the decimal coordinates the caller supplied. In binary, 0.35 - 0.30
+    # falls just below 0.05. A blanket tolerance would also admit undersized crops.
+    width = Decimal(str(right)) - Decimal(str(left))
+    height = Decimal(str(bottom)) - Decimal(str(top))
+    if width < MIN_CROP or height < MIN_CROP:
         raise ToolError(
             f"{CROP_HINT}; right must be at least {MIN_CROP} more than left, and bottom {MIN_CROP} more than top"
         )
