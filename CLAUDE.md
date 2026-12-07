@@ -215,6 +215,12 @@ Fixed since (merged 2026-12-07, not yet released):
 - CI on the pull request: `fresh-install` starts the documented command from the built wheel with uv-managed Python only and gets still frames from `watch_file` and `frames_at` on Linux, Windows, Windows 11 on ARM (x64 Python), macOS 15 on Apple silicon and macOS 15 on Intel (onnxruntime 1.23.2, the last with Intel Mac wheels); the extension starts with Python 3.13 on Linux and Windows. The check forbids source builds (`UV_NO_BUILD`), because the runners have compilers that most users lack; only the Intel Mac job may build cryptography, and its log says so. The weekly `python-support` workflow tells wheels from source builds and fails when either changes for any Python from 3.11 to 3.16, so the pin gets raised in time.
 - Not yet released: the commands in the READMEs and `docs/clients.md` work with 0.4.0 from PyPI right away, but 0.4.0's `setup chatgpt` and its extension still start without the pin, and the registry's `runtimeArguments` arrive with the next release. Not tested: Macs with Apple silicon before macOS 14 and Intel Macs on macOS 12 (packages resolved only), an Intel Mac without Rust, transcripts on Windows on ARM, the uv that Claude Desktop itself runs, how registry clients use `runtimeArguments`, and Gemini CLI, Qwen Code, Jan and Kiro themselves (checked against their argument parsers' source only).
 
+### 2026-12-07, sponsor button
+
+- The maintainer's GitHub Sponsors profile is live (https://github.com/sponsors/selim163). `.github/FUNDING.yml` (`github: selim163`, unchanged since 2026-12-04; GitHub's docs accept one name or a list) already pointed to it, but the repository page showed no Sponsor button until the maintainer turned on Settings > General > Features > Sponsorships. That setting is not in the REST API.
+- Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
+- Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
