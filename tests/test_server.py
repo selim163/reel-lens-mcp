@@ -94,6 +94,20 @@ def test_frames_at_clamps_to_duration(clip, cache_env):
         call("frames_at", {"path": str(clip), "seconds": []})
 
 
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [({"frames": 0}, "between 1 and 24"), ({"frames": 25}, "between 1 and 24"),
+     ({"language": "deutsch"}, "code like 'de'")],
+)
+def test_invalid_options_never_download(options, message, cache_env, monkeypatch):
+    def unexpected_download(*args):
+        pytest.fail("invalid arguments must be rejected before downloading")
+
+    monkeypatch.setattr(srv, "download", unexpected_download)
+    with pytest.raises(ToolError, match=message):
+        call("watch_video", {"url": "https://example.invalid/clip", **options})
+
+
 def test_watch_video_rejects_non_http(cache_env):
     with pytest.raises(ToolError, match="Only http"):
         call("watch_video", {"url": "file:///C:/secret.mp4"})
