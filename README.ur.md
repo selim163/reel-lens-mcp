@@ -55,7 +55,7 @@ claude mcp add reel-lens --scope user -- uvx reel-lens-mcp
 
 آپ اپنے کمپیوٹر پر موجود ویڈیو فائلیں بھی استعمال کر سکتے ہیں (mp4, mov, m4v, mkv, webm, avi, 3gp)۔
 
-**مصنوعی ذہانت والی ایپس:** Claude Code اور Claude Desktop (Windows 11) پر آزمایا گیا۔ ہر وہ ایپ جو مقامی MCP سرور چلا سکتی ہے، reel-lens استعمال کر سکتی ہے۔ [سیٹ اپ گائیڈ](docs/clients.md) (انگریزی میں) ایسی تقریباً 20 ایپس کا احاطہ کرتی ہے، جن میں ChatGPT ڈیسک ٹاپ ایپ (Codex)، Cursor، VS Code میں GitHub Copilot، Gemini CLI، Windsurf، Zed اور LM Studio شامل ہیں۔ ہم نے انہیں بنانے والوں کی سرکاری دستاویزات کے مطابق ترتیب دیا ہے اور ابھی خود نہیں آزمایا۔
+**مصنوعی ذہانت والی ایپس:** Claude Code اور Claude Desktop (Windows 11) پر آزمایا گیا۔ ہر وہ ایپ جو مقامی MCP سرور چلا سکتی ہے، reel-lens استعمال کر سکتی ہے۔ [سیٹ اپ گائیڈ](docs/clients.md) (انگریزی میں) ایسی تقریباً 20 ایپس کا احاطہ کرتی ہے، جن میں ChatGPT ڈیسک ٹاپ ایپ (Codex)، Cursor، VS Code میں GitHub Copilot، Gemini CLI، Windsurf، Zed اور LM Studio شامل ہیں۔ Windows پر Codex ڈیسک ٹاپ ایپ کی ایک چیٹ میں، جہاں کنکشن پہلے سے قائم تھا، ہم نے `frames_at` سے مقامی ویڈیو کے 0:02 والے فریم کا ایک حصہ دیکھا اور اس میں دکھائی دینے والا خرابی کا پیغام پڑھ لیا۔ باقی ہدایات متعلقہ کمپنیوں کی دستاویزات پر مبنی ہیں اور ہم نے ابھی انہیں نہیں آزمایا۔
 
 <a name="quick-start"></a>
 

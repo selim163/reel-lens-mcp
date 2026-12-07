@@ -55,7 +55,7 @@ Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/
 
 Berkas video lokal juga bisa digunakan (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Aplikasi AI:** sudah diuji di Claude Code dan Claude Desktop (Windows 11). Setiap aplikasi yang bisa menjalankan server MCP lokal dapat memakai reel-lens. [Panduan penyiapan](docs/clients.md) (dalam bahasa Inggris) membahas sekitar 20 aplikasi, termasuk aplikasi desktop ChatGPT (Codex), Cursor, GitHub Copilot di VS Code, Gemini CLI, Windsurf, Zed, dan LM Studio. Aplikasi-aplikasi itu kami siapkan berdasarkan dokumentasi resmi pembuatnya dan belum kami uji sendiri.
+**Aplikasi AI:** sudah diuji di Claude Code dan Claude Desktop (Windows 11). Setiap aplikasi yang bisa menjalankan server MCP lokal dapat memakai reel-lens. [Panduan penyiapan](docs/clients.md) (dalam bahasa Inggris) membahas sekitar 20 aplikasi, termasuk aplikasi desktop ChatGPT (Codex), Cursor, GitHub Copilot di VS Code, Gemini CLI, Windsurf, Zed, dan LM Studio. Dalam obrolan di aplikasi desktop Codex pada Windows yang sudah terhubung, kami dapat membaca pesan kesalahan pada 0:02 dalam video lokal dari potongan gambar yang dihasilkan `frames_at`. Panduan lainnya mengacu pada dokumentasi pengembang dan belum kami uji.
 
 <a name="quick-start"></a>
 

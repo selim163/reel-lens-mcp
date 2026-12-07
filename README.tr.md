@@ -55,7 +55,7 @@ Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim
 
 Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Yapay zekâ uygulamaları:** Claude Code ve Claude Desktop'ta test edildi (Windows 11). Yerel bir MCP sunucusu başlatabilen her uygulama reel-lens'i kullanabilir. [Kurulum kılavuzu](docs/clients.md) (İngilizce) bunlardan yaklaşık 20'sini anlatıyor; aralarında ChatGPT masaüstü uygulaması (Codex), Cursor, VS Code'da GitHub Copilot, Gemini CLI, Windsurf, Zed ve LM Studio var. Bunları üreticilerin resmî belgelerine göre kurduk, henüz kendimiz test etmedik.
+**Yapay zekâ uygulamaları:** Claude Code ve Claude Desktop'ta test edildi (Windows 11). Yerel bir MCP sunucusu başlatabilen her uygulama reel-lens'i kullanabilir. [Kurulum kılavuzu](docs/clients.md) (İngilizce) bunlardan yaklaşık 20'sini anlatıyor; aralarında ChatGPT masaüstü uygulaması (Codex), Cursor, VS Code'da GitHub Copilot, Gemini CLI, Windsurf, Zed ve LM Studio var. Windows’ta Codex masaüstü uygulamasında bağlantısı önceden kurulmuş bir sohbette, yerel bir videonun 0:02 anındaki hata mesajını `frames_at` ile aldığımız görüntü kesitinden okuyabildik. Diğer kurulumlar geliştiricilerin belgelerine dayanıyor ve henüz denenmedi.
 
 <a name="quick-start"></a>
 

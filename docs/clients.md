@@ -8,7 +8,13 @@ uvx reel-lens-mcp
 
 This page shows where to enter it in each app. Every section links the vendor documentation it is based on, checked on 5 December 2026. Apps move their menus often: if a step looks different, the linked page is the reference.
 
-**Tested by us:** Claude Code and Claude Desktop on Windows 11. Every other app on this page is set up from its official documentation and has not been tested by us yet. If you try one, please [open an issue](https://github.com/selim163/reel-lens-mcp/issues) and tell us whether it worked.
+**What we checked on Windows.** We checked the Claude Code and Claude Desktop configurations. In an already connected Codex desktop chat, `watch_file` returned a still at 0:02 from a five-second silent test video. In the crops returned by `frames_at`, we could read the error code at 2.00 and 2.90 seconds. It was absent at 1.90 and 3.00 seconds. This check covered local images only. We did not test a fresh installation, the ChatGPT interface, links or transcription in that check. The other setups below follow vendor documentation and still need testing.
+
+**Try your app.** Make a short recording with a made-up word visible in the top-left quarter throughout. Keep private details off screen. Replace the placeholder below with the full path and leave the word out of your question.
+
+> Use reel-lens to watch `<FILE>` without transcription. Then use frames_at at one second with crop [0, 0, 0.5, 0.5]. What word is visible? Tell me if you received only text.
+
+Check whether both tools ran and whether the word matches. If the app gets metadata but misses the word, check that your model accepts images. [Report a working or partial setup](https://github.com/selim163/reel-lens-mcp/issues/new?template=client_check.yml) or [report a bug](https://github.com/selim163/reel-lens-mcp/issues/new?template=bug_report.yml).
 
 - [Before you start](#before-you-start)
 - [Overview](#overview)

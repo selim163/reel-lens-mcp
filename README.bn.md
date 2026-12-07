@@ -55,7 +55,7 @@ Claude Desktop (এর জন্যও uv লাগবে): [এক্সটে�
 
 কম্পিউটারে রাখা ভিডিও ফাইলও ব্যবহার করা যায় (mp4, mov, m4v, mkv, webm, avi, 3gp)।
 
-**AI অ্যাপ:** Claude Code ও Claude Desktop-এ (Windows 11) পরীক্ষিত। স্থানীয় MCP সার্ভার চালু করতে পারে এমন যেকোনো অ্যাপ reel-lens ব্যবহার করতে পারে। [সেটআপ নির্দেশিকায়](docs/clients.md) (ইংরেজিতে) এমন প্রায় ২০টি অ্যাপের কথা আছে, যেমন ChatGPT ডেস্কটপ অ্যাপ (Codex), Cursor, VS Code-এ GitHub Copilot, Gemini CLI, Windsurf, Zed ও LM Studio। এগুলো আমরা নির্মাতাদের অফিসিয়াল ডকুমেন্টেশন অনুযায়ী সেট আপ করেছি, নিজেরা এখনো পরীক্ষা করিনি।
+**AI অ্যাপ:** Claude Code ও Claude Desktop-এ (Windows 11) পরীক্ষিত। স্থানীয় MCP সার্ভার চালু করতে পারে এমন যেকোনো অ্যাপ reel-lens ব্যবহার করতে পারে। [সেটআপ নির্দেশিকায়](docs/clients.md) (ইংরেজিতে) এমন প্রায় ২০টি অ্যাপের কথা আছে, যেমন ChatGPT ডেস্কটপ অ্যাপ (Codex), Cursor, VS Code-এ GitHub Copilot, Gemini CLI, Windsurf, Zed ও LM Studio। Windows-এ আগে থেকেই সংযুক্ত Codex ডেস্কটপ চ্যাটে `frames_at` দিয়ে স্থানীয় ভিডিওর 0:02 সময়ের ফ্রেমের একটি অংশ দেখে ত্রুটির বার্তাটি পড়তে পেরেছি। বাকি নির্দেশনা নির্মাতাদের ডকুমেন্টেশন থেকে নেওয়া এবং এখনো পরীক্ষা করা হয়নি।
 
 <a name="quick-start"></a>
 

@@ -55,7 +55,7 @@ Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163
 
 本地视频文件同样可用（mp4、mov、m4v、mkv、webm、avi、3gp）。
 
-**AI 应用：** 已在 Claude Code 和 Claude Desktop（Windows 11）上测试。任何能启动本地 MCP 服务器的应用都可以使用 reel-lens。[配置指南](docs/clients.md)（英文）介绍了约 20 款应用，包括 ChatGPT 桌面应用（Codex）、Cursor、VS Code 中的 GitHub Copilot、Gemini CLI、Windsurf、Zed 和 LM Studio。这些应用是我们按照各厂商的官方文档配置的，尚未亲自测试。
+**AI 应用：** 已在 Claude Code 和 Claude Desktop（Windows 11）上测试。任何能启动本地 MCP 服务器的应用都可以使用 reel-lens。[配置指南](docs/clients.md)（英文）介绍了约 20 款应用，包括 ChatGPT 桌面应用（Codex）、Cursor、VS Code 中的 GitHub Copilot、Gemini CLI、Windsurf、Zed 和 LM Studio。在 Windows 版 Codex 桌面应用中，我们通过已连接的对话调用 `frames_at`，从返回的局部画面中读出了本地视频在 0:02 显示的错误信息。其他配置依据各厂商的官方文档整理，尚未实测。
 
 ## 快速开始
 

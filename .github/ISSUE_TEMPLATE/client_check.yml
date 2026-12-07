@@ -1,0 +1,37 @@
+name: Client compatibility
+description: Share a working or partially working MCP setup
+title: "[Client check] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Try the short local video check in the [client guide](https://github.com/selim163/reel-lens-mcp/blob/main/docs/clients.md).
+        This report is public. Leave out recordings, screenshots, logs, personal details, paths and credentials.
+  - type: input
+    id: client
+    attributes:
+      label: App, version and operating system
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup method and reel-lens version, if known
+      placeholder: Plugin, manual configuration or existing connection
+  - type: dropdown
+    id: result
+    attributes:
+      label: What did the app receive?
+      options:
+        - Both the full image and the correct crop
+        - Full image only
+        - Text only
+        - No result
+        - Other or uncertain
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What else did you try?
+      description: Mention the model, any setup changes and whether you separately tested links or speech.

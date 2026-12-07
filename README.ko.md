@@ -55,7 +55,7 @@ Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.
 
 로컬 동영상 파일도 사용할 수 있습니다(mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**AI 앱:** Claude Code와 Claude Desktop(Windows 11)에서 테스트했습니다. 로컬 MCP 서버를 실행할 수 있는 앱이라면 어디서든 reel-lens를 쓸 수 있습니다. [설정 가이드](docs/clients.md)(영어)는 ChatGPT 데스크톱 앱(Codex), Cursor, VS Code의 GitHub Copilot, Gemini CLI, Windsurf, Zed, LM Studio 등 약 20개 앱을 다룹니다. 이 앱들은 각 제조사의 공식 문서에 따라 설정했으며 아직 직접 테스트하지는 않았습니다.
+**AI 앱:** Claude Code와 Claude Desktop(Windows 11)에서 테스트했습니다. 로컬 MCP 서버를 실행할 수 있는 앱이라면 어디서든 reel-lens를 쓸 수 있습니다. [설정 가이드](docs/clients.md)(영어)는 ChatGPT 데스크톱 앱(Codex), Cursor, VS Code의 GitHub Copilot, Gemini CLI, Windsurf, Zed, LM Studio 등 약 20개 앱을 다룹니다. Windows용 Codex 데스크톱 앱에서 이미 연결된 채팅으로 로컬 동영상의 0:02 지점을 확인했습니다. `frames_at`으로 잘라 낸 화면에서 오류 메시지를 읽을 수 있었습니다. 나머지 설정은 각 개발사의 공식 문서를 참고했으며 아직 직접 테스트하지 않았습니다.
 
 ## 빠른 시작
 

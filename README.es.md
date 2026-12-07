@@ -55,7 +55,7 @@ Claude Desktop (también necesita uv): descarga la [extensión](https://github.c
 
 También funcionan los archivos de vídeo locales (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
-**Apps de IA:** probado en Claude Code y Claude Desktop (Windows 11). Cualquier app que pueda iniciar un servidor MCP local puede usar reel-lens. La [guía de configuración](docs/clients.md) (en inglés) cubre unas 20, entre ellas la app de escritorio de ChatGPT (Codex), Cursor, GitHub Copilot en VS Code, Gemini CLI, Windsurf, Zed y LM Studio. Las configuramos según la documentación oficial de cada fabricante y todavía no las hemos probado.
+**Apps de IA:** probado en Claude Code y Claude Desktop (Windows 11). Cualquier app que pueda iniciar un servidor MCP local puede usar reel-lens. La [guía de configuración](docs/clients.md) (en inglés) cubre unas 20, entre ellas la app de escritorio de ChatGPT (Codex), Cursor, GitHub Copilot en VS Code, Gemini CLI, Windsurf, Zed y LM Studio. En un chat de la aplicación de escritorio de Codex para Windows que ya estaba conectado, pudimos leer un mensaje de error en el instante 0:02 de un vídeo local gracias a un recorte de `frames_at`. Las demás configuraciones se basan en la documentación oficial y aún no las hemos probado.
 
 ## Inicio rápido
 
