@@ -43,7 +43,7 @@ With [uv](https://docs.astral.sh/uv/getting-started/installation/) on your compu
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (needs uv too): download the [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it ([details](#quick-start)).
+Claude Desktop (needs uv too): download the [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it ([details](#quick-start)). Not on Windows on ARM or Intel Macs: see [which computers work](docs/clients.md#which-computers-work).
 
 ChatGPT desktop app (needs uv too): run this command, then restart the app and add reel-lens with the plus button under Plugins → Personal:
 
@@ -77,7 +77,7 @@ Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLa
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop as an extension**: install uv first (see above, Claude Desktop starts reel-lens with it), then download [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it or drag it into the Claude Desktop window (or Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop shows reel-lens with its icon and asks before it installs; the settings from [Configuration](#configuration) become a form. Use either the extension or the config file below, not both, or every tool shows up twice.
+**Claude Desktop as an extension**: install uv first (see above, Claude Desktop starts reel-lens with it), then download [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it or drag it into the Claude Desktop window (or Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop shows reel-lens with its icon and asks before it installs; the settings from [Configuration](#configuration) become a form. Use either the extension or the config file below, not both, or every tool shows up twice. The extension doesn't work on Windows on ARM or on Intel Macs: it installs the newest speech recognition packages, which have no builds for these computers (found by resolving the packages, not tested on such a computer). Use the config file there, as described in [which computers work](docs/clients.md#which-computers-work).
 
 **Claude Desktop with the config file**: add this to `claude_desktop_config.json` (Settings → Developer → Edit Config) and restart Claude Desktop:
 
@@ -192,7 +192,7 @@ Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. 
 
 **A site suddenly stops working** Sites change often and yt-dlp follows quickly. With uvx, run `uvx --python=3.13 --refresh reel-lens-mcp` once to pick up the newest version.
 
-**Installation stops with `No solution found`** uv picked a Python that is too new (such as 3.15), and onnxruntime, which the transcripts need, has no packages for it yet. Start reel-lens with `uvx --python=3.13 reel-lens-mcp`, as in the commands above. Windows on ARM and Intel Macs with macOS 12 or older need a different Python: see the [setup guide](docs/clients.md#before-you-start).
+**Installation stops with `No solution found`** uv picked a Python that is too new (such as 3.15), and onnxruntime, which the transcripts need, has no packages for it yet. Start reel-lens with `uvx --python=3.13 reel-lens-mcp`, as in the commands above. Windows on ARM and Intel Macs with macOS 11 or 12 need a different Python: see the [setup guide](docs/clients.md#before-you-start).
 
 **yt-dlp warns about a missing JavaScript runtime (YouTube)** Install [Deno](https://deno.com) and restart your MCP client so it finds `deno`.
 

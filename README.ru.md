@@ -45,7 +45,7 @@ reel-lens — это локальный [MCP](https://modelcontextprotocol.io)-�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (тоже нужен uv): скачайте [расширение](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и дважды щёлкните по нему ([подробнее](#быстрый-старт)).
+Claude Desktop (тоже нужен uv): скачайте [расширение](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и дважды щёлкните по нему ([подробнее](#быстрый-старт)). Не работает на Windows на ARM и на Mac с процессором Intel: см. [какие компьютеры поддерживаются](docs/clients.md#which-computers-work).
 
 Настольное приложение ChatGPT (тоже нужен uv): выполните эту команду, перезапустите приложение и добавьте reel-lens кнопкой с плюсом в разделе Plugins → Personal:
 
@@ -79,7 +79,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop как расширение**: сначала установите uv (см. выше, Claude Desktop запускает reel-lens через него), затем скачайте [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и откройте его двойным щелчком или перетащите в окно Claude Desktop (или Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop покажет reel-lens с его значком и спросит перед установкой; параметры из раздела [Настройка](#настройка) станут формой. Используйте либо расширение, либо файл конфигурации ниже, но не оба сразу, иначе каждый инструмент появится дважды.
+**Claude Desktop как расширение**: сначала установите uv (см. выше, Claude Desktop запускает reel-lens через него), затем скачайте [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и откройте его двойным щелчком или перетащите в окно Claude Desktop (или Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop покажет reel-lens с его значком и спросит перед установкой; параметры из раздела [Настройка](#настройка) станут формой. Используйте либо расширение, либо файл конфигурации ниже, но не оба сразу, иначе каждый инструмент появится дважды. Расширение не работает на Windows на ARM и на Mac с процессором Intel: оно устанавливает новейшие пакеты распознавания речи, а для этих компьютеров у них нет готовых сборок (установлено разрешением зависимостей пакетов, на таком компьютере не проверялось). Используйте там файл конфигурации, как описано в разделе [какие компьютеры поддерживаются](docs/clients.md#which-computers-work).
 
 **Claude Desktop через файл конфигурации**: добавьте это в `claude_desktop_config.json` (Settings → Developer → Edit Config) и перезапустите Claude Desktop:
 
@@ -194,7 +194,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **Сайт внезапно перестал работать** Сайты часто меняются, а yt-dlp быстро успевает за ними. С uvx один раз выполните `uvx --python=3.13 --refresh reel-lens-mcp`, чтобы получить самую новую версию.
 
-**Установка останавливается с `No solution found`** uv выбрал слишком новый Python (например, 3.15), а для onnxruntime, который нужен для расшифровки, пакетов под него ещё нет. Запускайте reel-lens командой `uvx --python=3.13 reel-lens-mcp`, как в командах выше. Windows на ARM и Mac с процессором Intel на macOS 12 и более ранних версиях нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
+**Установка останавливается с `No solution found`** uv выбрал слишком новый Python (например, 3.15), а для onnxruntime, который нужен для расшифровки, пакетов под него ещё нет. Запускайте reel-lens командой `uvx --python=3.13 reel-lens-mcp`, как в командах выше. Windows на ARM и Mac с процессором Intel на macOS 11 или 12 нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
 
 **yt-dlp предупреждает, что нет среды выполнения JavaScript (YouTube)** Установите [Deno](https://deno.com) и перезапустите MCP-клиент, чтобы он нашёл `deno`.
 
