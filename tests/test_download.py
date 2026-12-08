@@ -581,6 +581,7 @@ def test_finished_recordings_of_streams_still_download(local_site, tmp_path, mon
         "file:///home/me/clip.mp4",
         "FILE:///home/me/clip.mp4",
         r'"C:\Users\me\Videos\clip.mp4"',
+        "'/home/me/clip.mp4'",
         r"Videos\clip.mp4",
     ],
 )
@@ -699,12 +700,16 @@ def test_cookie_file_without_header_is_refused_without_its_content(tmp_path, mon
     assert FILE_SECRET not in message + output.out + output.err
 
 
-def test_session_cookies_without_expiry_are_kept(cookie_site, tmp_path, capfd):
+def test_session_and_httponly_cookies_are_kept(cookie_site, tmp_path, capfd):
     site, seen = cookie_site
     cookies = tmp_path / "cookies.txt"
-    cookies.write_bytes(b"# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t\tsession\tsession-value\n")
+    cookies.write_bytes(
+        b"# Netscape HTTP Cookie File\n"
+        b"127.0.0.1\tFALSE\t/\tFALSE\t\tsession\tsession-value\n"
+        b"#HttpOnly_127.0.0.1\tFALSE\t/\tFALSE\t4102444800\thttponly\thttponly-value\n"
+    )
     dl.download(f"{site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
-    assert any("session=session-value" in header for header in seen)
+    assert any("session=session-value" in h and "httponly=httponly-value" in h for h in seen)
     assert "skipped" not in capfd.readouterr().err
 
 
