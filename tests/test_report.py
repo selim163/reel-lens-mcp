@@ -128,6 +128,15 @@ def test_compact_transcript_lines_are_shorter():
     assert lines[-1] == "[19:56–20:00] a sentence of about the usual length"
 
 
+def test_cut_transcript_keeps_the_end_of_its_last_shown_line():
+    segments = [Segment(float(i), float(i) + 1, "word " * 40) for i in range(2000)]
+    text = render(source="s", media=MediaInfo(5.0, True, True), frames=[], transcript=Transcript("en", None, "small", segments))
+    lines = text.splitlines()
+    cut = next(i for i, line in enumerate(lines) if "transcript cut after" in line)
+    assert lines[cut - 1].startswith("[4:48–4:49] word")
+    assert lines[cut - 2].startswith("[4:47] word")
+
+
 def test_very_long_transcript_is_cut():
     from reel_lens.report import TRANSCRIPT_LIMIT
 
