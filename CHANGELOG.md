@@ -1,0 +1,93 @@
+# Changelog
+
+All notable changes to reel-lens-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Numbers like #27 are pull requests on GitHub.
+
+When a version is released, its entries move from "Unreleased" into a section with that version and date. The GitHub release takes its notes from that section (`scripts/release_notes.py`), and `tests/test_release.py` checks that the current version has one.
+
+## [Unreleased]
+
+### Security
+
+- Raise the floor to `yt-dlp[default]>=2026.7.4`. Earlier releases have CVE-2026-50023 (a crafted file extension makes yt-dlp write shortcut files), which sits on the download path. #54
+- Reject links with a broken host, an invalid or zero port, an unclosed IPv6 bracket, whitespace or a line break before yt-dlp starts; the message doesn't repeat the link. Before, `http://local\nhost/clip` reached `localhost:80`. #48
+- Tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them. #38
+
+### Changed
+
+- Every start command asks uv for Python 3.13: `uvx --python=3.13 reel-lens-mcp` in the READMEs and `docs/clients.md`, the plugin written by `setup chatgpt`, `runtimeArguments` in the MCP Registry entry and `requires-python = "==3.13.*"` in the Claude Desktop extension. Without it uv took the newest Python it could find or download (3.15), which has no onnxruntime wheels, so fresh installs stopped with "No solution found". #47
+- Raise the other dependency floors to the oldest versions the tests pass with: `av>=14.1` (phone rotation needs `VideoFrame.rotation`), `imageio-ffmpeg>=0.6` and `pydantic>=2.12` as a direct dependency. #42, #54
+- Download errors tell a rate limit (HTTP 429, "too many requests") apart from a login wall; the README troubleshooting says to wait on a rate limit and to use cookies only when the site asks for a login. #34
+- Unreadable files and frames that fail to decode raise an error that says what to try (check that the file plays, re-export it as MP4). #36
+- `watch_video` checks `frames` and `language` before it downloads anything. #30
+- `watch_video` checks the download folder before it fetches anything and explains a missing, blocked or read-only folder; yt-dlp's own write errors get the same advice. #46
+- Frame labels use as many decimals as it takes to tell close frames apart, not only tenths. #37
+- Transcripts cached by earlier versions are made once more, because the cache key changed (#45, #52).
+
+### Fixed
+
+- The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27, #39
+- Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
+- `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
+- `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
+- A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
+- When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
+- Transcripts stay on the video clock when the audio starts late or has gaps. #52
+- A finished transcript is returned even if its cache file can't be written. #32
+- A file re-saved at the same size gets a new transcript instead of the cached one. #45
+
+### Documentation
+
+- README in 20 languages, and Arabic text in the right direction. #22
+- Every README leads with what you get, the one-command install and the apps reel-lens works with. #26
+- Six copy-ready prompts in `docs/examples.md` (#29) and the CSV demo in the Tools section (#28).
+- The ChatGPT desktop app setup in `docs/clients.md` and in every README (#25, #41); a verified Codex check and an issue form for reports from other MCP apps (#35).
+
+### Release
+
+- This changelog. GitHub releases take their notes from it instead of a list of pull request titles, and only the highest version becomes "Latest", so `releases/latest/download/reel-lens.mcpb` never points to a fix for an older version or a pre-release.
+- Release files get build provenance attestations (wheel, sdist, `reel-lens.mcpb` and the SBOM), and a CycloneDX SBOM (software bill of materials) of `uv.lock` is attached to the release. The SBOM lists the locked versions the release was tested with; `uvx`, pip and the Claude Desktop extension resolve current versions when they install. Check a file with `gh attestation verify <file> --repo selim163/reel-lens-mcp`.
+- More links and classifiers on the PyPI page (changelog, documentation, source, funding, Python versions, topics).
+
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- Claude Desktop extension `reel-lens.mcpb`, attached to the GitHub release. #19
+- `reel-lens-mcp setup chatgpt [--dry-run] [--remove]` sets up reel-lens as a plugin for the ChatGPT desktop app and Codex. #21
+- `docs/clients.md`: setup in about 20 MCP apps besides Claude. #20
+- README in Bengali, Indonesian and Urdu. #18
+
+### Changed
+
+- Python 3.11 or newer; `uv.lock` holds the patched Pillow and filelock. #15
+- The dependency is `yt-dlp[default]`, which brings yt-dlp's YouTube challenge solver; Deno is optional. #16
+
+### Security
+
+- yt-dlp plugins are switched off, so no Python code from yt-dlp's config folders runs inside the server. #14
+- Supply chain checks in CI: ruff T20 (nothing printed to stdout), zizmor, pip-audit, Dependabot with a 7-day cooldown. #17
+
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- Still frames are picked by scene (`scenes=true` by default), with near-identical frames left out. #9
+
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- `crop` for `frames_at` and the `bug_report` prompt, which turns a screen recording into a bug report. #7
+- Install from PyPI with `uvx reel-lens-mcp`. #10
+
+## [0.1.0] - 2026-12-04
+
+### Added
+
+- First release: `watch_video`, `watch_file` and `frames_at`, published to PyPI and the official MCP Registry. #5
+
+[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/selim163/reel-lens-mcp/releases/tag/v0.1.0

@@ -1,4 +1,5 @@
-"""Release metadata stays consistent: version, PyPI name, MCP Registry entry and PyPI page."""
+"""Release metadata stays consistent: version, PyPI name, MCP Registry entry, PyPI page, changelog
+and the release workflow."""
 
 from __future__ import annotations
 
@@ -7,12 +8,19 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
+
 import reel_lens
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
 PYPROJECT = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+RELEASE = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+CI = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+REPO = "https://github.com/selim163/reel-lens-mcp"
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
@@ -102,3 +110,113 @@ def test_pypi_readme_keeps_absolute_links():
         "[b](https://github.com/selim163/reel-lens-mcp/blob/abc123/CONTRIBUTING.md#ai) "
         "![c](https://raw.githubusercontent.com/selim163/reel-lens-mcp/abc123/docs/pic.png)"
     )
+
+
+def test_changelog_has_a_dated_section_for_this_version():
+    """Raising the version without moving the Unreleased entries under it fails here."""
+    headings = re.findall(r"^## \[([^\]]+)\](.*)$", CHANGELOG, re.M)
+    names = [name for name, _ in headings]
+    versions = [name for name in names if name != "Unreleased"]
+    assert names[: names.index(versions[0])] in ([], ["Unreleased"])
+    for name, rest in headings:
+        if name != "Unreleased":
+            assert re.fullmatch(r" - \d{4}-\d{2}-\d{2}", rest), f"## [{name}] needs ' - YYYY-MM-DD'"
+    release_notes = load_script("release_notes")
+    keys = [release_notes.parse_tag(f"v{v}")[0] for v in versions]
+    assert keys == sorted(keys, reverse=True) and len(set(keys)) == len(keys), "newest version first"
+    assert project_field("version") in versions
+    assert release_notes.section(CHANGELOG, project_field("version")).strip()
+    for name in names:  # every heading links to its changes
+        assert re.search(rf"^\[{re.escape(name)}\]: {re.escape(REPO)}/(compare|releases/tag)/\S+$", CHANGELOG, re.M)
+
+
+def test_release_notes_come_from_the_changelog(tmp_path):
+    release_notes = load_script("release_notes")
+    changelog = tmp_path / "CHANGELOG.md"
+    changelog.write_text(
+        "# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2027-01-02\n\n### Fixed\n\n- A thing. #7\n\n"
+        "## [1.1.0] - 2027-01-01\n\n- Older.\n\n## [1.0.0] - 2026-12-31\n\n"
+        f"[Unreleased]: {REPO}/compare/v1.2.0...HEAD\n[1.2.0]: {REPO}/compare/v1.1.0...v1.2.0\n"
+        f"[1.1.0]: {REPO}/releases/tag/v1.1.0\n",
+        encoding="utf-8",
+    )
+    tags = tmp_path / "tags.txt"
+    tags.write_text("v1.1.0\nv0.9.0\n", encoding="utf-8")
+    notes = tmp_path / "out" / "notes.md"
+    args = ["--notes", str(notes), "--changelog", str(changelog), "--existing", str(tags)]
+    assert release_notes.main(["v1.2.0", *args]) == 0
+    assert notes.read_text(encoding="utf-8") == (
+        f"### Fixed\n\n- A thing. #7\n\nFull changelog: {REPO}/compare/v1.1.0...v1.2.0\n"
+    )
+    assert release_notes.main(["v1.1.0", *args]) == 0
+    assert notes.read_text(encoding="utf-8") == f"- Older.\n\nFull changelog: {REPO}/releases/tag/v1.1.0\n"
+    # No section, an empty one, no "v", not three numbers: no notes, so no release.
+    for tag in ("v1.3.0", "v1.0.0", "1.2.0", "v1.2"):
+        with pytest.raises(SystemExit, match="release_notes: "):
+            release_notes.main([tag, *args])
+
+
+def test_release_notes_print_the_latest_choice(tmp_path, capsys):
+    release_notes = load_script("release_notes")
+    notes = tmp_path / "notes.md"
+    assert release_notes.main([f"v{project_field('version')}", "--notes", str(notes)]) == 0
+    assert capsys.readouterr().out == "prerelease=false\nlatest=true\n"
+    assert notes.read_text(encoding="utf-8").strip()
+
+
+@pytest.mark.parametrize(
+    ("tag", "existing", "latest", "prerelease"),
+    [
+        ("v0.5.0", ["v0.4.0", "v0.3.0", "v0.2.0", "v0.1.0"], True, False),
+        ("v0.5.0", [], True, False),
+        ("v0.10.0", ["v0.9.0"], True, False),  # numbers, not text: 10 > 9
+        ("v0.4.1", ["v0.5.0", "v0.4.0"], False, False),  # a fix for an older version
+        ("v0.5.0", ["v0.5.0", "v0.4.0"], True, False),  # a re-run sees its own release
+        ("v0.5.0rc1", ["v0.4.0"], False, True),
+        ("v0.5.0", ["v0.5.0rc1", "v0.4.0"], True, False),
+        ("v0.5.0", ["v0.6.0b1", "v0.4.0"], True, False),  # pre-releases never hold Latest
+        ("v0.5.0", ["nightly", "v0.4.0"], True, False),  # other tag names are ignored
+    ],
+)
+def test_only_the_highest_final_version_becomes_latest(tag, existing, latest, prerelease):
+    release_notes = load_script("release_notes")
+    assert release_notes.is_latest(tag, existing) is latest
+    assert release_notes.parse_tag(tag)[1] is prerelease
+
+
+def test_release_workflow_prepares_everything_before_it_publishes():
+    assert RELEASE[True] == {"push": {"tags": ["v*"]}}  # PyYAML reads the key `on` as True
+    jobs = RELEASE["jobs"]
+    assert jobs["prepare"]["needs"] == "ci" and jobs["pypi"]["needs"] == "prepare"
+    assert jobs["mcp-registry"]["needs"] == "pypi"
+    assert set(jobs["github-release"]["needs"]) == {"prepare", "pypi"}
+    assert jobs["prepare"]["permissions"] == {"contents": "read", "id-token": "write", "attestations": "write"}
+    steps = jobs["prepare"]["steps"]
+    run = "\n".join(step.get("run", "") for step in steps)
+    assert "scripts/release_notes.py" in run and "cyclonedx" in run
+    (attest,) = [step for step in steps if step.get("uses", "").startswith("actions/attest@")]
+    assert set(attest["with"]["subject-path"].split()) == {"dist/*", "mcpb/reel-lens.mcpb", "release/*.cdx.json"}
+    (create,) = [step for step in jobs["github-release"]["steps"] if "gh release create" in step.get("run", "")]
+    assert "--notes-file release/notes.md" in create["run"] and "--generate-notes" not in create["run"]
+    assert '--latest="$LATEST"' in create["run"] and "mcpb/reel-lens.mcpb" in create["run"]
+    assert create["env"]["LATEST"] == "${{ needs.prepare.outputs.latest }}"
+
+
+def test_pypi_page_links():
+    import tomllib
+
+    urls = tomllib.loads(PYPROJECT)["project"]["urls"]
+    assert set(urls) == {"Homepage", "Documentation", "Changelog", "Source", "Issues", "Funding"}
+    assert urls["Changelog"] == f"{REPO}/blob/main/CHANGELOG.md"
+    funding = yaml.safe_load((ROOT / ".github" / "FUNDING.yml").read_text(encoding="utf-8"))
+    assert urls["Funding"] == f"https://github.com/sponsors/{funding['github']}"
+    assert all(url.startswith(REPO) for name, url in urls.items() if name != "Funding")
+
+
+def test_python_classifiers_name_only_versions_ci_tests():
+    import tomllib
+
+    classifiers = tomllib.loads(PYPROJECT)["project"]["classifiers"]
+    named = {c.rsplit(" :: ", 1)[1] for c in classifiers if re.fullmatch(r"Programming Language :: Python :: 3\.\d+", c)}
+    tested = set(CI["jobs"]["test"]["strategy"]["matrix"]["python"])
+    assert named and named <= tested
