@@ -1,13 +1,16 @@
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_hypothesis_examples_stay_out_of_the_sdist():
-    """Git honors the .gitignore that Hypothesis writes inside .hypothesis/.
+    """Hypothesis writes a .gitignore of its own into .hypothesis/, which git honours but hatchling
+    does not: it reads only the top-level .gitignore, so a local `uv build --sdist` after the tests
+    packed the cache until that file named the folder.
 
-    Hatchling reads only the top-level .gitignore, so a local sdist needs the rule there.
+    The top-level .gitignore must name `.hypothesis` and hold no negation at all. Hypothesis keeps
+    files in several folders (examples/, constants/, patches/, tmp/, ...), so a negation that looks
+    unrelated, such as `!constants/` or `!*.gz`, can put cache files back into the sdist.
     """
     lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     rules = [line.rstrip() for line in lines]
@@ -15,13 +18,8 @@ def test_hypothesis_examples_stay_out_of_the_sdist():
         "list .hypothesis/ in the top-level .gitignore"
     )
 
-    for rule in rules:
-        if rule.startswith("!"):
-            pattern = rule[1:].removesuffix("/")
-            # A basename or leading **/ can also match names inside the cache.
-            anywhere = "/" not in pattern or pattern.removeprefix("/").startswith("**/")
-            names = (".hypothesis", "examples", ".gitignore") if anywhere else (".hypothesis",)
-            first = pattern.removeprefix("/").removeprefix("**/").split("/", 1)[0]
-            assert not any(fnmatchcase(name, first) for name in names), (
-                f"{rule} can include Hypothesis cache files in the sdist"
-            )
+    negations = [rule for rule in rules if rule.startswith("!")]
+    assert not negations, (
+        f"{negations}: hatchling checks every file against .gitignore, so a negation can bring "
+        "Hypothesis cache files back into the sdist; check with uv build --sdist and update this test"
+    )
