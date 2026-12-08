@@ -405,6 +405,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - After the security review: `UV_PROJECT` is no longer passed on to uv. It wins over `--directory`, so with it set the check rewrote the lock of the project it names (measured in the review) and reported "up to date", and the swap synced that project; now both work on the extension's folder only (`test_a_project_named_elsewhere_is_never_locked_or_synced`, red before). The tests for times without a zone run in Tokyo time on POSIX, so reading such a time as local time fails in UTC too. 1041 passed, 4 skipped with Python 3.13 (with `UV_PROJECT_ENVIRONMENT` set) and 3.11.
 - Not tested: Windows and macOS outside CI, Claude Desktop itself, a real environment shared with other work.
 
+### 2026-12-08, security review of the updater follow-ups
+
+- Round 1 on 13460b6: PASS with notes. With `UV_PROJECT_ENVIRONMENT` set in the shell the full suite passes, and `main`'s settings test fails. Dropping the variable makes the start-and-swap tests fail, so passing it on is right; `--inexact` applies only when it is set, and the check keeps its own environment in its copy (each checked by a deliberate weakening). The change logs nothing new. Of the 35 variables `uv lock`, `uv sync` and `uv run` read, `UV_PROJECT` pointed them at another project in spite of `--directory`: with it set, a real check rewrote that project's `uv.lock` and reported "up to date" (already so on `main`).
+- Round 2 on a1c0c9a: PASS. `UV_PROJECT` is no longer passed on; the same check leaves the other project's lock byte for byte as it was, and the new test fails when the variable is passed on again. The tests of times without a zone now run in Tokyo time, so reading them as local time fails in UTC too. 12 of 12 deliberate weakenings caught; full suite 1,041 passed, 4 skipped with both variables set; CI green on Linux and Windows with 3.11 to 3.14 (macOS still queued at the time).
+- Notes: in a shared environment the swap, like `uv run`, never removes packages, also not those a failed update added. Settings such as `UV_PRERELEASE` pass on as for the extension's own `uv run`, so "stable releases only" holds for uv's defaults.
+- Not tested: Windows and macOS outside CI, Claude Desktop itself, an environment really shared with other work.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
