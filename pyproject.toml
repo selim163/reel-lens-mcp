@@ -28,7 +28,9 @@ classifiers = [
 dependencies = [
     "mcp>=2.3,<3",
     # default: yt-dlp-ejs (YouTube challenge solver) at the version this yt-dlp expects.
-    # 2026.7.4 is the first release without a known advisory (CVE-2026-50023: shortcut files from crafted extensions).
+    # 2026.7.4 is the first release without a known advisory: 2026.6.9 fixed CVE-2026-50023 (shortcut files
+    # from crafted extensions), 2026.7.4 fixed CVE-2026-55404 (--write-link, --write-url-link and
+    # --write-desktop-link, unused here).
     "yt-dlp[default]>=2026.7.4",
     "faster-whisper>=1.1,<2",
     "av>=14.1",  # VideoFrame.rotation for phone recordings
