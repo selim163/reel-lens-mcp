@@ -208,7 +208,7 @@ Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=fire
 
 **Transkrip tidak masuk akal.** Saat hanya ada musik tanpa ucapan, Whisper terkadang mengarang kata-kata. reel-lens menandai baris tersebut dengan `(unsure)` dan meminta Claude mengacu pada gambar dan deskripsi postingan.
 
-**Sebagian ucapan hilang.** Whisper mendengar satu bahasa per video dan bisa melewatkan bahasa kedua atau dialek. reel-lens menemukan ucapan tanpa teks, mentranskripsikannya lagi dalam bahasa yang terdengar di sana, dan menandai baris itu, misalnya dengan `(de?)`: hasilnya perkiraan, dan dialek keluar sebagai bahasa baku. Ucapan yang tetap tanpa teks disebutkan, agar Claude mengatakan bagian itu hilang alih-alih menebak. Video yang lebih panjang dari 10 menit tidak diperiksa: di CPU, transkripnya saja sudah memakan sekitar 2 menit atau lebih, dan pemeriksaan akan membuatnya lebih lama lagi.
+**Sebagian ucapan hilang.** Whisper mendengar satu bahasa per video dan bisa melewatkan bahasa kedua atau dialek. reel-lens menemukan ucapan tanpa teks, mentranskripsikannya lagi dalam bahasa yang terdengar di sana, dan menandai baris itu, misalnya dengan `(de?)`: hasilnya perkiraan, dan dialek keluar sebagai bahasa baku. Ucapan yang tetap tanpa teks disebutkan, agar Claude mengatakan bagian itu hilang alih-alih menebak. Video yang lebih panjang dari 10 menit tidak diperiksa, karena di CPU transkripnya saja sudah memakan sekitar 2 menit. Di CPU 4 inti, pemeriksaan sudah kehabisan waktu mulai sekitar 8 menit; laporan lalu menyebutkan berapa tempat yang tidak diperiksa.
 
 ## Cara kerja
 

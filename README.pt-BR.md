@@ -202,7 +202,7 @@ Faça login no site pelo Firefox e defina `REEL_LENS_COOKIES_FROM_BROWSER=firefo
 
 **A transcrição não faz sentido** Com música sem fala, o Whisper às vezes inventa palavras. O reel-lens marca essas linhas como `(unsure)` e diz ao Claude para confiar nos quadros e na legenda.
 
-**Parte da fala está faltando** O Whisper ouve um idioma por vídeo e pode deixar de fora um segundo idioma ou um dialeto. O reel-lens encontra fala sem texto, transcreve de novo no idioma que ouve ali e marca essas linhas, por exemplo com `(de?)`: são aproximadas, e um dialeto sai como língua padrão. A fala que continua sem texto é indicada, para que o Claude diga que ela falta em vez de adivinhar. Vídeos com mais de 10 minutos não são verificados: em uma CPU só a transcrição já leva cerca de 2 minutos ou mais, e a verificação a deixaria ainda mais longa.
+**Parte da fala está faltando** O Whisper ouve um idioma por vídeo e pode deixar de fora um segundo idioma ou um dialeto. O reel-lens encontra fala sem texto, transcreve de novo no idioma que ouve ali e marca essas linhas, por exemplo com `(de?)`: são aproximadas, e um dialeto sai como língua padrão. A fala que continua sem texto é indicada, para que o Claude diga que ela falta em vez de adivinhar. Vídeos com mais de 10 minutos não são verificados, porque em uma CPU só a transcrição já leva cerca de 2 minutos. Em uma CPU de 4 núcleos, a verificação já fica sem tempo a partir de uns 8 minutos; o relatório então diz quantos trechos não foram verificados.
 
 ## Como funciona
 

@@ -208,7 +208,7 @@ Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in
 
 **Het transcript slaat nergens op.** Bij muziek zonder spraak verzint Whisper soms woorden. reel-lens markeert zulke regels met `(unsure)` en vraagt Claude af te gaan op de beelden en het bijschrift.
 
-**Een deel van wat er gezegd wordt ontbreekt.** Whisper hoort één taal per video en kan een tweede taal of een dialect overslaan. reel-lens vindt spraak zonder tekst, schrijft die opnieuw uit in de taal die het daar hoort en markeert die regels, bijvoorbeeld met `(de?)`: ze zijn bij benadering, en een dialect komt eruit als standaardtaal. Spraak die daarna nog geen tekst heeft, wordt genoemd, zodat Claude zegt dat die ontbreekt in plaats van te gokken. Video's langer dan 10 minuten worden niet gecontroleerd: op een CPU duurt alleen het transcript al ongeveer 2 minuten of langer, en de controle zou het nog langer maken.
+**Een deel van wat er gezegd wordt ontbreekt.** Whisper hoort één taal per video en kan een tweede taal of een dialect overslaan. reel-lens vindt spraak zonder tekst, schrijft die opnieuw uit in de taal die het daar hoort en markeert die regels, bijvoorbeeld met `(de?)`: ze zijn bij benadering, en een dialect komt eruit als standaardtaal. Spraak die daarna nog geen tekst heeft, wordt genoemd, zodat Claude zegt dat die ontbreekt in plaats van te gokken. Video's langer dan 10 minuten worden niet gecontroleerd, omdat alleen het transcript op een CPU al ongeveer 2 minuten duurt. Op een CPU met 4 kernen komt de controle vanaf ongeveer 8 minuten al tijd tekort; het verslag zegt dan hoeveel plekken niet zijn gecontroleerd.
 
 ## Hoe werkt het?
 

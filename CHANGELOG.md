@@ -12,6 +12,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Reject links with a broken host, an invalid or zero port, an unclosed IPv6 bracket, whitespace or a line break before yt-dlp starts; the message doesn't repeat the link. Before, `http://local\nhost/clip` reached `localhost:80`. #48
 - Tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them. #38
 
+### Added
+
+- Speech the transcript left out, such as a second language or a dialect, is found and transcribed again for audio up to 10 minutes. Those lines are marked like `(de?)` as approximate; speech that still has no text is named, and places there was no time to check are counted, so the model says something is missing instead of guessing. #63
+
 ### Changed
 
 - Every start command asks uv for Python 3.13: `uvx --python=3.13 reel-lens-mcp` in the READMEs and `docs/clients.md`, the plugin written by `setup chatgpt`, `runtimeArguments` in the MCP Registry entry and `requires-python = "==3.13.*"` in the Claude Desktop extension. Without it uv took the newest Python it could find or download (3.15), which has no onnxruntime wheels, so fresh installs stopped with "No solution found". #47
