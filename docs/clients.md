@@ -218,7 +218,9 @@ Sources: [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/a
 
 ## Cursor
 
-Add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\.cursor\mcp.json`), or to `.cursor/mcp.json` in one project:
+**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D) opens Cursor's install prompt with the same entry as the file below. Check the command and confirm. If Cursor doesn't open, the page shows the entry to add by hand.
+
+**Or edit the file:** add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\.cursor\mcp.json`), or to `.cursor/mcp.json` in one project:
 
 ```json
 {
@@ -234,7 +236,7 @@ Add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\
 
 Save the file and restart Cursor. You can switch the server on and off under Customize.
 
-Sources: [Model Context Protocol (MCP)](https://cursor.com/docs/mcp), [MCP integrations](https://cursor.com/help/customization/mcp)
+Sources: [Model Context Protocol (MCP)](https://cursor.com/docs/mcp), [MCP integrations](https://cursor.com/help/customization/mcp), [MCP install links](https://cursor.com/docs/mcp/install-links) (8 December 2026)
 
 ## GitHub Copilot in VS Code and Copilot CLI
 
@@ -278,7 +280,9 @@ Older VS Code setups (the Local harness, which VS Code removes in February 2027)
 }
 ```
 
-Sources: [Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [MCP configuration reference](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration), [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), [Copilot CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
+**Why there is no install button for VS Code.** VS Code's install links (`vscode:mcp/install?…`) write to that older `mcp.json` and drop any `timeout`, and when VS Code hands a server from that file to a Copilot session, it doesn't pass a `timeout` on either. Copilot would then stop reel-lens's longer calls early, so use one of the ways above. Checked in VS Code's source on 8 December 2026: `sanitizeMcpServerConfiguration` in `src/vs/workbench/contrib/mcp/browser/mcpWorkbenchService.ts` and `toCopilotMcpServerConfiguration` in `src/vs/platform/mcp/common/mcpCopilotConfiguration.ts` ([commit 1804324](https://github.com/microsoft/vscode/tree/18043245b7a94260ed9d185a2b0c2cb515804fd3)); see also [microsoft/vscode#343135](https://github.com/microsoft/vscode/issues/343135).
+
+Sources: [Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [MCP configuration reference](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration), [Integrate MCP servers with Copilot](https://code.visualstudio.com/api/extension-guides/ai/mcp), [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), [Copilot CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
 
 ## Visual Studio
 

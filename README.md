@@ -51,7 +51,13 @@ ChatGPT desktop app (needs uv too): run this command, then restart the app and a
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-After that, reel-lens works in Codex chats and in Work chats that run on your computer ([details](docs/clients.md#chatgpt-desktop-app-and-codex)). For Cursor, VS Code and other apps, follow the [setup guide](docs/clients.md).
+After that, reel-lens works in Codex chats and in Work chats that run on your computer ([details](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (needs uv too): click the button, then confirm the installation in Cursor ([details](docs/clients.md#cursor)).
+
+[![Install in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code gets no button here: its install link can't set the longer time limit per tool call that reel-lens needs in Copilot, so follow the [Copilot steps](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli). For other apps, follow the [setup guide](docs/clients.md).
 
 ## Works with
 
@@ -94,7 +100,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 If Claude Desktop can't find `uvx`, write its full path instead (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
 
-The same JSON works in Cursor, VS Code, Windsurf and other MCP clients. The first start takes a minute while uv installs everything. The first transcript downloads the Whisper model once (`small`: about 480 MB); if the connection stalls, the download resumes where it stopped.
+The same JSON works in Cursor, Windsurf and many other MCP clients. GitHub Copilot in VS Code needs another file and a longer time limit per tool call: see the [setup guide](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli). The first start takes a minute while uv installs everything. The first transcript downloads the Whisper model once (`small`: about 480 MB); if the connection stalls, the download resumes where it stopped.
 
 > reel-lens is a local (stdio) server: it works in desktop apps and CLIs on your computer, not in the Claude mobile app or on claude.ai in the browser.
 

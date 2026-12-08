@@ -53,7 +53,13 @@ Aplikasi desktop ChatGPT (juga butuh uv): jalankan perintah ini, mulai ulang apl
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Setelah itu, reel-lens bisa dipakai di obrolan Codex dan di obrolan Work yang berjalan di komputer Anda ([detail dalam bahasa Inggris](docs/clients.md#chatgpt-desktop-app-and-codex)). Untuk Cursor, VS Code, dan aplikasi lain, ikuti [panduan penyiapan](docs/clients.md) (dalam bahasa Inggris).
+Setelah itu, reel-lens bisa dipakai di obrolan Codex dan di obrolan Work yang berjalan di komputer Anda ([detail dalam bahasa Inggris](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (juga butuh uv): klik tombolnya, lalu konfirmasi pemasangan di Cursor ([detail dalam bahasa Inggris](docs/clients.md#cursor)).
+
+[![Pasang di Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code tidak mendapat tombol di sini: tautan pemasangan VS Code tidak bisa mengatur batas waktu per panggilan alat yang lebih panjang, yang dibutuhkan reel-lens di Copilot. Karena itu, ikuti [langkah untuk Copilot](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (dalam bahasa Inggris). Untuk aplikasi lain, ikuti [panduan penyiapan](docs/clients.md) (dalam bahasa Inggris).
 
 ## Bisa dipakai dengan
 
@@ -98,7 +104,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Jika Claude Desktop tidak menemukan `uvx`, gunakan jalur lengkapnya (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
 
-JSON yang sama bisa digunakan di Cursor, VS Code, Windsurf, dan klien MCP lainnya. Saat pertama kali dijalankan, uv memerlukan waktu sekitar satu menit untuk memasang semua komponen. Saat membuat transkrip pertama, reel-lens mengunduh model Whisper satu kali (`small` sekitar 480 MB). Jika koneksi terputus, unduhan dilanjutkan dari titik terakhir.
+JSON yang sama bisa digunakan di Cursor, Windsurf, dan banyak klien MCP lainnya. GitHub Copilot di VS Code memerlukan file lain dan batas waktu per panggilan alat yang lebih panjang: lihat [panduan penyiapan](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (dalam bahasa Inggris). Saat pertama kali dijalankan, uv memerlukan waktu sekitar satu menit untuk memasang semua komponen. Saat membuat transkrip pertama, reel-lens mengunduh model Whisper satu kali (`small` sekitar 480 MB). Jika koneksi terputus, unduhan dilanjutkan dari titik terakhir.
 
 > reel-lens adalah server lokal (stdio). Anda bisa menggunakannya di aplikasi desktop dan antarmuka baris perintah di komputer Anda. Aplikasi seluler Claude dan claude.ai di peramban tidak mendukungnya.
 
