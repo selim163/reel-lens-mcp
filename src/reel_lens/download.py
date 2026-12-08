@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import math
 import os
 import re
 import shutil
@@ -49,9 +51,7 @@ def validate_url(url: str) -> str:
     except ValueError as exc:
         raise DownloadError(hint) from exc
     if parsed.scheme not in ("http", "https"):
-        raise DownloadError(
-            "Only http(s) links are supported, for example https://www.instagram.com/reel/<id>/"
-        )
+        raise DownloadError(not_a_link_message(url))
     # urlparse silently removes embedded tabs and line breaks, even inside the host.
     if (
         not parsed.hostname
@@ -61,6 +61,29 @@ def validate_url(url: str) -> str:
     ):
         raise DownloadError(hint)
     return url
+
+
+# A drive letter, a UNC share, an absolute, home or relative path, or a file:// link.
+LOCAL_PATH = re.compile(r"^(?:[a-zA-Z]:[\\/]|[\\/~]|\.{1,2}[\\/]|file:)", re.IGNORECASE)
+# "www.example.com/reel/abc/", "example.com?v=1" or "localhost:8080/v": a host with a dot or a port,
+# then a path, a query or nothing.
+BARE_HOST = re.compile(r"^(?:[\w-]+(?:\.[\w-]+)+(?::\d+)?|[\w-]+:\d+)(?:[/?#]|$)")
+
+
+def not_a_link_message(text: str) -> str:
+    """Explain a rejected link without repeating it (it may hold anything, see validate_url)."""
+    message = "Only http(s) links are supported, for example https://www.instagram.com/reel/<id>/."
+    candidate = text.strip("\"'")  # "Copy as path" on Windows adds quotes
+    if LOCAL_PATH.match(candidate) or "\\" in candidate:
+        return f"{message} This looks like a file on this computer: call watch_file with its path instead."
+    if "://" in candidate:
+        return message
+    if BARE_HOST.match(candidate):
+        return (
+            f"{message} If this is a web link, add https:// in front of it and try again. "
+            "If it is a file on this computer, call watch_file with its path."
+        )
+    return f"{message} For a file on this computer, call watch_file with its path."
 
 
 def find_ffmpeg() -> str | None:
@@ -114,8 +137,83 @@ def build_options(settings: Settings, target_dir: Path) -> dict[str, Any]:
     if settings.cookies_from_browser:
         opts["cookiesfrombrowser"] = (settings.cookies_from_browser,)
     if settings.cookies_file:
-        opts["cookiefile"] = str(settings.cookies_file)
+        opts["cookiefile"] = read_cookie_file(settings.cookies_file)
     return opts
+
+
+# What http.cookiejar expects on the first line of a cookies.txt.
+NETSCAPE_HEADER = re.compile("#( Netscape)? HTTP Cookie File")
+HTTPONLY = "#HttpOnly_"
+
+
+def cookie_line_ok(line: str) -> bool:
+    """Whether yt-dlp and then http.cookiejar both load this cookies.txt line without complaint.
+
+    Both quote a line they reject, cookie value included: yt-dlp prints it to stderr (which MCP
+    hosts keep in their log files) and http.cookiejar puts it into the error that reaches the model.
+    The rules mirror yt-dlp's YoutubeDLCookieJar.load and http.cookiejar's MozillaCookieJar.
+    """
+    entry = line.removeprefix(HTTPONLY)
+    if entry.startswith("#") or not entry.strip():
+        # A comment or blank line for yt-dlp; http.cookiejar strips the prefix once more.
+        return not entry.startswith(HTTPONLY)
+    try:
+        entry.encode("latin-1")  # HTTP headers are Latin-1; anything else fails the request itself
+    except UnicodeEncodeError:
+        return False
+    fields = entry.split("\t")
+    if len(fields) != 7:
+        return False
+    domain, domain_flag, _path, _secure, expires = fields[:5]
+    # http.cookiejar turns the expiry into int(float(...)): over 308 digits that is infinite and fails.
+    if expires and not (re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", expires) and math.isfinite(float(expires))):
+        return False
+    if entry.removesuffix("\n").strip().startswith(("#", "$")):
+        return True  # http.cookiejar skips it
+    return (domain_flag == "TRUE") == domain.startswith(".")
+
+
+def usable_cookie_lines(text: str) -> tuple[str, list[int]]:
+    """The cookies.txt without the lines cookie_line_ok rejects, and the numbers of those lines."""
+    kept, skipped = [], []
+    for number, line in enumerate(io.StringIO(text), start=1):
+        if number == 1 or cookie_line_ok(line):
+            kept.append(line)
+        else:
+            skipped.append(number)
+    return "".join(kept), skipped
+
+
+def read_cookie_file(path: Path) -> io.StringIO:
+    """The user's cookies.txt as a copy in memory, which is all yt-dlp ever gets.
+
+    Given the path, yt-dlp writes its cookie jar back to that file after every download: it replaces
+    the user's file with its own version, creates the file when the path is wrong (so a typo goes
+    unnoticed), and with REEL_LENS_COOKIES_FROM_BROWSER also set it writes every cookie of the
+    browser profile, for all sites, in plain text into it. Given a text stream, yt-dlp reads from it
+    and writes back into it, so nothing reaches the disk.
+    """
+    where = f"The cookies file {path} (REEL_LENS_COOKIES_FILE)"
+    fix = "Export the cookies again in Netscape cookies.txt format, or fix or remove the setting."
+    try:
+        # yt-dlp opens cookie files as UTF-8 text too.
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise DownloadError(f"{where} does not exist. Check the path in the MCP server's settings.") from exc
+    except UnicodeDecodeError as exc:
+        raise DownloadError(f"{where} is not a text file. {fix}") from exc
+    except OSError as exc:
+        raise DownloadError(f"{where} cannot be read: {exc.strerror or exc}. {fix}") from exc
+    text = text.removeprefix("\ufeff")  # some Windows editors save UTF-8 with a byte order mark
+    if not NETSCAPE_HEADER.match(text):
+        kind = "a JSON file" if text.lstrip()[:1] in ("[", "{") else "not in Netscape cookies.txt format"
+        raise DownloadError(f"{where} is {kind}: its first line must be # Netscape HTTP Cookie File. {fix}")
+    # Skipped like yt-dlp does, but named by number only, never by content.
+    usable, skipped = usable_cookie_lines(text)
+    if skipped:
+        shown = ", ".join(map(str, skipped[:10])) + (" and more" if len(skipped) > 10 else "")
+        log(f"cookies file: skipped line {shown}, not in cookies.txt format")
+    return io.StringIO(usable)
 
 
 def first_entry(info: dict[str, Any]) -> dict[str, Any]:
@@ -145,25 +243,66 @@ FOLDER_HINT = (
 WRITE_FAILURES = ("unable to open for writing", "unable to write data", "unable to create directory")
 
 
-def explain_download_error(message: str) -> str:
+def explain_download_error(message: str, cookies_set: bool = False) -> str:
     text = message.removeprefix("ERROR: ").strip()
     lower = text.lower()
     hints = []
     if re.search(r"\b(?:http(?: error)?[ :]+429\b|429 too many|too many requests|rate[- ]limit)", lower):
         hints.append("The site may be limiting requests. Wait before trying again.")
     if any(word in lower for word in ("login", "log in", "cookies", "private")):
-        hints.append(
-            "If the site requires a login, set REEL_LENS_COOKIES_FROM_BROWSER=firefox "
-            "(you must be logged in there) or REEL_LENS_COOKIES_FILE to a cookies.txt export. "
-            "Alternatively save the video yourself and use watch_file."
-        )
+        if cookies_set:
+            hints.append(
+                "reel-lens already sends cookies (REEL_LENS_COOKIES_FROM_BROWSER or REEL_LENS_COOKIES_FILE). "
+                "If the site requires a login, log in there again in that browser or export a fresh "
+                "cookies.txt. Alternatively save the video yourself and use watch_file."
+            )
+        else:
+            hints.append(
+                "If the site requires a login, set REEL_LENS_COOKIES_FROM_BROWSER=firefox "
+                "(you must be logged in there) or REEL_LENS_COOKIES_FILE to a cookies.txt export. "
+                "Alternatively save the video yourself and use watch_file."
+            )
     if "unsupported url" in lower:
         hints.append("yt-dlp does not know this site. Save the video yourself and use watch_file.")
     if "ffmpeg" in lower:
-        hints.append("ffmpeg is missing or broken. Install it (winget install ffmpeg) or reinstall reel-lens.")
+        hints.append(
+            "ffmpeg is missing or broken. reel-lens brings its own copy through imageio-ffmpeg, so "
+            "reinstall reel-lens first; otherwise install ffmpeg (winget install ffmpeg, brew install ffmpeg "
+            "or your Linux package manager)."
+        )
     if any(phrase in lower for phrase in WRITE_FAILURES):
         hints.append(FOLDER_HINT)
     return " ".join([text, *hints])
+
+
+def duration_limit_message(duration: float, limit_s: int) -> str:
+    # Rounded up, so a video just over the limit never reads as exactly as long as the limit.
+    minutes, seconds = divmod(math.ceil(duration), 60)
+    length = f"{minutes} min {seconds} s" if seconds else f"{minutes} min"
+    limit = limit_s // 60
+    return (
+        f"The video is {length} long; the limit is {limit} minute{'' if limit == 1 else 's'} "
+        "(REEL_LENS_MAX_MINUTES)."
+    )
+
+
+LIVE_MESSAGES = {
+    "is_live": "This is a live stream, which has no end to download. Try again after the stream has ended "
+    "and its recording is online.",
+    "is_upcoming": "This live stream has not started yet. Try again after it has ended and its recording "
+    "is online.",
+    "post_live": "This live stream has just ended and the site is still processing its recording. "
+    "Try again later.",
+}
+
+
+def refuse_live(info: dict[str, Any]) -> None:
+    """Live streams have no length, so REEL_LENS_MAX_MINUTES cannot stop them and max_filesize does
+    not apply to the live downloaders: the download would run until the stream ends."""
+    # is_live wins over a contradicting live_status: a stream that might be live is never started.
+    status = "is_live" if info.get("is_live") else info.get("live_status")
+    if status in ("is_live", "is_upcoming") or (status == "post_live" and not info.get("duration")):
+        raise DownloadError(LIVE_MESSAGES[status])
 
 
 def meta_from_info(info: dict[str, Any], path: Path, source: str) -> VideoMeta:
@@ -246,12 +385,10 @@ def download(url: str, settings: Settings) -> VideoMeta:
     try:
         with yt_dlp.YoutubeDL(build_options(settings, target_dir)) as ydl:
             info = first_entry(ydl.extract_info(url, download=False))
+            refuse_live(info)
             duration = info.get("duration")
             if duration and duration > settings.max_duration_s:
-                raise DownloadError(
-                    f"The video is {duration / 60:.0f} minutes long; the limit is "
-                    f"{settings.max_duration_s // 60} minutes (REEL_LENS_MAX_MINUTES)."
-                )
+                raise DownloadError(duration_limit_message(duration, settings.max_duration_s))
             # A second server of the same app (Claude Desktop starts two), another app or a parallel
             # tool call may fetch this video right now. yt-dlp has no lock of its own: both would
             # write the same .part file and one would fail. After the wait, yt-dlp finds the
@@ -260,7 +397,8 @@ def download(url: str, settings: Settings) -> VideoMeta:
             with file_lock(target_dir / f"{name}.lock", VIDEO_LOCK_WAIT_S, "downloading this video"):
                 info = ydl.process_ie_result(info, download=True)
     except yt_dlp.utils.DownloadError as exc:
-        raise DownloadError(explain_download_error(str(exc))) from exc
+        cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
+        raise DownloadError(explain_download_error(str(exc), cookies_set)) from exc
     except LockTimeout as exc:
         raise DownloadError(f"{exc.args[0].capitalize()}. Try again in a minute.") from exc
 
