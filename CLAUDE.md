@@ -233,6 +233,16 @@ Fixed since (merged 2026-12-07, not yet released):
 - Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
 - Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
 
+### 2026-12-08, CI safety net (W1-c, #61)
+
+- `ci.yml` runs on pull requests, pushes to `main`, by hand and from `release.yml`; a new commit cancels the pull request's older run, pushes to `main` are never cancelled. Job `test`: Linux, Windows, macOS 26 (Apple silicon) and macOS 15 (Intel) with Python 3.11 to 3.14 (Intel Macs up to 3.13: onnxruntime has no Intel Mac wheels for 3.14), branch coverage against `fail_under = 93`, 3.11 in UTC and the others in Berlin time. uv 0.13.13 installs the newest versions, as users get them; a source build fails the job, except cryptography on Intel Macs. Job `lowest` installs the oldest versions `pyproject.toml` allows on Linux, Windows and macOS. `whisper` keeps the tiny model in the Actions cache. `extension` also runs on macOS 26 and starts the extension as a Mac app from the Dock would (`check_mcpb.py --like-macos-app`: launchd's PATH, uv only from Homebrew's folders, started in `/`, spaces and umlauts in the folder name).
+- `nightly.yml` (daily at 03:43 UTC and by hand) runs the tests with the newest versions and yt-dlp's newest upload on PyPI (usually a nightly build), in Tokyo time, on the four systems with Python 3.13 and 3.14, plus real transcription in job `whisper-newest`. It opens no issues.
+- Measured in CI (first run, 53 checks green): coverage 93.61 % on every system; the time zone step showed +0000 for UTC and +0100 for Berlin, also on Windows (`tzutil`); only the Intel Mac built a package (cryptography 51.0.1); `lowest` installed exactly the floors (numpy 1.24.0, Pillow 10.0.0, av 14.1.0, yt-dlp 2026.7.4, faster-whisper 1.1.0, mcp 2.3.0); the macOS extension check started `/opt/homebrew/bin/uv` in `/`; `whisper` saved the model to the cache. Locally on Linux: `ci_install.py --yt-dlp-nightly` installed 2026.12.7.232651.dev0 and the suite passed in Tokyo time.
+- `tests/test_ci.py` and `tests/test_check_mcpb.py` (35 tests) hold the workflows and scripts in place: required check names and that no other workflow reuses them, the matrix, triggers and cancelling, no swallowed failures, one uv pin, coverage, build rules, time zones, the floors, the cache and the Mac app start. After the first review round all 73 mutations tried on the workflows and scripts are caught (the review's own and the builder's).
+- The required checks are unchanged. Making the new ones required (macOS, Python 3.12 and 3.14, `lowest`, `extension` on macOS) waits for the maintainer's OK after green runs.
+- Not tested: the nightly run (it can only start once merged), a cache hit (the first run on `main` fills the cache), Windows and macOS outside CI, a real Mac app start (simulated on Linux and in CI).
+- Open: AGENTS.md and CONTRIBUTING.md still name only Linux and Windows with 3.11 and 3.13. `uv.lock` can't be installed on Intel Macs (onnxruntime 1.32.0 has no Intel Mac wheel), so the CI test jobs resolve afresh instead of using the lock, and `extension` skips Intel Macs.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
