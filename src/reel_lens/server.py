@@ -98,8 +98,14 @@ def _path_from(text: str) -> Path:
         text = text[1:-1]
     text = text.strip('"')
     parsed = urlparse(text)
-    if parsed.scheme.lower() == "file" and parsed.netloc in ("", "localhost"):
-        text = url2pathname(parsed.path)
+    if parsed.scheme == "file":  # urlparse lowers the scheme
+        host = "" if parsed.netloc.lower() == "localhost" else parsed.netloc
+        if len(host) == 2 and host[0].isalpha() and host[1] in ":|":
+            text = url2pathname(f"/{host}{parsed.path}")  # file://C:/... with one slash too few
+        elif host:
+            text = url2pathname(f"//{host}{parsed.path}")  # a network share, \\host\share on Windows
+        else:
+            text = url2pathname(parsed.path)
     return Path(text).expanduser()
 
 
@@ -444,12 +450,30 @@ def main() -> None:
         cleanup_videos(Settings.from_env())
     except (ValueError, OSError) as exc:
         log(f"cache cleanup skipped: {exc}")
-    if sys.stdin.isatty():
+    if _stdin_is_terminal():
         log(WAITING)
         # asyncio answers Ctrl+C by cancelling the server, which then waits for the thread that reads
         # stdin; at a terminal that read never returns, so the process would not end.
         signal.signal(signal.SIGINT, _quit)
     server.run("stdio")
+
+
+def _stdin_is_terminal() -> bool:
+    """True when a person started the server at a terminal, not an MCP client with a pipe."""
+    try:
+        if sys.stdin is None or not sys.stdin.isatty():
+            return False
+        if sys.platform != "win32":
+            return True
+        # Windows calls every character device a tty, the NUL that `< NUL` gives included;
+        # only a real console answers GetConsoleMode.
+        import ctypes
+        import msvcrt
+
+        handle = msvcrt.get_osfhandle(sys.stdin.fileno())
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_ulong())))
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 def _quit(signum: int, frame: object) -> None:

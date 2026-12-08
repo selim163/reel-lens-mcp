@@ -2,6 +2,7 @@ import base64
 import inspect
 import io
 import sys
+from pathlib import Path
 
 import anyio
 import pytest
@@ -528,20 +529,29 @@ def test_schema_limits_are_what_the_tools_accept(clip, cache_env):
 
 
 @pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
-@pytest.mark.parametrize("link", ["https://www.example.com/v/123", "www.example.com/v/123", "'http://example.com/a.mp4'"])
+@pytest.mark.parametrize(
+    "link", ["https://www.example.com/v/123", "www.example.com/v/123", "'http://example.com/a.mp4'", "HTTPS://EXAMPLE.COM/V"]
+)
 def test_link_given_as_file_points_to_watch_video(tool, link, cache_env):
     arguments = {"path": link, "seconds": [0]} if tool == "frames_at" else {"path": link}
     with pytest.raises(ToolError, match="That is a link, not a file on this computer: call watch_video"):
         call(tool, arguments)
 
 
-@pytest.mark.parametrize("form", ["uri", "single quotes", "double quotes"])
+@pytest.mark.parametrize("form", ["uri", "upper-case uri", "localhost uri", "single quotes", "double quotes"])
 def test_file_links_and_quoted_paths_are_opened(form, clip, cache_env, tmp_path):
     folder = tmp_path / "mein Ordner ü"
     folder.mkdir()
     target = folder / "clip 1.mp4"
     target.write_bytes(clip.read_bytes())
-    path = {"uri": target.as_uri(), "single quotes": f"'{target}'", "double quotes": f'"{target}"'}[form]
+    uri = target.as_uri()
+    path = {
+        "uri": uri,
+        "upper-case uri": "FILE" + uri[len("file") :],
+        "localhost uri": "file://localhost" + uri[len("file://") :],
+        "single quotes": f"'{target}'",
+        "double quotes": f'"{target}"',
+    }[form]
     result = call("frames_at", {"path": path, "seconds": [0]})
     assert not result.is_error and len(images(result)) == 1
     assert str(target.resolve()) in texts(result)[0]
@@ -556,6 +566,18 @@ def test_a_quoted_name_that_exists_is_taken_as_it_is(clip, cache_env, tmp_path, 
         call("frames_at", {"path": name, "seconds": [0]})
 
 
+def test_file_links_with_a_host_or_a_bare_drive():
+    """file://server/share is a network share; file://C:/... misses a slash but means drive C."""
+    share = srv._path_from("file://server/share/clip%201.mp4")
+    drive = srv._path_from("file://C:/Videos/clip.mp4")
+    if sys.platform == "win32":
+        assert share == Path(r"\\server\share\clip 1.mp4")
+        assert drive == Path(r"C:\Videos\clip.mp4")
+    else:
+        assert str(share) == "//server/share/clip 1.mp4"
+        assert str(drive) == "/C:/Videos/clip.mp4"
+
+
 @pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
 def test_empty_file_says_it_is_empty(tool, tmp_path, cache_env):
     empty = tmp_path / "recording.mp4"
@@ -565,9 +587,18 @@ def test_empty_file_says_it_is_empty(tool, tmp_path, cache_env):
         call(tool, arguments)
 
 
-def test_frames_at_header_counts_one_frame(clip, cache_env):
+def test_one_byte_file_is_not_called_empty(tmp_path, cache_env):
+    broken = tmp_path / "recording.mp4"
+    broken.write_bytes(b"\0")
+    with pytest.raises(ToolError, match="Could not read the video file"):
+        call("frames_at", {"path": str(broken), "seconds": [0]})
+
+
+def test_frames_at_header_counts_frames(clip, cache_env):
     header = texts(call("frames_at", {"path": str(clip), "seconds": [1]}))[0]
     assert header.startswith("1 frame from "), header
+    header = texts(call("frames_at", {"path": str(clip), "seconds": [0, 1]}))[0]
+    assert header.startswith("2 frames from "), header
 
 
 @pytest.mark.parametrize(
@@ -615,6 +646,7 @@ def test_server_started_by_a_client_stays_quiet(cache_env):
 @pytest.mark.skipif(sys.platform == "win32", reason="needs a pseudo-terminal")
 def test_terminal_start_explains_itself_and_ctrl_c_quits(cache_env):
     """Started by hand at a terminal, the server says what it is waiting for, and Ctrl+C ends it."""
+    import json
     import os
     import pty
     import selectors
@@ -639,9 +671,28 @@ def test_terminal_start_explains_itself_and_ctrl_c_quits(cache_env):
                     break
                 said += chunk
         assert b"waits for an MCP client on stdin" in said and b"Ctrl+C to quit" in said, said
+        # Only once the server has answered a request is its reader thread blocked on the terminal,
+        # which is the state in which asyncio's own Ctrl+C handling never returned.
+        hello = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+        }
+        os.write(leader, json.dumps(hello).encode() + b"\n")
+        replies = selectors.DefaultSelector()
+        replies.register(process.stdout, selectors.EVENT_READ)
+        answer = b""
+        while b"\n" not in answer and time.monotonic() < deadline:
+            if replies.select(timeout=0.5):
+                chunk = os.read(process.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                answer += chunk
+        assert json.loads(answer.splitlines()[0])["id"] == 1, answer
+        time.sleep(0.5)
         process.send_signal(signal.SIGINT)  # what Ctrl+C sends
         assert process.wait(timeout=10) == 130
-        assert process.stdout.read() == b""
     finally:
         if process.poll() is None:
             process.kill()
