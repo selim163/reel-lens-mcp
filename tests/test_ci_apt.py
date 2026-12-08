@@ -73,6 +73,9 @@ def test_comments_and_blank_lines_are_kept_and_are_no_mirror():
     listed = "# runner image\n\nhttp://a/\tpriority:1\n#http://x/\tpriority:0\nhttp://b/\tpriority:2\n"
     assert apt.strike_first(listed) == ("# runner image\n\n#http://x/\tpriority:0\nhttp://b/\tpriority:2\n", ["http://a/\tpriority:1"])
     assert apt.strike_first("# only a comment\nhttp://a/\tpriority:1\n")[1] == []
+    indented = "   \n  # http://x/\tpriority:0\nhttp://a/\tpriority:1\n \t\nhttp://b/\tpriority:2\n"
+    assert apt.mirrors(indented) == [(2, 1), (4, 2)]
+    assert apt.strike_first(indented) == ("   \n  # http://x/\tpriority:0\n \t\nhttp://b/\tpriority:2\n", ["http://a/\tpriority:1"])
 
 
 class FakeApt:
@@ -205,6 +208,76 @@ def test_its_children_are_stopped_too(tmp_path):
         pytest.fail("the child of the stopped command is still running")
 
 
+def wait_until_gone(pid: int) -> bool:
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.05)  # an orphan is reaped by init a moment later
+    os.kill(pid, 9)
+    return False
+
+
+@pytest.mark.skipif(os.name != "posix", reason="process groups")
+def test_a_child_that_outlives_the_command_is_killed(tmp_path):
+    """apt-get ends on SIGTERM; a download process that ignores it must not stay behind."""
+    pid_file = tmp_path / "child"
+    code = (
+        "import subprocess, sys, time, pathlib\n"
+        "child = subprocess.Popen([sys.executable, '-c', "
+        "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)'])\n"
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))\n"
+        "time.sleep(60)\n"
+    )
+    start = time.monotonic()
+    assert apt.run(python(code), 2) is False
+    assert time.monotonic() - start < apt.STOP_S  # apt-get itself ended on SIGTERM
+    assert wait_until_gone(int(pid_file.read_text())), "the child that ignored SIGTERM is still running"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="signals")
+def test_a_command_gets_time_to_stop_before_sigkill(tmp_path):
+    """A command gets SIGTERM and STOP_S seconds to end on its own; SIGKILL comes only after that."""
+    done = tmp_path / "cleaned up"
+    code = (
+        "import signal, sys, time, pathlib\n"
+        "def stop(*_):\n"
+        "    time.sleep(0.5)\n"
+        f"    pathlib.Path({str(done)!r}).write_text('yes')\n"
+        "    sys.exit(0)\n"
+        "signal.signal(signal.SIGTERM, stop)\n"
+        "time.sleep(60)\n"
+    )
+    assert apt.run(python(code), 1) is False
+    assert done.read_text() == "yes"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="process groups")
+def test_every_process_of_the_command_gets_sigterm_first(tmp_path, monkeypatch):
+    """SIGTERM goes to the whole group, so apt-get's download processes can end on their own too."""
+    monkeypatch.setattr(apt, "STOP_S", 2)
+    ready, done = tmp_path / "ready", tmp_path / "child got SIGTERM"
+    child = (
+        "import signal, sys, time, pathlib\n"
+        "def stop(*_):\n"
+        f"    pathlib.Path({str(done)!r}).write_text('yes')\n"
+        "    sys.exit(0)\n"
+        "signal.signal(signal.SIGTERM, stop)\n"
+        f"pathlib.Path({str(ready)!r}).write_text('yes')\n"
+        "time.sleep(60)\n"
+    )
+    code = (
+        "import signal, subprocess, sys, time, pathlib\n"
+        f"subprocess.Popen([sys.executable, '-c', {child!r}])\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"while not pathlib.Path({str(ready)!r}).exists(): time.sleep(0.01)\n"
+        "time.sleep(60)\n"
+    )
+    assert apt.run(python(code), 1) is False
+    assert done.read_text() == "yes"
+
+
 @pytest.mark.skipif(os.name != "posix", reason="signals")
 def test_a_command_that_ignores_sigterm_is_killed(monkeypatch):
     monkeypatch.setattr(apt, "STOP_S", 1)
@@ -237,6 +310,6 @@ def test_the_whisper_jobs_install_only_what_the_script_downloaded(workflow, job)
         "sudo apt-get install -y --no-install-recommends espeak-ng --no-download",
         "espeak-ng --version",
     ]
-    # Two mirrors can be struck, each after at most two commands at their limit; the last one
-    # gets what is left (healthy, this step took 4 to 50 s in 158 runs).
-    assert step["timeout-minutes"] * 60 >= 2 * 2 * apt.LIMIT_S + 5 * 60
+    # Two mirrors can be struck, each after at most two commands at their limit and the wait for
+    # them to stop; the last one gets at least the old step's 5 minutes (it usually took 8 to 50 s).
+    assert step["timeout-minutes"] * 60 >= 2 * 2 * (apt.LIMIT_S + apt.STOP_S) + 5 * 60
