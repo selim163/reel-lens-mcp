@@ -887,15 +887,18 @@ def test_files_without_an_upload_time_are_taken_with_a_note(world):
     )
 
 
-def lock_with_files(*files: tuple[str, str, str, str | None]) -> bytes:
-    """A uv.lock with one package per (name, version, hash, upload time) and that file as its wheel."""
+def lock_with_files(*files: tuple[str, str, str | None, str | None]) -> bytes:
+    """A uv.lock with one package per (name, version, hash, upload time) and that file as its wheel
+    (no hash: as from an index that gives none)."""
     lines = []
     for name, version, digest, uploaded in files:
         extra = f', upload-time = "{uploaded}"' if uploaded else ""
+        sdist_hash = f', hash = "sha256:s{digest}"' if digest else ""
+        wheel_hash = f', hash = "sha256:{digest}"' if digest else ""
         lines += [
             "[[package]]", f'name = "{name}"', f'version = "{version}"',
-            f'sdist = {{ url = "https://x/{name}.tar.gz", hash = "sha256:s{digest}", size = 1{extra} }}',
-            f'wheels = [{{ url = "https://x/{name}.whl", hash = "sha256:{digest}", size = 1{extra} }}]', "",
+            f'sdist = {{ url = "https://x/{name}-{version}.tar.gz"{sdist_hash}, size = 1{extra} }}',
+            f'wheels = [{{ url = "https://x/{name}-{version}.whl"{wheel_hash}, size = 1{extra} }}]', "",
         ]
     return "\n".join(lines).encode()
 
@@ -919,11 +922,20 @@ def test_the_age_rule():
     assert updater._young_files(old, new, now) == ({"yt-dlp 2": -3600}, set())
     new = lock_with_files(("yt-dlp", "1", "a", stamp(30 * day)), ("helper", "1", "c", None))
     assert updater._young_files(old, new, now) == ({}, {"helper 1"})
-    new = lock_with_files(("helper", "1", "c", "yesterday"))  # unreadable: as if there were none
-    assert updater._young_files(old, new, now) == ({}, {"helper 1"})
+    new = lock_with_files(("helper", "1", "c", "yesterday"))  # there, but unreadable: not taken
+    assert updater._young_files(old, new, now) == ({"helper 1": None}, set())
+    new = lock_with_files(("helper", "1", "c", "yesterday"), ("helper", "1", "f", stamp(10)))
+    assert updater._young_files(old, new, now) == ({"helper 1": None}, set())  # stays unreadable
+    new = lock_with_files(("helper", "1", "c", stamp(10)), ("helper", "1", "f", "yesterday"))
+    assert updater._young_files(old, new, now) == ({"helper 1": None}, set())
+    plain = lock_with_files(("yt-dlp", "1", None, stamp(30 * day)))  # an index without hashes
+    assert updater._young_files(plain, plain, now) == ({}, set())  # same files, known by URL
+    assert updater._young_files(plain, lock_with_files(("yt-dlp", "2", None, stamp(10))), now) == ({"yt-dlp 2": 10}, set())
+    assert updater._young_files(plain, lock_with_files(("yt-dlp", "2", None, None)), now) == ({}, {"yt-dlp 2"})
     young, unknown = updater._young_files(b"", lock_with_files(("a", "1", "d", stamp(10)), ("b", "1", "e", stamp(20))), now)
     assert young == {"a 1": 10, "b 1": 20} and unknown == set()
     assert updater._wait_note({"a 1": 7199, "b 1": -5}) == "a 1 (2 h old), b 1 (0 h old); an update takes only files at least 24 h old"
+    assert updater._wait_note({"c 1": None}) == "c 1 (upload time unreadable); an update takes only files at least 24 h old"
 
 
 # Lifetime -------------------------------------------------------------------------------------
@@ -948,20 +960,23 @@ time.sleep(600)
 """
 
 
-def children(pid: int) -> list[int]:
+def process_tree(pid: int) -> list[int]:
+    """pid and every process below it, from one listing of all processes (one PowerShell call on
+    Windows, which takes seconds)."""
     if os.name == "nt":
-        script = f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}' | ForEach-Object {{ $_.ProcessId }}"
+        script = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'
         out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True).stdout
     else:
-        out = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout
-    return [int(word) for word in out.split()]
-
-
-def process_tree(pid: int) -> list[int]:
+        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
+    below: dict[int, list[int]] = {}
+    for line in out.splitlines():
+        child, _, parent = line.strip().partition(" ")
+        if child.isdigit() and parent.strip().isdigit():
+            below.setdefault(int(parent), []).append(int(child))
     tree, todo = [], [pid]
     while todo:
         tree.append(todo.pop())
-        todo += children(tree[-1])
+        todo += [child for child in below.get(tree[-1], []) if child not in tree]
     return tree
 
 
@@ -995,6 +1010,7 @@ def test_a_check_ends_with_the_server_that_started_it(world):
     server = subprocess.Popen(
         [sys.executable, "-I", "-c", SERVER_WITH_CHECKS, str(world.ext), str(pidfile)],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env={**os.environ, "UV_HTTP_TIMEOUT": str(10 * WAIT_S)},  # uv keeps waiting on the held page
     )
     log = world.state / "update.log"
     try:
@@ -1019,6 +1035,57 @@ def test_a_check_ends_with_the_server_that_started_it(world):
     world.index.holds.clear()
     assert updater.check(world.ext) == "ready"  # the next check clears the copy and works
     assert list(world.state.glob("work-*")) == []
+
+
+def test_a_check_the_server_started_finishes_while_the_server_runs(world):
+    """The check as the server starts it (--until-stdin-closes, its stdin a pipe the server holds)
+    runs to the end while the server lives, on every OS: it must not take a pipe that is still
+    open for a server that ended."""
+    world.install()
+    world.index.publish(NEW)
+    pidfile = world.tmp / "check.pid"
+    server = subprocess.Popen(
+        [sys.executable, "-I", "-c", SERVER_WITH_CHECKS, str(world.ext), str(pidfile)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    log = world.state / "update.log"
+
+    def seen() -> str:
+        return log.read_text(encoding="utf-8") if log.exists() else "(no update.log)"
+
+    try:
+        until(lambda: pidfile.exists() and not alive(int(pidfile.read_text())), "the check to end", detail=seen)
+        assert server.poll() is None, "the server runs"
+    finally:
+        server.kill()
+        out, err = server.communicate(timeout=WAIT_S)
+    assert out == b""
+    status = json.loads((world.state / "check.json").read_text(encoding="utf-8"))
+    assert status["result"] == "ready", seen()
+    assert "stopped" not in seen() and (world.state / "next.lock").exists()
+    assert "Fatal Python error" not in seen() and b"exit code" not in err, seen()  # it ended cleanly
+    assert world.locked()["yt-dlp"] == OLD  # only the next start takes it
+
+
+def test_a_uv_that_hangs_is_given_up_on_even_when_its_child_keeps_stderr_open(tmp_path):
+    """The time limit holds although a process uv started (a build backend, a wrapper script as UV)
+    keeps uv's stderr open after uv was killed."""
+    pidfile = tmp_path / "child.pid"
+    fake_uv = (
+        "import subprocess, sys, time; "
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'], stderr=sys.stderr); "
+        "open(sys.argv[1], 'w').write(str(child.pid)); time.sleep(60)"
+    )
+    started = time.monotonic()
+    try:
+        result = updater._run(sys.executable, ["-c", fake_uv, str(pidfile)], dict(os.environ), 5)
+        took = time.monotonic() - started
+        assert pidfile.exists(), "the child of uv started"
+    finally:
+        if pidfile.exists() and pidfile.read_text():
+            os.kill(int(pidfile.read_text()), signal.SIGTERM)
+    assert result == (None, "no answer within 5 s")
+    assert took < 20  # it was 60 s, the life of the child
 
 
 def test_a_start_holds_the_start_lock_shorter_than_another_start_waits(tmp_path, monkeypatch, capsys):
@@ -1154,19 +1221,22 @@ def test_the_check_process_is_detached_and_logs_to_a_file(tmp_path, monkeypatch)
         assert seen["start_new_session"] is True
 
 
-def test_a_running_server_checks_when_a_check_is_due(tmp_path, monkeypatch):
+def test_a_running_server_checks_when_a_check_is_due(tmp_path, monkeypatch, capsys):
     class Stop(BaseException):
         pass
 
-    sleeps, spawned, due = [], [], iter([True, False, True])
+    sleeps, spawned, due = [], [], iter([True, False, True, True])
     monkeypatch.setattr(updater, "check_due", lambda state, now: next(due))
 
     def sleep(seconds):
         sleeps.append(seconds)
-        if len(sleeps) == 4:
+        if len(sleeps) == 5:
             raise Stop
 
     class Proc:
+        def __init__(self, code):
+            self.code = code
+
         def __enter__(self):
             return self
 
@@ -1175,6 +1245,7 @@ def test_a_running_server_checks_when_a_check_is_due(tmp_path, monkeypatch):
 
         def wait(self):
             spawned.append("waited")
+            return self.code
 
     calls = []
 
@@ -1183,14 +1254,18 @@ def test_a_running_server_checks_when_a_check_is_due(tmp_path, monkeypatch):
         if len(calls) == 2:
             raise OSError("no room")
         spawned.append(folder)
-        return Proc()
+        return Proc(0 if len(calls) == 1 else 3)
 
     monkeypatch.setattr(updater.time, "sleep", sleep)
     monkeypatch.setattr(updater, "_spawn_check", spawn)
     with pytest.raises(Stop):
         updater._keep_checking(tmp_path)
-    assert sleeps == [updater.FIRST_CHECK_DELAY_S, updater.CHECK_POLL_S, updater.CHECK_POLL_S, updater.CHECK_POLL_S]
-    assert spawned == [tmp_path, "waited", "pipe closed"]  # the second due check failed to start; the server ran on
+    assert sleeps == [updater.FIRST_CHECK_DELAY_S] + 4 * [updater.CHECK_POLL_S]
+    # the second due check failed to start, the third ended badly; the server ran on
+    assert spawned == [tmp_path, "waited", "pipe closed", tmp_path, "waited", "pipe closed"]
+    err = capsys.readouterr().err
+    assert "update check could not start: no room" in err
+    assert err.count("exit code") == 1 and "update check ended with exit code 3; see " in err
 
 
 def test_start_begins_the_checks_in_a_daemon_thread(tmp_path, monkeypatch):

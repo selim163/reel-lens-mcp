@@ -52,6 +52,7 @@ PROMPTS = ["bug_report"]
 PLACEHOLDER = re.compile(r"\$\{([^}]+)\}")
 START_TIMEOUT_S = 900  # the first start installs every dependency
 MIN_AGE_S = 24 * 3600  # reel_lens.updater.MIN_AGE_S; tests/test_check_mcpb.py keeps them equal
+WATCH_FLAG = "--until-stdin-closes"  # reel_lens.updater.WATCH_FLAG, kept equal the same way
 # launchd's PATH for apps started from the Dock or Finder, and where a Mac app is assumed to look
 # for commands: that PATH plus Homebrew's folders on Intel and on Apple silicon.
 APP_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -195,9 +196,9 @@ def check_listing(tools: list[str], prompts: list[str], icons: int) -> None:
         fail("the server sent no icons in serverInfo")
 
 
-def uv_call(uv: str, args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess:
+def uv_call(uv: str, args: list[str], env: dict[str, str], stdin: int = subprocess.DEVNULL) -> subprocess.CompletedProcess:
     done = subprocess.run(
-        [uv, *args], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        [uv, *args], env=env, stdin=stdin, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=START_TIMEOUT_S, check=False,
     )
     if done.returncode != 0:
@@ -236,11 +237,23 @@ def age_of_newest(folder: Path, now: float | None = None) -> float:
 
 def run_update_check(uv: str, folder: Path, env: dict[str, str], older: str, newest_age: float = math.inf) -> bool:
     """The check the launcher starts in the background, run now and waited for. True when it
-    prepared the newest yt-dlp; False when that is under a day old and the check rightly waits."""
-    done = uv_call(uv, ["run", "--locked", "--directory", str(folder), "python", "-I", "-m", "reel_lens.updater", "check", str(folder)], env)
+    prepared the newest yt-dlp; False when that is under a day old and the check rightly waits.
+    Started as the server starts it: it stops when its stdin closes, and here that is a pipe kept
+    open until the check is done, so a check that took an open pipe for a closed one fails."""
+    read_end, write_end = os.pipe()
+    try:
+        done = uv_call(
+            uv, ["run", "--locked", "--directory", str(folder), "python", "-I", "-m", "reel_lens.updater", "check", str(folder), WATCH_FLAG],
+            env, stdin=read_end,
+        )
+    finally:
+        os.close(read_end)
+        os.close(write_end)
     sys.stderr.write(done.stderr)
     if done.stdout:
         fail(f"the update check wrote to stdout: {done.stdout[:200]!r}")
+    if "update check stopped" in done.stderr:
+        fail("the update check stopped although its stdin was still open")
     if locked(folder) != older:
         fail("the update check changed uv.lock; only the next start may")
     if newest_age < MIN_AGE_S:

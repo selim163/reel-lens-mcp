@@ -140,10 +140,10 @@ def answers(monkeypatch, stdout: str = "", stderr: str = "", effect=None):
     """uv_call without uv: records the arguments, runs an optional effect, returns the output."""
     calls = []
 
-    def uv_call(uv, args, env):
+    def uv_call(uv, args, env, stdin=subprocess.DEVNULL):
         calls.append(args)
         if effect:
-            effect(args)
+            effect(args) if stdin is subprocess.DEVNULL else effect(args, stdin)
         return subprocess.CompletedProcess([uv, *args], 0, stdout, stderr)
 
     monkeypatch.setattr(check_mcpb, "uv_call", uv_call)
@@ -166,7 +166,8 @@ def test_the_update_check_must_prepare_a_newer_yt_dlp_and_leave_uv_lock(tmp_path
     ready = "[reel-lens update] 2026-12-08 12:00:00 update check: ready (yt-dlp 2026.1.1 -> 2026.2.2)\n"
     calls = answers(monkeypatch, stderr=ready)
     check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
-    assert calls == [["run", "--locked", "--directory", str(tmp_path), "python", "-I", "-m", "reel_lens.updater", "check", str(tmp_path)]]
+    assert calls == [["run", "--locked", "--directory", str(tmp_path), "python", "-I", "-m", "reel_lens.updater", "check", str(tmp_path), "--until-stdin-closes"]]
+    assert check_mcpb.WATCH_FLAG == updater.WATCH_FLAG
     answers(monkeypatch, stderr="... update check: up to date (yt-dlp 2026.1.1)\n")
     with pytest.raises(SystemExit, match="did not prepare"):
         check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
@@ -175,9 +176,35 @@ def test_the_update_check_must_prepare_a_newer_yt_dlp_and_leave_uv_lock(tmp_path
         check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
     answers(monkeypatch, stderr=ready)
     assert check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1") is True
-    answers(monkeypatch, stderr=ready, effect=lambda args: lock_with(tmp_path, "2026.2.2"))
+    answers(monkeypatch, stderr=ready, effect=lambda args, stdin: lock_with(tmp_path, "2026.2.2"))
     with pytest.raises(SystemExit, match="changed uv.lock"):
         check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+    stopped = "[reel-lens update] 2026-12-08 12:00:00 update check stopped: the server ended\n"
+    answers(monkeypatch, stderr=ready + stopped)
+    with pytest.raises(SystemExit, match="stopped although its stdin was still open"):
+        check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+
+
+# Reads its stdin in a thread: exit 0 while the pipe stays open, 1 as soon as it closes.
+STDIN_OPEN = "import os, threading; t = threading.Thread(target=os.read, args=(0, 1), daemon=True); t.start(); t.join(2); os._exit(0 if t.is_alive() else 1)"
+
+
+def test_the_update_check_gets_a_stdin_that_stays_open_while_it_runs(tmp_path, monkeypatch):
+    """As the server gives it: a pipe that closes only when the check is done, not an empty one."""
+    lock_with(tmp_path, "2026.1.1")
+    ready = "[reel-lens update] 2026-12-08 12:00:00 update check: ready (yt-dlp 2026.1.1 -> 2026.2.2)\n"
+    pipes = []
+
+    def check_stdin(args, stdin):
+        pipes.append(stdin)
+        assert subprocess.run([sys.executable, "-c", STDIN_OPEN], stdin=stdin, check=False).returncode == 0, "stdin open"
+
+    answers(monkeypatch, stderr=ready, effect=check_stdin)
+    assert check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1") is True
+    assert len(pipes) == 1
+    with pytest.raises(OSError):  # closed again afterwards
+        os.fstat(pipes[0])
+    assert subprocess.run([sys.executable, "-c", STDIN_OPEN], stdin=subprocess.DEVNULL, check=False).returncode == 1  # the probe tells
 
 
 def test_a_newest_yt_dlp_under_a_day_old_must_make_the_check_wait(tmp_path, monkeypatch):
@@ -233,3 +260,12 @@ def test_the_second_start_must_switch_and_leave_nothing_behind(tmp_path, monkeyp
 def test_a_failing_uv_call_stops_the_check():
     with pytest.raises(SystemExit, match=r"failed \(exit 3\): boom"):
         check_mcpb.uv_call(sys.executable, ["-c", "import sys; sys.stderr.write('boom'); sys.exit(3)"], dict(os.environ))
+
+
+def test_uv_call_hands_on_the_stdin_it_gets():
+    read_end, write_end = os.pipe()
+    try:
+        check_mcpb.uv_call(sys.executable, ["-c", STDIN_OPEN], dict(os.environ), stdin=read_end)  # exit 1 would fail
+    finally:
+        os.close(read_end)
+        os.close(write_end)

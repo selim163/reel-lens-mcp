@@ -40,6 +40,7 @@ has. Only the standard library is used, so importing this module loads nothing a
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
@@ -153,7 +154,12 @@ def _run(uv: str, args: list[str], env: dict[str, str], timeout_s: float) -> tup
             _, err = proc.communicate(timeout=timeout_s)
         except subprocess.TimeoutExpired:
             proc.kill()
-            proc.communicate()
+            # wait(), not communicate(): a process uv started may keep stderr open, and reading to
+            # its end would wait for that one too. On Windows a reader thread of communicate() may
+            # still use the pipe (it ends with it), so only POSIX closes it here.
+            proc.wait()
+            if os.name != "nt":
+                proc.stderr.close()
             return None, f"no answer within {timeout_s:g} s"
     finally:
         with _children_lock:
@@ -189,8 +195,9 @@ def _describe(old: dict[str, str], new: dict[str, str]) -> str:
     return ", ".join(parts) or "lock file only"
 
 
-def _files(lock: bytes) -> dict[str, tuple[str, str | None]]:
-    """Hash -> ("name version", upload time or None) for every file a uv.lock names."""
+def _files(lock: bytes) -> dict[str, tuple[str, object]]:
+    """File -> ("name version", its upload-time entry or None) for every file a uv.lock names; a
+    file is known by its hash, or by its URL where the index gave no hash."""
     try:
         packages = tomllib.loads(lock.decode("utf-8")).get("package", [])
     except (UnicodeDecodeError, tomllib.TOMLDecodeError):
@@ -202,39 +209,45 @@ def _files(lock: bytes) -> dict[str, tuple[str, str | None]]:
         name = f"{package.get('name')} {package.get('version', '')}".strip()
         wheels = package.get("wheels")
         for dist in [package.get("sdist"), *(wheels if isinstance(wheels, list) else [])]:
-            if isinstance(dist, dict) and isinstance(dist.get("hash"), str):
-                uploaded = dist.get("upload-time")
-                files[dist["hash"]] = (name, uploaded if isinstance(uploaded, str) else None)
+            if isinstance(dist, dict):
+                key = next((dist[k] for k in ("hash", "url", "path") if isinstance(dist.get(k), str)), None)
+                if key is not None:
+                    files[key] = (name, dist.get("upload-time"))
     return files
 
 
-def _young_files(current: bytes, new: bytes, now: float) -> tuple[dict[str, float], set[str]]:
+def _young_files(current: bytes, new: bytes, now: float) -> tuple[dict[str, float | None], set[str]]:
     """The packages whose files the new lock adds: those younger than MIN_AGE_S (with the age of
-    their youngest file, in seconds; an upload time in the future counts as young) and those with
-    a file that has no readable upload time (an index without PEP 700, as some mirrors are)."""
+    their youngest file, in seconds; an upload time in the future counts as young, and one that is
+    there but no time as young of unknown age, None) and those with a file that has no upload time
+    (an index without PEP 700, as some mirrors are)."""
     known = _files(current)
-    young: dict[str, float] = {}
+    young: dict[str, float | None] = {}
     unknown: set[str] = set()
-    for digest, (name, uploaded) in _files(new).items():
-        if digest in known:
+    for key, (name, uploaded) in _files(new).items():
+        if key in known:
+            continue
+        if uploaded is None:
+            unknown.add(name)
             continue
         try:
-            when = datetime.fromisoformat(uploaded.replace("Z", "+00:00")) if uploaded else None
-        except ValueError:
-            when = None
-        if when is None:
-            unknown.add(name)
+            when = datetime.fromisoformat(uploaded.replace("Z", "+00:00"))
+        except (AttributeError, ValueError):  # there, but not a time we can read: not taken
+            young[name] = None
             continue
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
         age = now - when.timestamp()
-        if age < MIN_AGE_S:
-            young[name] = min(age, young.get(name, age))
+        if age < MIN_AGE_S and young.get(name, math.inf) is not None:
+            young[name] = min(age, young.get(name, math.inf))
     return young, unknown
 
 
-def _wait_note(young: dict[str, float]) -> str:
-    ages = ", ".join(f"{name} ({max(age, 0) / 3600:.0f} h old)" for name, age in sorted(young.items()))
+def _wait_note(young: dict[str, float | None]) -> str:
+    def age(seconds: float | None) -> str:
+        return "upload time unreadable" if seconds is None else f"{max(seconds, 0) / 3600:.0f} h old"
+
+    ages = ", ".join(f"{name} ({age(seconds)})" for name, seconds in sorted(young.items()))
     return f"{ages}; an update takes only files at least {MIN_AGE_S // 3600} h old"
 
 
@@ -377,7 +390,9 @@ def _keep_checking(folder: Path) -> None:
         try:
             if check_due(folder / STATE, time.time()):
                 with _spawn_check(folder) as proc:  # closes the pipe when the check is done
-                    proc.wait()
+                    code = proc.wait()
+                if code:
+                    log(f"update check ended with exit code {code}; see {folder / STATE / 'update.log'}")
         except Exception as exc:  # never take the server down
             log(f"update check could not start: {_mask(str(exc))[:300]}")
         time.sleep(CHECK_POLL_S)
@@ -502,7 +517,10 @@ def _stop_with_server() -> None:
     the server. The copy it leaves is cleared by the next check."""
     global _stopping
     try:
-        while sys.stdin.buffer.read(4096):
+        stdin = sys.stdin.fileno()
+        # os.read, not sys.stdin.buffer: a buffered read holds a lock that the interpreter takes
+        # when it exits, so every check that finished would end with a fatal error (an abort).
+        while os.read(stdin, 4096):
             pass
     except (OSError, ValueError, AttributeError):
         pass
