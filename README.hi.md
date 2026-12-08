@@ -53,7 +53,13 @@ ChatGPT डेस्कटॉप ऐप (इसके लिए भी uv चा
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-इसके बाद reel-lens Codex चैट में और आपके कंप्यूटर पर चलने वाली Work चैट में काम करता है ([विवरण, अंग्रेज़ी में](docs/clients.md#chatgpt-desktop-app-and-codex))। Cursor, VS Code और दूसरे ऐप के लिए [सेटअप गाइड](docs/clients.md) (अंग्रेज़ी में) देखें।
+इसके बाद reel-lens Codex चैट में और आपके कंप्यूटर पर चलने वाली Work चैट में काम करता है ([विवरण, अंग्रेज़ी में](docs/clients.md#chatgpt-desktop-app-and-codex))।
+
+Cursor (इसके लिए भी uv चाहिए): बटन पर क्लिक करें, फिर Cursor में इंस्टॉलेशन की पुष्टि करें ([विवरण, अंग्रेज़ी में](docs/clients.md#cursor))।
+
+[![Cursor में इंस्टॉल करें](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code के लिए यहाँ कोई बटन नहीं है: उसका इंस्टॉल लिंक हर टूल कॉल के लिए वह लंबी समय-सीमा सेट नहीं कर सकता जिसकी reel-lens को Copilot में ज़रूरत होती है। इसलिए [Copilot के चरण](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (अंग्रेज़ी में) अपनाएँ। दूसरे ऐप के लिए [सेटअप गाइड](docs/clients.md) (अंग्रेज़ी में) देखें।
 
 ## किनके साथ काम करता है
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 अगर Claude Desktop को `uvx` नहीं मिलता, तो उसका पूरा पाथ लिखें (Windows: `C:\\Users\\<आपका-नाम>\\.local\\bin\\uvx.exe`)।
 
-यही JSON Cursor, VS Code, Windsurf और दूसरे MCP क्लाइंट में भी काम करता है। पहली बार शुरू होने में एक मिनट लगता है, क्योंकि uv सब कुछ इंस्टॉल करता है। पहली ट्रांसक्रिप्ट के समय Whisper मॉडल एक बार डाउनलोड होता है (`small`: लगभग 480 MB); अगर कनेक्शन अटक जाए, तो डाउनलोड वहीं से आगे चलता है जहाँ रुका था।
+यही JSON Cursor, Windsurf और कई दूसरे MCP क्लाइंट में भी काम करता है। VS Code में GitHub Copilot के लिए दूसरी फ़ाइल और हर टूल कॉल के लिए लंबी समय-सीमा चाहिए: [सेटअप गाइड](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (अंग्रेज़ी में) देखें। पहली बार शुरू होने में एक मिनट लगता है, क्योंकि uv सब कुछ इंस्टॉल करता है। पहली ट्रांसक्रिप्ट के समय Whisper मॉडल एक बार डाउनलोड होता है (`small`: लगभग 480 MB); अगर कनेक्शन अटक जाए, तो डाउनलोड वहीं से आगे चलता है जहाँ रुका था।
 
 > reel-lens एक लोकल (stdio) सर्वर है: यह आपके कंप्यूटर के डेस्कटॉप ऐप और कमांड लाइन में काम करता है, Claude मोबाइल ऐप या ब्राउज़र वाले claude.ai में नहीं।
 
