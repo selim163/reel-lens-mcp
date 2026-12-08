@@ -157,11 +157,16 @@ def cookie_line_ok(line: str) -> bool:
     if entry.startswith("#") or not entry.strip():
         # A comment or blank line for yt-dlp; http.cookiejar strips the prefix once more.
         return not entry.startswith(HTTPONLY)
+    try:
+        entry.encode("latin-1")  # HTTP headers are Latin-1; anything else fails the request itself
+    except UnicodeEncodeError:
+        return False
     fields = entry.split("\t")
     if len(fields) != 7:
         return False
     domain, domain_flag, _path, _secure, expires = fields[:5]
-    if expires and not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", expires):
+    # http.cookiejar turns the expiry into int(float(...)): over 308 digits that is infinite and fails.
+    if expires and not (re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", expires) and math.isfinite(float(expires))):
         return False
     if entry.removesuffix("\n").strip().startswith(("#", "$")):
         return True  # http.cookiejar skips it

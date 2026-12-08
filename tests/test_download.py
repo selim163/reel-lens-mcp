@@ -588,7 +588,7 @@ def test_local_path_points_to_watch_file(path):
     with pytest.raises(dl.DownloadError) as err:
         dl.validate_url(path)
     message = str(err.value)
-    assert "watch_file" in message
+    assert "This looks like a file on this computer: call watch_file" in message
     assert "add https://" not in message, "a path is not a link that only lacks https://"
     assert path not in message
 
@@ -651,6 +651,13 @@ FILE_SECRET = "made-up-file-secret"
         f"127.0.0.1\tFALSE\t/\tFALSE\tnever\texpiry\t{FILE_SECRET}\n",  # expiry not a number
         f"  $dollar\t{FILE_SECRET}\n",  # indented: no comment for yt-dlp
         f"#HttpOnly_#HttpOnly_.a.example\tFALSE\t/\tFALSE\t0\tn\t{FILE_SECRET}\n",
+        f"#HttpOnly_.a.example\tFALSE\t/\tFALSE\t0\tn\t{FILE_SECRET}\n",  # dot without TRUE behind the prefix
+        f".a.example\ttrue\t/\tFALSE\t0\tlower\t{FILE_SECRET}\n",  # only TRUE in capitals counts
+        f"127.0.0.1\tFALSE\t/\tFALSE\t{'9' * 400}\thuge\t{FILE_SECRET}\n",  # expiry too large for a float
+        f"127.0.0.1\tFALSE\t/\tFALSE\t4102444800x\ttail\t{FILE_SECRET}\n",  # expiry with a tail
+        f"127.0.0.1\tFALSE\t/\tFALSE\t4102444800\t{FILE_SECRET}\n",  # six fields
+        f"127.0.0.1\tFALSE\t/\tFALSE\t0\tn\t{FILE_SECRET}\textra\n",  # eight fields
+        f"127.0.0.1\tFALSE\t/\tFALSE\t0\teuro\t{FILE_SECRET}\u20ac\n",  # not Latin-1: the request would fail
     ],
 )
 def test_bad_cookie_lines_are_skipped_by_number_never_by_content(cookie_site, tmp_path, capfd, bad_line):
@@ -675,6 +682,7 @@ def test_bad_cookie_lines_are_skipped_by_number_never_by_content(cookie_site, tm
         (f'[{{"domain": ".a.example", "name": "n", "value": "{FILE_SECRET}"}}]', "a JSON file"),
         (f"127.0.0.1\tFALSE\t/\tFALSE\t0\tn\t{FILE_SECRET}\n", "not in Netscape cookies.txt format"),
         ("", "not in Netscape cookies.txt format"),
+        (f"junk # Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t0\tn\t{FILE_SECRET}\n", "not in Netscape cookies.txt format"),
     ],
 )
 def test_cookie_file_without_header_is_refused_without_its_content(tmp_path, monkeypatch, capfd, content, kind):
@@ -691,6 +699,24 @@ def test_cookie_file_without_header_is_refused_without_its_content(tmp_path, mon
     assert FILE_SECRET not in message + output.out + output.err
 
 
+def test_session_cookies_without_expiry_are_kept(cookie_site, tmp_path, capfd):
+    site, seen = cookie_site
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_bytes(b"# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t\tsession\tsession-value\n")
+    dl.download(f"{site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
+    assert any("session=session-value" in header for header in seen)
+    assert "skipped" not in capfd.readouterr().err
+
+
+def test_many_bad_cookie_lines_are_summed_up(tmp_path, capfd):
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_bytes((COOKIE_FILE + "".join(f"bad {n} {FILE_SECRET}\n" for n in range(12))).encode())
+    assert dl.read_cookie_file(cookies).read() == COOKIE_FILE
+    err = capfd.readouterr().err
+    assert "skipped line 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 and more, not in cookies.txt format" in err
+    assert FILE_SECRET not in err
+
+
 def test_cookie_file_with_byte_order_mark_still_works(cookie_site, tmp_path):
     site, seen = cookie_site
     cookies = tmp_path / "cookies.txt"
@@ -700,7 +726,8 @@ def test_cookie_file_with_byte_order_mark_still_works(cookie_site, tmp_path):
 
 
 COOKIE_TEXT_PARTS = st.sampled_from(
-    ["\n", "\t", " ", "#", "$", ".", "#HttpOnly_", "TRUE", "FALSE", "a.example", ".a.example", "/", "0", "1.5", "x", "["]
+    ["\n", "\t", " ", "#", "$", ".", "#HttpOnly_", "TRUE", "FALSE", "true", "a.example", ".a.example", "/", "0", "1.5"]
+    + ["x", "[", "9" * 160, "\u20ac", "\xe9"]
 )
 
 
@@ -708,6 +735,7 @@ COOKIE_TEXT_PARTS = st.sampled_from(
 @given(st.lists(COOKIE_TEXT_PARTS, max_size=40).map("".join))
 @example("a.example\tTRUE\t/\tFALSE\t0\tn\tv\n.a.example\tFALSE\t/\tFALSE\t0\tn\tv\n")
 @example("a.example\tFALSE\t/\tFALSE\tx\tn\tv\nx y\n  $x\n")
+@example(f"a.example\tFALSE\t/\tFALSE\t{'9' * 400}\tn\tv\n")
 @example("#HttpOnly_#HttpOnly_.a.example\tFALSE\t/\tFALSE\t0\tn\tv\n#HttpOnly_.a.example\tTRUE\t/\tFALSE\t1.5\tn\tv")
 def test_every_kept_cookie_line_loads_without_a_word(body):
     """Whatever cookie_line_ok keeps, yt-dlp and http.cookiejar load without printing or raising."""
@@ -721,7 +749,8 @@ def test_every_kept_cookie_line_loads_without_a_word(body):
     assert printed.getvalue() == ""
 
 
-def test_login_hint_knows_cookies_are_already_set(local_site, tmp_path, monkeypatch):
+@pytest.mark.parametrize("source", ["file", "browser"])
+def test_login_hint_knows_cookies_are_already_set(local_site, tmp_path, monkeypatch, source):
     """Regression: with cookies set, a login wall still advised to set the cookie settings."""
     import yt_dlp
 
@@ -731,8 +760,12 @@ def test_login_hint_knows_cookies_are_already_set(local_site, tmp_path, monkeypa
     monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", login_wall)
     cookies = tmp_path / "cookies.txt"
     _write_cookie_file(cookies)
+    if source == "file":
+        settings = Settings(cache_dir=tmp_path / "cache", cookies_file=cookies)
+    else:
+        settings = Settings(cache_dir=tmp_path / "cache", cookies_from_browser="firefox")
     with pytest.raises(dl.DownloadError) as err:
-        dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
+        dl.download(f"{local_site}/reel.mp4", settings)
     assert "already sends cookies" in str(err.value)
     assert "set REEL_LENS_COOKIES_FROM_BROWSER" not in str(err.value)
     plain = dl.explain_download_error("ERROR: This video requires login")
