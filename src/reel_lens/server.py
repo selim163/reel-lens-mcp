@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -206,6 +207,12 @@ def _analyse(
     return content
 
 
+def _clean_doc(fn):
+    """Strip the docstring's indentation, which Python before 3.13 keeps and the SDK would send."""
+    fn.__doc__ = inspect.cleandoc(fn.__doc__ or "")
+    return fn
+
+
 @server.tool(
     annotations=ToolAnnotations(
         title="Watch a video from a link",
@@ -216,6 +223,7 @@ def _analyse(
         open_world_hint=True,
     )
 )
+@_clean_doc
 def watch_video(
     url: str,
     frames: int | None = None,
@@ -262,6 +270,7 @@ def watch_video(
         open_world_hint=False,
     )
 )
+@_clean_doc
 def watch_file(
     path: str,
     frames: int | None = None,
@@ -301,6 +310,7 @@ def watch_file(
         open_world_hint=False,
     )
 )
+@_clean_doc
 def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) -> list[str | Image]:
     """Still frames at exact moments of a local video file, e.g. the "Local file" that watch_video or watch_file reported.
 

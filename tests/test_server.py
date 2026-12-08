@@ -1,4 +1,5 @@
 import base64
+import inspect
 import io
 import sys
 
@@ -44,14 +45,23 @@ def test_tool_texts_keep_what_they_promise():
 def test_tool_listing_stays_small():
     """Instructions and tool list are sent in every chat, so every character costs every user tokens.
 
-    Measured 4,020 characters on 2026-12-08 (4,464 before the texts were shortened). Raise the limit
-    only for a new parameter or a rule the model needs, not for wording.
+    Measured 4,014 characters on 2026-12-08 with Python 3.11 and 3.13 (4,464 on 3.13 before the texts
+    were shortened). Raise the limit only for a new parameter or a rule the model needs, not for wording.
     """
     import json
 
     tools = anyio.run(srv.server.list_tools)
     listing = json.dumps([tool.model_dump(by_alias=True, mode="json", exclude_none=True) for tool in tools])
     assert len(srv.server.instructions) + len(listing) <= 4100
+
+
+def test_tool_descriptions_carry_no_indentation():
+    """Python before 3.13 keeps a docstring's indentation, and the SDK would send it to the model.
+
+    On Python 3.11 that was 100 characters more in every chat.
+    """
+    for tool in anyio.run(srv.server.list_tools):
+        assert tool.description == inspect.cleandoc(tool.description), tool.name
 
 
 def test_watch_file_without_transcript(clip, cache_env):
