@@ -339,13 +339,18 @@ Fixed since (merged 2026-12-07, not yet released):
 - Independent review round 3 (Linux with Python 3.11 and 3.13, also without network, the real model, MCP stdio on 4 and 2 cores, 96 mutations, CI): PASS, notes only. 943 passed, 4 skipped three times; 95 of 96 mutations caught (the last strips a line before its compression ratio, which changes it by a byte or two); 45 second-pass lines in 17 runs on self-made clips, all over real speech and in the language they name, none invented; stdout carried only JSON-RPC, and the longest `watch_file` call took 121.5 s (9:50 min clip, 2 cores).
 - Open: the first pass of a 20 min clip alone takes about 200 s on 4 CPU cores, more than Claude Desktop waits; a time budget for long videos is a separate change. On 2 cores the time ran out before any check at 5 and 7 minutes too, so the README's "from about 5 minutes" holds for 4 cores. A transcript whose check ran out of time is cached with its "not checked" note, and a later call does not check again.
 
+### 2026-12-08, code of conduct
+
+- `CODE_OF_CONDUCT.md` is the Contributor Covenant 3.0 from the `release` branch of its source repository (EthicalSource/contributor_covenant, which contributor-covenant.org is built from; fetched 2026-12-08), without the front matter and otherwise unchanged except for two places: the reporting placeholder now names two private ways on GitHub (the repository's private report form, title starting with "Code of conduct", and GitHub's *Report content*) and says the maintainers are the Community Moderators; the note above the enforcement ladder, which asks projects to describe their own process, is gone, so the ladder applies as written. No e-mail address, as the maintainer chose. The text is under CC BY-SA 4.0, which its unchanged Attribution section states; the project stays MIT. `CONTRIBUTING.md` links to it.
+- Open: a `CHANGELOG.md` line under Documentation, with the next bundled changelog update.
+
 ### 2026-12-08, changelog catch-up
 
 - `CHANGELOG.md` under Unreleased now covers #61, #66, #67, #69 and #70, and #71 in a commit of its own (merge after #71). #60 and #63 had their entries already; test and status pull requests stay out, and so does #68 (it reworded the #54 entry itself and only changed local sdists).
 - `.gitignore` lists `.hypothesis/`. Hypothesis writes a `.gitignore` of its own into that folder, so git never showed it, but hatchling reads only the top-level one: after `tests/test_download.py`, a local `uv build --sdist` packed 7 files from it, now 0; `.claude/settings.json` still ships. Released files were not affected, because the `package` job builds from a fresh checkout.
 - Tested on Linux with Python 3.13: 943 passed, 4 skipped.
 - Independent review round 1 (Linux, MCP stdio, CI): every changelog line checked against its pull request and by running the behaviour it names, before and after; `.hypothesis/` 7 files in the sdist on `main`, 0 here; FAIL only because the CI job `whisper` timed out installing espeak-ng from Ubuntu's mirror. Its notes on two changelog sentences and on #68 are in.
-- Open: a regression test for the `.hypothesis/` line (the builder's tool permissions refused writes under `tests/`; the reviewer's proposed test fails on `main` and passes here). After #71 is merged, this entry and #71's land in the same place; keep both.
+- Open: a regression test for the `.hypothesis/` line (the builder's tool permissions refused writes under `tests/`; the reviewer's proposed test fails on `main` and passes here). The code of conduct line for #71 is in (Documentation), so the open point of #71's entry above is done.
 
 ## Releasing
 
