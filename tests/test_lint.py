@@ -30,3 +30,12 @@ def test_shared_claude_code_settings_only_forbid():
     deny = settings["permissions"]["deny"]
     for command in ("gh auth token *", "* --show-token", "* --show-token *", "git credential fill *", "gh repo delete *"):
         assert f"Bash({command})" in deny and f"PowerShell({command})" in deny, command
+
+
+def test_personal_claude_code_settings_stay_out_of_the_sdist():
+    """Claude Code keeps personal settings in .claude/settings.local.json. hatchling packs every
+    file of the project into the sdist unless .gitignore names it, so a local `uv build` took that
+    file along until it was listed there; the shared .claude/settings.json must still ship."""
+    lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".claude/settings.local.json" in lines
+    assert not {".claude", ".claude/", ".claude/*", ".claude/**", "*.json", "settings.json"} & set(lines)
