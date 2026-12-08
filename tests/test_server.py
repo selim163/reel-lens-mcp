@@ -419,3 +419,61 @@ def test_slow_scene_scan_falls_back_to_evenly_spaced_frames(clip, cache_env, mon
     assert not result.is_error and len(images(result)) == 3
     out, err = capsys.readouterr()
     assert out == "" and "longer than" in err
+
+
+# Check what the MCP caller receives independently of the server's message constant.
+_RECOVERY = (
+    "The file has a video track, but no frames could be decoded at the requested times. "
+    "Try another moment with frames_at, or re-export the video as MP4."
+)
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_decode_error_gives_both_recovery_options(tool, clip, cache_env, monkeypatch):
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [])
+    monkeypatch.setattr(srv, "transcribe", lambda *args: Transcript("en", None, "small", []))
+    args = {"path": str(clip)}
+    if tool == "frames_at":
+        args["seconds"] = [1]
+    with pytest.raises(ToolError) as error:
+        call(tool, args)
+    assert _RECOVERY in str(error.value)
+
+
+def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cache_env, monkeypatch):
+    def unavailable(*args):
+        raise RuntimeError("speech unavailable")
+
+    meta = srv.VideoMeta(path=clip, source="local fixture", caption="Still useful")
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [])
+    monkeypatch.setattr(srv, "transcribe", unavailable)
+    result = call("watch_video", {"url": "http://127.0.0.1/clip", "scenes": False})
+    report = texts(result)[0]
+    assert "Still useful" in report
+    assert "Transcript: failed (speech unavailable)." in report
+    assert "Frames and caption are still below" not in report
+    assert "No still frames. " + _RECOVERY in report
+    assert not images(result)
+
+
+def test_failed_speech_with_frames_still_points_to_pictures(clip, cache_env, monkeypatch):
+    def unavailable(*args):
+        raise RuntimeError("speech unavailable")
+
+    monkeypatch.setattr(srv, "transcribe", unavailable)
+    meta = srv.VideoMeta(path=clip, source="local fixture", caption="Visible context")
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
+    result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
+    assert len(images(result)) == 1
+    assert "Transcript: failed (speech unavailable). Frames and caption are still below." in texts(result)[0]
+
+
+def test_uncertain_speech_points_to_available_frames(clip, cache_env, monkeypatch):
+    speech = Transcript("en", None, "small", [Segment(0, 1, "unclear", unsure=True)])
+    meta = srv.VideoMeta(path=clip, source="local fixture", caption="Visible context")
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
+    monkeypatch.setattr(srv, "transcribe", lambda *args: speech)
+    result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
+    assert len(images(result)) == 1
+    assert "Rely on the frames and the caption instead." in texts(result)[0]
