@@ -1,11 +1,11 @@
 """scripts/ci_apt.py: the Whisper jobs download espeak-ng without getting stuck on a slow mirror.
 
-apt goes on to the next mirror in /etc/apt/apt-mirrors.txt only when one stops answering, not when
-it sends a trickle (actions/runner-images#14823); on 2026-12-08 that timed out the `whisper` job in
-5 of 5 runs on the runners' AWS mirrors. These tests check, offline and without apt, that the script
-gives each command a time limit while there is another mirror to go to, strikes the mirror apt
-tries first when a command fails or runs over, never strikes the last one, and stops a command that
-runs over together with its children; and that both workflows install only what it downloaded.
+A package mirror that sends a trickle holds apt for minutes (actions/runner-images#14823); from
+14:35 UTC on 2026-12-08 that timed out the `whisper` job in 10 of 10 jobs on the runners' AWS
+mirrors. These tests check, offline and without apt, that the script gives each command a time
+limit while there is another mirror to go to, strikes the mirror apt tries first when a command
+fails or runs over, never strikes the last one, and stops a command that runs over together with
+its children; and that both workflows install only what it downloaded.
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ def test_a_healthy_mirror_downloads_once_with_time_limits(mirror_list, monkeypat
 
 
 def test_a_slow_download_moves_on_to_the_next_mirror(mirror_list, monkeypatch):
-    """The 2026-12-08 failures: the index came down, then the packages trickled."""
+    """Three of the ten 2026-12-08 timeouts: the index came down, then the packages trickled."""
     mirror_list.write_text(AWS, encoding="utf-8")
     runner = fake(monkeypatch, mirror_list, [True, False, True, True])
     assert apt.main(["espeak-ng"]) == 0
@@ -123,6 +123,7 @@ def test_a_slow_download_moves_on_to_the_next_mirror(mirror_list, monkeypatch):
 
 
 def test_a_slow_update_moves_on_without_downloading_from_that_mirror(mirror_list, monkeypatch):
+    """The other seven: the index itself trickled or never came down."""
     mirror_list.write_text(AWS, encoding="utf-8")
     runner = fake(monkeypatch, mirror_list, [False, True, True])
     assert apt.main(["espeak-ng"]) == 0
@@ -231,7 +232,7 @@ def test_a_child_that_outlives_the_command_is_killed(tmp_path):
         "time.sleep(60)\n"
     )
     start = time.monotonic()
-    assert apt.run(python(code), 2) is False
+    assert apt.run(python(code), 3) is False  # 3 s: time for both to start and set their signals
     assert time.monotonic() - start < apt.STOP_S  # apt-get itself ended on SIGTERM
     assert wait_until_gone(int(pid_file.read_text())), "the child that ignored SIGTERM is still running"
 
@@ -249,13 +250,13 @@ def test_a_command_gets_time_to_stop_before_sigkill(tmp_path):
         "signal.signal(signal.SIGTERM, stop)\n"
         "time.sleep(60)\n"
     )
-    assert apt.run(python(code), 1) is False
+    assert apt.run(python(code), 3) is False  # 3 s: time to start and set the handler
     assert done.read_text() == "yes"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="process groups")
 def test_every_process_of_the_command_gets_sigterm_first(tmp_path, monkeypatch):
-    """SIGTERM goes to the whole group, so apt-get's download processes can end on their own too."""
+    """SIGTERM goes to every process of the command, not only to apt-get."""
     monkeypatch.setattr(apt, "STOP_S", 2)
     ready, done = tmp_path / "ready", tmp_path / "child got SIGTERM"
     child = (
@@ -274,7 +275,7 @@ def test_every_process_of_the_command_gets_sigterm_first(tmp_path, monkeypatch):
         f"while not pathlib.Path({str(ready)!r}).exists(): time.sleep(0.01)\n"
         "time.sleep(60)\n"
     )
-    assert apt.run(python(code), 1) is False
+    assert apt.run(python(code), 3) is False  # 3 s: time for both to start and set their signals
     assert done.read_text() == "yes"
 
 

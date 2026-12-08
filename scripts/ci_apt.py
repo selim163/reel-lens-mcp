@@ -5,23 +5,25 @@
 
 GitHub's Ubuntu runners list their package mirrors in /etc/apt/apt-mirrors.txt: the runner's own
 (azure.archive.ubuntu.com, or <region>.ec2.archive.ubuntu.com on runners hosted in AWS) with
-priority 1, then archive.ubuntu.com and security.ubuntu.com. apt goes on to the next mirror only
-when one stops answering. A mirror that keeps sending a trickle holds apt for as long as the
-download takes (actions/runner-images#14823). In the CI job `whisper` this step (6.4 MB) took 8 to
-50 s in 252 of 276 jobs from 2026-12-07 17:05 to 2026-12-08 16:40 UTC, up to 147 s when a mirror
-trickled (Azure and AWS alike), and from 14:35 UTC on 2026-12-08 it reached its 5-minute limit in
-10 of 10 jobs on the AWS mirrors.
+priority 1, then archive.ubuntu.com and security.ubuntu.com. In the CI job `whisper` the old step
+(plain apt-get, 6.4 MB) took 8 to 50 s in 252 of the 276 jobs that ran it from 2026-12-07 17:05 to
+2026-12-08 16:40 UTC, up to 147 s when a mirror trickled (Azure and AWS alike), and from 14:35 UTC
+on 2026-12-08 it reached its 5-minute limit in 10 of 10 jobs on the AWS mirrors: in 7 of them the
+index alone took 2 to 5 minutes or never came down (14.4 MB, in 1 s when healthy), in the other
+3 the packages trickled. apt gave up on single files now and then (`Ign:` in the log, 1 to 6 per
+job) and fetched them again from the same mirror; only once did it fetch a package from
+archive.ubuntu.com (see actions/runner-images#14823).
 
 So this script runs `apt-get update` and then `apt-get install --download-only` for the packages,
-each with a time limit (60 s; in the 260 of those jobs whose download took under a minute, the
-update took at most 41 s and the download 43 s). A command that runs over is stopped with every
-process it started. When one of them fails or runs over, the mirrors apt tries first (those with
-the lowest priority) are struck from the list and both run again; packages already downloaded stay
-in apt's cache. While only one mirror is left (or there is no list, as on Arm runners), there is
-nothing to change to, so the commands run without a time limit of their own and the step's
-timeout-minutes ends a hopeless wait. The packages are then in /var/cache/apt/archives, and
-`apt-get install --no-download` installs them without waiting on a mirror. Needs root (it changes
-the mirror list and runs apt-get).
+each with a time limit (60 s; in every one of those jobs whose download finished within a minute,
+the update took at most 41 s and the download 43 s). A command that runs over gets SIGTERM and up
+to 10 s to end, then SIGKILL goes to every process it started that is still running. When one of
+them fails or runs over, the mirrors apt tries first (those with the lowest priority) are struck
+from the list and both run again; packages already downloaded stay in apt's cache. While only one
+mirror is left (or there is no list, as on Arm runners), there is nothing to change to, so the
+commands run without a time limit of their own and the step's timeout-minutes ends a hopeless wait.
+The packages are then in /var/cache/apt/archives, and `apt-get install --no-download` installs them
+without waiting on a mirror. Needs root (it changes the mirror list and runs apt-get).
 """
 
 from __future__ import annotations
