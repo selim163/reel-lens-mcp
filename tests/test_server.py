@@ -543,7 +543,7 @@ def test_link_given_as_file_points_to_watch_video(tool, link, cache_env):
     "form", ["uri", "upper-case uri", "localhost uri", "LOCALHOST uri", "single quotes", "double quotes"]
 )
 def test_file_links_and_quoted_paths_are_opened(form, clip, cache_env, tmp_path):
-    folder = tmp_path / "mein Ordner ü"
+    folder = tmp_path / "mein Ordner ü 日本語"  # outside Latin-1 as well
     folder.mkdir()
     target = folder / "clip 1.mp4"
     target.write_bytes(clip.read_bytes())
