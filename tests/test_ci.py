@@ -348,7 +348,7 @@ def test_install_command_per_mode():
 
 
 def test_install_resolves_as_users_do_and_reads_builds_from_uvs_output(monkeypatch):
-    """With --no-build uv quietly picks older versions that have wheels (uv 0.13.13, --lowest on
+    """With --no-build uv quietly picks other versions that have wheels (uv 0.13.13, --lowest on
     Python 3.13: numpy 2.1.0 and Pillow 10.4.0 instead of the floors 1.24.0 and 10.0.0), so the jobs
     would test what users don't get. `uv pip install` ignores UV_NO_BUILD (it started to build a
     package that has only a source archive), so a value of it in the job must not suggest
@@ -447,6 +447,8 @@ def fake_uv(monkeypatch):
 
 
 def test_install_main_passes_each_mode_to_uv(fake_uv, monkeypatch):
+    monkeypatch.setenv("UV_NO_BUILD", "1")  # set in a job, they must not reach uv
+    monkeypatch.setenv("UV_PYTHON", "3.15")
     install.main([])
     install.main(["--lowest"])
     monkeypatch.setattr(install, "installed", lambda name: "2026.12.07.232651dev")
@@ -455,7 +457,8 @@ def test_install_main_passes_each_mode_to_uv(fake_uv, monkeypatch):
     assert newest == install.command(sys.executable)
     assert lowest == install.command(sys.executable, lowest=True)
     assert nightly == install.command(sys.executable, extra=["yt-dlp[default]==2026.12.7.232651.dev0"])
-    assert plain["env"] == install.install_env() and Path(plain["cwd"]) == ROOT
+    assert not {"UV_NO_BUILD", "UV_PYTHON"} & set(plain["env"]) and Path(plain["cwd"]) == ROOT
+    assert plain["env"] == install.install_env()
 
 
 def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_uv, monkeypatch):

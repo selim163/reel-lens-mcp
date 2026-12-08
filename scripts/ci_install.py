@@ -15,7 +15,7 @@ A package built from source fails the job: runners have compilers that most user
 would hide a missing wheel. uv resolves as it does for users, so the check reads uv's output for
 builds (only the project itself may be built). --may-build allows exactly the named packages, for
 platforms without wheels for them (Intel Macs: cryptography). uv's --no-build is not used: with it
-uv quietly picks older versions that have wheels (with --lowest on Python 3.13, numpy 2.1.0 instead
+uv quietly picks other versions that have wheels (with --lowest on Python 3.13, numpy 2.1.0 instead
 of the floor 1.24.0), so the job would test what users don't get. `uv pip install` ignores
 UV_NO_BUILD, so the job's value of it is dropped, as is UV_PYTHON (--python names the interpreter).
 Prints the versions of the main dependencies to stderr. Needs uv on PATH and internet.
