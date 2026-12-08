@@ -7,11 +7,12 @@ from decimal import Decimal
 
 from .download import VideoMeta
 from .frames import Frame, MediaInfo
-from .transcribe import Transcript
+from .transcribe import Segment, Transcript
 
 CAPTION_LIMIT = 4000
 FIELD_LIMIT = 200
 TRANSCRIPT_LIMIT = 60_000
+MISSED_LISTED = 8
 NO_DECODED_FRAMES = (
     "The file has a video track, but no frames could be decoded at the requested times. "
     "Try another moment with frames_at, or re-export the video as MP4."
@@ -44,6 +45,45 @@ def moments(seconds: list[float]) -> list[str]:
         if len(set(labels)) == len(labels):
             break
     return labels
+
+
+def _marker(segment: Segment) -> str:
+    """(de?) for a line a second pass found (approximate by nature), (unsure) for a doubtful one."""
+    if segment.language:
+        return f"({segment.language}?) "
+    return "(unsure) " if segment.unsure else ""
+
+
+def _missed_note(transcript: Transcript) -> str | None:
+    """Our own words on speech the first pass left out, outside the untrusted block."""
+    notes = []
+    again = sorted({s.language for s in transcript.segments if s.language})
+    if again:
+        marks = ", ".join(f"({language}?)" for language in again)
+        notes.append(
+            f"Note: lines marked {marks} were transcribed in a second pass and are approximate and may be wrong; "
+            "a dialect comes out as standard language."
+        )
+    if transcript.missed:
+        spans = [
+            f"{timestamp(m.start)}–{timestamp(m.end)}" + (f" ({m.language})" if m.language else "")
+            for m in transcript.missed[:MISSED_LISTED]
+        ]
+        more = len(transcript.missed) - MISSED_LISTED
+        if more > 0:
+            spans.append(f"{more} more")
+        notes.append(
+            f"Note: no text for speech at {', '.join(spans)}: maybe another language or dialect, singing or "
+            "noise. Say it is missing; don't guess it."
+        )
+    if transcript.unchecked:
+        places = "1 place" if transcript.unchecked == 1 else f"{transcript.unchecked} places"
+        verb = "was" if transcript.unchecked == 1 else "were"
+        notes.append(
+            f"Note: {places} that may hold speech without text {verb} not checked; "
+            "the transcript may be incomplete there."
+        )
+    return " ".join(notes) or None
 
 
 def _date(raw: str | None) -> str | None:
@@ -88,6 +128,7 @@ def render(
 
     note_line: str | None = None
     warning: str | None = None
+    missed_note: str | None = None
     if transcript is not None:
         probability = (
             f", {transcript.language_probability:.0%} sure" if transcript.language_probability else ""
@@ -96,8 +137,10 @@ def render(
             untrusted.append("")
         untrusted.append(f"Transcript (Whisper {transcript.model}, language {transcript.language}{probability}):")
         if transcript.segments:
-            total = sum(max(s.end - s.start, 0.0) for s in transcript.segments)
-            unsure = sum(max(s.end - s.start, 0.0) for s in transcript.segments if s.unsure)
+            # Lines a second pass found are rated by their own marks, not as a sign of music.
+            first = [s for s in transcript.segments if s.language is None]
+            total = sum(max(s.end - s.start, 0.0) for s in first)
+            unsure = sum(max(s.end - s.start, 0.0) for s in first if s.unsure)
             if unsure and unsure >= total / 2:
                 warning = (
                     "Note: Whisper is unsure about most of the transcript above. The video probably has "
@@ -111,7 +154,7 @@ def render(
             shown_in_full: str | None = None  # the last line shown, with its end time
             segments = transcript.segments
             for index, s in enumerate(segments):
-                marker = "(unsure) " if s.unsure else ""
+                marker = _marker(s)
                 start, end = timestamp(s.start), timestamp(s.end)
                 full = f"[{start}–{end}] {marker}{s.text}"
                 following = segments[index + 1] if index + 1 < len(segments) else None
@@ -130,7 +173,9 @@ def render(
                 untrusted.append(line)
                 shown_in_full = full
         else:
-            untrusted.append("(no speech detected, probably music only)")
+            heard = transcript.missed or transcript.unchecked
+            untrusted.append("(no text)" if heard else "(no speech detected, probably music only)")
+        missed_note = _missed_note(transcript)
     elif transcript_note:
         note_line = f"Transcript: {transcript_note}"
 
@@ -149,6 +194,8 @@ def render(
         ]
     if warning:
         lines.append(warning)
+    if missed_note:
+        lines.append(missed_note)
     if note_line:
         lines += ["", note_line]
 

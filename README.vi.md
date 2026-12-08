@@ -208,6 +208,8 @@ Ví dụ:
 
 **Bản chép lời vô nghĩa.** Khi chỉ có nhạc mà không có tiếng nói, đôi khi Whisper tự bịa ra từ. reel-lens đánh dấu các dòng đó bằng `(unsure)` và yêu cầu Claude dựa vào khung hình và mô tả bài đăng.
 
+**Thiếu một phần lời nói.** Whisper chỉ nghe một ngôn ngữ cho mỗi video và có thể bỏ sót ngôn ngữ thứ hai hoặc tiếng địa phương. reel-lens tìm lời nói chưa có chữ, chép lại lần nữa bằng ngôn ngữ nghe thấy ở đó và đánh dấu các dòng ấy, ví dụ `(de?)`: chúng chỉ gần đúng và có thể sai, và tiếng địa phương ra dạng ngôn ngữ chuẩn. Lời nói vẫn chưa có chữ sẽ được nêu ra, để Claude nói là bị thiếu thay vì đoán. Video dài hơn 10 phút không được kiểm tra, vì trên CPU riêng phần chép lời đã mất khoảng 2 phút. Trên CPU 4 nhân, tùy video, bước kiểm tra có thể hết thời gian từ khoảng 5 phút; khi đó báo cáo cho biết có bao nhiêu chỗ chưa được kiểm tra.
+
 ## Cách hoạt động
 
 ```text

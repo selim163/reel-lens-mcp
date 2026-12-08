@@ -157,3 +157,14 @@ def test_unsure_lines_are_marked_and_explained():
     assert "may contain words Whisper misheard" in text
     clean = render(source="s", media=media, frames=[], transcript=Transcript("en", 0.9, "small", [Segment(0.0, 1.0, "ok")]))
     assert "unsure" not in clean
+
+def test_a_first_line_longer_than_the_limit_leaves_the_header_in_place():
+    """H5: when the very first line is already too long, nothing was shown before it, so no earlier
+    line may be restored in its place (that slot holds the transcript header)."""
+    from reel_lens.report import TRANSCRIPT_LIMIT
+
+    huge = Transcript("en", 0.9, "small", [Segment(0.0, 5.0, "x" * (TRANSCRIPT_LIMIT + 1)), Segment(5.0, 6.0, "tail words")])
+    text = render(source="s", media=MediaInfo(6.0, True, True), frames=[], transcript=huge)
+    header = text.index("Transcript (Whisper small, language en, 90% sure):")
+    assert text[header:].split("\n")[1] == f"[…] transcript cut after {TRANSCRIPT_LIMIT} characters"
+    assert "xxxx" not in text and "tail words" not in text
