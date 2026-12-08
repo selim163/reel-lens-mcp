@@ -601,6 +601,41 @@ def test_paths_that_are_not_valid_links_still_get_a_tool_error(path, message, ca
         call("frames_at", {"path": path, "seconds": [0]})
 
 
+@pytest.mark.parametrize("name", ["M%FCll.mp4", "x%ED%A0%80.mp4"])
+def test_file_link_with_bytes_that_are_no_utf8_gets_a_tool_error(name, tmp_path, cache_env):
+    """From Python 3.13 on url2pathname keeps such bytes as lone surrogates (Windows: UnicodeDecodeError).
+    A message holding one can't be sent as UTF-8."""
+    with pytest.raises(ToolError, match="File not found") as caught:
+        call("frames_at", {"path": f"{tmp_path.as_uri()}/{name}", "seconds": [0]})
+    str(caught.value).encode("utf-8")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+def test_link_to_a_latin1_file_name_keeps_the_server_running(clip, tmp_path, cache_env):
+    """Over stdio a message that isn't UTF-8 made the SDK's writer fail, and the server process ended."""
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    try:
+        with open(os.fsencode(tmp_path) + b"/M\xfcll.mp4", "wb") as file:  # Latin-1, as old systems save names
+            file.write(clip.read_bytes())
+    except OSError:  # macOS refuses names that aren't UTF-8
+        pytest.skip("this file system takes UTF-8 names only")
+
+    async def run():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "reel_lens"])
+        with anyio.fail_after(60):
+            async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+                await session.initialize()
+                link = await session.call_tool("frames_at", {"path": f"{tmp_path.as_uri()}/M%FCll.mp4", "seconds": [0]})
+                after = await session.call_tool("frames_at", {"path": str(clip), "seconds": [0]})
+                return link, after
+
+    link, after = anyio.run(run)
+    assert link.is_error and "File not found" in texts(link)[0]
+    assert not after.is_error and len(images(after)) == 1
+
+
 @pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
 def test_empty_file_says_it_is_empty(tool, tmp_path, cache_env):
     empty = tmp_path / "recording.mp4"

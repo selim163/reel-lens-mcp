@@ -110,9 +110,14 @@ def _path_from(text: str) -> Path:
         else:
             url = parsed.path
         try:
-            text = url2pathname(url)
-        except OSError:  # URLError: from Python 3.14 on, other systems refuse a host other than this one
+            decoded = url2pathname(url)
+            # From 3.13 on, %XX bytes that are no UTF-8 come back as lone surrogates (Windows raises instead).
+            # A message holding one can't be sent, so such a link stays as it was typed.
+            decoded.encode("utf-8")
+        except (OSError, ValueError):  # URLError: from 3.14 on, other systems refuse a foreign host; UnicodeError
             pass
+        else:
+            text = decoded
     return Path(text).expanduser()
 
 
