@@ -339,22 +339,23 @@ def test_nightly_tests_the_newest_versions_with_yt_dlp_nightly():
 
 def test_install_command_per_mode():
     python = "/opt/py/bin/python"
-    base = ["uv", "pip", "install", "--python", python, "--editable", ".[dev]"]
-    assert install.command(python) == [*base, "--no-build"]
-    assert install.command(python, lowest=True) == [*base, "--resolution", "lowest-direct", "--no-build"]
+    newest = install.command(python)
+    assert newest == ["uv", "pip", "install", "--python", python, "--editable", ".[dev]"]
+    lowest = install.command(python, lowest=True)
+    assert lowest == [*newest, "--resolution", "lowest-direct"]
     nightly = install.command(python, extra=["yt-dlp[default]==2026.12.7.232651.dev0"])
-    assert nightly == [*base, "--no-build", "yt-dlp[default]==2026.12.7.232651.dev0"]
+    assert nightly == [*newest, "yt-dlp[default]==2026.12.7.232651.dev0"]
 
 
-def test_install_builds_nothing_unless_allowed(monkeypatch):
-    """`uv pip install` ignores UV_NO_BUILD (uv 0.13.13 started to build a package that has only a
-    source archive), so the option --no-build stops source builds. uv has no option that allows
-    one package only, so with --may-build the check of uv's output stops every other build."""
-    python = "/opt/py/bin/python"
-    assert "--no-build" not in install.command(python, may_build=["cryptography"])
-    assert "--no-build" not in install.command(python, lowest=True, may_build=["cryptography"])
-    # Variables of the job must not change what uv does; --python names the interpreter.
-    monkeypatch.setenv("UV_NO_BUILD", "0")
+def test_install_resolves_as_users_do_and_reads_builds_from_uvs_output(monkeypatch):
+    """With --no-build uv quietly picks older versions that have wheels (uv 0.13.13, --lowest on
+    Python 3.13: numpy 2.1.0 and Pillow 10.4.0 instead of the floors 1.24.0 and 10.0.0), so the jobs
+    would test what users don't get. `uv pip install` ignores UV_NO_BUILD (it started to build a
+    package that has only a source archive), so a value of it in the job must not suggest
+    otherwise, and UV_PYTHON must not override --python. unexpected_builds() fails the job."""
+    for args in ({}, {"lowest": True}, {"extra": ["yt-dlp[default]==2026.12.7.232651.dev0"]}):
+        assert not {"--no-build", "--only-binary"} & set(install.command("/opt/py/bin/python", **args))
+    monkeypatch.setenv("UV_NO_BUILD", "1")
     monkeypatch.setenv("UV_PYTHON", "3.15")
     env = install.install_env()
     assert "UV_NO_BUILD" not in env and "UV_PYTHON" not in env
@@ -454,7 +455,7 @@ def test_install_main_passes_each_mode_to_uv(fake_uv, monkeypatch):
     assert newest == install.command(sys.executable)
     assert lowest == install.command(sys.executable, lowest=True)
     assert nightly == install.command(sys.executable, extra=["yt-dlp[default]==2026.12.7.232651.dev0"])
-    assert "--no-build" in newest and "UV_NO_BUILD" not in plain["env"] and Path(plain["cwd"]) == ROOT
+    assert plain["env"] == install.install_env() and Path(plain["cwd"]) == ROOT
 
 
 def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_uv, monkeypatch):
@@ -463,7 +464,7 @@ def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_u
     fake_uv.output = "      Built cryptography==51.0.1\n      Built av==19.0.2\n"
     with pytest.raises(SystemExit, match=r"built \['av'\] from source"):
         install.main(["--may-build", "cryptography"])
-    assert fake_uv.calls[-1][0] == install.command(sys.executable, may_build=["cryptography"])
+    assert fake_uv.calls[-1][0] == install.command(sys.executable)
     fake_uv.output, fake_uv.returncode = "error: No solution found\n", 1
     with pytest.raises(SystemExit, match="uv failed"):
         install.main([])
