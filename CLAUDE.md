@@ -185,7 +185,7 @@ Fixed since (merged 2026-12-07, not yet released):
 ### 2026-12-05, README first impression
 
 - The top of every README now leads with what people get, in this order: banner, language bar, title naming Claude and other AI assistants, a two-line slogan, the place for the demo GIF, the example dialogue, "What you can do with it" (build what a video shows, screen recording to bug report, the useful part of a reel), "Install in one command" (`claude mcp add`, the Claude Desktop extension, both needing uv, and a link to `docs/clients.md`) and "Works with" (the former "Supported sites" plus the AI apps: tested in Claude Code and Claude Desktop, about 20 more set up from vendor docs only). The rest of the README is unchanged.
-- All 19 translations got the same sections, written by Claude; native-speaker review is still outstanding. Newer translations link `#quick-start` through an `<a name="quick-start"></a>` alias, older ones through their own heading. Arabic and Urdu paragraphs that start with Latin text got a leading U+200F.
+- All 19 translations got the same sections; native-speaker review is still outstanding. Newer translations link `#quick-start` through an `<a name="quick-start"></a>` alias, older ones through their own heading. Arabic and Urdu paragraphs that start with Latin text got a leading U+200F.
 
 ### 2026-12-07, pull requests #27 to #39
 
@@ -345,6 +345,15 @@ Fixed since (merged 2026-12-07, not yet released):
 
 - `CODE_OF_CONDUCT.md` is the Contributor Covenant 3.0 from the `release` branch of its source repository (EthicalSource/contributor_covenant, which contributor-covenant.org is built from; fetched 2026-12-08), without the front matter and otherwise unchanged except for two places: the reporting placeholder now names two private ways on GitHub (the repository's private report form, title starting with "Code of conduct", and GitHub's *Report content*) and says the maintainers are the Community Moderators; the note above the enforcement ladder, which asks projects to describe their own process, is gone, so the ladder applies as written. No e-mail address, as the maintainer chose. The text is under CC BY-SA 4.0, which its unchanged Attribution section states; the project stays MIT. `CONTRIBUTING.md` links to it.
 - Open: a `CHANGELOG.md` line under Documentation, with the next bundled changelog update.
+
+### 2026-12-08, changelog catch-up
+
+- `CHANGELOG.md` under Unreleased now covers #61, #66, #67, #69 and #70, and #71 in a commit of its own (merge after #71). #60 and #63 had their entries already; test and status pull requests stay out, and so does #68 (it reworded the #54 entry itself and only changed local sdists).
+- `.gitignore` lists `.hypothesis/`. Hypothesis writes a `.gitignore` of its own into that folder, so git never showed it, but hatchling reads only the top-level one: after `tests/test_download.py`, a local `uv build --sdist` packed 7 files from it, now 0; `.claude/settings.json` still ships. Released files were not affected, because the `package` job builds from a fresh checkout.
+- Tested on Linux with Python 3.13: 943 passed, 4 skipped.
+- Independent review round 1 (Linux, MCP stdio, CI): every changelog line checked against its pull request and the code on `main`. Run on `main`: the command line, Ctrl+C, file links, quoted paths, empty files, the tool listing's length and the cookie file; run before #66 and #67 too: `--help`, the listing's length and the cookie file. The live-stream line rests on the existing tests, the Windows file links on the Windows CI jobs, and the lines for #61, #69, #70 and #71 on their diffs, the workflows and a job log. `.hypothesis/` 7 files in the sdist on `main`, 0 here. FAIL only because the CI job `whisper` timed out installing espeak-ng from Ubuntu's mirror. Its notes on two changelog sentences and on #68 are in.
+- Round 2 (with #71 merged in): the two reworded sentences run on `main` and before #66 and #67, #71's status entry kept byte for byte, 943 passed, 4 skipped, CI 29 of 29 green. FAIL on one point: this entry said round 1 ran every line before and after; corrected above.
+- Open: a regression test for the `.hypothesis/` line (the builder's tool permissions refused writes under `tests/`; the reviewer's proposed test fails on `main` and passes here). The code of conduct line for #71 is in (Documentation), so the open point of #71's entry above is done.
 
 ### 2026-12-08, Install in Cursor button
 
