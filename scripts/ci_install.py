@@ -11,9 +11,13 @@ platform, as `uvx` and the Claude Desktop extension do for users, not from uv.lo
 - with --yt-dlp-nightly the newest versions plus the newest yt-dlp on PyPI, usually a nightly build
   (sites change daily, and yt-dlp fixes land there first). It asks PyPI which one that is.
 
-No package is built from source (UV_NO_BUILD=1): runners have compilers that most users lack, so a
-build would hide a missing wheel. --may-build allows exactly the named packages, for platforms
-without wheels for them (Intel Macs: cryptography), and uv's output must then show no other build.
+A package built from source fails the job: runners have compilers that most users lack, so a build
+would hide a missing wheel. uv resolves as it does for users, so the check reads uv's output for
+builds (only the project itself may be built). --may-build allows exactly the named packages, for
+platforms without wheels for them (Intel Macs: cryptography). uv's --no-build is not used: with it
+uv quietly picks other versions that have wheels (with --lowest on Python 3.13, numpy 2.1.0 instead
+of the floor 1.24.0), so the job would test what users don't get. `uv pip install` ignores
+UV_NO_BUILD, so the job's value of it is dropped, as is UV_PYTHON (--python names the interpreter).
 Prints the versions of the main dependencies to stderr. Needs uv on PATH and internet.
 """
 
@@ -49,12 +53,10 @@ def command(python: str, lowest: bool = False, extra: list[str] | None = None) -
     return [*args, *(extra or [])]
 
 
-def install_env(may_build: list[str]) -> dict[str, str]:
-    hidden = ("UV_NO_BUILD", "UV_PYTHON")  # --python names the interpreter
-    env = {k: v for k, v in os.environ.items() if k not in hidden}
-    if not may_build:
-        env["UV_NO_BUILD"] = "1"
-    return env
+def install_env() -> dict[str, str]:
+    """The job's environment without variables that would change what uv resolves."""
+    hidden = ("UV_NO_BUILD", "UV_PYTHON")
+    return {k: v for k, v in os.environ.items() if k not in hidden}
 
 
 def unexpected_builds(uv_output: str, may_build: list[str]) -> list[str]:
@@ -120,7 +122,7 @@ def main(argv: list[str] | None = None) -> None:
     args_uv = command(sys.executable, lowest=args.lowest, extra=extra)
     print(f"ci_install: {' '.join(args_uv)}", file=sys.stderr)
     result = subprocess.run(
-        args_uv, env=install_env(args.may_build), cwd=ROOT, check=False,
+        args_uv, env=install_env(), cwd=ROOT, check=False,
         stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
     )
     sys.stderr.write(result.stderr)
