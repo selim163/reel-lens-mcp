@@ -19,7 +19,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 ### Added
 
 - Speech the transcript left out, such as a second language or a dialect, is found and transcribed again for audio up to 10 minutes. Those lines are marked like `(de?)` as approximate and possibly wrong; speech that still has no text, or whose language Whisper can't tell, is named, and places there was no time to check are counted, so the model says something is missing instead of guessing. #63
-- `reel-lens-mcp --help` (`-h`) and `--version` (`-V`) answer on stderr; other arguments are refused (exit 2). Before, any argument started the server, which waited without a word. Started by hand at a terminal, the server says in one line that it waits for an MCP client; MCP apps see no change. #66
+- `reel-lens-mcp --help` (`-h`) and `--version` (`-V`) answer on stderr; other arguments are refused (exit 2). Before, every argument except `setup` started the server, which waited without a word. Started by hand at a terminal, the server says in one line that it waits for an MCP client; MCP apps see no change. #66
 
 ### Changed
 
@@ -36,7 +36,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Transcripts cached by earlier versions are made once more, because the cache key changed (#45, #52).
 - `watch_file` and `frames_at` open `file://` links (also with `localhost`, a network share or `file://C:/`) and paths in single quotes. A web link gets "call watch_video with it" instead of "File not found", and an empty file says it is empty and may still be saving. #66
 - The parameter help moved from the tool descriptions into the input schema, which also names the limits the tools enforce (`frames` 1 to 24, at most 24 `seconds`, `crop` 4 numbers from 0 to 1); with them, instructions and tool list grow from 4,014 to 4,132 characters. #66
-- `watch_video` points a local path, a quoted path or a `file://` link to `watch_file` and asks for `https://` when a link lacks it, without repeating the input. The length limit reads like "20 min 10 s" instead of "20 minutes long; the limit is 20 minutes", the ffmpeg hint says that reel-lens brings its own ffmpeg, and a login wall no longer advises setting cookies that are already set. #67
+- `watch_video` points a local path, a quoted path or a `file://` link to `watch_file` and asks for `https://` when a link lacks it, without repeating the input. A video over the length limit is named with its length rounded up ("The video is 20 min 10 s long; the limit is 20 minutes"; before: "20 minutes long; the limit is 20 minutes"), the ffmpeg hint says that reel-lens brings its own ffmpeg, and a login wall no longer advises setting cookies that are already set. #67
 
 ### Fixed
 
