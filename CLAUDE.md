@@ -412,6 +412,12 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: in a shared environment the swap, like `uv run`, never removes packages, also not those a failed update added. Settings such as `UV_PRERELEASE` pass on as for the extension's own `uv run`, so "stable releases only" holds for uv's defaults.
 - Not tested: Windows and macOS outside CI, Claude Desktop itself, an environment really shared with other work.
 
+### 2026-12-08, test review of the updater follow-ups
+
+- Round 1 on 13460b6: PASS. The branch's updater tests fail 8 times against `main` 83a4f66 (shared environment, wait note, leftovers when the check stops early, upload times written as TOML dates). With the real launcher (`uv run --directory`) and uv 0.13.13, start and swap used the same environment with `UV_PROJECT_ENVIRONMENT` unset, absolute, relative (taken from the extension's folder, not the folder the host starts in) and empty, on `main` as here; in a shared environment the swap on `main` removed a package of other work and here kept it. A check that ends with exit code 3 one second before the server sees it passed the old lifetime test 5 of 5 times and fails the new one 5 of 5 times. 16 of 16 deliberate weakenings caught; full suite 1,040 passed, 4 skipped with Python 3.13 (variable unset, absolute, relative, empty) and 3.11 (unset, absolute); CI on fcbda53 green with Windows 3.11 to 3.14.
+- Check on 69c3110 (after the security review): the `UV_PROJECT` test fails with the code of 13460b6; reading a time without a zone as local time now fails `test_the_age_rule`, which the tests of 13460b6 missed in UTC. Full suite 1,041 passed, 4 skipped with Python 3.13.
+- Not tested: Windows and macOS outside CI, Claude Desktop itself.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
