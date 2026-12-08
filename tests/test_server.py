@@ -577,6 +577,15 @@ def test_a_quoted_name_that_exists_is_taken_as_it_is(clip, cache_env, tmp_path, 
         call("frames_at", {"path": name, "seconds": [0]})
 
 
+def test_quotes_come_off_when_only_a_folder_has_the_quoted_name(clip, cache_env, tmp_path, monkeypatch):
+    """A folder named 'clip.mp4' (quotes included) is no file, so the quotes around a real clip.mp4 still go."""
+    (tmp_path / "'clip.mp4'").mkdir()
+    (tmp_path / "clip.mp4").write_bytes(clip.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    result = call("frames_at", {"path": "'clip.mp4'", "seconds": [0]})
+    assert not result.is_error and len(images(result)) == 1
+
+
 def test_file_links_with_a_host_or_a_bare_drive(cache_env):
     """file://server/share is a network share; file://C:/... misses a slash but means drive C."""
     share = "file://server/share/clip%201.mp4"
@@ -985,10 +994,11 @@ def test_a_home_folder_of_an_unknown_user_gets_a_tool_error(tool, cache_env):
     [
         f"/tmp/{LONG_NAME}",
         f"'/tmp/{LONG_NAME}'",  # the quoted form is looked at before the path is split up
+        f"'{LONG_NAME}'",  # one component with the quotes on: the look at the quoted name itself fails
         f"/tmp/{'d' * 300}/x.mp4",
         f"/tmp/{LONG_PATH}",
     ],
-    ids=["long name", "quoted long name", "long folder", "long path"],
+    ids=["long name", "quoted long name", "quoted long relative name", "long folder", "long path"],
 )
 def test_names_too_long_for_the_file_system_get_a_tool_error(tool, path, cache_env):
     """is_file() raised OSError (ENAMETOOLONG), which the SDK reported as "Error executing tool"."""
@@ -1163,6 +1173,25 @@ def test_text_is_shown_without_lone_surrogates_and_cut_when_very_long():
     long = srv._shown("d" * 5000)
     assert len(long) == srv.SHOWN_LIMIT and long.endswith("…")
     assert srv._shown("d" * srv.SHOWN_LIMIT) == "d" * srv.SHOWN_LIMIT
+    one_more = srv._shown("d" * (srv.SHOWN_LIMIT + 1))
+    assert len(one_more) == srv.SHOWN_LIMIT and one_more.endswith("…")
+
+
+def test_a_path_that_is_not_there_is_named_cut_not_in_full(tmp_path, cache_env):
+    """A long path (here 1,500 characters, within the file system's limit) is cut in the message."""
+    path = str(tmp_path / "/".join(["d" * 50] * 30) / "x.mp4")
+    with pytest.raises(ToolError, match="File not found") as caught:
+        call("frames_at", {"path": path, "seconds": [0]})
+    assert len(str(caught.value)) < 600 and "…" in str(caught.value)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the longest Windows file name differs")
+def test_a_very_long_extension_is_cut_in_the_message(tmp_path, cache_env):
+    odd = tmp_path / ("clip." + "z" * 240)
+    odd.write_bytes(b"x")
+    with pytest.raises(ToolError, match="Not a supported video file") as caught:
+        call("frames_at", {"path": str(odd), "seconds": [0]})
+    assert len(str(caught.value)) < 600 and "…" in str(caught.value)
 
 
 def test_text_from_a_site_with_a_lone_surrogate_is_sent_safely(clip, cache_env, monkeypatch):
@@ -1174,6 +1203,23 @@ def test_text_from_a_site_with_a_lone_surrogate_is_sent_safely(clip, cache_env, 
     for text in texts(result):
         text.encode("utf-8")
     assert "Dance" in texts(result)[0] and "Look" in texts(result)[0]
+
+
+def test_watch_file_text_is_sent_safely_too(clip, cache_env, monkeypatch):
+    """The cleaning sits on every tool, not only on the two that read site text."""
+    monkeypatch.setattr(srv, "_analyse", lambda *args, **kwargs: ["Title \ud83d cut", "second \ude00"])
+    result = call("watch_file", {"path": str(clip)})
+    for text in texts(result):
+        text.encode("utf-8")
+    assert "Title" in texts(result)[0]
+
+    def fail(*args, **kwargs):
+        raise ToolError("The video said: broken \ud83d")
+
+    monkeypatch.setattr(srv, "_analyse", fail)
+    with pytest.raises(ToolError, match="broken") as caught:
+        call("watch_file", {"path": str(clip)})
+    str(caught.value).encode("utf-8")
 
 
 def test_error_text_from_the_downloader_is_sent_safely(cache_env, monkeypatch):
@@ -1206,8 +1252,9 @@ def test_frames_at_refuses_moments_that_are_not_finite_numbers(seconds, clip, ca
         call("frames_at", {"path": str(clip), "seconds": seconds})
     message = str(caught.value)
     assert "moment" in message and "e.g. [2.5, 7, 12]" in message
-    bad = next(v for v in seconds if v != v or v in (float("inf"), float("-inf")))
-    assert str(bad) in message
+    position = next(i for i, v in enumerate(seconds, start=1) if v != v or v in (float("inf"), float("-inf")))
+    bad = seconds[position - 1]
+    assert f"moment {position} is {bad}" in message, "counted from 1, as a person counts"
 
 
 def test_frames_at_still_clamps_ordinary_moments(clip, cache_env):
