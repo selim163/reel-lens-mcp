@@ -385,6 +385,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - The test fails with the sdist section removed, with `.env` or `.claude/settings.local.json` missing from the exclude, with a new rule only in `.gitignore`, with `!.env` added to the exclude and with `build/` written as `build`. 960 passed, 10 skipped; ruff clean. No `CHANGELOG.md` line, as for #68: only local sdists changed, released files are built from a CI checkout.
 - Not tested: Linux and macOS outside CI, other hatchling versions, a checkout inside a folder matched by a wildcard rule such as `*.mp4`.
 
+### 2026-12-08, test review of #83
+
+- Round 1 (head 92bb340, base main 5368adc; Linux, Python 3.13, uv 0.13.13, hatchling 1.33.0, build 1.6.1): PASS. With 25 made-up local files (one or more per `.gitignore` rule, among them `.env`, two cookie files, `.claude/settings.local.json`, `.hypothesis/`, `.venv/`, videos), `uv build --sdist` of `main` packed 18 of them from a checkout inside a folder named `build`, `dist`, `venv`, `.cache` or `x.egg-info` (a wildcard rule) and none from a neutral folder; this branch packs none from any of them. Built as the CI `package` job does, from a neutral folder without those files, the wheel is the same file by file and the sdist holds the same 102 names as `main`, only `CLAUDE.md`, `pyproject.toml` and `tests/test_packaging.py` differ.
+- The mirror test fails with each of the 23 exclude entries removed, the section removed or the key misspelt, a negation in the exclude (also after leading spaces), `build/` written as `build` or `.env` as `/.env`, a new rule only in `.gitignore` and an indented `.gitignore` rule; it passes with a new rule in both files, trailing spaces and CRLF line endings. 966 passed, 4 skipped; ruff clean; passes without network; CI green on Linux, Windows and `whisper` (macOS still queued then).
+- Note: the test checks one direction only. An extra entry in the exclude that is no `.gitignore` rule passes it, and nothing in CI looks at the sdist's file list: with `tests/` added, the sdist lost all 25 test files, with `*.md` 28 files, and both builds succeeded.
+- Not tested: Windows and macOS outside CI, other hatchling versions.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
