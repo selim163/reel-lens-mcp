@@ -45,7 +45,7 @@ reel-lens एक लोकल [MCP](https://modelcontextprotocol.io) सर्�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (इसके लिए भी uv चाहिए): [एक्सटेंशन](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें ([विवरण](#जल्दी-शुरू-करें))।
+Claude Desktop (इसके लिए भी uv चाहिए): [एक्सटेंशन](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें ([विवरण](#जल्दी-शुरू-करें))। ARM वाले Windows और Intel Mac पर नहीं चलता: देखें [कौन-से कंप्यूटर काम करते हैं](docs/clients.md#which-computers-work)।
 
 ChatGPT डेस्कटॉप ऐप (इसके लिए भी uv चाहिए): यह कमांड चलाएँ, फिर ऐप को दोबारा शुरू करें और Plugins → Personal में प्लस बटन से reel-lens जोड़ें:
 
@@ -79,7 +79,7 @@ YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Win
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**एक्सटेंशन के रूप में Claude Desktop**: पहले uv इंस्टॉल करें (ऊपर देखें, Claude Desktop इसी से reel-lens शुरू करता है), फिर [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें या उसे Claude Desktop की विंडो में खींचकर छोड़ें (या Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop, reel-lens को उसके आइकन के साथ दिखाता है और इंस्टॉल करने से पहले पूछता है; [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) की सेटिंग्स एक फ़ॉर्म के रूप में दिखती हैं। एक्सटेंशन या नीचे दी गई कॉन्फ़िग फ़ाइल में से कोई एक ही इस्तेमाल करें, दोनों नहीं, वरना हर टूल दो बार दिखेगा।
+**एक्सटेंशन के रूप में Claude Desktop**: पहले uv इंस्टॉल करें (ऊपर देखें, Claude Desktop इसी से reel-lens शुरू करता है), फिर [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें या उसे Claude Desktop की विंडो में खींचकर छोड़ें (या Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop, reel-lens को उसके आइकन के साथ दिखाता है और इंस्टॉल करने से पहले पूछता है; [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) की सेटिंग्स एक फ़ॉर्म के रूप में दिखती हैं। एक्सटेंशन या नीचे दी गई कॉन्फ़िग फ़ाइल में से कोई एक ही इस्तेमाल करें, दोनों नहीं, वरना हर टूल दो बार दिखेगा। ARM वाले Windows और Intel Mac पर एक्सटेंशन काम नहीं करता: यह स्पीच रिकग्निशन के सबसे नए पैकेज इंस्टॉल करता है, जिनके इन कंप्यूटरों के लिए बने-बनाए बिल्ड नहीं हैं (पैकेज रिज़ॉल्व करके पता चला, ऐसे कंप्यूटर पर टेस्ट नहीं किया गया)। वहाँ कॉन्फ़िग फ़ाइल इस्तेमाल करें, जैसा [कौन-से कंप्यूटर काम करते हैं](docs/clients.md#which-computers-work) में बताया गया है।
 
 **कॉन्फ़िग फ़ाइल के साथ Claude Desktop**: इसे `claude_desktop_config.json` (Settings → Developer → Edit Config) में जोड़ें और Claude Desktop को फिर से शुरू करें:
 
@@ -194,7 +194,7 @@ Firefox में उस साइट पर लॉग इन करें औ�
 
 **कोई साइट अचानक काम करना बंद कर दे** साइटों में अक्सर बदलाव होते हैं और yt-dlp भी जल्द ही उनके अनुसार अपडेट हो जाता है। uvx के साथ एक बार `uvx --python=3.13 --refresh reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
 
-**इंस्टॉलेशन `No solution found` पर रुक जाए** uv ने बहुत नया Python चुन लिया (जैसे 3.15), और ट्रांसक्रिप्ट के लिए ज़रूरी onnxruntime के पास उसके लिए अभी कोई पैकेज नहीं है। ऊपर के कमांड की तरह reel-lens को `uvx --python=3.13 reel-lens-mcp` से शुरू करें। ARM वाले Windows और macOS 12 या उससे पुराने Intel Mac को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
+**इंस्टॉलेशन `No solution found` पर रुक जाए** uv ने बहुत नया Python चुन लिया (जैसे 3.15), और ट्रांसक्रिप्ट के लिए ज़रूरी onnxruntime के पास उसके लिए अभी कोई पैकेज नहीं है। ऊपर के कमांड की तरह reel-lens को `uvx --python=3.13 reel-lens-mcp` से शुरू करें। ARM वाले Windows और macOS 11 या 12 वाले Intel Mac को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
 
 **yt-dlp चेतावनी दे कि JavaScript रनटाइम नहीं है (YouTube)** [Deno](https://deno.com) इंस्टॉल करें और अपना MCP क्लाइंट फिर से शुरू करें, ताकि उसे `deno` मिल जाए।
 

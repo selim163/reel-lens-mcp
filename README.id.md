@@ -45,7 +45,7 @@ Jika [uv](https://docs.astral.sh/uv/getting-started/installation/) sudah ada di 
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)).
+Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)). Tidak untuk Windows di ARM atau Mac Intel: lihat [komputer mana yang didukung](docs/clients.md#which-computers-work).
 
 Aplikasi desktop ChatGPT (juga butuh uv): jalankan perintah ini, mulai ulang aplikasinya, lalu tambahkan reel-lens dengan tombol plus di Plugins → Personal:
 
@@ -81,7 +81,7 @@ Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winge
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop sebagai ekstensi** — pasang uv lebih dulu (lihat di atas, Claude Desktop menjalankan reel-lens dengannya), lalu unduh [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb), lalu klik dua kali atau seret ke jendela Claude Desktop (atau Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop menampilkan reel-lens beserta ikonnya dan meminta persetujuan sebelum memasangnya; pengaturan di bagian [Konfigurasi](#configuration) muncul sebagai formulir. Pakai ekstensi atau file konfigurasi di bawah, jangan keduanya, karena setiap alat akan muncul dua kali.
+**Claude Desktop sebagai ekstensi** — pasang uv lebih dulu (lihat di atas, Claude Desktop menjalankan reel-lens dengannya), lalu unduh [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb), lalu klik dua kali atau seret ke jendela Claude Desktop (atau Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop menampilkan reel-lens beserta ikonnya dan meminta persetujuan sebelum memasangnya; pengaturan di bagian [Konfigurasi](#configuration) muncul sebagai formulir. Pakai ekstensi atau file konfigurasi di bawah, jangan keduanya, karena setiap alat akan muncul dua kali. Ekstensi ini tidak berjalan di Windows di ARM atau di Mac Intel: ekstensi memasang paket pengenalan suara terbaru, yang tidak punya versi siap pakai untuk komputer tersebut (diketahui dari resolusi paket, belum diuji di komputer seperti itu). Di komputer tersebut, pakai file konfigurasi seperti dijelaskan di [komputer mana yang didukung](docs/clients.md#which-computers-work).
 
 **Claude Desktop dengan file konfigurasi** — tambahkan konfigurasi berikut ke `claude_desktop_config.json` (Settings → Developer → Edit Config), lalu mulai ulang Claude Desktop.
 
@@ -200,7 +200,7 @@ Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=fire
 
 **Situs tiba-tiba tidak berfungsi.** Situs sering berubah dan yt-dlp biasanya cepat menyesuaikan diri. Jika menggunakan uvx, jalankan `uvx --python=3.13 --refresh reel-lens-mcp` sekali untuk mendapatkan versi terbaru.
 
-**Instalasi berhenti dengan `No solution found`.** uv memilih Python yang terlalu baru (misalnya 3.15), dan onnxruntime, yang dibutuhkan untuk transkrip, belum punya paket untuk versi itu. Jalankan reel-lens dengan `uvx --python=3.13 reel-lens-mcp`, seperti pada perintah di atas. Windows di ARM dan Mac Intel dengan macOS 12 atau lebih lama membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
+**Instalasi berhenti dengan `No solution found`.** uv memilih Python yang terlalu baru (misalnya 3.15), dan onnxruntime, yang dibutuhkan untuk transkrip, belum punya paket untuk versi itu. Jalankan reel-lens dengan `uvx --python=3.13 reel-lens-mcp`, seperti pada perintah di atas. Windows di ARM dan Mac Intel dengan macOS 11 atau 12 membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
 
 **yt-dlp memperingatkan bahwa runtime JavaScript tidak ditemukan (YouTube).** Pasang [Deno](https://deno.com), lalu mulai ulang klien MCP agar dapat menemukan `deno`.
 
