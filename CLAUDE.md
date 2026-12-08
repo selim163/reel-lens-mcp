@@ -215,6 +215,22 @@ Fixed since (merged 2026-12-07, not yet released):
 - CI on the pull request: `fresh-install` starts the documented command from the built wheel with uv-managed Python only and gets still frames from `watch_file` and `frames_at` on Linux, Windows, Windows 11 on ARM (x64 Python), macOS 15 on Apple silicon and macOS 15 on Intel (onnxruntime 1.23.2, the last with Intel Mac wheels); the extension starts with Python 3.13 on Linux and Windows. The check forbids source builds (`UV_NO_BUILD`), because the runners have compilers that most users lack; only the Intel Mac job may build cryptography, and its log says so. The weekly `python-support` workflow tells wheels from source builds and fails when either changes for any Python from 3.11 to 3.16, so the pin gets raised in time.
 - Not yet released: the commands in the READMEs and `docs/clients.md` work with 0.4.0 from PyPI right away, but 0.4.0's `setup chatgpt` and its extension still start without the pin, and the registry's `runtimeArguments` arrive with the next release. Not tested: Macs with Apple silicon before macOS 14 and Intel Macs on macOS 12 (packages resolved only), an Intel Mac without Rust, transcripts on Windows on ARM, the uv that Claude Desktop itself runs, how registry clients use `runtimeArguments`, and Gemini CLI, Qwen Code, Jan and Kiro themselves (checked against their argument parsers' source only).
 
+### 2026-12-07, pull requests #48 and #50 to #52
+
+- Merged one by one after an independent review (every new regression test fails with the old code, code mutations, self-made clips, MCP stdio calls), each with all 31 checks green on its final head; not yet released (PyPI still has 0.4.0).
+- #52: transcripts stay on the video clock when the audio starts late or has gaps: `load_audio` pads gaps over 2 ms with silence, at most 20 minutes in total, and a larger jump gives "Audio timestamp gaps are too large" while the frames still arrive. Measured on self-made files: a sound 1 s after a 1 s audio gap came at 1.997 s before and at 3.000 s now; 14 files without offset or gap give the same samples as before. Cached transcripts use the prefix `timeline2-`, so they are made once more.
+- #48: links with a broken host, an invalid or zero port, an unclosed IPv6 bracket, whitespace or a line break are rejected before yt-dlp starts, with a message that doesn't repeat the link. Before, `http://local\nhost/clip` reached `localhost:80`.
+- #50: a crop of exactly 5 % of the width or height is accepted (floating-point rounding rejected some); the minimum stays 5 %.
+- #51: when a video track gives no frame at all, `frames_at` raises a clear `ToolError` and `watch_video`/`watch_file` say so in the report (or raise it when there is no caption or transcript either), instead of claiming the file has no video track. Whisper's "unsure" warning only says "Rely on the frames" when frames came back.
+- Not tested: real speech through Whisper with delayed audio (the samples Whisper gets were checked, and the CI `whisper` job passed), macOS beyond the CI start check, calls from inside the Claude apps.
+- Open: #53 (reuse the decoder for nearby `frames_at` times) is in its second review round.
+
+### 2026-12-07, sponsor button
+
+- The maintainer's GitHub Sponsors profile is live (https://github.com/sponsors/selim163). `.github/FUNDING.yml` (`github: selim163`, unchanged since 2026-12-04; GitHub's docs accept one name or a list) already pointed to it, but the repository page showed no Sponsor button until the maintainer turned on Settings > General > Features > Sponsorships. The REST API has no field for that setting; GraphQL has it as `hasSponsorshipsEnabled` (GraphQL changelog, 2024-02-07).
+- Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
+- Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
