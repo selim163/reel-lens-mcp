@@ -1,15 +1,23 @@
 import functools
+import hashlib
 import http.server
+import io
 import os
 import shutil
+import sqlite3
 import sys
+import tempfile
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
 from reel_lens import download as dl
 from reel_lens.config import Settings
+
+# A made-up cookie for the local test site; no real cookies anywhere in the tests.
+COOKIE_FILE = "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t4102444800\tfromfile\tfile-value\n"
 
 
 @pytest.mark.parametrize("url", ["", "ftp://x/y", "file:///etc/passwd", "instagram.com/reel/x", "https://"])
@@ -78,10 +86,13 @@ def test_write_failures_point_to_the_download_folder(message):
 
 
 def test_options_keep_stdout_clean_and_pass_cookies(tmp_path, capsys):
+    (tmp_path / "c.txt").write_bytes(COOKIE_FILE.encode())
     settings = Settings(cache_dir=tmp_path, cookies_from_browser="firefox", cookies_file=tmp_path / "c.txt")
     opts = dl.build_options(settings, tmp_path)
     assert opts["cookiesfrombrowser"] == ("firefox",)
-    assert opts["cookiefile"] == str(tmp_path / "c.txt")
+    # A copy in memory, never the path: yt-dlp writes cookies back into whatever it was given.
+    assert isinstance(opts["cookiefile"], io.StringIO)
+    assert opts["cookiefile"].read() == COOKIE_FILE
     assert opts["quiet"] and opts["noprogress"]
     assert not opts.get("remote_components"), "yt-dlp must not fetch solver code at runtime"
     assert opts.get("ffmpeg_location"), "ffmpeg should be found via PATH or imageio-ffmpeg"
@@ -300,3 +311,306 @@ def test_yt_dlp_plugins_are_never_loaded(local_site, tmp_path):
     )
     _run_python(code, plugin_dir)
     assert not marker.exists(), "a yt-dlp plugin ran inside reel-lens"
+
+
+# --- cookies (REEL_LENS_COOKIES_FILE, REEL_LENS_COOKIES_FROM_BROWSER) ---
+
+
+def _serve(handler, monkeypatch) -> tuple[str, http.server.ThreadingHTTPServer]:
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{httpd.server_address[1]}", httpd
+
+
+@pytest.fixture
+def cookie_site(clip, tmp_path, monkeypatch):
+    """Serves the clip like a site that logs you in: records each request's cookies and sets a new one."""
+    root = tmp_path / "site"
+    root.mkdir()
+    shutil.copy(clip, root / "reel.mp4")
+    seen: list[str] = []
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(root), **kwargs)
+
+        def log_message(self, *args):
+            pass
+
+        def end_headers(self):
+            seen.append(self.headers.get("Cookie") or "")
+            self.send_header("Set-Cookie", "fromsite=new; Path=/; Max-Age=3600")
+            super().end_headers()
+
+    url, httpd = _serve(Handler, monkeypatch)
+    yield url, seen
+    httpd.shutdown()
+
+
+def _write_cookie_file(path: Path) -> tuple[bytes, int]:
+    path.write_bytes(COOKIE_FILE.encode())
+    return hashlib.sha256(path.read_bytes()).digest(), path.stat().st_mtime_ns
+
+
+def test_cookie_file_is_read_but_never_written(cookie_site, tmp_path):
+    """Regression: given the path, yt-dlp rewrote the user's cookies.txt after every download."""
+    site, seen = cookie_site
+    cookies = tmp_path / "cookies.txt"
+    digest, mtime = _write_cookie_file(cookies)
+
+    dl.download(f"{site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
+
+    assert any("fromfile=file-value" in header for header in seen), "the file's cookies must reach the site"
+    assert hashlib.sha256(cookies.read_bytes()).digest() == digest
+    assert cookies.stat().st_mtime_ns == mtime
+
+
+def test_missing_cookie_file_is_refused_and_not_created(tmp_path, monkeypatch):
+    """Regression: yt-dlp created a missing cookies file, so a typo in the path went unnoticed."""
+    _no_fetch(monkeypatch)
+    missing = tmp_path / "cookeis.txt"
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download("https://www.example.com/v/1", Settings(cache_dir=tmp_path / "cache", cookies_file=missing))
+    message = str(err.value)
+    assert str(missing) in message
+    assert "REEL_LENS_COOKIES_FILE" in message
+    assert not missing.exists()
+
+
+@pytest.mark.parametrize("kind", ["folder", "not text"])
+def test_unreadable_cookie_file_is_explained(tmp_path, monkeypatch, kind):
+    _no_fetch(monkeypatch)
+    target = tmp_path / "cookies.txt"
+    if kind == "folder":
+        target.mkdir()
+    else:
+        target.write_bytes(b"\xff\xfe\x00binary\x00\x9c")
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download("https://www.example.com/v/1", Settings(cache_dir=tmp_path / "cache", cookies_file=target))
+    assert str(err.value).startswith(f"The cookies file {target} (REEL_LENS_COOKIES_FILE)")
+
+
+BROWSER_SECRET = "made-up-bank-session"
+
+
+def _fake_firefox(home: Path, monkeypatch) -> list[Path]:
+    """A Firefox profile with made-up cookies wherever yt-dlp looks for one on Linux, macOS and Windows."""
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    databases = []
+    for root in (
+        ".mozilla/firefox",
+        ".config/mozilla/firefox",
+        "Library/Application Support/Firefox/Profiles",
+        "AppData/Roaming/Mozilla/Firefox/Profiles",
+    ):
+        profile = home / root / "test.default"
+        profile.mkdir(parents=True)
+        db = sqlite3.connect(profile / "cookies.sqlite")
+        db.execute("PRAGMA user_version = 15")
+        db.execute(
+            "CREATE TABLE moz_cookies (host TEXT, name TEXT, value TEXT, path TEXT, expiry INTEGER,"
+            " isSecure INTEGER, originAttributes TEXT)"
+        )
+        db.executemany(
+            "INSERT INTO moz_cookies VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("127.0.0.1", "frombrowser", "browser-value", "/", 4102444800, 0, ""),
+                (".bank.example", "SESSION", BROWSER_SECRET, "/", 4102444800, 1, ""),
+            ],
+        )
+        db.commit()
+        db.close()
+        databases.append(profile / "cookies.sqlite")
+    return databases
+
+
+def test_browser_cookies_never_reach_the_disk(cookie_site, tmp_path, monkeypatch):
+    """Regression: with both cookie settings yt-dlp wrote every cookie of the browser profile, for all
+    sites and in plain text, into the user's cookies file."""
+    site, seen = cookie_site
+    databases = _fake_firefox(tmp_path / "home", monkeypatch)
+    scratch = tmp_path / "temp"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    cookies = tmp_path / "cookies.txt"
+    digest, mtime = _write_cookie_file(cookies)
+    settings = Settings(cache_dir=tmp_path / "cache", cookies_from_browser="firefox", cookies_file=cookies)
+
+    dl.download(f"{site}/reel.mp4", settings)
+
+    assert any("fromfile=file-value" in h and "frombrowser=browser-value" in h for h in seen), (
+        "both cookie sources must reach the site, otherwise this test checks nothing"
+    )
+    assert hashlib.sha256(cookies.read_bytes()).digest() == digest
+    assert cookies.stat().st_mtime_ns == mtime
+    leaked = [
+        path
+        for path in tmp_path.rglob("*")
+        if path.is_file() and path not in databases and BROWSER_SECRET.encode() in path.read_bytes()
+    ]
+    assert leaked == []
+
+
+# --- live streams ---
+
+
+@pytest.fixture
+def live_site(tmp_path, monkeypatch):
+    """A local HLS live stream with no end: a window of three 2 s segments, a new one every 2 s."""
+    from conftest import make_video
+
+    segment = make_video(tmp_path / "segment.ts", seconds=2.0).read_bytes()
+    started = time.monotonic()
+    fetched: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path.startswith("/live.m3u8"):
+                newest = int((time.monotonic() - started) / 2) + 3
+                lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", f"#EXT-X-MEDIA-SEQUENCE:{newest - 3}"]
+                for number in range(newest - 3, newest):
+                    lines += ["#EXTINF:2.0,", f"segment{number}.ts"]
+                body, kind = ("\n".join(lines) + "\n").encode(), "application/vnd.apple.mpegurl"
+            else:
+                fetched.append(self.path)
+                body, kind = segment, "video/mp2t"
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    url, httpd = _serve(Handler, monkeypatch)
+    yield f"{url}/live.m3u8", fetched
+    httpd.shutdown()
+
+
+def test_live_stream_is_refused_before_anything_is_recorded(live_site, tmp_path):
+    """Regression: a live stream has no duration, so the length limit never applied and the download
+    ran until the stream ended (hours), with a growing .part file."""
+    url, fetched = live_site
+    outcome: list[BaseException | None] = []
+
+    def run():
+        try:
+            dl.download(url, Settings(cache_dir=tmp_path / "cache"))
+            outcome.append(None)
+        except BaseException as exc:  # noqa: BLE001 - handed to the test thread
+            outcome.append(exc)
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(30)
+    assert not worker.is_alive(), "the live stream was still downloading after 30 s"
+    assert isinstance(outcome[0], dl.DownloadError)
+    assert "live" in str(outcome[0]).lower()
+    assert fetched == [], "no part of the stream may be downloaded"
+    assert not list((tmp_path / "cache" / "videos").glob("*.part"))
+
+
+def _pretend(monkeypatch, **fields):
+    import yt_dlp
+
+    original = yt_dlp.YoutubeDL.extract_info
+
+    def extract_info(self, url, download=True, **kwargs):
+        info = original(self, url, download=download, **kwargs)
+        info.update(fields)
+        return info
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", extract_info)
+
+
+@pytest.mark.parametrize(
+    "fields, words",
+    [
+        ({"live_status": "is_live", "is_live": True, "duration": None}, "live stream"),
+        ({"live_status": None, "is_live": True, "duration": None}, "live stream"),
+        ({"live_status": "is_live", "is_live": True, "duration": 30}, "live stream"),
+        ({"live_status": "is_upcoming", "duration": None}, "has not started"),
+        ({"live_status": "post_live", "duration": None}, "still processing"),
+    ],
+)
+def test_live_states_are_refused_before_downloading(local_site, tmp_path, monkeypatch, fields, words):
+    _pretend(monkeypatch, **fields)
+    with pytest.raises(dl.DownloadError, match=words):
+        dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path))
+    assert not list((tmp_path / "videos").glob("*.mp4"))
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"live_status": "post_live", "duration": 4.0},
+        {"live_status": "was_live", "duration": None},
+        {"live_status": "not_live", "is_live": False},
+    ],
+)
+def test_finished_recordings_of_streams_still_download(local_site, tmp_path, monkeypatch, fields):
+    _pretend(monkeypatch, **fields)
+    assert dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path)).path.is_file()
+
+
+# --- messages for mix-ups (links, paths, limits) ---
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        r"C:\Users\me\Videos\clip.mp4",
+        "C:/Users/me/Videos/clip.mp4",
+        r"\\server\share\clip.mp4",
+        "/home/me/clip.mp4",
+        "~/clip.mp4",
+        "./clip.mp4",
+        "file:///home/me/clip.mp4",
+    ],
+)
+def test_local_path_points_to_watch_file(path):
+    with pytest.raises(dl.DownloadError) as err:
+        dl.validate_url(path)
+    message = str(err.value)
+    assert "watch_file" in message
+    assert "add https://" not in message, "a path is not a link that only lacks https://"
+    assert path not in message
+
+
+@pytest.mark.parametrize("link", ["www.example.com/reel/abc/", "example.com/v/123", "example.com:8080/v?x=1"])
+def test_link_without_scheme_asks_for_https(link):
+    with pytest.raises(dl.DownloadError) as err:
+        dl.validate_url(link)
+    message = str(err.value)
+    assert "add https:// in front" in message
+    assert "watch_file" in message
+    assert link not in message
+
+
+@pytest.mark.parametrize(
+    "duration, limit_s, expected",
+    [
+        (1210, 1200, "The video is 20 min 10 s long; the limit is 20 minutes"),
+        (1200.4, 1200, "The video is 20 min 1 s long; the limit is 20 minutes"),
+        (3600, 1200, "The video is 60 min long; the limit is 20 minutes"),
+        (61, 60, "The video is 1 min 1 s long; the limit is 1 minute "),
+    ],
+)
+def test_duration_limit_message_never_looks_equal(duration, limit_s, expected):
+    """Regression: 1210 s against a 20 minute limit read "20 minutes long; the limit is 20 minutes"."""
+    assert dl.duration_limit_message(duration, limit_s).startswith(expected)
+
+
+def test_ffmpeg_hint_matches_the_bundled_ffmpeg():
+    """Regression: the hint only said "winget install ffmpeg", though reel-lens brings its own ffmpeg."""
+    hint = dl.explain_download_error("ERROR: ffmpeg exited with code 1")
+    assert "reinstall reel-lens" in hint
+    assert "imageio-ffmpeg" in hint
+    assert "brew install ffmpeg" in hint
