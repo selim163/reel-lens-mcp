@@ -83,10 +83,11 @@ WATCH_FLAG = "--until-stdin-closes"
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-# Variables that would make uv ignore the flags given here or work on the wrong environment.
+# Variables that would make uv ignore the flags given here or work on the wrong environment or
+# project (UV_PROJECT wins over --directory: the check would rewrite another project's lock).
 # UV_PROJECT_ENVIRONMENT is not one of them: `uv run` puts the environment there as well, so the
 # swap at start has to use it too (the check sets its own for its copy).
-UV_OVERRIDES = ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC")
+UV_OVERRIDES = ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC", "UV_PROJECT")
 URL = re.compile(r"\b([A-Za-z][A-Za-z0-9+.-]*)://(\S+)")
 URL_END = ")]}>'\"`.,;:!?"
 

@@ -452,6 +452,38 @@ def test_start_and_swap_use_the_environment_the_host_chose(world, monkeypatch, k
     assert not (world.state / "next.lock").exists()
 
 
+def test_a_project_named_elsewhere_is_never_locked_or_synced(world, monkeypatch):
+    """UV_PROJECT points `uv lock` and `uv sync` at another project even with --directory: the check
+    would rewrite that project's lock and leave the extension's alone. Check and swap work on the
+    extension's folder only."""
+    world.install()
+    other = world.tmp / "other project"
+    other.mkdir()
+    python = f"{sys.version_info.major}.{sys.version_info.minor}"
+    (other / "pyproject.toml").write_text(
+        '[project]\nname = "other"\nversion = "1"\n'
+        f'requires-python = "=={python}.*"\ndependencies = ["yt-dlp"]\n\n[tool.uv]\npackage = false\n',
+        encoding="utf-8",
+    )
+    done = subprocess.run([world.uv, "lock", "--directory", str(other)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    before = (other / "uv.lock").read_bytes()
+    assert world.locked(other / "uv.lock")["yt-dlp"] == OLD
+    world.index.publish(NEW)
+    monkeypatch.setenv("UV_PROJECT", str(other))
+
+    assert updater.check(world.ext) == "ready"
+    assert world.locked(world.state / "next.lock")["yt-dlp"] == NEW
+    world.index.stop()
+    updater.start(world.ext, background=False)  # the swap, as the launcher does it
+    assert world.locked()["yt-dlp"] == NEW and world.installed() == NEW
+
+    assert (other / "uv.lock").read_bytes() == before and not (other / ".venv").exists()
+    monkeypatch.delenv("UV_PROJECT")
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and f"SERVER yt-dlp {NEW}" in err, err
+
+
 def bystander(world: World, environment: Path) -> Path:
     """Install a package the extension does not use into environment; returns its dist-info."""
     other = wheel(world.tmp, "bystander", "1.0")
@@ -898,11 +930,11 @@ def test_leftovers_are_cleared_also_when_the_check_stops_early(tmp_path, monkeyp
 
 def test_settings_that_would_redirect_uv_are_not_passed_on(monkeypatch):
     monkeypatch.delenv("UV_PROJECT_ENVIRONMENT", raising=False)  # whatever the shell running the tests has
-    for name in ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC"):
+    for name in ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC", "UV_PROJECT"):
         monkeypatch.setenv(name, "1")
     monkeypatch.setenv("UV_CACHE_DIR", "kept")
     env = updater._env()
-    assert not {"VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC"} & {name.upper() for name in env}
+    assert not {"VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC", "UV_PROJECT"} & {name.upper() for name in env}
     assert env["UV_CACHE_DIR"] == "kept" and "UV_PROJECT_ENVIRONMENT" not in env
     assert updater._env(Path("copy"))["UV_PROJECT_ENVIRONMENT"] == "copy"
     # `uv run` puts the environment where this says, so the swap at start must use the same one
@@ -984,6 +1016,23 @@ def test_files_without_an_upload_time_are_taken_with_a_note(world):
     )
 
 
+@pytest.fixture
+def far_from_utc():
+    """Local time 9 hours off UTC, so that a time without a zone read as local time shows (POSIX;
+    on Windows the CI jobs from Python 3.12 run in Berlin time)."""
+    if not hasattr(time, "tzset"):
+        yield
+        return
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("TZ", "Asia/Tokyo")
+        time.tzset()
+        try:
+            yield
+        finally:
+            mp.undo()
+            time.tzset()
+
+
 def lock_with_files(*files: tuple[str, str, str | None, str | None]) -> bytes:
     """A uv.lock with one package per (name, version, hash, upload time) and that file as its wheel
     (no hash: as from an index that gives none)."""
@@ -1000,7 +1049,7 @@ def lock_with_files(*files: tuple[str, str, str | None, str | None]) -> bytes:
     return "\n".join(lines).encode()
 
 
-def test_the_age_rule():
+def test_the_age_rule(far_from_utc):
     now = 2_000_000_000.0
     day = updater.MIN_AGE_S
 
@@ -1059,7 +1108,7 @@ def toml_lock(uploaded: str) -> bytes:
     ).encode()
 
 
-def test_upload_times_written_as_toml_dates_are_read():
+def test_upload_times_written_as_toml_dates_are_read(far_from_utc):
     """uv writes upload-time as a string; written without quotes it is a TOML date-time, which tomllib
     already hands over as a datetime. That is a time too (a date alone is not)."""
     now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc).timestamp()
