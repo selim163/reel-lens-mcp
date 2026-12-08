@@ -539,7 +539,9 @@ def test_link_given_as_file_points_to_watch_video(tool, link, cache_env):
         call(tool, arguments)
 
 
-@pytest.mark.parametrize("form", ["uri", "upper-case uri", "localhost uri", "single quotes", "double quotes"])
+@pytest.mark.parametrize(
+    "form", ["uri", "upper-case uri", "localhost uri", "LOCALHOST uri", "single quotes", "double quotes"]
+)
 def test_file_links_and_quoted_paths_are_opened(form, clip, cache_env, tmp_path):
     folder = tmp_path / "mein Ordner ü"
     folder.mkdir()
@@ -550,6 +552,7 @@ def test_file_links_and_quoted_paths_are_opened(form, clip, cache_env, tmp_path)
         "uri": uri,
         "upper-case uri": "FILE" + uri[len("file") :],
         "localhost uri": "file://localhost" + uri[len("file://") :],
+        "LOCALHOST uri": "file://LOCALHOST" + uri[len("file://") :],
         "single quotes": f"'{target}'",
         "double quotes": f'"{target}"',
     }[form]
@@ -574,11 +577,28 @@ def test_file_links_with_a_host_or_a_bare_drive(cache_env):
     if sys.platform == "win32":
         assert srv._path_from(share) == Path(r"\\server\share\clip 1.mp4")
         assert drive == Path(r"C:\Videos\clip.mp4")
+        assert srv._path_from("file://c|/Videos/clip.mp4") == Path(r"C:\Videos\clip.mp4")  # the old form
     else:
         assert str(drive) == "/C:/Videos/clip.mp4"
         # Python 3.14 refuses another host here (URLError); the caller still gets a ToolError.
         with pytest.raises(ToolError, match="File not found"):
             call("frames_at", {"path": share, "seconds": [0]})
+
+
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        ("file://[::1/x.mp4", "File not found"),
+        ("file://]x/clip.mp4", "File not found"),
+        ("file://\u2100/x.mp4", "File not found"),
+        ("//[draft/clip.mp4", "File not found"),
+        ("https://[::1/x", "That is a link"),
+    ],
+)
+def test_paths_that_are_not_valid_links_still_get_a_tool_error(path, message, cache_env):
+    """urlparse raises ValueError for these; the model must still get an answer it can act on."""
+    with pytest.raises(ToolError, match=message):
+        call("frames_at", {"path": path, "seconds": [0]})
 
 
 @pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
@@ -709,6 +729,10 @@ def test_stdin_is_a_terminal_only_at_a_real_console(monkeypatch, tmp_path):
         monkeypatch.setattr(sys, "stdin", null)
         assert srv._stdin_is_terminal() is False
     monkeypatch.setattr(sys, "stdin", None)
+    assert srv._stdin_is_terminal() is False
+    closed = open(os.devnull)
+    closed.close()
+    monkeypatch.setattr(sys, "stdin", closed)  # isatty() raises ValueError
     assert srv._stdin_is_terminal() is False
     with open(tmp_path / "input.txt", "w+") as plain:
         monkeypatch.setattr(sys, "stdin", plain)

@@ -97,7 +97,10 @@ def _path_from(text: str) -> Path:
     if len(text) > 1 and text[0] == text[-1] == "'" and not Path(text).expanduser().is_file():
         text = text[1:-1]
     text = text.strip('"')
-    parsed = urlparse(text)
+    try:
+        parsed = urlparse(text)
+    except ValueError:  # e.g. an unclosed "[" in the host: then it is no link at all
+        return Path(text).expanduser()
     if parsed.scheme == "file":  # urlparse lowers the scheme
         host = "" if parsed.netloc.lower() == "localhost" else parsed.netloc
         if len(host) == 2 and host[0].isalpha() and host[1] in ":|":
@@ -473,9 +476,13 @@ def _stdin_is_terminal() -> bool:
         # only a real console answers GetConsoleMode.
         import ctypes
         import msvcrt
+        from ctypes import wintypes
 
+        get_console_mode = ctypes.WinDLL("kernel32").GetConsoleMode
+        get_console_mode.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+        get_console_mode.restype = wintypes.BOOL
         handle = msvcrt.get_osfhandle(sys.stdin.fileno())
-        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(ctypes.c_ulong())))
+        return bool(get_console_mode(handle, ctypes.byref(wintypes.DWORD())))
     except (AttributeError, OSError, ValueError):
         return False
 
