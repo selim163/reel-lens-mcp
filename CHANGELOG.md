@@ -22,6 +22,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `watch_video` checks the download folder before it fetches anything and explains a missing, blocked or read-only folder; yt-dlp's own write errors get the same advice. #46
 - Frame labels use as many decimals as it takes to tell close frames apart, not only tenths. #37
 - Transcript lines show their end time only where it adds something: before a pause, before an overlap and on the last line. When speech runs on, the end time was the next line's start, so it appeared twice. #59
+- Shorter server instructions and tool descriptions, which every chat with reel-lens enabled receives: 4,014 instead of 4,464 characters, with the same tools, parameters and rules. #65
 - Transcripts cached by earlier versions are made once more, because the cache key changed (#45, #52).
 
 ### Fixed
