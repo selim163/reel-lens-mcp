@@ -53,7 +53,13 @@ ChatGPT masaüstü uygulaması (bunun için de uv gerekir): bu komutu çalışt�
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Bundan sonra reel-lens, Codex sohbetlerinde ve bilgisayarında çalışan Work sohbetlerinde kullanılabilir ([İngilizce ayrıntılar](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
+Bundan sonra reel-lens, Codex sohbetlerinde ve bilgisayarında çalışan Work sohbetlerinde kullanılabilir ([İngilizce ayrıntılar](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (bunun için de uv gerekir): düğmeye tıkla, ardından kurulumu Cursor'da onayla ([İngilizce ayrıntılar](docs/clients.md#cursor)).
+
+[![Cursor'a kur](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code için burada düğme yok: VS Code'un kurulum bağlantısı, reel-lens'in Copilot'ta ihtiyaç duyduğu, araç çağrısı başına daha uzun süre sınırını ayarlayamıyor. Bu yüzden [Copilot adımlarını](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (İngilizce) izle. Diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
 
 ## Neyle çalışır?
 
@@ -98,7 +104,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Claude Desktop `uvx` komutunu bulamazsa tam dosya yolunu yaz (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
 
-Aynı JSON, Cursor, VS Code, Windsurf ve diğer MCP istemcilerinde de çalışır. İlk açılışta uv gerekli bileşenleri kurarken yaklaşık bir dakika beklemen gerekir. İlk döküm oluşturulurken Whisper modeli bir kez indirilir (`small` yaklaşık 480 MB). Bağlantı takılırsa indirme kaldığı yerden devam eder.
+Aynı JSON, Cursor, Windsurf ve diğer birçok MCP istemcisinde de çalışır. VS Code'daki GitHub Copilot ise başka bir dosyaya ve araç çağrısı başına daha uzun bir süre sınırına ihtiyaç duyar: [kurulum kılavuzuna](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (İngilizce) bak. İlk açılışta uv gerekli bileşenleri kurarken yaklaşık bir dakika beklemen gerekir. İlk döküm oluşturulurken Whisper modeli bir kez indirilir (`small` yaklaşık 480 MB). Bağlantı takılırsa indirme kaldığı yerden devam eder.
 
 > reel-lens yerel bir sunucudur (stdio). Bilgisayarındaki masaüstü uygulamalarında ve komut satırında çalışır. Claude mobil uygulamasında veya tarayıcıda claude.ai üzerinden kullanılamaz.
 
