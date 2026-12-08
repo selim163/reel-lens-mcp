@@ -132,12 +132,12 @@ After a maintainer agrees in the issue, I will ask you to build it step by step 
 
 ### 4. Your responsibility
 
-You are the author of what you submit. Read the whole diff before you open a pull request, make sure the tests ran on your computer, and say in the pull request that an AI assistant helped and which one. Please don't post unchecked AI text in issues or reviews.
+You are the author of what you submit. Read the whole diff before you open a pull request and make sure the tests ran on your computer. Please don't post unchecked AI text in issues or reviews.
 
 ## Pull requests
 
 1. Fork, create a branch, make your change.
 2. `uv run --extra dev pytest -q` must pass.
-3. Fill in the pull request template: what changed, how you tested it (ideally with the site and a short example of the output), and whether an AI assistant helped.
+3. Fill in the pull request template: what changed and how you tested it (ideally with the site and a short example of the output).
 
 CI runs the tests on Linux and Windows and a real Whisper transcription. `main` only changes through pull requests with green CI.

@@ -91,6 +91,175 @@ def test_scene_selection_preserves_fractional_cut_time(tmp_path):
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "blue"]
 
 
+def test_nearby_frames_share_decoder_and_match_individual_requests(clip, monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    # Include a duplicate, both sides of the cut, an exact timestamp and a distant group.
+    times = [3.25, 1.99, 2.0, 2.01, 1.99, 2.09, 3.20, 4.0]
+    crop = (0, 0, 0.5, 0.5)
+    expected = [extract_frames(clip, [t], 128, crop)[0] for t in sorted(set(times))]
+    assert [_dominant(f.jpeg) for f in expected[:3]] == ["red", "blue", "blue"]
+    decode_calls = 0
+    original_open = av.open
+
+    @contextmanager
+    def count_decodes(*args, **kwargs):
+        with original_open(*args, **kwargs) as video:
+            def decode(stream):
+                nonlocal decode_calls
+                decode_calls += 1
+                return video.decode(stream)
+
+            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
+
+    monkeypatch.setattr(av, "open", count_decodes)
+    assert extract_frames(clip, times, 128, crop) == expected
+    assert decode_calls == 3
+
+
+def _moving_clip(path, codec="libx264"):
+    import av
+
+    options = {"movflags": "+faststart"} if path.suffix == ".mp4" else {}
+    with av.open(str(path), "w", options=options) as out:
+        stream = out.add_stream(codec, rate=30)
+        stream.width, stream.height = 320, 240
+        stream.pix_fmt = "yuvj420p" if codec == "mjpeg" else "yuv420p"
+        if codec == "libx264":
+            stream.options = {"g": "6", "bf": "0", "keyint_min": "6", "sc_threshold": "0"}
+        for i in range(90):
+            image = Image.new("RGB", (320, 240), "navy")
+            ImageDraw.Draw(image).rectangle((3 * i, 40, 3 * i + 40, 180), fill="yellow")
+            out.mux(stream.encode(av.VideoFrame.from_image(image)))
+        out.mux(stream.encode())
+    return path
+
+
+def test_nearby_requests_without_index_seek_only_across_keyframes(tmp_path):
+    from types import SimpleNamespace
+
+    import av
+
+    path = _moving_clip(tmp_path / "short-gops.mp4")
+    with av.open(str(path)) as video:
+        stream = video.streams.video[0]
+        # Expose only the stream attributes available before PyAV 17.
+        unindexed = SimpleNamespace(codec_context=stream.codec_context, container=video)
+        decoded = video.decode(stream)
+        frames = [next(decoded) for _ in range(8)]
+        assert [i for i, frame in enumerate(frames) if frame.key_frame] == [0, 6]
+
+        # Frame 1 is buffered after requesting frame 0. Frame 3 can reuse that
+        # decoder, while seeking for frame 7 can start from keyframe 6.
+        assert not frames_module._new_keyframe(unindexed, frames[0].pts, frames[1], frames[3].pts)
+        assert frames_module._new_keyframe(unindexed, frames[0].pts, frames[1], frames[7].pts)
+
+
+def test_nearby_damaged_packet_matches_single_requests(tmp_path):
+    import av
+
+    path = _moving_clip(tmp_path / "damaged.mp4")
+    with av.open(str(path)) as video:
+        packet = next(p for p in video.demux(video=0) if p.pts * p.time_base * 30 == 10)
+        assert not packet.is_keyframe and packet.size > 4
+        offset = packet.pos
+    with path.open("r+b") as file:
+        file.seek(offset)
+        file.write(b"\xff" * 4)
+
+    times = [0.25, 0.45]
+    expected = [extract_frames(path, [t], 256)[0] for t in times]
+    assert expected[0].jpeg != expected[1].jpeg
+    assert extract_frames(path, times, 256) == expected
+    # A request that fails even after seeking must not discard its readable neighbours.
+    with pytest.raises(av.InvalidDataError):
+        extract_frames(path, [0.33], 256)
+    assert extract_frames(path, [0.25, 0.33, 0.45], 256) == expected
+
+
+def test_nearby_truncated_file_omits_unreadable_times(tmp_path):
+    import av
+
+    path = _moving_clip(tmp_path / "short.mp4")
+    with av.open(str(path)) as video:
+        # End at a packet boundary so decoding stops cleanly, without a corrupt packet.
+        packet = next(p for p in video.demux(video=0) if p.pos >= path.stat().st_size // 2 and p.is_keyframe)
+        end = float(packet.pts * packet.time_base)
+        offset = packet.pos
+    with path.open("r+b") as file:
+        file.truncate(offset)
+    times = [end - 0.1, end + 0.05, end + 0.25]
+    expected = [f for t in times for f in extract_frames(path, [t], 256)]
+    assert [f.seconds for f in expected] == times[:1]
+    assert extract_frames(path, times, 256) == expected
+
+
+@pytest.mark.parametrize("failure", ["error", "eof"])
+def test_nearby_interrupted_decoder_retries_within_one_gop(clip, monkeypatch, failure):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    times = [0.1, 0.4, 0.5]
+    expected = [extract_frames(clip, [t], 256)[0] for t in times]
+    original_open = av.open
+    starts = []
+
+    @contextmanager
+    def interrupt_first_decode(*args, **kwargs):
+        with original_open(*args, **kwargs) as video:
+            def decode(stream):
+                starts.append(True)
+                for frame in video.decode(stream):
+                    if len(starts) == 1 and frame.time >= 0.3:
+                        if failure == "error":
+                            raise av.InvalidDataError(1, "interrupted decode")
+                        return
+                    yield frame
+
+            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
+
+    monkeypatch.setattr(av, "open", interrupt_first_decode)
+    assert extract_frames(clip, times, 256) == expected
+    assert len(starts) == 2
+
+
+@pytest.mark.parametrize(("codec", "suffix"), [("mjpeg", ".avi"), ("libx264", ".mp4")])
+def test_nearby_keyframes_decode_no_more_than_single_requests(tmp_path, monkeypatch, codec, suffix):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    path = _moving_clip(tmp_path / ("pictures" + suffix), codec)
+    original_open = av.open
+    decoded = []
+
+    @contextmanager
+    def count_frames(*args, **kwargs):
+        with original_open(*args, **kwargs) as video:
+            def decode(stream):
+                for frame in video.decode(stream):
+                    if codec == "mjpeg":
+                        assert frame.key_frame
+                    decoded.append(frame.pts)
+                    yield frame
+
+            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
+
+    monkeypatch.setattr(av, "open", count_frames)
+    times = [0.1, 0.55, 1.0, 1.45]
+    expected = [extract_frames(path, [t], 256)[0] for t in times]
+    separate = len(decoded)
+    decoded.clear()
+    assert extract_frames(path, times, 256) == expected
+    assert len(decoded) <= separate
+
+
 def test_frames_are_jpeg_and_scaled(clip):
     frames = extract_frames(clip, [0.5, 0.5, 2.0], max_side=256)
     assert len(frames) == 2
