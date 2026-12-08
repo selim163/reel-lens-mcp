@@ -59,7 +59,7 @@ Cursor(마찬가지로 uv 필요): 버튼을 클릭한 다음 Cursor에서 설�
 
 [![Cursor에 설치](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
 
-VS Code용 버튼은 없습니다. VS Code의 설치 링크로는 reel-lens가 Copilot에서 필요로 하는, 도구 호출당 더 긴 제한 시간을 설정할 수 없기 때문입니다. 대신 [Copilot 설정 단계](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)(영어)를 따르세요. 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
+여기에는 VS Code용 버튼이 없습니다. VS Code의 설치 링크로는 reel-lens가 Copilot에서 필요로 하는, 도구 호출당 더 긴 제한 시간을 설정할 수 없기 때문입니다. 대신 [Copilot 설정 단계](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)(영어)를 따르세요. 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
 
 ## 지원 앱과 사이트
 
