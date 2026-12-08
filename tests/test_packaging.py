@@ -32,6 +32,9 @@ def test_sdist_exclude_repeats_every_gitignore_rule():
     .cache packed .env, cookies.txt, videos, .hypothesis/ and .claude/settings.local.json into a
     local `uv build --sdist`. The sdist's own `exclude` is matched against paths inside the project
     only, so pyproject.toml repeats every rule there, and no negation may bring a file back.
+
+    The exclude holds nothing else either: an extra entry such as `tests/` or `*.md` dropped files
+    the sdist needs (its test suite, the READMEs) while every check here passed.
     """
     lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     rules = [line.rstrip() for line in lines if line.strip() and not line.startswith("#")]
@@ -49,3 +52,9 @@ def test_sdist_exclude_repeats_every_gitignore_rule():
 
     negations = [pattern for pattern in exclude if pattern.lstrip().startswith("!")]
     assert not negations, f"{negations}: a negation in the sdist exclude can put local files back"
+
+    extra = [pattern for pattern in exclude if pattern not in rules]
+    assert not extra, (
+        f"{extra}: the sdist exclude holds only the .gitignore rules, because an extra entry can "
+        "drop files the sdist needs; check with uv build --sdist and update this test"
+    )
