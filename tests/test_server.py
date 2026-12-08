@@ -1,8 +1,15 @@
 import base64
+import errno
 import inspect
 import io
+import itertools
+import json
 import os
+import queue
+import re
+import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import anyio
@@ -808,3 +815,447 @@ def test_ctrl_c_handler_ends_the_process_at_once(monkeypatch):
     monkeypatch.setattr(srv.os, "_exit", codes.append)
     srv._quit(srv.signal.SIGINT, None)
     assert codes == [130]
+
+
+# --- Paths and moments that must never end the server (AP-01) -----------------------------------
+#
+# A tool that raises something other than ToolError tells the model only "Error executing tool", and a
+# text that can't be encoded as UTF-8 makes the SDK's stdout writer fail, which ends the server for the
+# rest of the chat. These tests send such input and then check that the next call still gives a picture.
+
+
+class RawClient:
+    """Speaks JSON-RPC to the server over its stdio by hand.
+
+    The SDK's client turns NaN into null and waits without a limit when the server is gone. This one
+    sends the text a careless client can send (`NaN`, `Infinity`) and fails at once when the server ends.
+    """
+
+    def __init__(self):
+        self.proc = subprocess.Popen(
+            [sys.executable, "-m", "reel_lens"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        self.lines: queue.Queue = queue.Queue()
+        self.stderr: list[bytes] = []
+        threading.Thread(target=self._pump, args=(self.proc.stdout, self.lines.put, True), daemon=True).start()
+        threading.Thread(target=self._pump, args=(self.proc.stderr, self.stderr.append, False), daemon=True).start()
+        self.numbers = itertools.count(1)
+        self.request(
+            "initialize",
+            '{"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}',
+        )
+        self._send('{"jsonrpc": "2.0", "method": "notifications/initialized"}')
+
+    @staticmethod
+    def _pump(stream, sink, mark_end):
+        for line in iter(stream.readline, b""):
+            sink(line)
+        if mark_end:
+            sink(None)
+
+    def _send(self, text: str):
+        self.proc.stdin.write(text.encode("utf-8") + b"\n")
+        self.proc.stdin.flush()
+
+    def request(self, method: str, params: str) -> dict:
+        number = next(self.numbers)
+        self._send(f'{{"jsonrpc": "2.0", "id": {number}, "method": "{method}", "params": {params}}}')
+        while True:
+            try:
+                line = self.lines.get(timeout=60)
+            except queue.Empty:
+                pytest.fail(f"no answer to {method} within 60 s")
+            if line is None:
+                tail = b"".join(self.stderr).decode("utf-8", "replace").strip().splitlines()[-3:]
+                pytest.fail(f"the server ended (exit code {self.proc.wait(10)}) instead of answering {method}: {tail}")
+            message = json.loads(line)  # stdout carries JSON-RPC and nothing else
+            if message.get("id") == number:
+                return message
+
+    def call(self, tool: str, arguments: str) -> dict:
+        """`arguments` is JSON text, so a test can write NaN or Infinity into it."""
+        return self.request("tools/call", f'{{"name": "{tool}", "arguments": {arguments}}}')["result"]
+
+    def close(self):
+        self.proc.stdin.close()
+        try:
+            self.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+
+
+def _result_texts(result: dict) -> list[str]:
+    return [block["text"] for block in result["content"] if block["type"] == "text"]
+
+
+def _result_images(result: dict) -> list[dict]:
+    return [block for block in result["content"] if block["type"] == "image"]
+
+
+def _file_with_a_non_utf8_name(clip, folder) -> Path | None:
+    """A copy of `clip` named M<0xFC>ll.mp4 (Latin-1), as old systems save it; None where the OS refuses."""
+    if sys.platform == "win32":
+        return None  # Windows file names are always Unicode
+    odd = Path(os.fsdecode(os.fsencode(folder) + b"/M\xfcll.mp4"))
+    try:
+        odd.write_bytes(clip.read_bytes())
+    except OSError:  # macOS takes UTF-8 names only
+        return None
+    return odd
+
+
+def _link_to_a_non_utf8_name(clip, folder) -> Path | None:
+    odd = _file_with_a_non_utf8_name(clip, folder)
+    if odd is None:
+        return None
+    link = Path(folder) / "link.mp4"
+    try:
+        link.symlink_to(odd)
+    except OSError:
+        return None
+    return link
+
+
+def _tool_arguments(tool: str, path: str) -> dict:
+    return {"path": path, "seconds": [1]} if tool == "frames_at" else {"path": path, "transcribe": False}
+
+
+LONG_NAME = "a" * 300 + ".mp4"
+LONG_PATH = "/".join(["d" * 100] * 60) + "/x.mp4"  # past PATH_MAX (4096; 1024 on macOS)
+
+
+def test_server_survives_every_bad_path_and_moment(clip, tmp_path, cache_env):
+    """Over stdio, after each of these calls the next call must still give a picture.
+
+    Before: ~nosuchuser and too-long names gave "Error executing tool" without a reason, a link to a
+    file whose name is no UTF-8 and a path holding a lone surrogate ended the server, NaN said the video
+    couldn't be read and an infinite moment was silently moved to the end.
+    """
+    where = json.dumps(str(clip))
+    cases = [
+        ("unknown user", "watch_file", json.dumps({"path": "~nosuchuser_xyz/x.mp4"}), "File not found"),
+        ("unknown user", "frames_at", json.dumps({"path": "~nosuchuser_xyz/x.mp4", "seconds": [1]}), "File not found"),
+        ("long name", "watch_file", json.dumps({"path": f"{tmp_path}/{LONG_NAME}"}), "too long|File not found"),
+        ("long name", "frames_at", json.dumps({"path": f"{tmp_path}/{LONG_NAME}", "seconds": [1]}), "too long|File not found"),
+        ("long folder", "frames_at", json.dumps({"path": f"{tmp_path}/{'d' * 300}/x.mp4", "seconds": [1]}), "too long|File not found"),
+        ("long path", "frames_at", json.dumps({"path": f"{tmp_path}/{LONG_PATH}", "seconds": [1]}), "too long|File not found"),
+        ("NaN", "frames_at", f'{{"path": {where}, "seconds": [NaN]}}', "finite"),
+        ("Infinity", "frames_at", f'{{"path": {where}, "seconds": [Infinity]}}', "finite"),
+        ("-Infinity", "frames_at", f'{{"path": {where}, "seconds": [-Infinity]}}', "finite"),
+        ("1e999", "frames_at", f'{{"path": {where}, "seconds": [1e999]}}', "finite"),
+        ("NaN among others", "frames_at", f'{{"path": {where}, "seconds": [1, NaN, 2]}}', "finite"),
+    ]
+    link = _link_to_a_non_utf8_name(clip, tmp_path)
+    if link is not None:
+        cases += [
+            ("link to a non-UTF-8 name", "watch_file", json.dumps(_tool_arguments("watch_file", str(link))), None),
+            ("link to a non-UTF-8 name", "frames_at", json.dumps(_tool_arguments("frames_at", str(link))), None),
+        ]
+    client = RawClient()
+    try:
+        for label, tool, arguments, error in cases:
+            result = client.call(tool, arguments)
+            message = " ".join(_result_texts(result))
+            if error is None:
+                assert not result.get("isError") and _result_images(result), (label, tool, message)
+            else:
+                assert result.get("isError"), (label, tool, message)
+                assert re.search(error, message), (label, tool, message)
+                assert not re.fullmatch(r"Error executing tool \w+:?", message.strip()), (label, tool, message)
+            after = client.call("frames_at", json.dumps({"path": str(clip), "seconds": [1]}))
+            assert not after.get("isError") and len(_result_images(after)) == 1, (label, tool)
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_a_home_folder_of_an_unknown_user_gets_a_tool_error(tool, cache_env):
+    """`~name` of a user this computer doesn't have: expanduser raises RuntimeError (Windows guesses a folder)."""
+    with pytest.raises(ToolError, match="File not found") as caught:
+        call(tool, _tool_arguments(tool, "~nosuchuser_xyz/x.mp4"))
+    message = str(caught.value)
+    assert "nosuchuser_xyz" in message
+    if sys.platform != "win32":
+        assert "no home folder" in message and "full path" in message
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        f"/tmp/{LONG_NAME}",
+        f"'/tmp/{LONG_NAME}'",  # the quoted form is looked at before the path is split up
+        f"/tmp/{'d' * 300}/x.mp4",
+        f"/tmp/{LONG_PATH}",
+    ],
+    ids=["long name", "quoted long name", "long folder", "long path"],
+)
+def test_names_too_long_for_the_file_system_get_a_tool_error(tool, path, cache_env):
+    """is_file() raised OSError (ENAMETOOLONG), which the SDK reported as "Error executing tool"."""
+    pattern = "File not found" if sys.platform == "win32" else "too long"
+    with pytest.raises(ToolError, match=pattern) as caught:
+        call(tool, _tool_arguments(tool, path))
+    assert len(str(caught.value)) < 600, "the long path is cut, not echoed in full"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+def test_a_folder_that_can_not_be_read_gets_a_tool_error(clip, tmp_path, cache_env):
+    """PermissionError from is_file() on a path inside a folder the user may not enter (not for root)."""
+    if os.geteuid() == 0:
+        pytest.skip("root may enter every folder")
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / "clip.mp4").write_bytes(clip.read_bytes())
+    locked.chmod(0)
+    try:
+        with pytest.raises(ToolError, match="permission") as caught:
+            call("watch_file", {"path": str(locked / "clip.mp4"), "transcribe": False})
+    finally:
+        locked.chmod(0o700)
+    assert str(locked) in str(caught.value)
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        (PermissionError(errno.EACCES, "Permission denied"), "No permission to read"),
+        (OSError(errno.ENAMETOOLONG, "File name too long"), "too long for this computer's file system"),
+        (type("WinTooLong", (OSError,), {"winerror": 206})(0, "The filename is too long"), "too long"),
+        (OSError(errno.EIO, "Input/output error"), "Could not open .*Input/output error"),
+    ],
+    ids=["no permission", "ENAMETOOLONG", "Windows 206", "other"],
+)
+def test_a_path_the_system_refuses_to_look_at_is_explained(tool, failure, message, clip, cache_env, monkeypatch):
+    """Whatever stat() raises for a path (here made up, so it also runs as root and on every system),
+    the model gets the reason and what to do, not "Error executing tool"."""
+    real = Path.stat
+
+    def refuse(self, *args, **kwargs):
+        if self.name == "refused.mp4":
+            raise failure
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", refuse)
+    with pytest.raises(ToolError, match=message) as caught:
+        call(tool, _tool_arguments(tool, str(clip.parent / "refused.mp4")))
+    assert "refused.mp4" in str(caught.value)
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        OSError(errno.EBADF, "Bad file descriptor"),
+        OSError(errno.ELOOP, "Too many levels of symbolic links"),
+        type("WinInvalidName", (OSError,), {"winerror": 123})(0, "The filename is invalid"),
+        type("WinNoDisk", (OSError,), {"winerror": 21})(0, "The device is not ready"),
+        type("WinLink", (OSError,), {"winerror": 1921})(0, "The name cannot be resolved"),
+    ],
+    ids=["EBADF", "ELOOP", "Windows 123", "Windows 21", "Windows 1921"],
+)
+def test_errors_that_mean_there_is_no_such_file_say_so(tool, failure, clip, cache_env, monkeypatch):
+    """The errors Path.is_file() has always taken for "no such file" still do."""
+    real = Path.stat
+
+    def refuse(self, *args, **kwargs):
+        if self.name == "refused.mp4":
+            raise failure
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", refuse)
+    with pytest.raises(ToolError, match="File not found"):
+        call(tool, _tool_arguments(tool, str(clip.parent / "refused.mp4")))
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize("kind", ["through a file", "null byte", "link that loops"])
+def test_paths_that_can_never_exist_say_file_not_found(tool, kind, clip, tmp_path, cache_env):
+    if kind == "through a file":
+        path = f"{clip}/inside.mp4"  # a file is no folder: ENOTDIR
+    elif kind == "null byte":
+        path = f"{tmp_path}/a\x00b.mp4"  # ValueError from the operating system call
+    else:
+        loop = tmp_path / "loop.mp4"
+        try:
+            loop.symlink_to(loop)
+        except OSError:
+            pytest.skip("links aren't allowed here")
+        path = str(loop)
+    with pytest.raises(ToolError, match="File not found"):
+        call(tool, _tool_arguments(tool, path))
+
+
+def test_a_link_that_stops_working_between_the_look_and_the_open_is_explained(clip, cache_env, monkeypatch):
+    def loop(self, *args, **kwargs):
+        raise RuntimeError(f"Symlink loop from {self}")
+
+    monkeypatch.setattr(Path, "resolve", loop)
+    with pytest.raises(ToolError, match="Could not open .*Symlink loop"):
+        call("watch_file", {"path": str(clip), "transcribe": False})
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_a_link_to_a_file_with_a_non_utf8_name_answers_in_utf8(tool, clip, tmp_path, cache_env):
+    """resolve() gave a path with a lone surrogate (the bytes 0xFC); it went into the report, the SDK
+    could not write the answer as UTF-8 and the server ended. The link, as typed, is reported instead."""
+    link = _link_to_a_non_utf8_name(clip, tmp_path)
+    if link is None:
+        pytest.skip("this file system takes UTF-8 names only, or links aren't allowed")
+    result = call(tool, _tool_arguments(tool, str(link)))
+    assert images(result)
+    for text in texts(result):
+        text.encode("utf-8")
+    assert str(link) in texts(result)[0]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize("absolute_fails", [False, True], ids=["link as typed", "no absolute path"])
+def test_a_file_that_can_not_be_named_in_utf8_is_explained(tool, absolute_fails, clip, tmp_path, cache_env, monkeypatch):
+    """Neither the real path nor the link as typed can be sent when the server runs in a folder whose name
+    is no UTF-8 and the path is relative. The model is told what to do instead of the server ending."""
+    folder = Path(os.fsdecode(os.fsencode(tmp_path) + b"/M\xfcll"))
+    try:
+        folder.mkdir()
+    except OSError:
+        pytest.skip("this file system takes UTF-8 names only")
+    (folder / "clip.mp4").write_bytes(clip.read_bytes())
+    monkeypatch.chdir(folder)
+    if absolute_fails:  # the working folder is gone: absolute() raises, and the real path can't be sent either
+
+        def gone(self):
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory")
+
+        monkeypatch.setattr(Path, "absolute", gone)
+    with pytest.raises(ToolError, match="not valid UTF-8") as caught:
+        call(tool, _tool_arguments(tool, "clip.mp4"))
+    str(caught.value).encode("utf-8")
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_a_folder_named_like_a_video_is_not_a_file(tool, tmp_path, cache_env):
+    folder = tmp_path / "clip.mp4"
+    folder.mkdir()
+    with pytest.raises(ToolError, match="File not found"):
+        call(tool, _tool_arguments(tool, str(folder)))
+
+
+def test_the_frames_at_header_is_safe_even_when_the_path_is_not(tmp_path, cache_env, monkeypatch):
+    """The header names the file. Whatever path the checks let through, the text that leaves the server
+    must be UTF-8: the last line of defence, tested without the fallback in _local_video."""
+    from reel_lens.frames import Frame, MediaInfo
+
+    odd = Path(os.fsdecode(b"/videos/M\xfcll.mp4"))
+    monkeypatch.setattr(srv, "_local_video", lambda path: odd)
+    monkeypatch.setattr(srv, "probe", lambda path: MediaInfo(duration=4.0, has_video=True, has_audio=False))
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [Frame(seconds=1.0, jpeg=b"jpeg", width=1, height=1)])
+    result = call("frames_at", {"path": "ignored.mp4", "seconds": [1]})
+    for text in texts(result):
+        text.encode("utf-8")
+    assert "M\\udcfcll.mp4" in texts(result)[0]
+
+
+def test_text_is_shown_without_lone_surrogates_and_cut_when_very_long():
+    assert srv._shown("/x\udcfc.mp4") == "/x\\udcfc.mp4"
+    assert srv._shown("plain \u00fc \u65e5\u672c") == "plain \u00fc \u65e5\u672c"
+    long = srv._shown("d" * 5000)
+    assert len(long) == srv.SHOWN_LIMIT and long.endswith("…")
+    assert srv._shown("d" * srv.SHOWN_LIMIT) == "d" * srv.SHOWN_LIMIT
+
+
+def test_text_from_a_site_with_a_lone_surrogate_is_sent_safely(clip, cache_env, monkeypatch):
+    """A title cut in the middle of an emoji arrives from JSON as \\ud83d: a str that can't be encoded
+    as UTF-8. Sent as it was, it ended the server."""
+    meta = srv.VideoMeta(path=clip, source="local fixture", title="Dance \ud83d", uploader="x", caption="Look \ude00 here")
+    monkeypatch.setattr(srv, "download", lambda url, settings: meta)
+    result = call("watch_video", {"url": "https://example.invalid/v", "transcribe": False})
+    for text in texts(result):
+        text.encode("utf-8")
+    assert "Dance" in texts(result)[0] and "Look" in texts(result)[0]
+
+
+def test_error_text_from_the_downloader_is_sent_safely(cache_env, monkeypatch):
+    """The text of a site's own error message goes into the ToolError as it is."""
+
+    def fail(url, settings):
+        raise srv.DownloadError("The site said: video removed \ud83d")
+
+    monkeypatch.setattr(srv, "download", fail)
+    with pytest.raises(ToolError, match="video removed") as caught:
+        call("watch_video", {"url": "https://example.invalid/v"})
+    str(caught.value).encode("utf-8")
+
+
+@pytest.mark.parametrize(
+    "seconds",
+    [[float("nan")], [float("inf")], [float("-inf")], [1, float("nan"), 2], [1e999]],
+    ids=["nan", "inf", "-inf", "nan among others", "1e999"],
+)
+def test_frames_at_refuses_moments_that_are_not_finite_numbers(seconds, clip, cache_env, monkeypatch):
+    """NaN said "Could not read the video file", infinity was moved to the end without a word. Both are
+    refused before the file is opened."""
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("the file must not be opened for moments that can't be used")
+
+    monkeypatch.setattr(srv, "probe", unexpected)
+    monkeypatch.setattr(srv, "extract_frames", unexpected)
+    with pytest.raises(ToolError, match="finite") as caught:
+        call("frames_at", {"path": str(clip), "seconds": seconds})
+    message = str(caught.value)
+    assert "moment" in message and "e.g. [2.5, 7, 12]" in message
+    bad = next(v for v in seconds if v != v or v in (float("inf"), float("-inf")))
+    assert str(bad) in message
+
+
+def test_frames_at_still_clamps_ordinary_moments(clip, cache_env):
+    """The new check refuses only what is not a number: negative and too large moments keep their meaning."""
+    result = call("frames_at", {"path": str(clip), "seconds": [-5, 1e300]})
+    assert len(images(result)) == 2
+
+
+def test_frames_at_names_moments_that_gave_no_picture(clip, cache_env, monkeypatch):
+    """A moment without a frame used to be left out of the answer without a word."""
+    real = srv.extract_frames
+    monkeypatch.setattr(
+        srv, "extract_frames", lambda *args: [f for f in real(*args) if f.seconds not in (2.0, 3.5)]
+    )
+    result = call("frames_at", {"path": str(clip), "seconds": [1, 2, 3, 3.5]})
+    header = texts(result)[0]
+    assert header.startswith("2 frames from "), header
+    assert "No frame could be decoded at 2, 3.5 s" in header and "earlier" in header
+    assert len(images(result)) == 2
+
+
+def test_frames_at_says_nothing_extra_when_every_moment_has_a_frame(clip, cache_env):
+    header = texts(call("frames_at", {"path": str(clip), "seconds": [1, 2, 99]}))[0]
+    assert "No frame" not in header
+
+
+def test_frames_at_names_late_moments_that_a_real_file_has_no_frame_for(tmp_path, cache_env):
+    """A transport stream whose first picture comes 1.5 s in has frames up to about 8.3 s, though the
+    container says 10 s. Moments past the data gave no frame and the answer never said so (for the
+    code before and after the change that reuses decoding for nearby moments)."""
+    import imageio_ffmpeg
+
+    ts = tmp_path / "late.mkv"  # transport stream data: PyAV goes by the content, the name only has to be allowed
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=10",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-output_ts_offset", "1.4667", "-f", "mpegts", str(ts),
+        ],
+        check=True,
+    )
+    requested = [1.0, 5.0, 8.29, 8.3, 9.0, 9.9]
+    result = call("frames_at", {"path": str(ts), "seconds": requested})
+    header = texts(result)[0]
+    shown = {float(m) for text in texts(result) for m in re.findall(r"^Frame at .*\((\d+\.\d\d) s\)$", text)}
+    named = re.search(r"No frame could be decoded at ([\d., ]+) s", header)
+    missing = {float(v) for v in named.group(1).split(",")} if named else set()
+    assert missing, "the clip should have moments without a frame"
+    assert 9.9 in missing
+    for moment in requested:
+        assert round(moment, 2) in shown or moment in missing, (moment, header)
+    assert len(images(result)) == len(shown) and len(shown) + len(missing) == len(set(requested))
