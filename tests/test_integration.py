@@ -19,7 +19,9 @@ pytestmark = [
 
 @pytest.mark.skipif(shutil.which("espeak-ng") is None, reason="espeak-ng is not installed")
 def test_real_transcription(tmp_path, monkeypatch):
-    monkeypatch.setenv("REEL_LENS_CACHE", str(tmp_path / "cache"))
+    # CI keeps the model between runs in REEL_LENS_TEST_CACHE (actions/cache in the whisper jobs),
+    # so it asks Hugging Face only when that cache is empty. Elsewhere every run starts empty.
+    monkeypatch.setenv("REEL_LENS_CACHE", os.environ.get("REEL_LENS_TEST_CACHE") or str(tmp_path / "cache"))
     monkeypatch.setenv("REEL_LENS_WHISPER_MODEL", "tiny")
     wav = tmp_path / "speech.wav"
     subprocess.run(

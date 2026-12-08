@@ -45,7 +45,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-اگر آپ Claude Desktop استعمال کرتے ہیں تو اس کے لیے بھی uv ضروری ہے۔ [ایکسٹینشن](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کر کے اس پر ڈبل کلک کریں ([تفصیل](#quick-start))۔
+اگر آپ Claude Desktop استعمال کرتے ہیں تو اس کے لیے بھی uv ضروری ہے۔ [ایکسٹینشن](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کر کے اس پر ڈبل کلک کریں ([تفصیل](#quick-start))۔ یہ ARM والے Windows اور Intel والے Mac پر نہیں چلتی: [کون سے کمپیوٹر چلتے ہیں](docs/clients.md#which-computers-work) دیکھیں۔
 
 اگر آپ ChatGPT کی ڈیسک ٹاپ ایپ استعمال کرتے ہیں تو اس کے لیے بھی uv ضروری ہے۔ یہ کمانڈ چلائیں، پھر ایپ دوبارہ شروع کریں اور Plugins → Personal میں پلس بٹن سے reel-lens شامل کریں:
 
@@ -53,7 +53,13 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-اس کے بعد reel-lens، Codex کی چیٹس میں اور آپ کے کمپیوٹر پر چلنے والی Work چیٹس میں کام کرتا ہے ([تفصیل، انگریزی میں](docs/clients.md#chatgpt-desktop-app-and-codex))۔ Cursor، VS Code اور دوسری ایپس کے لیے [سیٹ اپ گائیڈ](docs/clients.md) (انگریزی میں) دیکھیں۔
+اس کے بعد reel-lens، Codex کی چیٹس میں اور آپ کے کمپیوٹر پر چلنے والی Work چیٹس میں کام کرتا ہے ([تفصیل، انگریزی میں](docs/clients.md#chatgpt-desktop-app-and-codex))۔
+
+اگر آپ Cursor استعمال کرتے ہیں تو اس کے لیے بھی uv ضروری ہے۔ بٹن پر کلک کریں، پھر Cursor میں انسٹالیشن کی تصدیق کریں ([تفصیل، انگریزی میں](docs/clients.md#cursor))۔
+
+[![‏Cursor میں انسٹال کریں](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+یہاں VS Code کے لیے کوئی بٹن نہیں ہے: اس کا انسٹال لنک ہر ٹول کال کے لیے وہ لمبی وقت کی حد مقرر نہیں کر سکتا جس کی reel-lens کو Copilot میں ضرورت ہوتی ہے، اس لیے [Copilot کے مراحل](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (انگریزی میں) پر عمل کریں۔ دوسری ایپس کے لیے [سیٹ اپ گائیڈ](docs/clients.md) (انگریزی میں) دیکھیں۔
 
 ## کن ایپس اور ویب سائٹس کے ساتھ کام کرتا ہے؟
 
@@ -81,7 +87,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**ایکسٹینشن کے طور پر Claude Desktop:** پہلے uv انسٹال کریں (اوپر دیکھیں، Claude Desktop اسی سے reel-lens چلاتا ہے)، پھر [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کریں اور اس پر ڈبل کلک کریں یا اسے Claude Desktop کی ونڈو میں گھسیٹ کر چھوڑ دیں (یا ‏Settings → Extensions → Advanced settings → Install Extension…)۔ Claude Desktop آئیکن کے ساتھ reel-lens دکھاتا ہے اور انسٹال کرنے سے پہلے اجازت مانگتا ہے؛ [ترتیب](#configuration) والی سیٹنگز ایک فارم کی صورت میں آ جاتی ہیں۔ ایکسٹینشن یا نیچے والی کنفیگ فائل میں سے صرف ایک استعمال کریں، دونوں نہیں، ورنہ ہر ٹول دو بار نظر آئے گا۔
+**ایکسٹینشن کے طور پر Claude Desktop:** پہلے uv انسٹال کریں (اوپر دیکھیں، Claude Desktop اسی سے reel-lens چلاتا ہے)، پھر [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ڈاؤن لوڈ کریں اور اس پر ڈبل کلک کریں یا اسے Claude Desktop کی ونڈو میں گھسیٹ کر چھوڑ دیں (یا ‏Settings → Extensions → Advanced settings → Install Extension…)۔ Claude Desktop آئیکن کے ساتھ reel-lens دکھاتا ہے اور انسٹال کرنے سے پہلے اجازت مانگتا ہے؛ [ترتیب](#configuration) والی سیٹنگز ایک فارم کی صورت میں آ جاتی ہیں۔ ایکسٹینشن یا نیچے والی کنفیگ فائل میں سے صرف ایک استعمال کریں، دونوں نہیں، ورنہ ہر ٹول دو بار نظر آئے گا۔ ARM والے Windows اور Intel والے Mac پر ایکسٹینشن کام نہیں کرتی: یہ اسپیچ ریکگنیشن کے سب سے نئے پیکج انسٹال کرتی ہے، جن کے ان کمپیوٹرز کے لیے تیار بلڈ موجود نہیں (پیکجز ریزالو کر کے معلوم ہوا، ایسے کمپیوٹر پر ٹیسٹ نہیں کیا گیا)۔ وہاں کنفیگ فائل استعمال کریں، جیسا کہ [کون سے کمپیوٹر چلتے ہیں](docs/clients.md#which-computers-work) میں بتایا گیا ہے۔
 
 **کنفیگ فائل کے ساتھ Claude Desktop:** مندرجہ ذیل کنفیگریشن `claude_desktop_config.json` میں شامل کریں (Settings → Developer → Edit Config) اور Claude Desktop دوبارہ شروع کریں۔
 
@@ -98,7 +104,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 اگر Claude Desktop کو `uvx` نہ ملے تو اس کا مکمل پاتھ لکھیں (Windows پر `C:\\Users\\<you>\\.local\\bin\\uvx.exe`)۔
 
-یہی JSON، Cursor، VS Code، Windsurf اور دوسرے MCP کلائنٹس میں بھی کام کرتا ہے۔ پہلی بار شروع ہونے میں تقریباً ایک منٹ لگتا ہے کیونکہ uv تمام ضروری پیکیج انسٹال کرتا ہے۔ پہلی بار نقل بناتے وقت Whisper کا ماڈل ایک بار ڈاؤن لوڈ ہوتا ہے (`small` تقریباً 480 MB ہے)۔ اگر کنکشن رک جائے تو ڈاؤن لوڈ وہیں سے دوبارہ شروع ہوتا ہے جہاں رکا تھا۔
+یہی JSON، Cursor، Windsurf اور بہت سے دوسرے MCP کلائنٹس میں بھی کام کرتا ہے۔ VS Code میں GitHub Copilot کو ایک الگ فائل اور ہر ٹول کال کے لیے لمبی وقت کی حد درکار ہے: [سیٹ اپ گائیڈ](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (انگریزی میں) دیکھیں۔ پہلی بار شروع ہونے میں تقریباً ایک منٹ لگتا ہے کیونکہ uv تمام ضروری پیکیج انسٹال کرتا ہے۔ پہلی بار نقل بناتے وقت Whisper کا ماڈل ایک بار ڈاؤن لوڈ ہوتا ہے (`small` تقریباً 480 MB ہے)۔ اگر کنکشن رک جائے تو ڈاؤن لوڈ وہیں سے دوبارہ شروع ہوتا ہے جہاں رکا تھا۔
 
 > ‏reel-lens ایک مقامی سرور (stdio) ہے۔ یہ آپ کے کمپیوٹر پر ڈیسک ٹاپ ایپس اور کمانڈ لائن میں کام کرتا ہے۔ آپ اسے Claude کی موبائل ایپ یا براؤزر میں claude.ai پر استعمال نہیں کر سکتے۔
 
@@ -200,13 +206,15 @@ Work step by step and tell me in plain words what you are doing:
 
 **کوئی سائٹ اچانک کام کرنا چھوڑ دے۔** سائٹس اکثر بدلتی رہتی ہیں اور yt-dlp جلد ہی ان تبدیلیوں کے مطابق اپ ڈیٹ ہو جاتا ہے۔ اگر آپ uvx استعمال کرتے ہیں تو تازہ ترین ورژن حاصل کرنے کے لیے ایک بار `uvx --python=3.13 --refresh reel-lens-mcp` چلائیں۔
 
-**انسٹالیشن `No solution found` پر رک جاتی ہے۔** uv نے بہت نیا Python چن لیا (مثلاً 3.15)، اور تحریری نقل کے لیے ضروری onnxruntime کے پاس ابھی اس کے لیے کوئی پیکج نہیں ہے۔ اوپر والی کمانڈز کی طرح reel-lens کو `uvx --python=3.13 reel-lens-mcp` سے شروع کریں۔ ARM والے Windows اور macOS 12 یا اس سے پرانے Intel Mac کو دوسرا Python چاہیے: [سیٹ اپ گائیڈ](docs/clients.md#before-you-start) دیکھیں۔
+**انسٹالیشن `No solution found` پر رک جاتی ہے۔** uv نے بہت نیا Python چن لیا (مثلاً 3.15)، اور تحریری نقل کے لیے ضروری onnxruntime کے پاس ابھی اس کے لیے کوئی پیکج نہیں ہے۔ اوپر والی کمانڈز کی طرح reel-lens کو `uvx --python=3.13 reel-lens-mcp` سے شروع کریں۔ ARM والے Windows اور macOS 11 یا 12 والے Intel Mac کو دوسرا Python چاہیے: [سیٹ اپ گائیڈ](docs/clients.md#before-you-start) دیکھیں۔
 
 **‏yt-dlp خبردار کرتا ہے کہ JavaScript رن ٹائم دستیاب نہیں (YouTube)۔** [Deno](https://deno.com) انسٹال کریں اور اپنا MCP کلائنٹ دوبارہ شروع کریں تاکہ اسے `deno` مل جائے۔
 
 **نقل بننے میں دیر لگتی ہے۔** `REEL_LENS_WHISPER_MODEL=base` استعمال کریں یا NVIDIA کے GPU کے ساتھ `REEL_LENS_WHISPER_DEVICE=cuda` سیٹ کریں۔ اس کے لیے NVIDIA کی CUDA 12 اور cuDNN 9 لائبریریاں درکار ہیں۔
 
 **تحریری نقل بے معنی ہے۔** جب صرف موسیقی ہو اور کوئی بول نہ رہا ہو تو Whisper کبھی کبھار خود سے الفاظ گھڑ لیتا ہے۔ reel-lens ایسی سطروں پر `(unsure)` کا نشان لگاتا ہے اور Claude سے کہتا ہے کہ تصاویر اور پوسٹ کی تفصیل کو بنیاد بنائے۔
+
+**بولی گئی بات کا کچھ حصہ غائب ہے۔** Whisper ہر ویڈیو میں ایک ہی زبان سنتا ہے اور دوسری زبان یا کسی بولی کو چھوڑ سکتا ہے۔ reel-lens وہ گفتگو ڈھونڈتا ہے جس کا متن نہیں بنا، اسے وہاں سنائی دینے والی زبان میں دوبارہ لکھتا ہے اور ان سطروں پر `(de?)` جیسا نشان لگاتا ہے: یہ تقریبی ہیں اور غلط بھی ہو سکتی ہیں، اور بولی معیاری زبان کی صورت میں آتی ہے۔ جس گفتگو کا پھر بھی متن نہ بنے، اس کا وقت بتایا جاتا ہے، تاکہ Claude اندازہ لگانے کے بجائے کہے کہ وہ حصہ غائب ہے۔ 10 منٹ سے لمبی ویڈیوز کی جانچ نہیں ہوتی، کیونکہ CPU پر صرف متن بنانے میں ہی تقریباً 2 منٹ لگتے ہیں۔ 4 کور والے CPU پر ویڈیو کے لحاظ سے تقریباً 5 منٹ کی ویڈیو سے ہی جانچ کا وقت کم پڑ سکتا ہے؛ تب رپورٹ بتاتی ہے کہ کتنی جگہوں کی جانچ نہیں ہوئی۔
 
 ## یہ کیسے کام کرتا ہے؟
 

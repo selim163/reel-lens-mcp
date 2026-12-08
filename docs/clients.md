@@ -17,6 +17,7 @@ This page shows where to enter it in each app. Every section links the vendor do
 Check whether both tools ran and whether the word matches. If the app gets metadata but misses the word, check that your model accepts images. [Report a working or partial setup](https://github.com/selim163/reel-lens-mcp/issues/new?template=client_check.yml) or [report a bug](https://github.com/selim163/reel-lens-mcp/issues/new?template=bug_report.yml).
 
 - [Before you start](#before-you-start)
+- [Which computers work](#which-computers-work)
 - [Overview](#overview)
 - Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [Gemini CLI](#gemini-cli) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline and Roo Code](#cline-and-roo-code) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Goose](#goose) · [OpenCode](#opencode) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp)
 
@@ -26,7 +27,7 @@ Check whether both tools ran and whether the word matches. If the app gets metad
 
 **Why `--python=3.13`.** uvx picks a Python by itself. On a computer without one it downloads the newest, and since Python 3.15 came out (October 2026) that broke reel-lens: onnxruntime, which the speech recognition needs, has no packages for 3.15 yet. `--python=3.13` makes uv use Python 3.13, the version reel-lens is tested with, and download it once if it is missing (about 25 to 35 MB). Write it as one word, so no app's command line takes `3.13` for a number or `--python` for one of its own options. If you added reel-lens without it and it doesn't start, add it.
 
-**Windows on ARM and Macs.** On Windows on ARM (for example laptops with a Snapdragon chip), the speech recognition has no ARM packages (CTranslate2), so use the x64 Python, which Windows runs through its emulation: write `--python=cpython-3.13-windows-x86_64-none` instead of `--python=3.13`. Our CI starts reel-lens that way on Windows 11 on ARM and gets still frames; transcripts there are not tested yet. Macs with Apple silicon need macOS 14 or newer: for macOS 13 and older the newest PyAV has no packages, so uv would have to build it from source with FFmpeg's development files, which we haven't tested. Intel Macs need build tools before the first start: run `xcode-select --install` and `brew install openssl@3 rust`. cryptography, which the MCP SDK uses, has published no packages for Intel Macs since version 49, so uv builds it from source ([cryptography's instructions](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)), which takes a few minutes: do the first start in a terminal as shown below. Our CI starts reel-lens this way on macOS 15 on Intel with Python 3.13. On an Intel Mac with macOS 12 or older, onnxruntime has no packages for Python 3.13: write `--python=3.12` instead (checked only by resolving the packages, not run).
+**Windows on ARM and Macs.** On Windows on ARM (for example laptops with a Snapdragon chip), the speech recognition has no ARM packages (CTranslate2), so use the x64 Python, which Windows runs through its emulation: write `--python=cpython-3.13-windows-x86_64-none` instead of `--python=3.13`. Our CI starts reel-lens that way on Windows 11 on ARM and gets still frames; transcripts there are not tested yet. Macs with Apple silicon need macOS 14 or newer: for macOS 13 and older the newest PyAV has no packages, so uv would have to build it from source with FFmpeg's development files, which we haven't tested. Intel Macs need build tools before the first start: run `xcode-select --install` and `brew install openssl@3 rust`. cryptography, which the MCP SDK uses, has published no packages for Intel Macs since version 49, so uv builds it from source ([cryptography's instructions](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)), which takes a few minutes: do the first start in a terminal as shown below. Our CI starts reel-lens this way on macOS 15 on Intel with Python 3.13. On an Intel Mac with macOS 11 or 12, onnxruntime has no packages for Python 3.13: write `--python=3.12` instead (checked only by resolving the packages, not run). The Claude Desktop extension doesn't work on Windows on ARM or Intel Macs, even with these steps: see [Which computers work](#which-computers-work).
 
 **The first start takes longer.** On its first start, `uvx` downloads reel-lens and everything it needs: 47 packages, about 190 MB to download and about 600 MB in uv's cache on disk (measured on Linux, December 2026). On a slow connection that takes a few minutes, and some apps give up after 10 to 30 seconds. Either raise the app's start timeout where this page shows how, or download everything once in a terminal before you add reel-lens to the app. On macOS and Linux:
 
@@ -65,6 +66,24 @@ uvx --python=3.13 --refresh reel-lens-mcp < /dev/null
 **Your model has to see images.** reel-lens sends still frames as images. With a model that only reads text, which is common for small local models in LM Studio, Jan or AnythingLLM, only the transcript and the video details help.
 
 **Where it runs.** reel-lens runs on your computer, so it needs an app on your computer that starts it. It does not work in claude.ai in the browser or in the Claude mobile app. ChatGPT in the browser and on the phone can reach it only through a tunnel, with tight limits (see [below](#chatgpt-in-the-browser-and-on-the-phone)).
+
+### Which computers work
+
+reel-lens runs on Windows x64, Linux x64 and Macs with Apple silicon and macOS 14 or newer. Windows on ARM and Intel Macs need the extra steps from [Before you start](#before-you-start) and can't use the Claude Desktop extension: set them up with `uvx` in your app's config file, as the section for your app shows (for Claude Desktop, see [Claude Desktop](#claude-desktop)). As of 8 December 2026:
+
+| Computer | `uvx` (command line, config files) | Claude Desktop extension | How we know |
+|---|---|---|---|
+| Windows x64 | yes | yes | CI starts `uvx` and gets still frames, starts the extension the way Claude Desktop does and runs the tests; set up by hand in Claude Code and Claude Desktop (also the extension) on Windows 11 |
+| Windows on ARM | yes, with the x64 Python | no | CI starts `uvx` with the x64 Python on Windows 11 on ARM and gets still frames; transcripts not tested. The extension has no setting for the x64 Python, and ctranslate2 has no ARM packages (resolved) |
+| Mac with Apple silicon, macOS 14 or newer | yes | yes | CI starts `uvx` on macOS 15 and gets still frames, and starts the extension on macOS 26 with the setup we expect for a Mac app started from the Dock (launchd's PATH, uv from Homebrew); the other versions down to macOS 14 resolved only; transcripts and Claude Desktop on a Mac not tested |
+| Mac with Apple silicon, macOS 13 or older | no | no | uv would build PyAV from source, and on macOS 12 and older there is no onnxruntime for Python 3.13 either; the extension's onnxruntime has none for these Macs (resolved) |
+| Intel Mac, macOS 13 or newer | yes, with build tools and the first start in a terminal | no | CI starts `uvx` on macOS 15 on Intel and gets still frames (macOS 13 and 14 resolved only); transcripts not tested. The extension stops at onnxruntime, build tools or not (resolved) |
+| Intel Mac, macOS 11 or 12 | should work with build tools and `--python=3.12` | no | resolved only; the extension needs Python 3.13 |
+| Intel Mac, macOS 10.15 or older | no | no | uv would build PyAV from source or finds no onnxruntime (resolved) |
+| Linux x64, glibc 2.28 or newer | yes | yes | CI starts `uvx` and gets still frames, starts the extension the way Claude Desktop does, runs the tests and a real transcription |
+| Linux ARM64, glibc 2.28 or newer | should work | should work | resolved only |
+
+"Should work" and "resolved only" mean that uv 0.13.13 found packages for that computer, but reel-lens wasn't run there. "(resolved)" after a reason means that uv's resolution showed it, also without running reel-lens there. Resolving means `uv pip compile` for `uvx`, and for the extension its own lock followed by `uv sync --dry-run`. With glibc 2.17, uv finds no onnxruntime for Python 3.13; glibc versions between 2.17 and 2.28 weren't checked. The extension picks one version of each package for every computer, the newest, while `uvx` picks, for each package, the newest version that can be installed on your computer. That is why Intel Macs get onnxruntime through `uvx` but not through the extension. Python 3.14 doesn't work on Intel Macs or on macOS 13 and older (onnxruntime has no packages for it there), and Python 3.15 doesn't work anywhere yet, which is why every command here asks for 3.13.
 
 ## Overview
 
@@ -105,7 +124,7 @@ Sources: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/
 
 ## Claude Desktop
 
-The quickest way is the one-click extension with the reel-lens icon: see [Quick start](../README.md#quick-start) (it needs uv too). Use either the extension or the config file below, not both, or every tool shows up twice.
+The quickest way is the one-click extension with the reel-lens icon: see [Quick start](../README.md#quick-start) (it needs uv too). It doesn't work on Windows on ARM or Intel Macs ([Which computers work](#which-computers-work)): use the config file there, with the changes from [Before you start](#before-you-start). Use either the extension or the config file below, not both, or every tool shows up twice.
 
 With the config file: open Settings → Developer → Edit Config. That opens `claude_desktop_config.json` and creates it if it doesn't exist. Add reel-lens under `mcpServers` and keep everything else that is already in the file:
 
@@ -199,7 +218,9 @@ Sources: [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/a
 
 ## Cursor
 
-Add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\.cursor\mcp.json`), or to `.cursor/mcp.json` in one project:
+**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D) opens Cursor's install prompt with the same entry as the file below. Check the command and confirm. If Cursor doesn't open, the page shows the entry to add by hand.
+
+**Or edit the file:** add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\.cursor\mcp.json`), or to `.cursor/mcp.json` in one project:
 
 ```json
 {
@@ -215,7 +236,7 @@ Add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\
 
 Save the file and restart Cursor. You can switch the server on and off under Customize.
 
-Sources: [Model Context Protocol (MCP)](https://cursor.com/docs/mcp), [MCP integrations](https://cursor.com/help/customization/mcp)
+Sources: [Model Context Protocol (MCP)](https://cursor.com/docs/mcp), [MCP integrations](https://cursor.com/help/customization/mcp), [MCP install links](https://cursor.com/docs/mcp/install-links) (8 December 2026)
 
 ## GitHub Copilot in VS Code and Copilot CLI
 
@@ -259,7 +280,9 @@ Older VS Code setups (the Local harness, which VS Code removes in February 2027)
 }
 ```
 
-Sources: [Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [MCP configuration reference](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration), [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), [Copilot CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
+**Why there is no install button for VS Code.** VS Code's install links (`vscode:mcp/install?…`) write to that older `mcp.json` (or, with Install in Workspace, to the workspace's file) and drop any `timeout`, and when VS Code hands a server from that file to a Copilot session, it doesn't pass a `timeout` on either. Copilot would then stop reel-lens's longer calls early, so use one of the ways above. Checked in VS Code's source on 8 December 2026: `sanitizeMcpServerConfiguration` in `src/vs/workbench/contrib/mcp/browser/mcpWorkbenchService.ts` and `toCopilotMcpServerConfiguration` in `src/vs/platform/mcp/common/mcpCopilotConfiguration.ts` ([commit 1804324](https://github.com/microsoft/vscode/tree/18043245b7a94260ed9d185a2b0c2cb515804fd3)); see also [microsoft/vscode#343135](https://github.com/microsoft/vscode/issues/343135).
+
+Sources: [Add and use MCP servers in VS Code](https://code.visualstudio.com/docs/agent-customization/mcp-servers), [MCP configuration reference](https://code.visualstudio.com/docs/copilot/reference/mcp-configuration), [Integrate MCP servers with Copilot](https://code.visualstudio.com/api/extension-guides/ai/mcp), [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers), [Copilot CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
 
 ## Visual Studio
 

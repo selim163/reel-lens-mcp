@@ -45,7 +45,7 @@ Jika [uv](https://docs.astral.sh/uv/getting-started/installation/) sudah ada di 
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)).
+Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)). Tidak untuk Windows di ARM atau Mac Intel: lihat [komputer mana yang didukung](docs/clients.md#which-computers-work).
 
 Aplikasi desktop ChatGPT (juga butuh uv): jalankan perintah ini, mulai ulang aplikasinya, lalu tambahkan reel-lens dengan tombol plus di Plugins → Personal:
 
@@ -53,7 +53,13 @@ Aplikasi desktop ChatGPT (juga butuh uv): jalankan perintah ini, mulai ulang apl
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Setelah itu, reel-lens bisa dipakai di obrolan Codex dan di obrolan Work yang berjalan di komputer Anda ([detail dalam bahasa Inggris](docs/clients.md#chatgpt-desktop-app-and-codex)). Untuk Cursor, VS Code, dan aplikasi lain, ikuti [panduan penyiapan](docs/clients.md) (dalam bahasa Inggris).
+Setelah itu, reel-lens bisa dipakai di obrolan Codex dan di obrolan Work yang berjalan di komputer Anda ([detail dalam bahasa Inggris](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (juga butuh uv): klik tombolnya, lalu konfirmasi pemasangan di Cursor ([detail dalam bahasa Inggris](docs/clients.md#cursor)).
+
+[![Pasang di Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code tidak mendapat tombol di sini: tautan pemasangan VS Code tidak bisa mengatur batas waktu per panggilan alat yang lebih panjang, yang dibutuhkan reel-lens di Copilot. Karena itu, ikuti [langkah untuk Copilot](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (dalam bahasa Inggris). Untuk aplikasi lain, ikuti [panduan penyiapan](docs/clients.md) (dalam bahasa Inggris).
 
 ## Bisa dipakai dengan
 
@@ -81,7 +87,7 @@ Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winge
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop sebagai ekstensi** — pasang uv lebih dulu (lihat di atas, Claude Desktop menjalankan reel-lens dengannya), lalu unduh [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb), lalu klik dua kali atau seret ke jendela Claude Desktop (atau Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop menampilkan reel-lens beserta ikonnya dan meminta persetujuan sebelum memasangnya; pengaturan di bagian [Konfigurasi](#configuration) muncul sebagai formulir. Pakai ekstensi atau file konfigurasi di bawah, jangan keduanya, karena setiap alat akan muncul dua kali.
+**Claude Desktop sebagai ekstensi** — pasang uv lebih dulu (lihat di atas, Claude Desktop menjalankan reel-lens dengannya), lalu unduh [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb), lalu klik dua kali atau seret ke jendela Claude Desktop (atau Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop menampilkan reel-lens beserta ikonnya dan meminta persetujuan sebelum memasangnya; pengaturan di bagian [Konfigurasi](#configuration) muncul sebagai formulir. Pakai ekstensi atau file konfigurasi di bawah, jangan keduanya, karena setiap alat akan muncul dua kali. Ekstensi ini tidak berjalan di Windows di ARM atau di Mac Intel: ekstensi memasang paket pengenalan suara terbaru, yang tidak punya versi siap pakai untuk komputer tersebut (diketahui dari resolusi paket, belum diuji di komputer seperti itu). Di komputer tersebut, pakai file konfigurasi seperti dijelaskan di [komputer mana yang didukung](docs/clients.md#which-computers-work).
 
 **Claude Desktop dengan file konfigurasi** — tambahkan konfigurasi berikut ke `claude_desktop_config.json` (Settings → Developer → Edit Config), lalu mulai ulang Claude Desktop.
 
@@ -98,7 +104,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Jika Claude Desktop tidak menemukan `uvx`, gunakan jalur lengkapnya (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
 
-JSON yang sama bisa digunakan di Cursor, VS Code, Windsurf, dan klien MCP lainnya. Saat pertama kali dijalankan, uv memerlukan waktu sekitar satu menit untuk memasang semua komponen. Saat membuat transkrip pertama, reel-lens mengunduh model Whisper satu kali (`small` sekitar 480 MB). Jika koneksi terputus, unduhan dilanjutkan dari titik terakhir.
+JSON yang sama bisa digunakan di Cursor, Windsurf, dan banyak klien MCP lainnya. GitHub Copilot di VS Code memerlukan file lain dan batas waktu per panggilan alat yang lebih panjang: lihat [panduan penyiapan](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (dalam bahasa Inggris). Saat pertama kali dijalankan, uv memerlukan waktu sekitar satu menit untuk memasang semua komponen. Saat membuat transkrip pertama, reel-lens mengunduh model Whisper satu kali (`small` sekitar 480 MB). Jika koneksi terputus, unduhan dilanjutkan dari titik terakhir.
 
 > reel-lens adalah server lokal (stdio). Anda bisa menggunakannya di aplikasi desktop dan antarmuka baris perintah di komputer Anda. Aplikasi seluler Claude dan claude.ai di peramban tidak mendukungnya.
 
@@ -200,13 +206,15 @@ Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=fire
 
 **Situs tiba-tiba tidak berfungsi.** Situs sering berubah dan yt-dlp biasanya cepat menyesuaikan diri. Jika menggunakan uvx, jalankan `uvx --python=3.13 --refresh reel-lens-mcp` sekali untuk mendapatkan versi terbaru.
 
-**Instalasi berhenti dengan `No solution found`.** uv memilih Python yang terlalu baru (misalnya 3.15), dan onnxruntime, yang dibutuhkan untuk transkrip, belum punya paket untuk versi itu. Jalankan reel-lens dengan `uvx --python=3.13 reel-lens-mcp`, seperti pada perintah di atas. Windows di ARM dan Mac Intel dengan macOS 12 atau lebih lama membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
+**Instalasi berhenti dengan `No solution found`.** uv memilih Python yang terlalu baru (misalnya 3.15), dan onnxruntime, yang dibutuhkan untuk transkrip, belum punya paket untuk versi itu. Jalankan reel-lens dengan `uvx --python=3.13 reel-lens-mcp`, seperti pada perintah di atas. Windows di ARM dan Mac Intel dengan macOS 11 atau 12 membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
 
 **yt-dlp memperingatkan bahwa runtime JavaScript tidak ditemukan (YouTube).** Pasang [Deno](https://deno.com), lalu mulai ulang klien MCP agar dapat menemukan `deno`.
 
 **Transkripsi lambat.** Gunakan `REEL_LENS_WHISPER_MODEL=base` atau GPU NVIDIA dengan `REEL_LENS_WHISPER_DEVICE=cuda` (memerlukan pustaka CUDA 12 dan cuDNN 9 dari NVIDIA).
 
 **Transkrip tidak masuk akal.** Saat hanya ada musik tanpa ucapan, Whisper terkadang mengarang kata-kata. reel-lens menandai baris tersebut dengan `(unsure)` dan meminta Claude mengacu pada gambar dan deskripsi postingan.
+
+**Sebagian ucapan hilang.** Whisper mendengar satu bahasa per video dan bisa melewatkan bahasa kedua atau dialek. reel-lens menemukan ucapan tanpa teks, mentranskripsikannya lagi dalam bahasa yang terdengar di sana, dan menandai baris itu, misalnya dengan `(de?)`: hasilnya perkiraan dan bisa salah, dan dialek keluar sebagai bahasa baku. Ucapan yang tetap tanpa teks disebutkan, agar Claude mengatakan bagian itu hilang alih-alih menebak. Video yang lebih panjang dari 10 menit tidak diperiksa, karena di CPU transkripnya saja sudah memakan sekitar 2 menit. Di CPU 4 inti, pemeriksaan bisa sudah kehabisan waktu mulai sekitar 5 menit, tergantung videonya; laporan lalu menyebutkan berapa tempat yang tidak diperiksa.
 
 ## Cara kerja
 

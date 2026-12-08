@@ -45,7 +45,7 @@ Si [uv](https://docs.astral.sh/uv/getting-started/installation/) est installé s
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (nécessite aussi uv) : téléchargez l'[extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) et double-cliquez dessus ([détails](#démarrage-rapide)).
+Claude Desktop (nécessite aussi uv) : téléchargez l'[extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) et double-cliquez dessus ([détails](#démarrage-rapide)). Pas sous Windows sur ARM ni sur les Mac Intel : voir [quels ordinateurs fonctionnent](docs/clients.md#which-computers-work).
 
 Application de bureau ChatGPT (nécessite aussi uv) : lancez cette commande, redémarrez l'application, puis ajoutez reel-lens avec le bouton plus dans Plugins → Personal :
 
@@ -53,7 +53,13 @@ Application de bureau ChatGPT (nécessite aussi uv) : lancez cette commande, red
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Ensuite, reel-lens fonctionne dans les conversations Codex et dans les conversations Work exécutées sur votre ordinateur ([détails en anglais](docs/clients.md#chatgpt-desktop-app-and-codex)). Pour Cursor, VS Code et les autres applications, suivez le [guide d'installation](docs/clients.md) (en anglais).
+Ensuite, reel-lens fonctionne dans les conversations Codex et dans les conversations Work exécutées sur votre ordinateur ([détails en anglais](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (nécessite aussi uv) : cliquez sur le bouton, puis confirmez l'installation dans Cursor ([détails en anglais](docs/clients.md#cursor)).
+
+[![Installer dans Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code n'a pas de bouton ici : son lien d'installation ne peut pas fixer le délai plus long par appel d'outil dont reel-lens a besoin dans Copilot ; suivez donc les [étapes pour Copilot](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (en anglais). Pour les autres applications, suivez le [guide d'installation](docs/clients.md) (en anglais).
 
 ## Compatible avec
 
@@ -79,7 +85,7 @@ Facultatif, pour YouTube : [Deno](https://deno.com) (Windows : `winget install D
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop en extension** : installez d'abord uv (voir plus haut, Claude Desktop lance reel-lens avec), puis téléchargez [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) puis double-cliquez dessus ou faites-le glisser dans la fenêtre de Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop affiche reel-lens avec son icône et demande votre accord avant l'installation ; les réglages de la section [Configuration](#configuration) deviennent un formulaire. Utilisez l'extension ou le fichier de configuration ci-dessous, pas les deux, sinon chaque outil apparaît en double.
+**Claude Desktop en extension** : installez d'abord uv (voir plus haut, Claude Desktop lance reel-lens avec), puis téléchargez [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) puis double-cliquez dessus ou faites-le glisser dans la fenêtre de Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop affiche reel-lens avec son icône et demande votre accord avant l'installation ; les réglages de la section [Configuration](#configuration) deviennent un formulaire. Utilisez l'extension ou le fichier de configuration ci-dessous, pas les deux, sinon chaque outil apparaît en double. L'extension ne fonctionne pas sous Windows sur ARM ni sur les Mac Intel : elle installe les paquets de reconnaissance vocale les plus récents, qui n'ont pas de version compilée pour ces ordinateurs (constaté en résolvant les paquets, pas testé sur un tel ordinateur). Utilisez-y le fichier de configuration, comme décrit dans [quels ordinateurs fonctionnent](docs/clients.md#which-computers-work).
 
 **Claude Desktop avec le fichier de configuration** : ajoutez ceci à `claude_desktop_config.json` (Settings → Developer → Edit Config) et redémarrez Claude Desktop :
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Si Claude Desktop ne trouve pas `uvx`, indiquez son chemin complet (Windows : `C:\\Users\\<vous>\\.local\\bin\\uvx.exe`).
 
-Le même JSON fonctionne dans Cursor, VS Code, Windsurf et d'autres clients MCP. Le premier démarrage prend une minute, le temps qu'uv installe tout. La première transcription télécharge une seule fois le modèle Whisper (`small` : environ 480 Mo) ; si la connexion se bloque, le téléchargement reprend là où il s'est arrêté.
+Le même JSON fonctionne dans Cursor, Windsurf et de nombreux autres clients MCP. GitHub Copilot dans VS Code a besoin d'un autre fichier et d'un délai plus long par appel d'outil : voir le [guide d'installation](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (en anglais). Le premier démarrage prend une minute, le temps qu'uv installe tout. La première transcription télécharge une seule fois le modèle Whisper (`small` : environ 480 Mo) ; si la connexion se bloque, le téléchargement reprend là où il s'est arrêté.
 
 > reel-lens est un serveur local (stdio) : il fonctionne dans les applications de bureau et en ligne de commande sur votre ordinateur, pas dans l'application mobile Claude ni sur claude.ai dans le navigateur.
 
@@ -194,13 +200,15 @@ Connectez-vous au site dans Firefox et définissez `REEL_LENS_COOKIES_FROM_BROWS
 
 **Un site ne fonctionne soudain plus** Les sites changent souvent et yt-dlp suit rapidement. Avec uvx, lancez une fois `uvx --python=3.13 --refresh reel-lens-mcp` pour obtenir la version la plus récente.
 
-**L'installation s'arrête sur `No solution found`** uv a choisi un Python trop récent (par exemple 3.15), et onnxruntime, dont les transcriptions ont besoin, n'a pas encore de paquets pour lui. Lancez reel-lens avec `uvx --python=3.13 reel-lens-mcp`, comme dans les commandes ci-dessus. Windows sur ARM et les Mac Intel sous macOS 12 ou antérieur ont besoin d'un autre Python : voir le [guide d'installation](docs/clients.md#before-you-start).
+**L'installation s'arrête sur `No solution found`** uv a choisi un Python trop récent (par exemple 3.15), et onnxruntime, dont les transcriptions ont besoin, n'a pas encore de paquets pour lui. Lancez reel-lens avec `uvx --python=3.13 reel-lens-mcp`, comme dans les commandes ci-dessus. Windows sur ARM et les Mac Intel sous macOS 11 ou 12 ont besoin d'un autre Python : voir le [guide d'installation](docs/clients.md#before-you-start).
 
 **yt-dlp signale qu'il manque un environnement d'exécution JavaScript (YouTube)** Installez [Deno](https://deno.com) et redémarrez votre client MCP pour qu'il trouve `deno`.
 
 **La transcription est lente** Utilisez `REEL_LENS_WHISPER_MODEL=base`, ou un GPU NVIDIA avec `REEL_LENS_WHISPER_DEVICE=cuda` (nécessite les bibliothèques CUDA 12 et cuDNN 9 de NVIDIA).
 
 **La transcription n'a aucun sens** Sur de la musique sans paroles, Whisper invente parfois des mots. reel-lens marque ces lignes `(unsure)` et dit à Claude de se fier aux images et à la légende.
+
+**Une partie de la parole manque** Whisper entend une seule langue par vidéo et peut omettre une deuxième langue ou un dialecte. reel-lens repère la parole sans texte, la retranscrit dans la langue qu'il y entend et marque ces lignes, par exemple avec `(de?)` : elles sont approximatives et peuvent être fausses, et un dialecte ressort en langue standard. La parole restée sans texte est signalée, pour que Claude dise qu'elle manque au lieu de deviner. Les vidéos de plus de 10 minutes ne sont pas vérifiées, car sur un processeur la transcription seule prend déjà environ 2 minutes. Sur un processeur à 4 cœurs, la vérification peut déjà manquer de temps à partir d'environ 5 minutes, selon la vidéo ; le rapport indique alors combien d'endroits n'ont pas été vérifiés.
 
 ## Fonctionnement
 

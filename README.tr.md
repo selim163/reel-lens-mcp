@@ -45,7 +45,7 @@ Bilgisayarında [uv](https://docs.astral.sh/uv/getting-started/installation/) ku
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)).
+Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). ARM üzerindeki Windows'ta ve Intel işlemcili Mac'lerde çalışmaz: [hangi bilgisayarların çalıştığına](docs/clients.md#which-computers-work) bak.
 
 ChatGPT masaüstü uygulaması (bunun için de uv gerekir): bu komutu çalıştır, ardından uygulamayı yeniden başlat ve reel-lens'i Plugins → Personal altında artı düğmesiyle ekle:
 
@@ -53,7 +53,13 @@ ChatGPT masaüstü uygulaması (bunun için de uv gerekir): bu komutu çalışt�
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Bundan sonra reel-lens, Codex sohbetlerinde ve bilgisayarında çalışan Work sohbetlerinde kullanılabilir ([İngilizce ayrıntılar](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code ve diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
+Bundan sonra reel-lens, Codex sohbetlerinde ve bilgisayarında çalışan Work sohbetlerinde kullanılabilir ([İngilizce ayrıntılar](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (bunun için de uv gerekir): düğmeye tıkla, ardından kurulumu Cursor'da onayla ([İngilizce ayrıntılar](docs/clients.md#cursor)).
+
+[![Cursor'a kur](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code için burada düğme yok: VS Code'un kurulum bağlantısı, reel-lens'in Copilot'ta ihtiyaç duyduğu, araç çağrısı başına daha uzun süre sınırını ayarlayamıyor. Bu yüzden [Copilot adımlarını](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (İngilizce) izle. Diğer uygulamalar için [kurulum kılavuzunu](docs/clients.md) (İngilizce) izle.
 
 ## Neyle çalışır?
 
@@ -81,7 +87,7 @@ YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Wind
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür.
+**Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür. Eklenti, ARM üzerindeki Windows'ta ve Intel işlemcili Mac'lerde çalışmaz: konuşma tanıma için en yeni paketleri kurar, bu paketlerin ise bu bilgisayarlar için derlenmiş sürümü yoktur (paket bağımlılıkları çözümlenerek bulundu, böyle bir bilgisayarda test edilmedi). Bu bilgisayarlarda yapılandırma dosyasını kullan; ayrıntılar [hangi bilgisayarların çalıştığı](docs/clients.md#which-computers-work) bölümünde.
 
 **Yapılandırma dosyasıyla Claude Desktop** — Aşağıdaki yapılandırmayı `claude_desktop_config.json` dosyasına ekle (Settings → Developer → Edit Config) ve Claude Desktop'ı yeniden başlat.
 
@@ -98,7 +104,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Claude Desktop `uvx` komutunu bulamazsa tam dosya yolunu yaz (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
 
-Aynı JSON, Cursor, VS Code, Windsurf ve diğer MCP istemcilerinde de çalışır. İlk açılışta uv gerekli bileşenleri kurarken yaklaşık bir dakika beklemen gerekir. İlk döküm oluşturulurken Whisper modeli bir kez indirilir (`small` yaklaşık 480 MB). Bağlantı takılırsa indirme kaldığı yerden devam eder.
+Aynı JSON, Cursor, Windsurf ve diğer birçok MCP istemcisinde de çalışır. VS Code'daki GitHub Copilot ise başka bir dosyaya ve araç çağrısı başına daha uzun bir süre sınırına ihtiyaç duyar: [kurulum kılavuzuna](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (İngilizce) bak. İlk açılışta uv gerekli bileşenleri kurarken yaklaşık bir dakika beklemen gerekir. İlk döküm oluşturulurken Whisper modeli bir kez indirilir (`small` yaklaşık 480 MB). Bağlantı takılırsa indirme kaldığı yerden devam eder.
 
 > reel-lens yerel bir sunucudur (stdio). Bilgisayarındaki masaüstü uygulamalarında ve komut satırında çalışır. Claude mobil uygulamasında veya tarayıcıda claude.ai üzerinden kullanılamaz.
 
@@ -200,13 +206,15 @@ Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarın
 
 **Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --python=3.13 --refresh reel-lens-mcp` komutunu bir kez çalıştır.
 
-**Kurulum `No solution found` hatasıyla duruyor.** uv çok yeni bir Python seçti (örneğin 3.15) ve konuşma dökümü için gereken onnxruntime'ın bu sürüm için henüz paketi yok. Yukarıdaki komutlarda olduğu gibi reel-lens'i `uvx --python=3.13 reel-lens-mcp` ile başlat. ARM üzerindeki Windows ile macOS 12 veya daha eski Intel Mac'ler farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
+**Kurulum `No solution found` hatasıyla duruyor.** uv çok yeni bir Python seçti (örneğin 3.15) ve konuşma dökümü için gereken onnxruntime'ın bu sürüm için henüz paketi yok. Yukarıdaki komutlarda olduğu gibi reel-lens'i `uvx --python=3.13 reel-lens-mcp` ile başlat. ARM üzerindeki Windows ile macOS 11 veya 12 kullanan Intel Mac'ler farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
 
 **yt-dlp, JavaScript çalışma ortamının eksik olduğu uyarısını veriyor (YouTube).** [Deno](https://deno.com) kur ve MCP istemcinin `deno` komutunu bulabilmesi için istemciyi yeniden başlat.
 
 **Konuşmayı yazıya dökmek uzun sürüyor.** `REEL_LENS_WHISPER_MODEL=base` ayarını veya NVIDIA GPU ile `REEL_LENS_WHISPER_DEVICE=cuda` ayarını kullan. İkinci seçenek NVIDIA'nın CUDA 12 ve cuDNN 9 kütüphanelerini gerektirir.
 
 **Konuşma dökümü anlamsız.** Konuşma olmadan yalnızca müzik çaldığında Whisper bazen sözcükler uydurur. reel-lens bu satırları `(unsure)` ile işaretler ve Claude'dan kareleri ve gönderi açıklamasını esas almasını ister.
+
+**Konuşmanın bir kısmı eksik.** Whisper her videoda tek bir dil duyar ve ikinci bir dili ya da bir lehçeyi atlayabilir. reel-lens metni olmayan konuşmayı bulur, orada duyduğu dilde yeniden yazıya döker ve bu satırları örneğin `(de?)` ile işaretler: bunlar yaklaşıktır, yanlış da olabilir ve bir lehçe standart dil olarak çıkar. Hâlâ metni olmayan konuşma belirtilir; böylece Claude tahmin etmek yerine eksik olduğunu söyler. 10 dakikadan uzun videolar kontrol edilmez, çünkü CPU'da yalnızca yazıya dökme bile yaklaşık 2 dakika sürer. 4 çekirdekli bir CPU'da videoya bağlı olarak kontrolün süresi yaklaşık 5 dakikadan itibaren yetmeyebilir; rapor o zaman kaç yerin kontrol edilmediğini söyler.
 
 ## Nasıl çalışır?
 

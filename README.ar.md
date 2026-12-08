@@ -45,7 +45,7 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)).
+في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)). لا تعمل على Windows على ARM ولا على أجهزة Mac بمعالج Intel: راجع [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
 
 تطبيق ChatGPT لسطح المكتب (يلزم uv هنا أيضًا): شغّل هذا الأمر، ثم أعد تشغيل التطبيق وأضف reel-lens بزر الإضافة في Plugins → Personal:
 
@@ -53,7 +53,13 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-بعد ذلك يعمل reel-lens في محادثات Codex وفي محادثات Work التي تعمل على حاسوبك ([التفاصيل بالإنجليزية](docs/clients.md#chatgpt-desktop-app-and-codex)). أما Cursor وVS Code والتطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
+بعد ذلك يعمل reel-lens في محادثات Codex وفي محادثات Work التي تعمل على حاسوبك ([التفاصيل بالإنجليزية](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+في Cursor (يلزم uv هنا أيضًا): انقر على الزر، ثم أكّد التثبيت في Cursor ([التفاصيل بالإنجليزية](docs/clients.md#cursor)).
+
+[![التثبيت في Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+لا يوجد زر لـ VS Code هنا: رابط التثبيت الخاص به لا يستطيع ضبط المهلة الأطول لكل استدعاء أداة التي يحتاجها reel-lens في Copilot، لذا اتبع [خطوات Copilot](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (بالإنجليزية). أما التطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
 
 ## يعمل مع
 
@@ -79,7 +85,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين.
+**تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين. لا تعمل الإضافة على Windows على ARM ولا على أجهزة Mac بمعالج Intel: فهي تثبّت أحدث حزم التعرّف على الكلام، ولا توجد منها نسخ مبنية لهذه الأجهزة (تبيّن ذلك من حلّ اعتماديات الحزم، ولم يُختبر على جهاز كهذا). استخدم هناك ملف الإعدادات كما هو موضّح في [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
 
 **تطبيق Claude Desktop مع ملف الإعدادات**: أضف ما يلي إلى `claude_desktop_config.json` ‏(Settings → Developer → Edit Config) ثم أعد تشغيل Claude Desktop:
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 إذا لم يعثر Claude Desktop على `uvx`، فاكتب مساره الكامل (في Windows: ‏`C:\\Users\\<username>\\.local\\bin\\uvx.exe`).
 
-يعمل ملف JSON نفسه في Cursor وVS Code وWindsurf وغيرها من عملاء MCP. يستغرق التشغيل الأول دقيقة تقريبًا ريثما يثبّت uv كل شيء. وعند أول تفريغ نصي يُنزَّل نموذج Whisper مرة واحدة (`small`: نحو 480 MB)؛ وإذا تعثّر الاتصال، يُستأنف التنزيل من حيث توقف.
+يعمل ملف JSON نفسه في Cursor وWindsurf وكثير من عملاء MCP الآخرين. أما GitHub Copilot في VS Code فيحتاج إلى ملف آخر ومهلة أطول لكل استدعاء أداة: راجع [دليل الإعداد](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (بالإنجليزية). يستغرق التشغيل الأول دقيقة تقريبًا ريثما يثبّت uv كل شيء. وعند أول تفريغ نصي يُنزَّل نموذج Whisper مرة واحدة (`small`: نحو 480 MB)؛ وإذا تعثّر الاتصال، يُستأنف التنزيل من حيث توقف.
 
 > ‏reel-lens خادم محلي (stdio): يعمل في تطبيقات سطح المكتب وسطر الأوامر على حاسوبك، ولا يعمل في تطبيق Claude للهاتف ولا في claude.ai عبر المتصفح.
 
@@ -194,13 +200,15 @@ Work step by step and tell me in plain words what you are doing:
 
 **توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --python=3.13 --refresh reel-lens-mcp` للحصول على أحدث إصدار.
 
-**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وأجهزة Mac بمعالج Intel التي تعمل بنظام macOS 12 أو أقدم إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
+**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وأجهزة Mac بمعالج Intel التي تعمل بنظام macOS 11 أو 12 إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
 
 **يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
 
 **التفريغ النصي بطيء** استخدم `REEL_LENS_WHISPER_MODEL=base`، أو بطاقة NVIDIA رسومية مع `REEL_LENS_WHISPER_DEVICE=cuda` (يتطلب مكتبتي CUDA 12 وcuDNN 9 من NVIDIA).
 
 **النص المفرّغ بلا معنى** مع الموسيقى الخالية من الكلام يخترع Whisper كلمات أحيانًا. يضع reel-lens على هذه الأسطر علامة `(unsure)` ويطلب من Claude الاعتماد على اللقطات والوصف.
+
+**جزء من الكلام مفقود** يسمع Whisper لغة واحدة في كل فيديو، وقد يتجاوز لغة ثانية أو لهجة. يعثر reel-lens على الكلام الذي لا نص له، ويفرّغه مرة أخرى باللغة التي يسمعها هناك، ويضع على هذه الأسطر علامة مثل `(de?)`: هي تقريبية وقد تكون خاطئة، وتظهر اللهجة باللغة القياسية. أما الكلام الذي يبقى بلا نص فيُذكر موضعه، كي يقول Claude إنه مفقود بدل أن يخمّن. لا تُفحص الفيديوهات التي تزيد مدتها على 10 دقائق، لأن التفريغ النصي وحده يستغرق على المعالج نحو دقيقتين. وعلى معالج من 4 أنوية قد لا يكفي الوقت للفحص بدءًا من نحو 5 دقائق، بحسب الفيديو؛ وعندها يذكر التقرير عدد المواضع التي لم تُفحص.
 
 ## كيف يعمل
 

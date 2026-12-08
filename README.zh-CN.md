@@ -45,7 +45,7 @@ reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。
+Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。不支持 ARM 版 Windows 和 Intel Mac，见[哪些电脑可用](docs/clients.md#which-computers-work)。
 
 ChatGPT 桌面应用（同样需要 uv）：运行下面的命令，然后重启应用，在 Plugins → Personal 中用加号按钮添加 reel-lens：
 
@@ -53,7 +53,13 @@ ChatGPT 桌面应用（同样需要 uv）：运行下面的命令，然后重启
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-之后，reel-lens 可以在 Codex 对话和在你电脑上运行的 Work 对话中使用（[详情（英文）](docs/clients.md#chatgpt-desktop-app-and-codex)）。Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
+之后，reel-lens 可以在 Codex 对话和在你电脑上运行的 Work 对话中使用（[详情（英文）](docs/clients.md#chatgpt-desktop-app-and-codex)）。
+
+Cursor（同样需要 uv）：点击按钮，然后在 Cursor 中确认安装（[详情（英文）](docs/clients.md#cursor)）。
+
+[![安装到 Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code 这里没有安装按钮：它的安装链接无法设置 reel-lens 在 Copilot 中所需的、更长的单次工具调用时限，因此请按照 [Copilot 的步骤](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)（英文）配置。其他应用请参阅[配置指南](docs/clients.md)（英文）。
 
 ## 支持的应用和网站
 
@@ -79,7 +85,7 @@ YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.D
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。
+**Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。该扩展在 ARM 版 Windows 和 Intel Mac 上无法使用：它会安装最新的语音识别包，而这些包没有适用于这类电脑的构建版本（通过解析依赖得出，未在此类电脑上测试）。在这类电脑上请改用配置文件，见[哪些电脑可用](docs/clients.md#which-computers-work)。
 
 **Claude Desktop（配置文件）**：把下面的内容加入 `claude_desktop_config.json`（Settings → Developer → Edit Config），然后重启 Claude Desktop：
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 如果 Claude Desktop 找不到 `uvx`，请改写为完整路径（Windows：`C:\\Users\\<你的用户名>\\.local\\bin\\uvx.exe`）。
 
-同样的 JSON 也适用于 Cursor、VS Code、Windsurf 和其他 MCP 客户端。首次启动需要约一分钟，uv 会安装所有依赖。第一次生成文字稿时会下载一次 Whisper 模型（`small`：约 480 MB）；如果网络卡住，下载会从中断处继续。
+同样的 JSON 也适用于 Cursor、Windsurf 和许多其他 MCP 客户端。VS Code 中的 GitHub Copilot 需要另一个文件和更长的单次工具调用时限，见[配置指南](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)（英文）。首次启动需要约一分钟，uv 会安装所有依赖。第一次生成文字稿时会下载一次 Whisper 模型（`small`：约 480 MB）；如果网络卡住，下载会从中断处继续。
 
 > reel-lens 是本地（stdio）服务器：它可以在你电脑上的桌面应用和命令行中使用，不能在 Claude 手机应用或浏览器中的 claude.ai 上使用。
 
@@ -194,13 +200,15 @@ Work step by step and tell me in plain words what you are doing:
 
 **某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --python=3.13 --refresh reel-lens-mcp` 即可获取最新版本。
 
-**安装因 `No solution found` 而中止** uv 选了一个太新的 Python（例如 3.15），而生成文字稿所需的 onnxruntime 还没有适用于它的安装包。请像上面的命令一样，用 `uvx --python=3.13 reel-lens-mcp` 启动 reel-lens。ARM 版 Windows 以及 macOS 12 或更早版本的 Intel Mac 需要另一个 Python 版本，见[配置指南](docs/clients.md#before-you-start)。
+**安装因 `No solution found` 而中止** uv 选了一个太新的 Python（例如 3.15），而生成文字稿所需的 onnxruntime 还没有适用于它的安装包。请像上面的命令一样，用 `uvx --python=3.13 reel-lens-mcp` 启动 reel-lens。ARM 版 Windows 以及 macOS 11 或 12 的 Intel Mac 需要另一个 Python 版本，见[配置指南](docs/clients.md#before-you-start)。
 
 **yt-dlp 提示缺少 JavaScript 运行时（YouTube）** 安装 [Deno](https://deno.com)，然后重启你的 MCP 客户端，让它能找到 `deno`。
 
 **生成文字稿很慢** 使用 `REEL_LENS_WHISPER_MODEL=base`，或在 NVIDIA 显卡上设置 `REEL_LENS_WHISPER_DEVICE=cuda`（需要 NVIDIA 的 CUDA 12 和 cuDNN 9 库）。
 
 **文字稿是乱的** 在只有音乐没有人声时，Whisper 有时会编造词语。reel-lens 会把这些行标记为 `(unsure)`，并提示 Claude 以画面和说明文字为准。
+
+**部分话语没有出现在文字稿里** Whisper 每个视频只听一种语言，可能漏掉第二种语言或方言。reel-lens 会找出没有文字的语音，用那里听到的语言重新转写，并给这些行加上类似 `(de?)` 的标记：内容是大致的，也可能有误，方言会被写成标准语。仍然没有文字的语音会被指出位置，这样 Claude 会说明这部分缺失，而不是去猜。超过 10 分钟的视频不做这项检查，因为在 CPU 上光是转写就要大约 2 分钟。在 4 核 CPU 上，视视频而定，从大约 5 分钟起检查就可能来不及；这时报告会说明有多少处没有检查。
 
 ## 工作原理
 

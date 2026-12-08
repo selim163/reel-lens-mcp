@@ -98,6 +98,45 @@ def test_each_report_gets_a_new_fence():
     assert fence and fence[0] not in second
 
 
+def test_transcript_prints_an_end_time_only_where_it_adds_something():
+    segments = [
+        Segment(0.0, 4.2, "runs on"),  # ends at 0:04, where the next line starts
+        Segment(4.2, 8.9, "pause after this"),  # 0:08, next line at 0:11
+        Segment(11.0, 15.0, "overlaps", unsure=True),  # 0:15, next line already at 0:14
+        Segment(14.5, 19.0, "same second"),  # 0:19, next line at 0:19.6
+        Segment(19.6, 23.0, "last line"),
+    ]
+    text = render(source="s", media=MediaInfo(30.0, True, True), frames=[], transcript=Transcript("en", 0.9, "small", segments))
+    lines = [line for line in text.splitlines() if line.startswith("[")]
+    assert lines == [
+        "[0:00] runs on",
+        "[0:04–0:08] pause after this",
+        "[0:11–0:15] (unsure) overlaps",
+        "[0:14] same second",
+        "[0:19–0:23] last line",
+    ]
+
+
+def test_compact_transcript_lines_are_shorter():
+    """Lines that run on lose their end time: about 5 characters per line in a 20-minute talk."""
+    segments = [Segment(i * 4.0, (i + 1) * 4.0, "a sentence of about the usual length") for i in range(300)]
+    text = render(source="s", media=MediaInfo(1200.0, True, True), frames=[], transcript=Transcript("en", 0.9, "small", segments))
+    lines = [line for line in text.splitlines() if line.startswith("[")]
+    assert len(lines) == 300
+    assert sum("–" in line for line in lines) == 1  # only the last line keeps its end
+    assert lines[1] == "[0:04] a sentence of about the usual length"
+    assert lines[-1] == "[19:56–20:00] a sentence of about the usual length"
+
+
+def test_cut_transcript_keeps_the_end_of_its_last_shown_line():
+    segments = [Segment(float(i), float(i) + 1, "word " * 40) for i in range(2000)]
+    text = render(source="s", media=MediaInfo(5.0, True, True), frames=[], transcript=Transcript("en", None, "small", segments))
+    lines = text.splitlines()
+    cut = next(i for i, line in enumerate(lines) if "transcript cut after" in line)
+    assert lines[cut - 1].startswith("[4:48–4:49] word")
+    assert lines[cut - 2].startswith("[4:47] word")
+
+
 def test_very_long_transcript_is_cut():
     from reel_lens.report import TRANSCRIPT_LIMIT
 
@@ -110,8 +149,7 @@ def test_unsure_lines_are_marked_and_explained():
     media = MediaInfo(10.0, True, True)
     mostly_music = Transcript("en", 0.6, "small", [Segment(0.0, 8.0, "invented words", unsure=True), Segment(8.0, 9.0, "hi")])
     text = render(source="s", media=media, frames=[], transcript=mostly_music)
-    assert "[0:00–0:08] (unsure) invented words" in text
-    assert "[0:08–0:09] hi" in text
+    assert "[0:00] (unsure) invented words\n[0:08–0:09] hi" in text
     assert "probably has music" in text
     one_line = Transcript("en", 0.9, "small", [Segment(0.0, 8.0, "clear"), Segment(8.0, 9.0, "mumble", unsure=True)])
     text = render(source="s", media=media, frames=[], transcript=one_line)
@@ -119,3 +157,14 @@ def test_unsure_lines_are_marked_and_explained():
     assert "may contain words Whisper misheard" in text
     clean = render(source="s", media=media, frames=[], transcript=Transcript("en", 0.9, "small", [Segment(0.0, 1.0, "ok")]))
     assert "unsure" not in clean
+
+def test_a_first_line_longer_than_the_limit_leaves_the_header_in_place():
+    """H5: when the very first line is already too long, nothing was shown before it, so no earlier
+    line may be restored in its place (that slot holds the transcript header)."""
+    from reel_lens.report import TRANSCRIPT_LIMIT
+
+    huge = Transcript("en", 0.9, "small", [Segment(0.0, 5.0, "x" * (TRANSCRIPT_LIMIT + 1)), Segment(5.0, 6.0, "tail words")])
+    text = render(source="s", media=MediaInfo(6.0, True, True), frames=[], transcript=huge)
+    header = text.index("Transcript (Whisper small, language en, 90% sure):")
+    assert text[header:].split("\n")[1] == f"[…] transcript cut after {TRANSCRIPT_LIMIT} characters"
+    assert "xxxx" not in text and "tail words" not in text

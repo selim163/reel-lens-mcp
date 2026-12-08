@@ -45,7 +45,7 @@ reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)).
+Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)). ARM 기반 Windows와 Intel Mac에서는 쓸 수 없습니다. [지원되는 컴퓨터](docs/clients.md#which-computers-work)를 참고하세요.
 
 ChatGPT 데스크톱 앱(마찬가지로 uv 필요): 이 명령을 실행한 다음 앱을 다시 시작하고 Plugins → Personal에서 더하기 버튼으로 reel-lens를 추가하세요.
 
@@ -53,7 +53,13 @@ ChatGPT 데스크톱 앱(마찬가지로 uv 필요): 이 명령을 실행한 다
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-그러면 Codex 채팅과 내 컴퓨터에서 실행되는 Work 채팅에서 reel-lens를 쓸 수 있습니다([자세히(영어)](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code 등 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
+그러면 Codex 채팅과 내 컴퓨터에서 실행되는 Work 채팅에서 reel-lens를 쓸 수 있습니다([자세히(영어)](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor(마찬가지로 uv 필요): 버튼을 클릭한 다음 Cursor에서 설치를 확인하세요([자세히(영어)](docs/clients.md#cursor)).
+
+[![Cursor에 설치](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+여기에는 VS Code용 버튼이 없습니다. VS Code의 설치 링크로는 reel-lens가 Copilot에서 필요로 하는, 도구 호출당 더 긴 제한 시간을 설정할 수 없기 때문입니다. 대신 [Copilot 설정 단계](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)(영어)를 따르세요. 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
 
 ## 지원 앱과 사이트
 
@@ -79,7 +85,7 @@ YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다.
+**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다. ARM 기반 Windows와 Intel Mac에서는 확장 프로그램이 작동하지 않습니다. 확장 프로그램은 음성 인식용 최신 패키지를 설치하는데, 이 패키지에는 해당 컴퓨터용 빌드가 없기 때문입니다(패키지 의존성을 해석해 확인했으며, 실제 컴퓨터에서는 테스트하지 않았습니다). 이런 컴퓨터에서는 [지원되는 컴퓨터](docs/clients.md#which-computers-work)에 설명된 대로 설정 파일을 사용하세요.
 
 **Claude Desktop(설정 파일)**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Claude Desktop이 `uvx`를 찾지 못하면 전체 경로를 적으세요(Windows: `C:\\Users\\<사용자 이름>\\.local\\bin\\uvx.exe`).
 
-같은 JSON이 Cursor, VS Code, Windsurf 및 다른 MCP 클라이언트에서도 작동합니다. 처음 시작할 때는 uv가 모든 것을 설치하느라 1분 정도 걸립니다. 처음 전사할 때 Whisper 모델을 한 번 내려받습니다(`small`: 약 480 MB). 연결이 멈추면 멈춘 지점부터 다시 내려받습니다.
+같은 JSON이 Cursor, Windsurf 및 다른 많은 MCP 클라이언트에서도 작동합니다. VS Code의 GitHub Copilot에는 다른 파일과 도구 호출당 더 긴 제한 시간이 필요합니다. [설정 가이드](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)(영어)를 참고하세요. 처음 시작할 때는 uv가 모든 것을 설치하느라 1분 정도 걸립니다. 처음 전사할 때 Whisper 모델을 한 번 내려받습니다(`small`: 약 480 MB). 연결이 멈추면 멈춘 지점부터 다시 내려받습니다.
 
 > reel-lens는 로컬(stdio) 서버입니다. 내 컴퓨터의 데스크톱 앱과 명령줄에서 작동하며, Claude 모바일 앱이나 브라우저의 claude.ai에서는 작동하지 않습니다.
 
@@ -194,13 +200,15 @@ Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSE
 
 **사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --python=3.13 --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
 
-**설치가 `No solution found`로 멈출 때** uv가 너무 새로운 Python(예: 3.15)을 골랐는데, 전사문에 필요한 onnxruntime에는 아직 그 버전용 패키지가 없습니다. 위 명령처럼 `uvx --python=3.13 reel-lens-mcp`로 reel-lens를 시작하세요. ARM 기반 Windows와 macOS 12 이하의 Intel Mac에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
+**설치가 `No solution found`로 멈출 때** uv가 너무 새로운 Python(예: 3.15)을 골랐는데, 전사문에 필요한 onnxruntime에는 아직 그 버전용 패키지가 없습니다. 위 명령처럼 `uvx --python=3.13 reel-lens-mcp`로 reel-lens를 시작하세요. ARM 기반 Windows와 macOS 11 또는 12의 Intel Mac에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
 
 **yt-dlp가 JavaScript 런타임이 없다고 경고할 때(YouTube)** [Deno](https://deno.com)를 설치하고, MCP 클라이언트가 `deno`를 찾을 수 있도록 다시 시작하세요.
 
 **전사가 느릴 때** `REEL_LENS_WHISPER_MODEL=base`를 쓰거나, NVIDIA GPU에서 `REEL_LENS_WHISPER_DEVICE=cuda`를 쓰세요(NVIDIA의 CUDA 12와 cuDNN 9 라이브러리 필요).
 
 **전사문이 엉터리일 때** 말소리 없이 음악만 있으면 Whisper가 가끔 없는 말을 지어냅니다. reel-lens는 그런 줄에 `(unsure)` 표시를 하고, 정지 이미지와 캡션을 믿으라고 Claude에게 알려 줍니다.
+
+**말한 내용 일부가 빠졌을 때** Whisper는 영상마다 한 가지 언어만 듣기 때문에 두 번째 언어나 방언을 건너뛸 수 있습니다. reel-lens는 글로 옮겨지지 않은 말을 찾아 그 부분에서 들리는 언어로 다시 전사하고, 그 줄에 `(de?)` 같은 표시를 붙입니다. 대략적인 내용이며 틀릴 수도 있고, 방언은 표준어로 나옵니다. 그래도 글이 없는 말은 위치를 알려 주므로 Claude가 추측하지 않고 빠졌다고 말합니다. 10분이 넘는 영상은 확인하지 않습니다. CPU에서는 전사만으로도 약 2분이 걸리기 때문입니다. 4코어 CPU에서는 영상에 따라 약 5분짜리부터 확인할 시간이 모자랄 수 있으며, 그때는 확인하지 못한 곳이 몇 군데인지 보고서에 표시됩니다.
 
 ## 작동 방식
 
