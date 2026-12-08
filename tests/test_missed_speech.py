@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import zlib
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -799,12 +800,24 @@ def test_real_voice_check_hears_no_speech_in_tone_noise_or_silence(audio):
 
 def _say(tmp_path, name, text):
     wav = tmp_path / f"{name}.wav"
-    subprocess.run(["espeak-ng", "-v", "en", "-s", "140", "-w", str(wav), text], check=True)
+    subprocess.run(["espeak-ng", "-v", "en", "-s", "160", "-w", str(wav), text], check=True)
     import av
 
     with av.open(str(wav)) as src:
         resampler = av.AudioResampler(format="flt", layout="mono", rate=SR)
         return np.concatenate([r.to_ndarray().reshape(-1) for f in src.decode(audio=0) for r in resampler.resample(f)])
+
+
+# The sentence the first pass drops, spoken at 160 words a minute like the first one (_say). In the clip's
+# own language the second pass drops lines Whisper is unsure of (avg_logprob below UNSURE_LOGPROB), so
+# this one must sit well above that line for the tiny model on every CPU. Measured on 72 GitHub runners
+# in December 2026: "Please call me tomorrow morning." at 140 words a minute came back at -0.348 where
+# the VM exposes AVX-512 and at -0.402 where it does not (AMD EPYC 7763 and some EPYC 9V74 runners,
+# where oneDNN runs other int8 kernels), so the test failed on every such runner; across kernels and
+# thread counts it ranged from -0.348 to -0.405. This sentence came back word for word at -0.26 to -0.29 with
+# oneDNN or MKL, AVX-512, AVX2, SSE4.1 or generic kernels and 1 to 8 threads, and Whisper heard
+# English in it at 86 % or more (RETRY_LANGUAGE_SURE is 50 %).
+DROPPED = "Please call me tomorrow morning, because I would like to talk about the new project."
 
 
 @pytest.mark.integration
@@ -820,7 +833,7 @@ def test_real_model_finds_and_fills_a_left_out_sentence(tmp_path, monkeypatch):
     from reel_lens.models import FetchPolicy, ensure_model
 
     first = _say(tmp_path, "first", "This is a test of the reel lens server.")
-    second = _say(tmp_path, "second", "Please call me tomorrow morning.")
+    second = _say(tmp_path, "second", DROPPED)
     pause = np.zeros(round(2.5 * SR), dtype=np.float32)
     audio = np.concatenate([pause[: SR // 2], first, pause, second, pause[: SR // 2]])
     second_at = (SR // 2 + len(first) + len(pause)) / SR
@@ -832,8 +845,11 @@ def test_real_model_finds_and_fills_a_left_out_sentence(tmp_path, monkeypatch):
         out.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
     clip = make_video(tmp_path / "speech.mp4", seconds=len(audio) / SR, speech_wav=wav)
 
-    settings = Settings(cache_dir=tmp_path / "cache", whisper_model="tiny", whisper_device="cpu")
-    # As in test_integration.py: CI runners may be rate-limited by Hugging Face, so wait it out here.
+    # As in test_integration.py: CI keeps the model in REEL_LENS_TEST_CACHE (actions/cache in the whisper
+    # jobs), so Hugging Face is asked only when that cache is empty; elsewhere every run starts empty.
+    cache = Path(os.environ.get("REEL_LENS_TEST_CACHE") or tmp_path / "cache")
+    settings = Settings(cache_dir=cache, whisper_model="tiny", whisper_device="cpu")
+    # CI runners may be rate-limited by Hugging Face, so wait it out here.
     ensure_model(settings.whisper_model, settings.cache_dir / "models", FetchPolicy(max_wait_s=600))
 
     plain = tr.transcribe(clip, settings, "en")
@@ -854,11 +870,28 @@ def test_real_model_finds_and_fills_a_left_out_sentence(tmp_path, monkeypatch):
                 ))
         return kept, info
 
+    # What the second pass heard, for the failure message: the language and its probability, then each
+    # segment's avg_logprob (lines below UNSURE_LOGPROB are dropped in the clip's own language).
+    heard = []
+    real_detect, real_words = tr._detect_language, tr._run_words
+
+    def notes_the_language(run_settings, samples):
+        language, probability = real_detect(run_settings, samples)
+        heard.append((language, round(probability, 3)))
+        return language, probability
+
+    def notes_the_lines(run_settings, samples, language):
+        segments = real_words(run_settings, samples, language)
+        heard.extend((round(s.avg_logprob, 3), s.text) for s in segments)
+        return segments
+
     monkeypatch.setattr(tr, "_run", drops_the_second_sentence)
+    monkeypatch.setattr(tr, "_detect_language", notes_the_language)
+    monkeypatch.setattr(tr, "_run_words", notes_the_lines)
     tr.cache_path(settings, clip, "en").unlink()
     fixed = tr.transcribe(clip, settings, "en")
     again = [s for s in fixed.segments if s.language]
     text = " ".join(s.text for s in again).lower()
-    assert again and any(word in text for word in ("call", "tomorrow", "morning")), fixed
-    assert all(second_at - 0.6 <= s.start and s.end <= len(audio) / SR + 0.01 for s in again), fixed
-    assert fixed.missed == [], fixed
+    assert again and any(word in text for word in ("call", "tomorrow", "morning")), (fixed, heard)
+    assert all(second_at - 0.6 <= s.start and s.end <= len(audio) / SR + 0.01 for s in again), (fixed, heard)
+    assert fixed.missed == [], (fixed, heard)
