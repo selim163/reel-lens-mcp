@@ -788,9 +788,9 @@ def test_proxy_credentials_do_not_follow_a_redirect_past_the_proxy(hub, tmp_path
     try:
         pin_fake_repo(monkeypatch)
         monkeypatch.setenv("HF_ENDPOINT", f"http://127.0.0.1:{hub.httpd.server_address[1]}")
-        monkeypatch.setenv("http_proxy", proxy.url.replace("http://", "http://puser:p3-proxy-password@"))
-        for var in ("NO_PROXY", "no_proxy", "HTTP_PROXY"):
+        for var in ("NO_PROXY", "no_proxy", "HTTP_PROXY"):  # before setenv: Windows ignores case in names
             monkeypatch.delenv(var, raising=False)
+        monkeypatch.setenv("http_proxy", proxy.url.replace("http://", "http://puser:p3-proxy-password@"))
         hub.redirects["model.bin"] = "http://cdn.example/blobs/model.bin"
         with pytest.raises(models.ModelDownloadError):
             models.ensure_model(REPO, tmp_path, FAST)
