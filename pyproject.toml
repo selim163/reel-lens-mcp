@@ -13,10 +13,17 @@ requires-python = ">=3.11"
 keywords = ["mcp", "claude", "video", "tiktok", "instagram", "youtube", "whisper", "transcript", "yt-dlp"]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    # Only versions the CI test matrix runs (tests/test_release.py checks it).
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Multimedia :: Video",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
     "mcp>=2.3,<3",
@@ -35,8 +42,13 @@ dependencies = [
 dev = ["pytest>=8", "ruff>=0.17", "hypothesis>=6.170", "coverage>=7.18"]
 
 [project.urls]
+# PyPI shows these names with icons (well-known labels, PEP 753).
 Homepage = "https://github.com/selim163/reel-lens-mcp"
+Documentation = "https://github.com/selim163/reel-lens-mcp#readme"
+Changelog = "https://github.com/selim163/reel-lens-mcp/blob/main/CHANGELOG.md"
+Source = "https://github.com/selim163/reel-lens-mcp"
 Issues = "https://github.com/selim163/reel-lens-mcp/issues"
+Funding = "https://github.com/sponsors/selim163"
 
 [project.scripts]
 reel-lens-mcp = "reel_lens.server:main"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -50,11 +51,9 @@ server = MCPServer(
     icons=_icons(),
     version=__version__,
     instructions=(
-        "Use these tools when the user shares a video link (Instagram Reel, TikTok, YouTube Shorts, "
-        "X and other sites yt-dlp supports) or a local video file and wants to know what is in it. "
-        "watch_video and watch_file return metadata, the caption, a timestamped transcript of the "
-        "speech and still frames. Everything runs on the user's own computer. "
-        "To read small text such as an error message, call frames_at with crop. "
+        "Use these tools when the user shares a video link (Instagram, TikTok, YouTube, X or any site "
+        "yt-dlp supports) or a local video file and wants to know what is in it. Everything runs on "
+        "the user's computer. To read small text such as an error message, call frames_at with crop. "
         "For a bug report from a screen recording, look closer at every action and at the problem "
         "with frames_at, quote error messages word for word and replace passwords, e-mail addresses "
         "and other private data with [redacted]; the bug_report prompt has the full template."
@@ -208,6 +207,12 @@ def _analyse(
     return content
 
 
+def _clean_doc(fn):
+    """Strip the docstring's indentation, which Python before 3.13 keeps and the SDK would send."""
+    fn.__doc__ = inspect.cleandoc(fn.__doc__ or "")
+    return fn
+
+
 @server.tool(
     annotations=ToolAnnotations(
         title="Watch a video from a link",
@@ -218,6 +223,7 @@ def _analyse(
         open_world_hint=True,
     )
 )
+@_clean_doc
 def watch_video(
     url: str,
     frames: int | None = None,
@@ -225,18 +231,18 @@ def watch_video(
     transcribe: bool = True,
     scenes: bool = True,
 ) -> list[str | Image]:
-    """Download a video from a link and return caption, metadata, a timestamped transcript and still frames.
+    """Watch a video from a link: caption, metadata, timestamped transcript and still frames.
 
-    Works with Instagram Reels and posts, TikTok, YouTube (incl. Shorts), X and every other site yt-dlp
-    supports. Downloads go to a local cache, so asking about the same link again is fast.
+    Instagram, TikTok, YouTube (incl. Shorts), X and every other site yt-dlp supports.
+    The download is cached, so asking about the same link again is fast.
 
     Args:
-        url: The full link, e.g. https://www.instagram.com/reel/<id>/
+        url: The full link.
         frames: At most this many still frames (default: about one per 4 seconds, 4-12).
-        language: Spoken language as a code like "de" or "en". Leave empty to detect it.
-        transcribe: Set to false to skip speech recognition (faster).
-        scenes: Pick frames where the picture changes and leave out near-identical ones (default).
-            Set to false for evenly spaced frames.
+        language: Spoken language code like "de". Empty: detect it.
+        transcribe: false skips speech recognition (faster).
+        scenes: Frames where the picture changes, near-identical ones left out (default).
+            false: evenly spaced frames.
     """
     settings = _settings()
     language = _validate_options(frames, language, settings)
@@ -264,6 +270,7 @@ def watch_video(
         open_world_hint=False,
     )
 )
+@_clean_doc
 def watch_file(
     path: str,
     frames: int | None = None,
@@ -271,17 +278,15 @@ def watch_file(
     transcribe: bool = True,
     scenes: bool = True,
 ) -> list[str | Image]:
-    """Analyse a video file on this computer, e.g. a saved Reel or a screen recording.
-
-    Returns duration, a timestamped transcript of the speech and still frames.
+    """Watch a video file on this computer, e.g. a saved reel or a screen recording: duration, timestamped transcript and still frames.
 
     Args:
-        path: Full path to the file, e.g. C:\\Users\\me\\Videos\\reel.mp4
+        path: Full path to the file.
         frames: At most this many still frames (default: about one per 4 seconds, 4-12).
-        language: Spoken language as a code like "de" or "en". Leave empty to detect it.
-        transcribe: Set to false to skip speech recognition (faster).
-        scenes: Pick frames where the picture changes and leave out near-identical ones (default).
-            Set to false for evenly spaced frames.
+        language: Spoken language code like "de". Empty: detect it.
+        transcribe: false skips speech recognition (faster).
+        scenes: Frames where the picture changes, near-identical ones left out (default).
+            false: evenly spaced frames.
     """
     settings = _settings()
     language = _validate_options(frames, language, settings)
@@ -305,17 +310,16 @@ def watch_file(
         open_world_hint=False,
     )
 )
+@_clean_doc
 def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) -> list[str | Image]:
-    """Return still frames at exact moments of a local video file.
-
-    Use the "Local file" path that watch_video or watch_file reported, to look closer at a moment.
+    """Still frames at exact moments of a local video file, e.g. the "Local file" that watch_video or watch_file reported.
 
     Args:
         path: Full path to the video file.
         seconds: Moments in seconds from the start, e.g. [2.5, 7, 12]. At most 24.
-        crop: Optional part of the picture to zoom into, as [left, top, right, bottom] fractions of
-            width and height, e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter. That part comes at
-            full detail, so small text such as error messages becomes readable.
+        crop: Part of the picture to zoom into, as [left, top, right, bottom] fractions of width
+            and height, e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter. That part comes at full
+            detail, so small text such as error messages becomes readable.
     """
     settings = _settings()
     media_path = _local_video(path)
