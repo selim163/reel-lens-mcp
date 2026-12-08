@@ -393,6 +393,17 @@ Fixed since (merged 2026-12-07, not yet released):
 - Note: an upload time written as a TOML date instead of a string ends the check "failed" instead of "waiting"; no update is taken, and uv always writes a string.
 - Not tested: Windows and macOS outside CI, Claude Desktop itself (an in-place update of the extension, its two instances), a real mirror without upload times or hashes.
 
+### 2026-12-08, updater follow-ups
+
+- Measured with uv 0.13.13 and the real launcher (`uv run --directory <folder> server/main.py`): with `UV_PROJECT_ENVIRONMENT` unset, absolute, relative (`.venv-win`, which uv puts into the extension folder) or empty (uv treats it as unset), the start and the swap use the same environment. Had the updater dropped the variable, the swap would have installed into a second `.venv` that the server never uses, so it stays passed on. Only `test_settings_that_would_redirect_uv_are_not_passed_on` depended on the shell running the tests (it failed with the variable set); it no longer does.
+- Found while measuring: in an environment the variable puts elsewhere, which may be shared with other work, `uv run` left a package it does not need where it was, but the swap's `uv sync` removed it. With the variable set the swap now syncs with `--inexact`; the extension's own `.venv` stays exact, so that going back also removes what a failed update added.
+- The wait note in `check.json` and `update.log` shows the whole hours that have passed: a file 23.9 h old read "24 h old" next to "at least 24 h old", and one with an upload time in the future "0 h old".
+- A check clears what killed writes (`.update/.*.tmp` older than 10 minutes) and killed checks (`work-*`) left behind before anything else, so also when it then stops early (uv not found, no `uv.lock` yet).
+- An `upload-time` written as a TOML date-time (without quotes; uv writes a string) made the check fail with a TypeError instead of wait; it is read as a time now, and a date alone counts as unreadable (too young).
+- The lifetime test checks the exit code the server gets for its check. The server logs a failed check only after it has waited for it, and the test could end the server first: with the check exiting 3 and the server reporting it 1 s later, the old test passed 5 of 5 runs and the new one fails 5 of 5.
+- Tests: 11 new cases in `tests/test_updater.py`; 7 of them fail on 83a4f66 (shared environment, wait note twice, leftovers twice, TOML dates twice). 16 of 16 deliberate mutations of the new code are caught. Linux: 1040 passed, 4 skipped with Python 3.13 and `UV_PROJECT_ENVIRONMENT` set, and with Python 3.11; CI on fcbda53 (started by hand) green on Linux and Windows with 3.11 to 3.14 and in `whisper`, `package`, `security`, `lowest`, `fresh-install` and `extension`.
+- Not tested: Windows and macOS outside CI, Claude Desktop itself, a real environment shared with other work.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
