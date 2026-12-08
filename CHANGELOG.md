@@ -36,6 +36,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
 - A finished transcript is returned even if its cache file can't be written. #32
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45
+- Two calls or two servers that fetch the same link at once no longer break each other's download ("Unable to rename file … .part"): the second waits for the first, at most 15 minutes, and then uses the finished file. Claude Desktop starts every local MCP server twice, so this happened in practice. #62
 
 ### Documentation
 

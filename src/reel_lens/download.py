@@ -13,7 +13,11 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .config import Settings
+from .locks import LockTimeout, file_lock
 from .log import log
+
+# How long a call waits while another reel-lens call downloads the same video (see download()).
+VIDEO_LOCK_WAIT_S = 15 * 60
 
 
 class DownloadError(Exception):
@@ -248,9 +252,17 @@ def download(url: str, settings: Settings) -> VideoMeta:
                     f"The video is {duration / 60:.0f} minutes long; the limit is "
                     f"{settings.max_duration_s // 60} minutes (REEL_LENS_MAX_MINUTES)."
                 )
-            info = ydl.process_ie_result(info, download=True)
+            # A second server of the same app (Claude Desktop starts two), another app or a parallel
+            # tool call may fetch this video right now. yt-dlp has no lock of its own: both would
+            # write the same .part file and one would fail. After the wait, yt-dlp finds the
+            # finished file and does not download it again.
+            name = Path(ydl.prepare_filename(info)).name
+            with file_lock(target_dir / f"{name}.lock", VIDEO_LOCK_WAIT_S, "downloading this video"):
+                info = ydl.process_ie_result(info, download=True)
     except yt_dlp.utils.DownloadError as exc:
         raise DownloadError(explain_download_error(str(exc))) from exc
+    except LockTimeout as exc:
+        raise DownloadError(f"{exc.args[0].capitalize()}. Try again in a minute.") from exc
 
     path = pick_filepath(info)
     if path is None or not path.is_file():
