@@ -17,7 +17,7 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/download.py` | yt-dlp options, error hints, 24 h cleanup of downloads |
 | `src/reel_lens/frames.py` | Duration probe, scene selection and still frames with PyAV, optional crop |
 | `src/reel_lens/models.py` | Whisper model download (resume, stall detection, SHA-256 check) |
-| `src/reel_lens/transcribe.py` | Audio decoding, faster-whisper, CPU fallback, transcript cache, `(unsure)` flag |
+| `src/reel_lens/transcribe.py` | Audio decoding, faster-whisper, CPU fallback, transcript cache, `(unsure)` flag, second pass over speech the first one left out |
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
 | `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
 | `src/reel_lens/log.py` | `log()`: messages to stderr |
@@ -77,6 +77,7 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - Claude Desktop on Windows is an MSIX app; Windows redirects AppData writes of its child processes. That is why the cache is `~/.cache/reel-lens`.
 - With device `auto`, CTranslate2 picks an NVIDIA GPU even when the CUDA libraries are missing; `transcribe.py` falls back to the CPU.
 - Over music Whisper invents words; segments below `UNSURE_LOGPROB` are marked `(unsure)`, never dropped.
+- Whisper hears one language per clip and can drop speech in another language or a dialect. For audio up to 10 minutes `transcribe.py` finds speech without words, transcribes it again in the language heard there (lines marked like `(de?)`) and reports what still has no text; keep that within the 90 s deadline.
 - README.md ends with a hidden `<!-- mcp-name: ... -->` line. The MCP Registry looks for it in the PyPI description; keep it.
 - yt-dlp plugins are switched off on purpose (`YTDLP_NO_PLUGINS` in `download.import_yt_dlp`): they are code from outside the package running inside the server.
 - The dependency is `yt-dlp[default]` on purpose: it pins the `yt-dlp-ejs` version (YouTube challenge solver) that this yt-dlp accepts. Don't pin `yt-dlp-ejs` yourself and don't turn on yt-dlp's `remote_components`.
