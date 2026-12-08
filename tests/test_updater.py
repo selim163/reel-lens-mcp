@@ -316,11 +316,11 @@ def world(tmp_path, monkeypatch):
         os.close(fd)
 
 
-def until(condition, what: str, timeout_s: float = WAIT_S) -> None:
+def until(condition, what: str, timeout_s: float = WAIT_S, detail=lambda: "") -> None:
     deadline = time.monotonic() + timeout_s
     while not condition():
         if time.monotonic() > deadline:
-            pytest.fail(f"gave up waiting for {what}")
+            pytest.fail(f"gave up waiting for {what} {detail()}")
         time.sleep(0.05)
 
 
@@ -929,14 +929,60 @@ def test_the_age_rule():
 # Lifetime -------------------------------------------------------------------------------------
 
 
-def processes_with(marker: str) -> list[str]:
-    """Command lines of running processes that contain marker (zombies left out)."""
+# A server that runs the update checks as the launcher does, at once, and writes each check's PID.
+SERVER_WITH_CHECKS = """import sys, threading, time
+from pathlib import Path
+from reel_lens import updater
+
+spawn = updater._spawn_check
+
+def recorded(folder):
+    proc = spawn(folder)
+    Path(sys.argv[2]).write_text(str(proc.pid))
+    return proc
+
+updater._spawn_check = recorded
+updater.FIRST_CHECK_DELAY_S = 0
+threading.Thread(target=updater._keep_checking, args=(Path(sys.argv[1]),), daemon=True).start()
+time.sleep(600)
+"""
+
+
+def children(pid: int) -> list[int]:
     if os.name == "nt":
-        script = "Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }"
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True, errors="replace").stdout
-        return [line for line in out.splitlines() if marker in line]
-    out = subprocess.run(["ps", "-axww", "-o", "stat=,command="], capture_output=True, text=True, errors="replace").stdout  # ww: no width cut
-    return [line for line in out.splitlines() if marker in line and not line.lstrip().startswith("Z")]
+        script = f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}' | ForEach-Object {{ $_.ProcessId }}"
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True).stdout
+    else:
+        out = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout
+    return [int(word) for word in out.split()]
+
+
+def process_tree(pid: int) -> list[int]:
+    tree, todo = [], [pid]
+    while todo:
+        tree.append(todo.pop())
+        todo += children(tree[-1])
+    return tree
+
+
+def alive(pid: int) -> bool:
+    """True while the process runs (a zombie that waits for its parent to reap it has ended)."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = wintypes.DWORD()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel32.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    stat = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    return bool(stat) and not stat.startswith("Z")
 
 
 def test_a_check_ends_with_the_server_that_started_it(world):
@@ -945,32 +991,30 @@ def test_a_check_ends_with_the_server_that_started_it(world):
     world.install()
     world.index.publish(NEW)
     world.index.hold("/simple/yt-dlp/")
+    pidfile = world.tmp / "check.pid"
     server = subprocess.Popen(
-        [
-            sys.executable, "-I", "-c",
-            "import sys, threading, time; from pathlib import Path; from reel_lens import updater; "
-            "updater.FIRST_CHECK_DELAY_S = 0; "
-            "threading.Thread(target=updater._keep_checking, args=(Path(sys.argv[1]),), daemon=True).start(); "
-            "time.sleep(600)",
-            str(world.ext),
-        ],
+        [sys.executable, "-I", "-c", SERVER_WITH_CHECKS, str(world.ext), str(pidfile)],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
+    log = world.state / "update.log"
     try:
-        until(lambda: world.index.held("/simple/yt-dlp/"), "uv to ask the index")
-        (work,) = world.state.glob("work-*")
-        assert processes_with(work.name), "uv runs in the copy"
-        assert [p for p in processes_with("reel_lens.updater") if str(world.tmp) in p], "the check runs"
+        def seen() -> str:
+            return log.read_text(encoding="utf-8") if log.exists() else "(no update.log)"
+
+        until(lambda: world.index.held("/simple/yt-dlp/") and pidfile.exists(), "uv to ask the index", detail=seen)
+        check = int(pidfile.read_text())
+        until(lambda: len(process_tree(check)) > 1, "uv to run under the check", detail=seen)
+        tree = process_tree(check)
+        assert all(alive(pid) for pid in tree), log.read_text(encoding="utf-8")
         server.kill()  # not its children
         out, _ = server.communicate(timeout=WAIT_S)
         assert out == b""
-        until(lambda: not processes_with(work.name), "uv to end", 10)
-        until(lambda: not [p for p in processes_with("reel_lens.updater") if str(world.tmp) in p], "the check to end", 10)
+        until(lambda: not any(alive(pid) for pid in tree), "the check and uv to end", 10, lambda: f"{tree} {seen()}")
     finally:
         if server.poll() is None:
             server.kill()
         world.index.release()
-    assert "update check stopped: the server ended" in (world.state / "update.log").read_text(encoding="utf-8")
+    assert "update check stopped: the server ended" in log.read_text(encoding="utf-8")
     assert world.locked()["yt-dlp"] == OLD and not (world.state / "next.lock").exists()
     world.index.holds.clear()
     assert updater.check(world.ext) == "ready"  # the next check clears the copy and works
