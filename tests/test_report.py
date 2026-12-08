@@ -401,3 +401,75 @@ def test_a_title_of_blanks_and_controls_shows_nothing_and_warns_of_nothing(empty
     text = render(source="s", media=MediaInfo(10.0, True, False), frames=[], meta=meta)
     assert "Title" not in text and "Uploader" not in text and not _untrusted_lines(text)
     assert "Site: Example" in text
+
+
+# --- control characters in caption and transcript (inside the fence) ------------------------------
+
+FREE_TEXT_CONTROLS = [
+    chr(c) for c in [*range(0x00, 0x09), *range(0x0B, 0x20), *range(0x7F, 0xA0)]
+]  # every C0, C1 and DEL character except tab and line feed
+ATTACK = "x\x1b[2J\x1b]0;pwned\x07y\rz"  # clears the screen, sets a terminal title, rings the bell, rewinds the line
+
+
+def _controls_left(text: str) -> set[str]:
+    return {c for c in text if unicodedata.category(c) == "Cc"} - {"\n"}
+
+
+def test_escape_bell_and_carriage_return_in_a_caption_become_spaces():
+    """H1 of the security review: the fence keeps the report's structure safe, but an escape sequence, a bell
+    or a lone carriage return in the caption would still reach every terminal and log that shows it."""
+    meta = VideoMeta(path=Path("x.mp4"), source="s", caption=ATTACK)
+    text = render(source="s", media=MediaInfo(5.0, True, False), frames=[], meta=meta)
+    assert "Caption:\nx [2J ]0;pwned y z\n" in text
+    assert not {"\x1b", "\x07", "\r"} & set(text)
+
+
+@pytest.mark.parametrize("char", FREE_TEXT_CONTROLS, ids=[f"U+{ord(c):04X}" for c in FREE_TEXT_CONTROLS])
+def test_every_control_character_in_a_caption_becomes_a_space(char):
+    meta = VideoMeta(path=Path("x.mp4"), source="s", caption=f"before{char}after")
+    text = render(source="s", media=MediaInfo(5.0, True, False), frames=[], meta=meta)
+    assert "Caption:\nbefore after\n" in text
+    assert not _controls_left(text) - {"\t"}
+
+
+def test_line_breaks_and_tabs_stay_in_a_caption():
+    meta = VideoMeta(path=Path("x.mp4"), source="s", caption="first line\nsecond\tcolumn\n\nthird")
+    text = render(source="s", media=MediaInfo(5.0, True, False), frames=[], meta=meta)
+    assert "Caption:\nfirst line\nsecond\tcolumn\n\nthird\n" in text
+
+
+def test_a_windows_line_break_in_a_caption_stays_a_line_break():
+    """CR LF is one line break, not a carriage return that rewinds the line."""
+    meta = VideoMeta(path=Path("x.mp4"), source="s", caption="one\r\ntwo\r\n\r\nthree")
+    text = render(source="s", media=MediaInfo(5.0, True, False), frames=[], meta=meta)
+    assert "Caption:\none\ntwo\n\nthree\n" in text and "\r" not in text
+
+
+def test_a_caption_of_nothing_but_control_characters_is_no_caption():
+    meta = VideoMeta(path=Path("x.mp4"), source="s", title="t", caption="\x1b\x07\r \x00")
+    text = render(source="s", media=MediaInfo(5.0, True, False), frames=[], meta=meta)
+    assert "Caption" not in text and "video content" not in text
+    (warning,) = _untrusted_lines(text)
+    assert warning.startswith("Title above was written by the uploader")
+
+
+def test_control_characters_in_transcript_lines_become_spaces():
+    transcript = Transcript("en", 0.9, "small", [Segment(0.0, 1.0, ATTACK), Segment(1.0, 2.0, "next\x1bline", language="de")])
+    text = render(source="s", media=MediaInfo(5.0, True, True), frames=[], transcript=transcript)
+    assert "[0:00] x [2J ]0;pwned y z\n[0:01–0:02] (de?) next line" in text
+    assert not _controls_left(text)
+
+
+_ANY_TEXT = st.text(alphabet=st.characters(blacklist_categories=()), max_size=60)  # also lone surrogates and every control
+
+
+@hypothesis_settings(max_examples=300, deadline=None)
+@given(title=_ANY_TEXT, caption=_ANY_TEXT, line=_ANY_TEXT)
+@example(title="\x1b", caption="\x1b[2J\r\x07", line="\x00\x85\x9f")
+@example(title="a\ud83db", caption="c\udc80d", line="e\ud800f")
+def test_no_text_of_a_third_party_brings_control_characters_into_the_result(title, caption, line):
+    meta = VideoMeta(path=Path("x.mp4"), source="s", title=title, uploader=title, caption=caption)
+    transcript = Transcript("en", 0.9, "small", [Segment(0.0, 1.0, line)])
+    text = render(source="s", media=MediaInfo(5.0, True, True), frames=[], meta=meta, transcript=transcript)
+    text.encode("utf-8")
+    assert not _controls_left(text) - {"\t"}

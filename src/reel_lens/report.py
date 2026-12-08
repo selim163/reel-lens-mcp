@@ -27,6 +27,8 @@ _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 # C0 and C1 controls, DEL included. Escape sequences in a title would reach every terminal and log that
 # shows the report; line separators among them are also whitespace, which `split()` below turns into spaces.
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
+# The same without tab and line feed, for text that may run over several lines (caption, transcript).
+_FREE_TEXT_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
 def _encodable(text: str) -> str:
@@ -39,6 +41,13 @@ def _one_line(value: object, limit: int = FIELD_LIMIT) -> str:
     # str.split() also splits at U+0085, U+2028 and U+2029; the controls it leaves are blanked first.
     text = " ".join(_CONTROL.sub(" ", str(value)).split())
     return text if len(text) <= limit else text[:limit] + " […]"
+
+
+def _free_text(text: str) -> str:
+    """Caption or transcript line: the fence keeps it from faking the report's structure, but an escape
+    sequence, a bell or a lone carriage return (which rewinds the line on a terminal) would still reach every
+    terminal and log that shows the report. Those become spaces; line breaks (CR LF counts as one) and tabs stay."""
+    return _FREE_TEXT_CONTROL.sub(" ", text.replace("\r\n", "\n"))
 
 
 def _printable(seconds: float) -> float:
@@ -149,8 +158,8 @@ def render(
         lines.append(f"Local file: {local_path}")
 
     untrusted: list[str] = []
-    if meta and meta.caption and meta.caption.strip():
-        caption = meta.caption.strip()
+    caption = _free_text(meta.caption).strip() if meta and meta.caption else ""
+    if caption:
         if len(caption) > CAPTION_LIMIT:
             caption = caption[:CAPTION_LIMIT] + " […]"
         untrusted += ["Caption:", caption]
@@ -185,12 +194,13 @@ def render(
             for index, s in enumerate(segments):
                 marker = _marker(s)
                 start, end = timestamp(s.start), timestamp(s.end)
-                full = f"[{start}–{end}] {marker}{s.text}"
+                spoken = _free_text(s.text)
+                full = f"[{start}–{end}] {marker}{spoken}"
                 following = segments[index + 1] if index + 1 < len(segments) else None
                 # Speech that runs on ends where the next line starts. Printing that time twice
                 # costs tokens and adds nothing; a pause or the last line keeps its end.
                 if following is not None and timestamp(following.start) == end:
-                    line = f"[{start}] {marker}{s.text}"
+                    line = f"[{start}] {marker}{spoken}"
                 else:
                     line = full
                 used += len(line)
