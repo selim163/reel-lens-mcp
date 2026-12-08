@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from reel_lens import download as dl
+from reel_lens import locks
 from reel_lens.config import Settings
 from reel_lens.locks import LockTimeout, file_lock
 
@@ -178,7 +179,7 @@ import sys, time
 from pathlib import Path
 from reel_lens.locks import file_lock
 
-with file_lock(Path(sys.argv[1]), 5, "a test"):
+with file_lock(Path(sys.argv[1]), 10, "a test"):
     print("held", flush=True)
     time.sleep(60)
 """
@@ -194,7 +195,86 @@ def test_lock_of_another_process_ends_with_it(tmp_path):
     finally:
         holder.kill()
         holder.wait(10)
-    assert _attempt(path, 2) == "acquired"
+    # Windows frees the locks of an ended process soon, but not at a fixed moment (LockFile docs).
+    assert _attempt(path, 9) == "acquired"
+
+
+ATTEMPT = """
+import sys
+from pathlib import Path
+from reel_lens.locks import LockTimeout, file_lock
+
+try:
+    with file_lock(Path(sys.argv[1]), float(sys.argv[2]), "the other work"):
+        print("acquired")
+except LockTimeout:
+    print("timeout")
+"""
+
+
+def _attempt_elsewhere(path: Path, timeout_s: float) -> str:
+    """Try the lock from another process, which the per-process thread lock does not cover."""
+    run = subprocess.run(
+        [sys.executable, "-c", ATTEMPT, str(path), str(timeout_s)], capture_output=True, text=True, timeout=60
+    )
+    assert run.returncode == 0, run.stderr[-2000:]
+    return run.stdout.strip()
+
+
+def test_a_released_lock_still_excludes_the_next_caller(tmp_path):
+    """Deleting the lock file on release would let a third process in while the waiter holds it."""
+    path = tmp_path / "work.lock"
+    with file_lock(path, 1, "a test"):
+        waiter = subprocess.Popen([sys.executable, "-c", HOLD, str(path)], stdout=subprocess.PIPE, text=True)
+        time.sleep(1.0)  # the waiter has opened the file and polls for the lock
+        assert waiter.poll() is None
+    try:
+        assert waiter.stdout.readline().strip() == "held"
+        assert _attempt_elsewhere(path, 0.3) == "timeout", "a third caller got the lock while the waiter held it"
+    finally:
+        waiter.kill()
+        waiter.wait(10)
+
+
+@pytest.mark.parametrize("recreated", [False, True], ids=["deleted", "deleted-and-recreated"])
+def test_a_lock_file_removed_by_the_cleanup_is_not_trusted(tmp_path, monkeypatch, recreated):
+    """The cleanup of another call may delete an unused lock file between open and lock.
+
+    Whoever locked the deleted file must not count as holder, or another process could lock the
+    new file at the same path (perhaps already created by a third call) and download at once.
+    """
+    videos = tmp_path / "cache" / "videos"
+    videos.mkdir(parents=True)
+    lock = videos / "Generic-reel.mp4.lock"
+    lock.touch()
+    old = time.time() - 48 * 3600
+    os.utime(lock, (old, old))
+    real_try = locks._try_lock
+    removed = []
+
+    def cleanup_first(fd):
+        monkeypatch.setattr(locks, "_try_lock", real_try)
+        removed.append(dl.cleanup_videos(Settings(cache_dir=tmp_path / "cache", keep_hours=24)))
+        if recreated:
+            lock.touch()
+        return real_try(fd)
+
+    monkeypatch.setattr(locks, "_try_lock", cleanup_first)
+    with file_lock(lock, 1, "a test"):
+        assert lock.exists()
+        assert _attempt_elsewhere(lock, 0.3) == "timeout"
+    assert removed in ([1], [0])  # 0 on Windows, which cannot delete an open file
+    assert _attempt_elsewhere(lock, 2) == "acquired"
+
+
+def test_threads_wait_for_each_other_where_the_os_lock_is_per_process(tmp_path, monkeypatch):
+    """On a network drive Linux may turn flock into a lock per process, so threads don't rely on it."""
+    monkeypatch.setattr(locks, "_try_lock", lambda fd: True)
+    monkeypatch.setattr(locks, "_unlock", lambda fd: None)
+    path = tmp_path / "work.lock"
+    with file_lock(path, 1, "a test"):
+        assert isinstance(_attempt(path, 0.3), LockTimeout)
+    assert _attempt(path, 0) == "acquired"
 
 
 def test_used_lock_files_survive_the_cache_cleanup(tmp_path):
