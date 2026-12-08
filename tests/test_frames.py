@@ -91,7 +91,7 @@ def test_scene_selection_preserves_fractional_cut_time(tmp_path):
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "blue"]
 
 
-def test_nearby_frames_share_seeks_and_match_individual_requests(clip, monkeypatch):
+def test_nearby_frames_share_decoder_and_match_individual_requests(clip, monkeypatch):
     from contextlib import contextmanager
     from types import SimpleNamespace
 
@@ -102,21 +102,22 @@ def test_nearby_frames_share_seeks_and_match_individual_requests(clip, monkeypat
     crop = (0, 0, 0.5, 0.5)
     expected = [extract_frames(clip, [t], 128, crop)[0] for t in sorted(set(times))]
     assert [_dominant(f.jpeg) for f in expected[:3]] == ["red", "blue", "blue"]
-    seeks = []
+    decode_calls = 0
     original_open = av.open
 
     @contextmanager
-    def count_seeks(*args, **kwargs):
+    def count_decodes(*args, **kwargs):
         with original_open(*args, **kwargs) as video:
-            def seek(offset, **options):
-                seeks.append(offset)
-                return video.seek(offset, **options)
+            def decode(stream):
+                nonlocal decode_calls
+                decode_calls += 1
+                return video.decode(stream)
 
-            yield SimpleNamespace(streams=video.streams, seek=seek, decode=video.decode, demux=video.demux)
+            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
 
-    monkeypatch.setattr(av, "open", count_seeks)
+    monkeypatch.setattr(av, "open", count_decodes)
     assert extract_frames(clip, times, 128, crop) == expected
-    assert len(seeks) == 3
+    assert decode_calls == 3
 
 
 def _moving_clip(path, codec="libx264"):
@@ -135,6 +136,26 @@ def _moving_clip(path, codec="libx264"):
             out.mux(stream.encode(av.VideoFrame.from_image(image)))
         out.mux(stream.encode())
     return path
+
+
+def test_nearby_requests_without_index_seek_only_across_keyframes(tmp_path):
+    from types import SimpleNamespace
+
+    import av
+
+    path = _moving_clip(tmp_path / "short-gops.mp4")
+    with av.open(str(path)) as video:
+        stream = video.streams.video[0]
+        # Expose only the stream attributes available before PyAV 17.
+        unindexed = SimpleNamespace(codec_context=stream.codec_context, container=video)
+        decoded = video.decode(stream)
+        frames = [next(decoded) for _ in range(8)]
+        assert [i for i, frame in enumerate(frames) if frame.key_frame] == [0, 6]
+
+        # Frame 1 is buffered after requesting frame 0. Frame 3 can reuse that
+        # decoder, while seeking for frame 7 can start from keyframe 6.
+        assert not frames_module._new_keyframe(unindexed, frames[0].pts, frames[1], frames[3].pts)
+        assert frames_module._new_keyframe(unindexed, frames[0].pts, frames[1], frames[7].pts)
 
 
 def test_nearby_damaged_packet_matches_single_requests(tmp_path):
