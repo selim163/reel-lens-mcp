@@ -101,11 +101,15 @@ def _path_from(text: str) -> Path:
     if parsed.scheme == "file":  # urlparse lowers the scheme
         host = "" if parsed.netloc.lower() == "localhost" else parsed.netloc
         if len(host) == 2 and host[0].isalpha() and host[1] in ":|":
-            text = url2pathname(f"/{host}{parsed.path}")  # file://C:/... with one slash too few
+            url = f"/{host}{parsed.path}"  # file://C:/... with one slash too few
         elif host:
-            text = url2pathname(f"//{host}{parsed.path}")  # a network share, \\host\share on Windows
+            url = f"//{host}{parsed.path}"  # a network share, \\host\share on Windows
         else:
-            text = url2pathname(parsed.path)
+            url = parsed.path
+        try:
+            text = url2pathname(url)
+        except OSError:  # URLError: from Python 3.14 on, other systems refuse a host other than this one
+            pass
     return Path(text).expanduser()
 
 

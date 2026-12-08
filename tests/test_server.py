@@ -1,6 +1,7 @@
 import base64
 import inspect
 import io
+import os
 import sys
 from pathlib import Path
 
@@ -566,16 +567,18 @@ def test_a_quoted_name_that_exists_is_taken_as_it_is(clip, cache_env, tmp_path, 
         call("frames_at", {"path": name, "seconds": [0]})
 
 
-def test_file_links_with_a_host_or_a_bare_drive():
+def test_file_links_with_a_host_or_a_bare_drive(cache_env):
     """file://server/share is a network share; file://C:/... misses a slash but means drive C."""
-    share = srv._path_from("file://server/share/clip%201.mp4")
+    share = "file://server/share/clip%201.mp4"
     drive = srv._path_from("file://C:/Videos/clip.mp4")
     if sys.platform == "win32":
-        assert share == Path(r"\\server\share\clip 1.mp4")
+        assert srv._path_from(share) == Path(r"\\server\share\clip 1.mp4")
         assert drive == Path(r"C:\Videos\clip.mp4")
     else:
-        assert str(share) == "//server/share/clip 1.mp4"
         assert str(drive) == "/C:/Videos/clip.mp4"
+        # Python 3.14 refuses another host here (URLError); the caller still gets a ToolError.
+        with pytest.raises(ToolError, match="File not found"):
+            call("frames_at", {"path": share, "seconds": [0]})
 
 
 @pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
@@ -698,3 +701,51 @@ def test_terminal_start_explains_itself_and_ctrl_c_quits(cache_env):
             process.kill()
             process.wait()
         os.close(leader)
+
+
+def test_stdin_is_a_terminal_only_at_a_real_console(monkeypatch, tmp_path):
+    """Windows calls NUL a tty; MCP clients and `< NUL` must never count as a person at a terminal."""
+    with open(os.devnull) as null:
+        monkeypatch.setattr(sys, "stdin", null)
+        assert srv._stdin_is_terminal() is False
+    monkeypatch.setattr(sys, "stdin", None)
+    assert srv._stdin_is_terminal() is False
+    with open(tmp_path / "input.txt", "w+") as plain:
+        monkeypatch.setattr(sys, "stdin", plain)
+        assert srv._stdin_is_terminal() is False
+    if sys.platform != "win32":
+        import pty
+
+        leader, follower = pty.openpty()
+        try:
+            with open(follower, closefd=False) as terminal:
+                monkeypatch.setattr(sys, "stdin", terminal)
+                assert srv._stdin_is_terminal() is True
+        finally:
+            os.close(leader)
+            os.close(follower)
+
+
+@pytest.mark.parametrize("at_terminal", [True, False])
+def test_start_without_arguments(at_terminal, monkeypatch, capsys, cache_env):
+    handlers, started = [], []
+    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp"])
+    monkeypatch.setattr(srv, "_stdin_is_terminal", lambda: at_terminal)
+    monkeypatch.setattr(srv.signal, "signal", lambda signum, handler: handlers.append((signum, handler)))
+    monkeypatch.setattr(srv.server, "run", lambda transport: started.append(transport))
+    srv.main()
+    out, err = capsys.readouterr()
+    assert started == ["stdio"] and out == ""
+    if at_terminal:
+        assert "waits for an MCP client on stdin" in err and "Ctrl+C to quit" in err
+        assert handlers == [(srv.signal.SIGINT, srv._quit)]
+    else:
+        assert "waits for an MCP client" not in err and handlers == []
+
+
+def test_ctrl_c_handler_ends_the_process_at_once(monkeypatch):
+    """sys.exit would wait for the thread blocked reading the terminal; os._exit does not."""
+    codes = []
+    monkeypatch.setattr(srv.os, "_exit", codes.append)
+    srv._quit(srv.signal.SIGINT, None)
+    assert codes == [130]
