@@ -53,7 +53,13 @@ ChatGPT 데스크톱 앱(마찬가지로 uv 필요): 이 명령을 실행한 다
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-그러면 Codex 채팅과 내 컴퓨터에서 실행되는 Work 채팅에서 reel-lens를 쓸 수 있습니다([자세히(영어)](docs/clients.md#chatgpt-desktop-app-and-codex)). Cursor, VS Code 등 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
+그러면 Codex 채팅과 내 컴퓨터에서 실행되는 Work 채팅에서 reel-lens를 쓸 수 있습니다([자세히(영어)](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor(마찬가지로 uv 필요): 버튼을 클릭한 다음 Cursor에서 설치를 확인하세요([자세히(영어)](docs/clients.md#cursor)).
+
+[![Cursor에 설치](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+여기에는 VS Code용 버튼이 없습니다. VS Code의 설치 링크로는 reel-lens가 Copilot에서 필요로 하는, 도구 호출당 더 긴 제한 시간을 설정할 수 없기 때문입니다. 대신 [Copilot 설정 단계](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)(영어)를 따르세요. 다른 앱은 [설정 가이드](docs/clients.md)(영어)를 따르세요.
 
 ## 지원 앱과 사이트
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Claude Desktop이 `uvx`를 찾지 못하면 전체 경로를 적으세요(Windows: `C:\\Users\\<사용자 이름>\\.local\\bin\\uvx.exe`).
 
-같은 JSON이 Cursor, VS Code, Windsurf 및 다른 MCP 클라이언트에서도 작동합니다. 처음 시작할 때는 uv가 모든 것을 설치하느라 1분 정도 걸립니다. 처음 전사할 때 Whisper 모델을 한 번 내려받습니다(`small`: 약 480 MB). 연결이 멈추면 멈춘 지점부터 다시 내려받습니다.
+같은 JSON이 Cursor, Windsurf 및 다른 많은 MCP 클라이언트에서도 작동합니다. VS Code의 GitHub Copilot에는 다른 파일과 도구 호출당 더 긴 제한 시간이 필요합니다. [설정 가이드](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)(영어)를 참고하세요. 처음 시작할 때는 uv가 모든 것을 설치하느라 1분 정도 걸립니다. 처음 전사할 때 Whisper 모델을 한 번 내려받습니다(`small`: 약 480 MB). 연결이 멈추면 멈춘 지점부터 다시 내려받습니다.
 
 > reel-lens는 로컬(stdio) 서버입니다. 내 컴퓨터의 데스크톱 앱과 명령줄에서 작동하며, Claude 모바일 앱이나 브라우저의 claude.ai에서는 작동하지 않습니다.
 
