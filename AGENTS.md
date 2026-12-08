@@ -90,4 +90,3 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - [ ] New or changed behaviour has a test; a bug-fix test fails without the fix
 - [ ] No new writes to stdout in `src/`
 - [ ] README.md and every README.*.md translation changed together if users notice the change
-- [ ] The pull request says that an AI assistant helped and which one
