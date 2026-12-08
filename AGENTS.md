@@ -22,6 +22,7 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/report.py` | The text the model reads; third-party text sits inside a random fence |
 | `src/reel_lens/config.py` | `REEL_LENS_*` environment variables |
 | `src/reel_lens/log.py` | `log()`: messages to stderr |
+| `src/reel_lens/updater.py` | The Claude Desktop extension's yt-dlp update: background check in a copy, swap at a start with no other instance running |
 | `src/reel_lens/installer.py` | `reel-lens-mcp setup chatgpt`: plugin for the ChatGPT desktop app and Codex (personal marketplace, `--dry-run`, `--remove`) |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
 | `extension/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py` | Claude Desktop extension (.mcpb): manifest, pinned PyPI release, launcher; pack and check |
@@ -90,4 +91,3 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - [ ] New or changed behaviour has a test; a bug-fix test fails without the fix
 - [ ] No new writes to stdout in `src/`
 - [ ] README.md and every README.*.md translation changed together if users notice the change
-- [ ] The pull request says that an AI assistant helped and which one
