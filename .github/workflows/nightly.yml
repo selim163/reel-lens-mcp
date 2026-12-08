@@ -1,0 +1,80 @@
+name: Nightly
+
+# Every night the tests run with the newest version of everything reel-lens depends on, the way
+# `uvx` and the Claude Desktop extension install it for users: the newest yt-dlp on PyPI, usually
+# its nightly build (sites change daily, and yt-dlp's fixes land there first), the newest PyAV,
+# MCP SDK, faster-whisper and the rest. A red run means an update breaks reel-lens, and we see it
+# before users do. Tokyo time, the third time zone after CI's UTC and Berlin. Not part of CI, so
+# news on PyPI never blocks a merge. A failed run notifies by GitHub's usual workflow e-mail; it
+# opens no issues.
+
+on:
+  schedule:
+    - cron: "43 3 * * *" # daily, 03:43 UTC, after yt-dlp's nightly build (around 23:30 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-26, macos-15-intel]
+        python: ["3.13", "3.14"]
+        exclude:
+          # onnxruntime has no Intel Mac wheels for Python 3.14 (scripts/check_python_support.py)
+          - os: macos-15-intel
+            python: "3.14"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_timezone.py Asia/Tokyo
+      - name: Install the newest versions and yt-dlp's newest build
+        run: python scripts/ci_install.py --yt-dlp-nightly ${MAY_BUILD:+--may-build "$MAY_BUILD"}
+        env:
+          MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
+      - run: python -m pytest -q
+
+  whisper-newest:
+    # Real transcription with the newest faster-whisper, CTranslate2 and onnxruntime. Not named
+    # "whisper": that is a required check of ci.yml, and GitHub mixes up checks of the same name.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install espeak-ng for test speech
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends espeak-ng
+          espeak-ng --version
+      - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_install.py --yt-dlp-nightly
+      - name: Keep the Whisper model between runs
+        # The same cache as the whisper job in ci.yml.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/reel-lens-test-cache/models
+          key: whisper-tiny-${{ hashFiles('src/reel_lens/models.py') }}
+      - name: Real transcription (the tiny Whisper model)
+        run: python -m pytest -q -m integration -rs
+        env:
+          REEL_LENS_INTEGRATION: "1"
+          REEL_LENS_TEST_CACHE: ${{ runner.temp }}/reel-lens-test-cache
