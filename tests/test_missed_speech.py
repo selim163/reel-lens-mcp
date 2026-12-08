@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import subprocess
+import zlib
 from types import SimpleNamespace
 
 import numpy as np
@@ -377,6 +378,55 @@ def test_the_same_sentence_in_several_parts_is_not_a_looped_decode(tmp_path, med
     assert result.missed == []
 
 
+def test_no_text_uses_the_limits_whisper_retries_at(monkeypatch):
+    """faster-whisper 1.2.1 retries a decode whose compression ratio is above 2.4 or whose average log
+    probability is below -1 (`compression_ratio > threshold`, `avg_logprob < threshold`); the second
+    pass doesn't retry and takes such text as no text, with the same limits and the same comparisons."""
+    # A long sentence compresses a little (1.14), a short one not at all (0.79): both are text.
+    assert not tr._repetitive("Nous avons marché le long de la rivière jusqu'au petit pont de pierre, "
+                              "puis nous sommes rentrés à la maison avant la pluie.")
+    assert not tr._repetitive("Le temps est doux aujourd'hui.")
+    assert tr._repetitive(" ".join(["ja"] * 12)), "2.69"
+    assert tr._repetitive("Amécal" + "é" * 60), "6.68"
+    line = " ".join(["ja"] * 12)
+    data = line.encode()
+    monkeypatch.setattr(tr, "FAILED_COMPRESSION", len(data) / len(zlib.compress(data)))
+    assert not tr._repetitive(line), "only a ratio above the limit counts"
+
+    assert not tr._failed(SimpleNamespace(avg_logprob=-1.0)), "only a log probability below the limit counts"
+    assert tr._failed(SimpleNamespace(avg_logprob=-1.01))
+    assert not tr._failed(SimpleNamespace()), "a segment without a log probability is text"
+
+
+def test_a_language_whisper_hears_at_fifty_percent_counts_as_sure(tmp_path, media, monkeypatch):
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("de", 0.5))
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert fake.second_calls == [(13.9, "de")]
+    assert result.missed == [tr.Missed(start, end, "de") for start, end in PARTS]
+
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("de", 0.49))
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "other"))
+    assert fake.second_calls == []
+    assert result.missed == [tr.Missed(start, end, None) for start, end in PARTS]
+
+
+def test_the_voice_check_splits_speech_at_short_pauses(monkeypatch):
+    """Whisper's own voice filter needs 2 s of silence to end a stretch of speech (faster-whisper 1.2.1,
+    VadOptions), so a sentence between two others would merge with them; the check ends one at 300 ms."""
+    from faster_whisper import vad
+
+    seen = []
+
+    def timestamps(audio, options):
+        seen.append(options)
+        return [{"start": 1600, "end": 32000}]
+
+    monkeypatch.setattr(vad, "get_speech_timestamps", timestamps)
+    assert tr._speech(np.zeros(SR * 3, dtype=np.float32)) == [(0.1, 2.0)]
+    assert (seen[0].min_silence_duration_ms, seen[0].speech_pad_ms, seen[0].min_speech_duration_ms) == (300, 100, 250)
+    assert vad.VadOptions().min_silence_duration_ms == 2000, "the default this check departs from"
+
+
 def test_the_second_pass_decodes_once(tmp_path, monkeypatch):
     seen = {}
 
@@ -532,13 +582,27 @@ def test_the_deadline_also_holds_between_languages_of_one_window(tmp_path, media
     assert result.unchecked == 1, "only the German part was not checked"
 
 
-def test_the_deadline_also_holds_while_languages_are_checked(tmp_path, media, monkeypatch):
+def test_the_deadline_also_holds_while_languages_are_checked(tmp_path, media, monkeypatch, capsys):
     clock = iter([0.0, 10.0, 10.0, 95.0])  # started; the window and its first part at 10 s; the second at 95 s
     monkeypatch.setattr(tr, "_clock", lambda: next(clock))
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH)
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
     assert fake.detected == [4.3] and fake.second_calls == []
     assert result.missed == [] and result.unchecked == 3
+    assert "no time left for a second pass over 3 possibly missed parts" in capsys.readouterr().err, (
+        "the log says why, not that the check broke"
+    )
+
+
+def test_a_check_that_starts_exactly_at_the_deadline_still_runs(tmp_path, media, monkeypatch):
+    """"No language check or decode starts later than 90 s": one at 90.0 s is not later."""
+    times = iter([0.0])
+    monkeypatch.setattr(tr, "_clock", lambda: next(times, 90.0))
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
+                      second=lambda audio: [segment(*words(0.5, "hoi"))])
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert fake.detected == [4.3, 4.1, 4.5] and fake.second_calls == [(13.9, "de")]
+    assert result.unchecked == 0
 
 
 def test_a_failing_later_language_counts_only_its_own_parts_as_unchecked(tmp_path, media, monkeypatch):
@@ -659,7 +723,7 @@ def test_report_marks_second_pass_lines_as_approximate():
     assert "] (de?) Wir sind am Fluss entlang gelaufen." in inside
     assert "] (de?) Das Wetter ist heute mild." in inside, "approximate whether or not Whisper was sure"
     assert "] (unsure) Please send me the report." in inside
-    assert after.count("(de?)") == 1 and "second pass" in after and "approximate" in after
+    assert after.count("(de?)") == 1 and "second pass" in after and "approximate and may be wrong" in after
     assert "no text for speech" not in after
 
 
