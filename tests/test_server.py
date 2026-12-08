@@ -1,4 +1,5 @@
 import base64
+import inspect
 import io
 import sys
 
@@ -26,6 +27,41 @@ def images(result):
 def test_tools_are_registered():
     names = {tool.name for tool in anyio.run(srv.server.list_tools)}
     assert names == {"watch_video", "watch_file", "frames_at"}
+
+
+def test_tool_texts_keep_what_they_promise():
+    """Short tool texts must still say what comes back and how to treat private data."""
+    tools = {tool.name: " ".join(tool.description.split()) for tool in anyio.run(srv.server.list_tools)}
+    for name in ("watch_video", "watch_file"):
+        for promise in ("timestamped transcript", "still frames", "frames:", "language:", "transcribe:", "scenes:"):
+            assert promise in tools[name], (name, promise)
+    assert "caption" in tools["watch_video"] and "yt-dlp supports" in tools["watch_video"]
+    for promise in ("seconds:", "At most 24", "crop:", "full detail", "Local file"):
+        assert promise in tools["frames_at"], promise
+    for rule in ("yt-dlp supports", "frames_at with crop", "word for word", "[redacted]", "bug_report prompt"):
+        assert rule in srv.server.instructions, rule
+
+
+def test_tool_listing_stays_small():
+    """Instructions and tool list are sent in every chat, so every character costs every user tokens.
+
+    Measured 4,014 characters on 2026-12-08 with Python 3.11 and 3.13 (4,464 on 3.13 before the texts
+    were shortened). Raise the limit only for a new parameter or a rule the model needs, not for wording.
+    """
+    import json
+
+    tools = anyio.run(srv.server.list_tools)
+    listing = json.dumps([tool.model_dump(by_alias=True, mode="json", exclude_none=True) for tool in tools])
+    assert len(srv.server.instructions) + len(listing) <= 4100
+
+
+def test_tool_descriptions_carry_no_indentation():
+    """Python before 3.13 keeps a docstring's indentation, and the SDK would send it to the model.
+
+    On Python 3.11 that was 100 characters more in every chat.
+    """
+    for tool in anyio.run(srv.server.list_tools):
+        assert tool.description == inspect.cleandoc(tool.description), tool.name
 
 
 def test_watch_file_without_transcript(clip, cache_env):
@@ -383,3 +419,61 @@ def test_slow_scene_scan_falls_back_to_evenly_spaced_frames(clip, cache_env, mon
     assert not result.is_error and len(images(result)) == 3
     out, err = capsys.readouterr()
     assert out == "" and "longer than" in err
+
+
+# Check what the MCP caller receives independently of the server's message constant.
+_RECOVERY = (
+    "The file has a video track, but no frames could be decoded at the requested times. "
+    "Try another moment with frames_at, or re-export the video as MP4."
+)
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_decode_error_gives_both_recovery_options(tool, clip, cache_env, monkeypatch):
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [])
+    monkeypatch.setattr(srv, "transcribe", lambda *args: Transcript("en", None, "small", []))
+    args = {"path": str(clip)}
+    if tool == "frames_at":
+        args["seconds"] = [1]
+    with pytest.raises(ToolError) as error:
+        call(tool, args)
+    assert _RECOVERY in str(error.value)
+
+
+def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cache_env, monkeypatch):
+    def unavailable(*args):
+        raise RuntimeError("speech unavailable")
+
+    meta = srv.VideoMeta(path=clip, source="local fixture", caption="Still useful")
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [])
+    monkeypatch.setattr(srv, "transcribe", unavailable)
+    result = call("watch_video", {"url": "http://127.0.0.1/clip", "scenes": False})
+    report = texts(result)[0]
+    assert "Still useful" in report
+    assert "Transcript: failed (speech unavailable)." in report
+    assert "Frames and caption are still below" not in report
+    assert "No still frames. " + _RECOVERY in report
+    assert not images(result)
+
+
+def test_failed_speech_with_frames_still_points_to_pictures(clip, cache_env, monkeypatch):
+    def unavailable(*args):
+        raise RuntimeError("speech unavailable")
+
+    monkeypatch.setattr(srv, "transcribe", unavailable)
+    meta = srv.VideoMeta(path=clip, source="local fixture", caption="Visible context")
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
+    result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
+    assert len(images(result)) == 1
+    assert "Transcript: failed (speech unavailable). Frames and caption are still below." in texts(result)[0]
+
+
+def test_uncertain_speech_points_to_available_frames(clip, cache_env, monkeypatch):
+    speech = Transcript("en", None, "small", [Segment(0, 1, "unclear", unsure=True)])
+    meta = srv.VideoMeta(path=clip, source="local fixture", caption="Visible context")
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
+    monkeypatch.setattr(srv, "transcribe", lambda *args: speech)
+    result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
+    assert len(images(result)) == 1
+    assert "Rely on the frames and the caption instead." in texts(result)[0]
