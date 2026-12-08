@@ -36,6 +36,18 @@ def test_personal_claude_code_settings_stay_out_of_the_sdist():
     """Claude Code keeps personal settings in .claude/settings.local.json. hatchling packs every
     file of the project into the sdist unless .gitignore names it, so a local `uv build` took that
     file along until it was listed there; the shared .claude/settings.json must still ship."""
-    lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
-    assert ".claude/settings.local.json" in lines
-    assert not {".claude", ".claude/", ".claude/*", ".claude/**", "*.json", "settings.json"} & set(lines)
+    from fnmatch import fnmatch
+
+    lines = [line.strip() for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()]
+    patterns = [line for line in lines if line and not line.startswith("#")]
+    assert ".claude/settings.local.json" in patterns
+    for pattern in patterns:
+        if pattern.startswith("!"):
+            # A negation would put the personal file back into the sdist.
+            assert not fnmatch(".claude/settings.local.json", pattern[1:].strip("/")), pattern
+            assert "settings.local" not in pattern, pattern
+            continue
+        # fnmatch's * also crosses "/", so this errs on the side of flagging a pattern.
+        bare = pattern.strip("/")
+        for path in (".claude", ".claude/settings.json", "settings.json"):
+            assert not fnmatch(path, bare), f"{pattern} drops the shared .claude/settings.json"
