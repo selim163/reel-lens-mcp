@@ -7,6 +7,7 @@ manifest against the official JSON schema and starts the packed extension (scrip
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import re
@@ -21,6 +22,7 @@ import pytest
 from PIL import Image
 
 import reel_lens.server as srv
+from reel_lens import updater
 from reel_lens import PYTHON
 from reel_lens.config import Settings
 
@@ -77,11 +79,35 @@ def test_bundle_pins_this_release_and_carries_no_code():
     ]
 
 
-def test_launcher_starts_the_installed_server(monkeypatch):
+def test_launcher_takes_updates_before_it_starts_the_installed_server(monkeypatch):
     calls = []
+    monkeypatch.setattr(updater, "start", lambda folder: calls.append(("update step", folder)))
     monkeypatch.setattr(srv, "main", lambda: calls.append("main"))
     runpy.run_path(str(EXTENSION / "server" / "main.py"), run_name="__main__")
-    assert calls == ["main"]
+    assert calls == [("update step", EXTENSION.resolve()), "main"]
+
+
+def test_launcher_is_only_the_two_calls():
+    """The bundle carries no logic of its own: the update step ships in the reel-lens package, and
+    it runs before the server module (and with it yt-dlp) is imported."""
+    tree = ast.parse((EXTENSION / "server" / "main.py").read_text(encoding="utf-8"))
+    body = [ast.unparse(node) for node in tree.body[1:]]  # after the docstring
+    assert body == [
+        "from pathlib import Path",
+        "from reel_lens.updater import start",
+        "start(Path(__file__).resolve().parents[1])",
+        "from reel_lens.server import main",
+        "main()",
+    ]
+
+
+def test_description_says_the_extension_updates_yt_dlp():
+    """Users and admins learn that the extension contacts PyPI on its own and changes what runs."""
+    hours = updater.CHECK_EVERY_S // 3600
+    assert (
+        f"reel-lens keeps yt-dlp current by itself: every {hours} hours at most it looks for a newer yt-dlp on "
+        "PyPI in the background, and the next time Claude Desktop starts it switches to it."
+    ) in MANIFEST["long_description"]
 
 
 def test_icon_is_the_512px_master():

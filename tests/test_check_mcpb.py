@@ -126,3 +126,72 @@ def test_the_script_checks_the_archive_when_started(tmp_path):
         capture_output=True, text=True, check=False,
     )
     assert broken.returncode != 0
+
+
+def lock_with(folder: Path, version: str) -> None:
+    (folder / "uv.lock").write_text(f'version = 1\n\n[[package]]\nname = "yt-dlp"\nversion = "{version}"\n', encoding="utf-8")
+
+
+def answers(monkeypatch, stdout: str = "", stderr: str = "", effect=None):
+    """uv_call without uv: records the arguments, runs an optional effect, returns the output."""
+    calls = []
+
+    def uv_call(uv, args, env):
+        calls.append(args)
+        if effect:
+            effect(args)
+        return subprocess.CompletedProcess([uv, *args], 0, stdout, stderr)
+
+    monkeypatch.setattr(check_mcpb, "uv_call", uv_call)
+    return calls
+
+
+def test_going_back_needs_an_older_yt_dlp(tmp_path, monkeypatch):
+    lock_with(tmp_path, "2026.12.6")
+    calls = answers(monkeypatch, effect=lambda args: args[0] == "lock" and lock_with(tmp_path, "2026.11.23"))
+    assert check_mcpb.take_back_yt_dlp("uv", tmp_path, {}) == ("2026.11.23", "2026.12.6")
+    assert calls[0] == ["lock", "--directory", str(tmp_path), "--upgrade-package", "yt-dlp<2026.12.6"]
+    assert calls[1] == ["sync", "--locked", "--directory", str(tmp_path)]
+    answers(monkeypatch)  # uv found nothing older
+    with pytest.raises(SystemExit, match="could not go back from yt-dlp 2026.11.23"):
+        check_mcpb.take_back_yt_dlp("uv", tmp_path, {})
+
+
+def test_the_update_check_must_prepare_a_newer_yt_dlp_and_leave_uv_lock(tmp_path, monkeypatch):
+    lock_with(tmp_path, "2026.1.1")
+    ready = "[reel-lens update] 2026-12-08 12:00:00 update check: ready (yt-dlp 2026.1.1 -> 2026.2.2)\n"
+    calls = answers(monkeypatch, stderr=ready)
+    check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+    assert calls == [["run", "--locked", "--directory", str(tmp_path), "python", "-I", "-m", "reel_lens.updater", "check", str(tmp_path)]]
+    answers(monkeypatch, stderr="... update check: up to date (yt-dlp 2026.1.1)\n")
+    with pytest.raises(SystemExit, match="did not prepare"):
+        check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+    answers(monkeypatch, stdout="hello", stderr=ready)
+    with pytest.raises(SystemExit, match="wrote to stdout"):
+        check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+    answers(monkeypatch, stderr=ready, effect=lambda args: lock_with(tmp_path, "2026.2.2"))
+    with pytest.raises(SystemExit, match="changed uv.lock"):
+        check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+
+
+def test_the_second_start_must_switch_and_leave_nothing_behind(tmp_path, monkeypatch):
+    (tmp_path / ".update").mkdir()
+    lock_with(tmp_path, "2026.1.1")
+    calls = answers(monkeypatch)
+    took = "[reel-lens] updated yt-dlp 2026.1.1 -> 2026.2.2, yt-dlp-ejs 0.8.0 -> 0.9.0\n"
+    with pytest.raises(SystemExit, match="did not switch"):  # uv.lock still has the old one
+        check_mcpb.check_updated("uv", tmp_path, {}, "2026.1.1", took)
+    lock_with(tmp_path, "2026.2.2")
+    with pytest.raises(SystemExit, match="did not switch"):  # the server never said so
+        check_mcpb.check_updated("uv", tmp_path, {}, "2026.1.1", "")
+    (tmp_path / ".update" / "next.lock").write_text("x", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"left \['next.lock'\] behind"):
+        check_mcpb.check_updated("uv", tmp_path, {}, "2026.1.1", took)
+    (tmp_path / ".update" / "next.lock").unlink()
+    check_mcpb.check_updated("uv", tmp_path, {}, "2026.1.1", took)
+    assert calls[-1] == ["sync", "--locked", "--offline", "--check", "--directory", str(tmp_path)]
+
+
+def test_a_failing_uv_call_stops_the_check():
+    with pytest.raises(SystemExit, match=r"failed \(exit 3\): boom"):
+        check_mcpb.uv_call(sys.executable, ["-c", "import sys; sys.stderr.write('boom'); sys.exit(3)"], dict(os.environ))
