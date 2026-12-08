@@ -69,13 +69,13 @@ uvx --python=3.13 --refresh reel-lens-mcp < /dev/null
 
 ### Which computers work
 
-reel-lens runs on Windows x64, Linux x64 and Macs with Apple silicon and macOS 14 or newer. Windows on ARM and Intel Macs need the extra steps from [Before you start](#before-you-start) and can't use the Claude Desktop extension: set them up with `uvx` in your app's config file, as the section for your app shows (for Claude Desktop, see [Claude Desktop](#claude-desktop)). As of 7 December 2026:
+reel-lens runs on Windows x64, Linux x64 and Macs with Apple silicon and macOS 14 or newer. Windows on ARM and Intel Macs need the extra steps from [Before you start](#before-you-start) and can't use the Claude Desktop extension: set them up with `uvx` in your app's config file, as the section for your app shows (for Claude Desktop, see [Claude Desktop](#claude-desktop)). As of 8 December 2026:
 
 | Computer | `uvx` (command line, config files) | Claude Desktop extension | How we know |
 |---|---|---|---|
 | Windows x64 | yes | yes | CI starts `uvx` and gets still frames, starts the extension the way Claude Desktop does and runs the tests; set up by hand in Claude Code and Claude Desktop (also the extension) on Windows 11 |
 | Windows on ARM | yes, with the x64 Python | no | CI starts `uvx` with the x64 Python on Windows 11 on ARM and gets still frames; transcripts not tested. The extension has no setting for the x64 Python, and ctranslate2 has no ARM packages (resolved) |
-| Mac with Apple silicon, macOS 14 or newer | yes | should work | CI starts `uvx` on macOS 15 and gets still frames (macOS 14 resolved only); the extension resolved only; Claude Desktop on a Mac not tested |
+| Mac with Apple silicon, macOS 14 or newer | yes | yes | CI starts `uvx` on macOS 15 and gets still frames, and starts the extension on macOS 26 the way a Mac app from the Dock would; the other versions down to macOS 14 resolved only; Claude Desktop on a Mac not tested |
 | Mac with Apple silicon, macOS 13 or older | no | no | uv would build PyAV from source, and on macOS 12 and older there is no onnxruntime for Python 3.13 either; the extension's onnxruntime has none for these Macs (resolved) |
 | Intel Mac, macOS 13 or newer | yes, with build tools and the first start in a terminal | no | CI starts `uvx` on macOS 15 on Intel and gets still frames (macOS 13 and 14 resolved only). The extension stops at onnxruntime, build tools or not (resolved) |
 | Intel Mac, macOS 11 or 12 | should work with build tools and `--python=3.12` | no | resolved only; the extension needs Python 3.13 |
