@@ -17,6 +17,8 @@ import socket
 import threading
 import time
 from pathlib import Path
+from urllib.error import URLError
+from urllib.parse import urlsplit
 
 import anyio
 import pytest
@@ -48,7 +50,8 @@ class FakeHub:
         self.header_names: list[list[str]] = []
         self.reject_tokens = False  # answer 401 to every request that carries a token
         self.redirects: dict[str, str] = {}  # file name -> Location of a 302
-        # Canned answers before the real one, per file name or "listing": (status, headers).
+        self.extra: dict[str, bytes] = {}  # file name -> bytes sent after the real file, in the same answer
+        # Canned answers before the real one, per file name or "listing": (status, headers[, reason]).
         # A list is used up one answer per request; a tuple is the answer every time.
         self.answers: dict[str, list | tuple] = {}
 
@@ -90,12 +93,12 @@ def hub(monkeypatch):
                     return self._send(302, b"", "text/plain", {"Location": state.redirects[name]})
                 canned = state.canned("listing" if listing else name)
                 if canned:
-                    return self._send(canned[0], b"not now", "text/plain", canned[1])
+                    return self._send(canned[0], b"not now", "text/plain", *canned[1:])
                 if listing:
                     return self._send(200, json.dumps(state.listing()).encode(), "application/json")
                 if name not in FILES:
                     return self._send(404, b"not found", "text/plain")
-                data = FILES[name]
+                data = FILES[name] + state.extra.get(name, b"")
                 if (state.corrupt and name == "model.bin") or name in state.corrupt_files:
                     data = b"x" * len(data)
                 start = 0
@@ -122,8 +125,8 @@ def hub(monkeypatch):
             except (ConnectionError, OSError):
                 pass
 
-        def _send(self, code, body, kind, headers=None):
-            self.send_response(code)
+        def _send(self, code, body, kind, headers=None, reason=None):
+            self.send_response(code, reason)
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.send_header("Content-Type", kind)
@@ -447,6 +450,77 @@ def test_unpinned_repo_still_reads_the_file_list(hub, tmp_path):
     assert hub.requests[0][0] == f"/api/models/{REPO}/revision/main?blobs=true"
 
 
+@pytest.mark.parametrize("name", ["config.json", "model.bin"])
+def test_file_already_in_the_folder_is_checked_against_the_pinned_hash(hub, tmp_path, monkeypatch, name):
+    """A file left in the model folder (by an older reel-lens that checked only model.bin, an interrupted
+    run or anything else) used to be taken on its size alone, and the folder was then marked ready."""
+    pin_fake_repo(monkeypatch)
+    folder = models.model_dir(tmp_path, REPO)
+    folder.mkdir(parents=True)
+    (folder / name).write_bytes(b"x" * len(FILES[name]))  # the right size, other bytes
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / name).read_bytes() == FILES[name]
+    assert len(requests_for(hub, name)) == 1
+
+
+def test_right_file_already_in_the_folder_is_not_downloaded_again(hub, tmp_path, monkeypatch):
+    pin_fake_repo(monkeypatch)
+    folder = models.model_dir(tmp_path, REPO)
+    folder.mkdir(parents=True)
+    (folder / "model.bin").write_bytes(MODEL_BIN)
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / models.MARKER).is_file()
+    assert requests_for(hub, "model.bin") == []
+
+
+def test_file_of_another_size_is_downloaded_again_without_a_hash(hub, tmp_path):
+    """The API lists a SHA-256 only for LFS files; for the others the size is the only check."""
+    folder = models.model_dir(tmp_path, REPO)
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_bytes(b"{}")
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "config.json").read_bytes() == FILES["config.json"]
+
+
+def test_pinned_size_restarts_an_overlong_partial_file(hub, tmp_path, monkeypatch):
+    """Only the pinned size tells a leftover .part that is too long from a finished one."""
+    pin_fake_repo(monkeypatch)
+    folder = models.model_dir(tmp_path, REPO)
+    folder.mkdir(parents=True)
+    (folder / "model.bin.part").write_bytes(MODEL_BIN + b"leftover")
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "model.bin").read_bytes() == MODEL_BIN
+
+
+def test_download_stops_at_the_known_size(hub, tmp_path, monkeypatch):
+    """A server that sends more than the file's size used to fill the disk until it stopped."""
+    pin_fake_repo(monkeypatch)
+    hub.extra["model.bin"] = b"y" * 300_000
+    with pytest.raises(models.ModelDownloadError, match=r"more than the 524288 bytes model.bin should have"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert len(requests_for(hub, "model.bin")) == 1  # no point asking again
+    folder = models.model_dir(tmp_path, REPO)
+    assert not (folder / "model.bin.part").exists() and not (folder / "model.bin").exists()
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["vocabulary./../../../escape.txt", "vocabulary.json\\..\\..\\escape.txt", "vocabulary.txt:stream"],
+)
+def test_file_list_names_that_leave_the_model_folder_are_skipped(hub, tmp_path, monkeypatch, name):
+    """The API's file list of an unpinned repo matches vocabulary.* by pattern; '*' also matches path
+    separators, and Windows resolves '..' in such a name before it opens the file."""
+    extra = {"rfilename": name, "size": 3}
+    listing = hub.listing
+    monkeypatch.setattr(hub, "listing", lambda: {**listing(), "siblings": listing()["siblings"] + [extra]})
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / models.MARKER).is_file()
+    assert not [p for p, _ in hub.requests if "escape" in p or "stream" in p], hub.requests
+    assert sorted(p.name for p in tmp_path.rglob("*")) == sorted(
+        ["Org--tiny-model", models.MARKER, "config.json", "model.bin", "tokenizer.json", "vocabulary.txt"]
+    )
+
+
 def test_every_model_faster_whisper_knows_is_pinned():
     """If this fails after a faster-whisper update, pin the new repos: revision of main, and for each
     needed file its size and SHA-256 (the Hub lists it for LFS files; hash the others yourself)."""
@@ -483,6 +557,11 @@ def cdn(monkeypatch):
 
         def do_GET(self):  # noqa: N802
             seen.append((self.path, self.headers.get("Authorization")))
+            if httpd.refuse:
+                self.send_response(403)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             data = FILES[self.path.rsplit("/", 1)[-1]]
             self.send_response(200)
             self.send_header("Content-Length", str(len(data)))
@@ -492,6 +571,7 @@ def cdn(monkeypatch):
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     httpd.seen = seen
+    httpd.refuse = False
     httpd.url = f"http://127.0.0.1:{httpd.server_address[1]}"
     yield httpd
     httpd.shutdown()
@@ -553,6 +633,103 @@ def test_hf_token_never_appears_in_error_messages(hub, tmp_path, monkeypatch, pa
     assert TOKEN not in capfd.readouterr().err
 
 
+def test_refusal_by_a_redirect_target_keeps_the_token(hub, cdn, tmp_path, monkeypatch, capfd):
+    """The CDN never gets the token, so its 403 says nothing about it; the token used to be dropped."""
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    pin_fake_repo(monkeypatch)
+    hub.redirects["model.bin"] = f"{cdn.url}/blobs/model.bin"
+    cdn.refuse = True
+    with pytest.raises(models.ModelDownloadError, match=r"refused to send model.bin .*HTTP 403"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert all(value == f"Bearer {TOKEN}" for _, value in hub.auth), hub.auth
+    assert cdn.seen == [("/blobs/model.bin", None)]
+    assert "did not accept HF_TOKEN" not in capfd.readouterr().err
+
+
+def test_hf_token_echoed_by_the_hub_is_hidden(hub, tmp_path, monkeypatch, capfd):
+    """A server that got the token and puts it into its answer must not bring it into a message: the
+    message reaches the tool result, and with it the chat."""
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    hub.answers["config.json"] = (418, {}, f"Echo Bearer {TOKEN}")
+    with pytest.raises(models.ModelDownloadError, match="Echo Bearer <HF_TOKEN>") as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert TOKEN not in str(caught.value)
+    err = capfd.readouterr().err
+    assert "Echo Bearer <HF_TOKEN>" in err and TOKEN not in err
+
+
+def test_hf_token_echoed_in_a_rate_limit_is_hidden_in_the_log(hub, tmp_path, monkeypatch, pauses, capfd):
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    hub.answers["config.json"] = [(429, {"Retry-After": "1"}, f"Echo Bearer {TOKEN}")]
+    models.ensure_model(REPO, tmp_path, FAST)
+    err = capfd.readouterr().err
+    assert "answered 429 (Echo Bearer <HF_TOKEN>)" in err and TOKEN not in err
+
+
+@pytest.fixture
+def proxy(hub, monkeypatch):
+    """A forward proxy for plain HTTP, as HTTP_PROXY or the Windows proxy settings name it, with no
+    NO_PROXY. It runs on another machine, so it can't reach this one's loopback; other hosts it serves."""
+    seen: list[tuple[str, str | None]] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):  # noqa: N802
+            seen.append((self.path, self.headers.get("Authorization")))
+            name = self.path.rsplit("/", 1)[-1]
+            if urlsplit(self.path).hostname in ("127.0.0.1", "localhost") or name not in FILES:
+                self.send_response(502)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(FILES[name])))
+            self.end_headers()
+            self.wfile.write(FILES[name])
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{httpd.server_address[1]}")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    httpd.seen = seen
+    yield httpd
+    httpd.shutdown()
+    httpd.server_close()
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
+def test_hf_token_never_goes_through_an_http_proxy(hub, proxy, tmp_path, monkeypatch, pauses, host):
+    """A mirror on this machine over plain HTTP may get the token, but a proxy in between used to get it
+    too, in plain text. Requests to this machine skip the proxy now; other hosts still go through it."""
+    monkeypatch.setenv("HF_ENDPOINT", f"http://{host}:{hub.httpd.server_address[1]}")
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    pin_fake_repo(monkeypatch)
+    hub.redirects["model.bin"] = "http://cdn.example/blobs/model.bin"
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "model.bin").read_bytes() == MODEL_BIN
+    assert proxy.seen == [("http://cdn.example/blobs/model.bin", None)]
+    assert hub.auth and all(value == f"Bearer {TOKEN}" for _, value in hub.auth), hub.auth
+
+
+def test_open_sends_no_token_over_plain_http_to_another_machine(monkeypatch):
+    """_open itself asks token_allowed, not only the redirect handler."""
+    monkeypatch.setenv("HF_ENDPOINT", "http://mirror.example")
+    sent = []
+
+    class Opener:
+        def open(self, request, timeout):
+            sent.append(request.get_header("Authorization"))
+            raise URLError("stop here")
+
+    monkeypatch.setattr(models, "build_opener", lambda *handlers: Opener())
+    with pytest.raises(URLError):
+        models._open("http://mirror.example/api/models/a/b", 1.0, token=TOKEN)
+    assert sent == [None]
+
+
 @pytest.mark.parametrize(
     ("endpoint", "url", "sent"),
     [
@@ -565,6 +742,9 @@ def test_hf_token_never_appears_in_error_messages(hub, tmp_path, monkeypatch, pa
         ("http://mirror.example", "http://mirror.example/a", False),  # unencrypted to another machine
         ("http://127.0.0.1:8080", "http://127.0.0.1:8080/a", True),  # this machine (tests, local mirrors)
         ("http://127.0.0.1:8080", "http://127.0.0.1:8081/a", False),
+        # urlsplit() reads the host after "@", http.client connects to the whole "name@host".
+        ("https://huggingface.co", "https://cdn-lfs.hf.co@huggingface.co/a", False),
+        ("https://huggingface.co", "https://user:pw@huggingface.co/a", False),
     ],
 )
 def test_hf_token_only_for_the_hub_itself(monkeypatch, endpoint, url, sent):
@@ -629,3 +809,9 @@ def test_server_wait_cuts_long_hints_to_seven_days():
     assert models.server_wait(headers(Retry_After="9" * 5000)) == models.LONGEST_HINT_S
     assert models.server_wait(headers(RateLimit='"api";r=0;t=604799')) == models.LONGEST_HINT_S == 7 * 24 * 3600
     assert models.server_wait(headers(RateLimit='"api";r=0;t=' + "9" * 5000)) == models.LONGEST_HINT_S
+
+
+def test_ratelimit_with_a_huge_remaining_count_gives_a_wait_or_none():
+    """int() refuses more than 4,300 digits in r= too, not only in t=."""
+    assert models.server_wait(headers(RateLimit='"api";r=' + "0" * 5000 + ";t=5")) == 6
+    assert models.server_wait(headers(RateLimit='"api";r=' + "9" * 5000 + ";t=5")) is None

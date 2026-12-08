@@ -19,7 +19,8 @@ large ones. Other repos (REEL_LENS_WHISPER_MODEL=org/name) still ask the API for
 
 A user's HF_TOKEN goes to the Hub for its higher limits, but only to HF_ENDPOINT itself, never to
 the CDN or any other host a redirect points to (urllib would copy it there), never over plain HTTP
-to another machine, and never into a log line or a message.
+to another machine (requests to this machine skip any proxy), and never into a log line or a message,
+not even when a server echoes it back.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from . import __version__
 from .log import log
@@ -177,8 +178,18 @@ PINNED: dict[str, tuple[str, tuple[PinnedFile, ...]]] = {
 _sleep = time.sleep  # tests replace it to record the pauses instead of waiting
 
 
+def _hide_token(text: str) -> str:
+    """text without the value of HF_TOKEN. A server that got the token could echo it in a reason phrase,
+    and messages from here reach the log and the tool result."""
+    token = os.environ.get("HF_TOKEN", "").strip()
+    return text.replace(token, "<HF_TOKEN>") if token else text
+
+
 class ModelDownloadError(Exception):
     """The model could not be downloaded. The message is meant for the model and the user."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(_hide_token(message))
 
 
 @dataclass(frozen=True)
@@ -267,7 +278,11 @@ def _is_loopback(host: str) -> bool:
 
 def token_allowed(url: str) -> bool:
     """True if HF_TOKEN may go with a request for url: the Hub itself (same scheme, host and port as
-    HF_ENDPOINT) over HTTPS, or a server on this machine (tests, local mirrors)."""
+    HF_ENDPOINT) over HTTPS, or a server on this machine (tests, local mirrors), which _Proxies reaches
+    without a proxy."""
+    if "@" in urlsplit(url).netloc:
+        # urlsplit() takes the host after "@", http.client would connect to the whole "name@host".
+        return False
     scheme, host, port = _origin(url)
     if (scheme, host, port) != _origin(endpoint()) or not host:
         return False
@@ -290,12 +305,25 @@ class _TokenRedirect(HTTPRedirectHandler):
         return new
 
 
+class _Proxies(ProxyHandler):
+    """The proxy settings of the environment (on Windows and macOS also the system's), except for this
+    machine. A proxy elsewhere can't reach this machine's loopback, and plain HTTP through a proxy would
+    hand it HF_TOKEN for a local mirror. Only NO_PROXY would exempt 127.0.0.1, and Windows' "<local>"
+    exception covers only names without a dot. Other hosts, also those a local mirror redirects to, still
+    go through the proxy."""
+
+    def proxy_open(self, req, proxy, type):
+        if _is_loopback(urlsplit(req.full_url).hostname or ""):
+            return None  # the next handler connects directly
+        return super().proxy_open(req, proxy, type)
+
+
 def _open(url: str, timeout: float, headers: dict[str, str] | None = None, token: str | None = None):
     request = Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     if token and token_allowed(url):
         request.add_unredirected_header("Authorization", f"Bearer {token}")
     # A new opener each time, so proxy settings are read when the request is made.
-    return build_opener(_TokenRedirect(token)).open(request, timeout=timeout)
+    return build_opener(_TokenRedirect(token), _Proxies()).open(request, timeout=timeout)
 
 
 class _Auth:
@@ -306,8 +334,9 @@ class _Auth:
         self.token = hf_token()
 
     def refused(self, exc: HTTPError, what: str) -> bool:
-        """True if the request should be repeated without the token."""
-        if not self.token or exc.code not in (401, 403):
+        """True if the request should be repeated without the token. A refusal by a host that never got
+        the token (the CDN a redirect points to) says nothing about it."""
+        if not self.token or exc.code not in (401, 403) or not token_allowed(exc.url or ""):
             return False
         log(f"{what}: Hugging Face did not accept HF_TOKEN (HTTP {exc.code}); going on without it")
         self.token = None
@@ -349,7 +378,7 @@ def server_wait(headers) -> float | None:
     for item in str(headers.get("RateLimit") or "").split(","):
         left = re.search(r";\s*r=([0-9]+)", item)
         reset = re.search(r";\s*t=([0-9]+)", item)
-        if left and reset and int(left.group(1)) == 0:
+        if left and reset and not left.group(1).strip("0"):  # r=0; int() refuses over 4,300 digits
             waits.append(_seconds(reset.group(1), extra=1))
     return float(max(waits)) if waits else None
 
@@ -394,7 +423,8 @@ class _Patience:
         delay = max(asked or 0.0, backoff)
         if self.waited + delay > self.policy.max_wait_s:
             raise ModelDownloadError(_not_now_message(exc.code, asked)) from exc
-        log(f"{what}: Hugging Face answered {exc.code} ({exc.reason}); trying again in {delay:.0f} s")
+        reason = f"{exc.code} ({exc.reason})"
+        log(_hide_token(f"{what}: Hugging Face answered {reason}; trying again in {delay:.0f} s"))
         _sleep(delay)
         self.pauses += 1
         self.waited += delay
@@ -433,7 +463,8 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
             ) from exc
     wanted = [
         s for s in data.get("siblings") or []
-        if any(fnmatch.fnmatch(s.get("rfilename", ""), p) for p in ALLOW_PATTERNS)
+        if _plain_name(s.get("rfilename", ""))
+        and any(fnmatch.fnmatch(s["rfilename"], p) for p in ALLOW_PATTERNS)
     ]
     if not any(s["rfilename"] == "model.bin" for s in wanted):
         raise ModelDownloadError(f"{repo} is not a faster-whisper model (no model.bin).")
@@ -444,7 +475,18 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
     return data["sha"], files
 
 
+def _plain_name(name: str) -> bool:
+    """A file name that stays in the model folder. "vocabulary.*" also matches "vocabulary./../x" or
+    "vocabulary.json\\..\\x", and Windows resolves ".." in a path before it opens the file (":" would
+    name an alternate data stream there)."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_.-]+", name)) and name.strip(".") != ""
+
+
 class _Stalled(Exception):
+    pass
+
+
+class _TooLong(Exception):
     pass
 
 
@@ -487,11 +529,14 @@ def fetch_file(
                 if have and response.status != 206:
                     have = 0  # the server ignored the Range header, start over
                 with part.open("ab" if have else "wb") as out:
-                    window_start, window_bytes = time.monotonic(), 0
+                    window_start, window_bytes, written = time.monotonic(), 0, have
                     while True:
                         block = response.read1(policy.chunk)
                         if not block:
                             break
+                        written += len(block)
+                        if size is not None and written > size:
+                            raise _TooLong
                         out.write(block)
                         window_bytes += len(block)
                         now = time.monotonic()
@@ -516,11 +561,19 @@ def fetch_file(
                 patience.wait(exc, dest.name)
                 continue
             last_error = exc
+        except _TooLong:
+            # Not a file of the expected size (or a server that never stops): another try won't help.
+            part.unlink(missing_ok=True)
+            raise ModelDownloadError(
+                f"Hugging Face sent more than the {size} bytes {dest.name} should have, so the download was "
+                "stopped and the partial file deleted. Try again later."
+            ) from None
         except (_Stalled, URLError, OSError, http.client.HTTPException) as exc:
             last_error = exc
         attempt += 1
         done = part.stat().st_size if part.exists() else 0
-        log(f"{dest.name}: attempt {attempt} interrupted ({last_error}); resuming at {done / 1e6:.0f} MB")
+        where = f"resuming at {done / 1e6:.0f} MB"
+        log(_hide_token(f"{dest.name}: attempt {attempt} interrupted ({last_error}); {where}"))
         if attempt >= policy.attempts:
             raise ModelDownloadError(
                 f"Downloading {dest.name} kept stalling ({last_error}). The connection to Hugging Face is "
@@ -532,6 +585,18 @@ def fetch_file(
         part.unlink()
         raise ModelDownloadError(f"{dest.name} was corrupted during download and was deleted. Try again.")
     part.replace(dest)
+
+
+def _already_there(path: Path, item: ModelFile) -> bool:
+    """True if a file left in the model folder (an interrupted download, an older reel-lens that checked
+    only model.bin) is the expected one: same size and, where known, same SHA-256. Else it is downloaded
+    again and replaced."""
+    if item.size is not None and path.stat().st_size != item.size:
+        return False
+    if item.sha256 and _sha256(path) != item.sha256:
+        log(f"{path.name} in {path.parent} is not the expected file; downloading it again")
+        return False
+    return True
 
 
 def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = None) -> Path:
@@ -554,7 +619,7 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
     started = time.monotonic()
     for item in files:
         dest = target / item.name
-        if dest.is_file() and (item.size is None or dest.stat().st_size == item.size):
+        if dest.is_file() and _already_there(dest, item):
             continue
         url = f"{endpoint()}/{quote(repo)}/resolve/{sha}/{quote(item.name)}"
         fetch_file(url, dest, item.size, item.sha256, policy, patience, auth)
