@@ -3,6 +3,7 @@ and the release workflow."""
 
 from __future__ import annotations
 
+import datetime
 import importlib.util
 import json
 import re
@@ -121,13 +122,19 @@ def test_changelog_has_a_dated_section_for_this_version():
     for name, rest in headings:
         if name != "Unreleased":
             assert re.fullmatch(r" - \d{4}-\d{2}-\d{2}", rest), f"## [{name}] needs ' - YYYY-MM-DD'"
+            datetime.date.fromisoformat(rest[3:])  # a real date
     release_notes = load_script("release_notes")
     keys = [release_notes.parse_tag(f"v{v}")[0] for v in versions]
     assert keys == sorted(keys, reverse=True) and len(set(keys)) == len(keys), "newest version first"
     assert project_field("version") in versions
     assert release_notes.section(CHANGELOG, project_field("version")).strip()
-    for name in names:  # every heading links to its changes
-        assert re.search(rf"^\[{re.escape(name)}\]: {re.escape(REPO)}/(compare|releases/tag)/\S+$", CHANGELOG, re.M)
+    # Every heading links to its own changes; the release notes use the first link for a name.
+    expected = {versions[-1]: f"{REPO}/releases/tag/v{versions[-1]}"}
+    expected |= {new: f"{REPO}/compare/v{old}...v{new}" for new, old in zip(versions, versions[1:])}
+    if "Unreleased" in names:
+        expected["Unreleased"] = f"{REPO}/compare/v{versions[0]}...HEAD"
+    links = dict(reversed(re.findall(r"^\[([^\]]+)\]: (\S+)$", CHANGELOG, re.M)))
+    assert links == expected
 
 
 def test_release_notes_come_from_the_changelog(tmp_path):
@@ -151,7 +158,7 @@ def test_release_notes_come_from_the_changelog(tmp_path):
     assert release_notes.main(["v1.1.0", *args]) == 0
     assert notes.read_text(encoding="utf-8") == f"- Older.\n\nFull changelog: {REPO}/releases/tag/v1.1.0\n"
     # No section, an empty one, no "v", not three numbers: no notes, so no release.
-    for tag in ("v1.3.0", "v1.0.0", "1.2.0", "v1.2"):
+    for tag in ("v1.3.0", "v1.0.0", "1.2.0", "v1.2", "v１.2.0", "v1.2.0.post1", f"v1.2.{'9' * 5000}"):
         with pytest.raises(SystemExit, match="release_notes: "):
             release_notes.main([tag, *args])
 
@@ -176,6 +183,8 @@ def test_release_notes_print_the_latest_choice(tmp_path, capsys):
         ("v0.5.0", ["v0.5.0rc1", "v0.4.0"], True, False),
         ("v0.5.0", ["v0.6.0b1", "v0.4.0"], True, False),  # pre-releases never hold Latest
         ("v0.5.0", ["nightly", "v0.4.0"], True, False),  # other tag names are ignored
+        ("v0.5.0", ["v９.0.0", "v0.4.0"], True, False),  # so are non-ASCII digits
+        ("v0.5.0", [f"v{'9' * 5000}.0.0", "v0.4.0"], True, False),  # and numbers no version has
     ],
 )
 def test_only_the_highest_final_version_becomes_latest(tag, existing, latest, prerelease):
@@ -187,19 +196,45 @@ def test_only_the_highest_final_version_becomes_latest(tag, existing, latest, pr
 def test_release_workflow_prepares_everything_before_it_publishes():
     assert RELEASE[True] == {"push": {"tags": ["v*"]}}  # PyYAML reads the key `on` as True
     jobs = RELEASE["jobs"]
-    assert jobs["prepare"]["needs"] == "ci" and jobs["pypi"]["needs"] == "prepare"
-    assert jobs["mcp-registry"]["needs"] == "pypi"
+    # ci -> prepare (notes, SBOM) -> attest -> pypi -> github-release and mcp-registry. A job runs
+    # only when every job it needs succeeded, unless `if:` or `continue-on-error` say otherwise.
+    assert jobs["prepare"]["needs"] == "ci" and jobs["attest"]["needs"] == "prepare"
+    assert jobs["pypi"]["needs"] == "attest" and jobs["mcp-registry"]["needs"] == "pypi"
     assert set(jobs["github-release"]["needs"]) == {"prepare", "pypi"}
-    assert jobs["prepare"]["permissions"] == {"contents": "read", "id-token": "write", "attestations": "write"}
-    steps = jobs["prepare"]["steps"]
-    run = "\n".join(step.get("run", "") for step in steps)
-    assert "scripts/release_notes.py" in run and "cyclonedx" in run
-    (attest,) = [step for step in steps if step.get("uses", "").startswith("actions/attest@")]
-    assert set(attest["with"]["subject-path"].split()) == {"dist/*", "mcpb/reel-lens.mcpb", "release/*.cdx.json"}
+    for job in jobs.values():
+        assert "if" not in job and "continue-on-error" not in job
+        assert not any("if" in step or "continue-on-error" in step for step in job.get("steps", []))
+
+    prepare = jobs["prepare"]
+    assert prepare["permissions"] == {"contents": "read"}  # it installs uv from PyPI: no signing rights
+    assert prepare["outputs"] == {
+        "latest": "${{ steps.notes.outputs.latest }}",
+        "prerelease": "${{ steps.notes.outputs.prerelease }}",
+    }
+    (notes,) = [step for step in prepare["steps"] if step.get("id") == "notes"]
+    assert '--existing "$RUNNER_TEMP/tags.txt" -- "$TAG" >> "$GITHUB_OUTPUT"' in notes["run"]
+    (sbom,) = [step for step in prepare["steps"] if "uv export" in step.get("run", "")]
+    export = sbom["run"].split("uv export", 1)[1]
+    assert "--frozen" in export and "--format cyclonedx1.5" in export
+    assert not re.search(r"--(all-)?(extras?|groups?|dev)\b", export)  # the server's dependencies only
+
+    # Only GitHub's own actions run where OIDC tokens can be had for signing.
+    attest = jobs["attest"]
+    assert attest["permissions"] == {"contents": "read", "id-token": "write", "attestations": "write"}
+    assert all(set(step) <= {"name", "uses", "with"} and step["uses"].startswith("actions/") for step in attest["steps"])
+    (sign,) = [step for step in attest["steps"] if step["uses"].startswith("actions/attest@")]
+    attested = set(sign["with"]["subject-path"].split())
+    assert attested == {"dist/*", "mcpb/reel-lens.mcpb", "release/*.cdx.json"}
+
     (create,) = [step for step in jobs["github-release"]["steps"] if "gh release create" in step.get("run", "")]
-    assert "--notes-file release/notes.md" in create["run"] and "--generate-notes" not in create["run"]
-    assert '--latest="$LATEST"' in create["run"] and "mcpb/reel-lens.mcpb" in create["run"]
+    args = create["run"].split()
+    assert args[:4] == ["gh", "release", "create", '"$TAG"']
+    assert set(args[4 : args.index("--repo")]) == attested  # every file of the release is attested
+    assert "--notes-file" in args and args[args.index("--notes-file") + 1] == "release/notes.md"
+    assert "--generate-notes" not in args
+    assert '--latest="$LATEST"' in args and '--prerelease="$PRERELEASE"' in args
     assert create["env"]["LATEST"] == "${{ needs.prepare.outputs.latest }}"
+    assert create["env"]["PRERELEASE"] == "${{ needs.prepare.outputs.prerelease }}"
 
 
 def test_pypi_page_links():

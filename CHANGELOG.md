@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to reel-lens-mcp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Numbers like #27 are pull requests on GitHub.
+All notable changes to reel-lens-mcp. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with two extra kinds of entries (Documentation, Release). Versions are numbered like Python packages ([PEP 440](https://peps.python.org/pep-0440/)): 0.5.0, and 0.5.0rc1 for a pre-release. Numbers like #27 are pull requests on GitHub.
 
 When a version is released, its entries move from "Unreleased" into a section with that version and date. The GitHub release takes its notes from that section (`scripts/release_notes.py`), and `tests/test_release.py` checks that the current version has one.
 
@@ -8,7 +8,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Security
 
-- Raise the floor to `yt-dlp[default]>=2026.7.4`. Earlier releases have CVE-2026-50023 (a crafted file extension makes yt-dlp write shortcut files), which sits on the download path. #54
+- Raise the floor to `yt-dlp[default]>=2026.7.4`, the first release without a known advisory. Releases before 2026.6.9 have CVE-2026-50023 (a crafted file extension makes yt-dlp write shortcut files), which sits on the download path; 2026.6.9 fixed it but has CVE-2026-55404, which only concerns `--write-link`, an option reel-lens doesn't use. #54
 - Reject links with a broken host, an invalid or zero port, an unclosed IPv6 bracket, whitespace or a line break before yt-dlp starts; the message doesn't repeat the link. Before, `http://local\nhost/clip` reached `localhost:80`. #48
 - Tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them. #38
 
@@ -21,11 +21,12 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `watch_video` checks `frames` and `language` before it downloads anything. #30
 - `watch_video` checks the download folder before it fetches anything and explains a missing, blocked or read-only folder; yt-dlp's own write errors get the same advice. #46
 - Frame labels use as many decimals as it takes to tell close frames apart, not only tenths. #37
+- Transcript lines show their end time only where it adds something: before a pause, before an overlap and on the last line. When speech runs on, the end time was the next line's start, so it appeared twice. #59
 - Transcripts cached by earlier versions are made once more, because the cache key changed (#45, #52).
 
 ### Fixed
 
-- The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27, #39
+- The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
@@ -41,11 +42,12 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Every README leads with what you get, the one-command install and the apps reel-lens works with. #26
 - Six copy-ready prompts in `docs/examples.md` (#29) and the CSV demo in the Tools section (#28).
 - The ChatGPT desktop app setup in `docs/clients.md` and in every README (#25, #41); a verified Codex check and an issue form for reports from other MCP apps (#35).
+- Which computers work: a table in `docs/clients.md`, linked next to the extension in every README. The Claude Desktop extension can't install on Windows on ARM or Intel Macs and needs macOS 14 on Apple silicon (found by resolving the packages, not on such a computer); there, set reel-lens up with the config file. The extension's description says so too. #58
 
 ### Release
 
 - This changelog. GitHub releases take their notes from it instead of a list of pull request titles, and only the highest version becomes "Latest", so `releases/latest/download/reel-lens.mcpb` never points to a fix for an older version or a pre-release. #64
-- Release files get build provenance attestations (wheel, sdist, `reel-lens.mcpb` and the SBOM), and a CycloneDX SBOM (software bill of materials) of `uv.lock` is attached to the release. The SBOM lists the locked versions the release was tested with; `uvx`, pip and the Claude Desktop extension resolve current versions when they install. Check a file with `gh attestation verify <file> --repo selim163/reel-lens-mcp`. #64
+- Release files get build provenance attestations (wheel, sdist, `reel-lens.mcpb` and the SBOM), and a CycloneDX SBOM (software bill of materials) of `uv.lock` is attached to the release. The SBOM lists the versions pinned in `uv.lock`, which `uv run` and the vulnerability check in CI use; `uvx`, pip, the Claude Desktop extension and the CI test jobs resolve current versions when they install. Check a file with `gh attestation verify <file> --repo selim163/reel-lens-mcp`. #64
 - More links and classifiers on the PyPI page (changelog, documentation, source, funding, Python versions, topics). #64
 
 ## [0.4.0] - 2026-12-05

@@ -4,7 +4,7 @@ name: Release
 # pyproject.toml, src/reel_lens/__init__.py and server.json (tests/test_release.py and
 # scripts/check_dist.py make sure), and CHANGELOG.md needs a section for it. No tokens or
 # passwords: PyPI and the MCP Registry trust this workflow through GitHub's OIDC identity
-# ("trusted publishing"). The tag push is the only trigger: every job after "prepare" publishes.
+# ("trusted publishing"). The tag push is the only trigger: every job after "attest" publishes.
 
 on:
   push:
@@ -25,15 +25,14 @@ jobs:
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
   prepare:
-    # Notes, SBOM and attestations are made before anything is published, so a missing CHANGELOG
-    # section or a failed signature stops the release while PyPI is still untouched.
+    # Notes, the "Latest" choice and the SBOM, before anything is published: a missing CHANGELOG
+    # section stops the release while PyPI is still untouched. No signing rights here, because
+    # this job installs uv from PyPI.
     needs: ci
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read # checkout and the list of earlier releases
-      id-token: write # signs the provenance attestations (Sigstore)
-      attestations: write # stores them with the repository
     outputs:
       latest: ${{ steps.notes.outputs.latest }}
       prerelease: ${{ steps.notes.outputs.prerelease }}
@@ -46,6 +45,38 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      - name: Release notes from CHANGELOG.md, and whether this release becomes "Latest"
+        # A new GitHub release is "Latest" unless told otherwise, and the READMEs link to
+        # releases/latest/download/reel-lens.mcpb: only the highest final version may take it.
+        id: notes
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/tags.txt"
+          python scripts/release_notes.py --notes release/notes.md --existing "$RUNNER_TEMP/tags.txt" -- "$TAG" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: SBOM (CycloneDX) of the locked dependencies in uv.lock
+        # uv calls this export experimental; the preview flag only silences that warning.
+        run: |
+          python -m pip install uv==0.13.13
+          uv export --quiet --frozen --preview-features sbom-export --format cyclonedx1.5 --output-file "release/reel-lens-mcp-${TAG#v}-sbom.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  attest:
+    # Signs build provenance for every file the GitHub release gets, before anything is published.
+    # This job can get OIDC tokens, so it runs GitHub's own actions only: no checkout, no `run`.
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # signs the attestations (Sigstore)
+      attestations: write # stores them with the repository
+    steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
@@ -54,20 +85,10 @@ jobs:
         with:
           name: mcpb
           path: mcpb/
-      - name: Release notes from CHANGELOG.md, and whether this release becomes "Latest"
-        # A new GitHub release is "Latest" unless told otherwise, and the READMEs link to
-        # releases/latest/download/reel-lens.mcpb: only the highest final version may take it.
-        id: notes
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/tags.txt"
-          python scripts/release_notes.py "$TAG" --notes release/notes.md --existing "$RUNNER_TEMP/tags.txt" >> "$GITHUB_OUTPUT"
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: SBOM (CycloneDX) of the locked dependencies in uv.lock
-        # uv calls this export experimental; the preview flag only silences that warning.
-        run: |
-          python -m pip install uv==0.13.13
-          uv export --quiet --frozen --preview-features sbom-export --format cyclonedx1.5 --output-file "release/reel-lens-mcp-${TAG#v}-sbom.cdx.json"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release/
       - name: Build provenance for every file the GitHub release gets
         # Check one with: gh attestation verify <file> --repo selim163/reel-lens-mcp
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -76,15 +97,9 @@ jobs:
             dist/*
             mcpb/reel-lens.mcpb
             release/*.cdx.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release
-          path: release/
-          if-no-files-found: error
-          retention-days: 14
 
   pypi:
-    needs: prepare
+    needs: attest
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:

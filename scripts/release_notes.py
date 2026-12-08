@@ -1,6 +1,6 @@
 """Notes and the "Latest" choice for a GitHub release, from CHANGELOG.md.
 
-    python scripts/release_notes.py v0.5.0 --notes notes.md [--existing tags.txt]
+    python scripts/release_notes.py --notes notes.md [--existing tags.txt] -- v0.5.0
 
 Writes the CHANGELOG.md section of that version to --notes and fails when there is none, so a
 release can't go out without notes. Then prints two lines for $GITHUB_OUTPUT:
@@ -24,7 +24,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?")
+# ASCII digits only, at most nine each: Python would also read "９" or 5000-digit numbers.
+TAG = re.compile(r"v([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(?:(a|b|rc)([0-9]{1,9}))?")
 PRE_RANK = {"a": 0, "b": 1, "rc": 2, None: 3}
 HEADING = re.compile(r"^## \[([^\]]+)\]", re.M)
 
