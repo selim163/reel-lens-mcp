@@ -13,10 +13,13 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Raise the floor to `yt-dlp[default]>=2026.7.4`, the first release without a known advisory. Releases before 2026.6.9 have CVE-2026-50023 (a crafted file extension makes yt-dlp write shortcut files), which sits on the download path, plus advisories for options reel-lens never sets (curl or aria2c as external downloader, `--exec`, and before 2026.2.21 `--netrc-cmd`); 2026.6.9 has none of those but has CVE-2026-55404, which only concerns the `--write-link`, `--write-url-link` and `--write-desktop-link` options; reel-lens uses none of them. #54
 - Reject links with a broken host, an invalid or zero port, an unclosed IPv6 bracket, whitespace or a line break before yt-dlp starts; the message doesn't repeat the link. Before, `http://local\nhost/clip` reached `localhost:80`. #48
 - Tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them. #38
+- `REEL_LENS_COOKIES_FILE` is only read: yt-dlp gets a copy in memory. Before, yt-dlp wrote its cookie jar back to that file after every download: it replaced the file, created it when the path was wrong, and with `REEL_LENS_COOKIES_FROM_BROWSER` also set it wrote every cookie of the browser profile, for all sites, into it in plain text. Both settings together still work. A missing, unreadable or non-text file, a JSON export or a file without the `# Netscape HTTP Cookie File` line is refused with its path and what to do, before anything is fetched. #67
+- Malformed lines in the cookies file are skipped and logged by line number only. Before, yt-dlp printed such a line, cookie value included, to stderr, which MCP apps keep in their log files, and the error the model got could contain it. #67
 
 ### Added
 
 - Speech the transcript left out, such as a second language or a dialect, is found and transcribed again for audio up to 10 minutes. Those lines are marked like `(de?)` as approximate and possibly wrong; speech that still has no text, or whose language Whisper can't tell, is named, and places there was no time to check are counted, so the model says something is missing instead of guessing. #63
+- `reel-lens-mcp --help` (`-h`) and `--version` (`-V`) answer on stderr; other arguments are refused (exit 2). Before, every argument except `setup` started the server, which waited without a word. Started by hand at a terminal, the server says in one line that it waits for an MCP client; MCP apps see no change. #66
 
 ### Changed
 
@@ -31,6 +34,9 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Transcript lines show their end time only where it adds something: before a pause, before an overlap and on the last line. When speech runs on, the end time was the next line's start, so it appeared twice. #59
 - Shorter server instructions and tool descriptions, which every chat with reel-lens enabled receives: 4,014 instead of 4,464 characters, with the same tools, parameters and rules. #65
 - Transcripts cached by earlier versions are made once more, because the cache key changed (#45, #52).
+- `watch_file` and `frames_at` open `file://` links (also with `localhost`, a network share or `file://C:/`) and paths in single quotes. A web link gets "call watch_video with it" instead of "File not found", and an empty file says it is empty and may still be saving. #66
+- The parameter help moved from the tool descriptions into the input schema, which also names the limits the tools enforce (`frames` 1 to 24, at most 24 `seconds`, `crop` 4 numbers from 0 to 1); with them, instructions and tool list grow from 4,014 to 4,132 characters. #66
+- `watch_video` points a local path, a quoted path or a `file://` link to `watch_file` and asks for `https://` when a link lacks it, without repeating the input. A video over the length limit is named with its length rounded up ("The video is 20 min 10 s long; the limit is 20 minutes"; before: "20 minutes long; the limit is 20 minutes"), the ffmpeg hint says that reel-lens brings its own ffmpeg, and a login wall no longer advises setting cookies that are already set. #67
 
 ### Fixed
 
@@ -45,6 +51,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - A finished transcript is returned even if its cache file can't be written. #32
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45
 - Two calls or two servers that fetch the same link at once no longer break each other's download ("Unable to rename file … .part"): the second waits for the first, at most 15 minutes, and then uses the finished file. Claude Desktop starts every local MCP server twice, so this happened in practice. #62
+- `watch_video` refuses live streams and streams that haven't started yet, right after reading the page. Before, the download ran until the stream ended, because a live stream has no duration and `REEL_LENS_MAX_MINUTES` never applied. Finished recordings still download. #67
+- Ctrl+C ends a server started by hand at a terminal (exit 130); before, it waited forever. #66
 
 ### Documentation
 
@@ -53,12 +61,15 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Six copy-ready prompts in `docs/examples.md` (#29) and the CSV demo in the Tools section (#28).
 - The ChatGPT desktop app setup in `docs/clients.md` and in every README (#25, #41); a verified Codex check and an issue form for reports from other MCP apps (#35).
 - Which computers work: a table in `docs/clients.md`, linked next to the extension in every README. The Claude Desktop extension can't install on Windows on ARM or Intel Macs and needs macOS 14 on Apple silicon (found by resolving the packages, not on such a computer); there, set reel-lens up with the config file. The extension's description says so too. #58
+- Which computers work: the Claude Desktop extension on Macs with Apple silicon and macOS 14 or newer is marked as working, because CI now starts it on macOS 26 the way a Mac app started from the Dock would (a simulated start, not Claude Desktop itself); the other versions down to macOS 14 are resolved only. #69
+- A code of conduct, the Contributor Covenant 3.0 in `CODE_OF_CONDUCT.md`, linked from `CONTRIBUTING.md`; it names two private ways on GitHub to report a violation. #71
 
 ### Release
 
 - This changelog. GitHub releases take their notes from it instead of a list of pull request titles, and only the highest version becomes "Latest", so `releases/latest/download/reel-lens.mcpb` never points to a fix for an older version or a pre-release. #64
 - Release files get build provenance attestations (wheel, sdist, `reel-lens.mcpb` and the SBOM), and a CycloneDX SBOM (software bill of materials) of `uv.lock` is attached to the release. The SBOM lists the versions pinned in `uv.lock`, which `uv run` and the vulnerability check in CI use; `uvx`, pip, the Claude Desktop extension and the CI test jobs resolve current versions when they install. Check a file with `gh attestation verify <file> --repo selim163/reel-lens-mcp`. #64
 - More links and classifiers on the PyPI page (changelog, documentation, source, funding, Python versions, topics). #64
+- CI, which runs for every pull request and every release, tests on Linux, Windows and macOS (Apple silicon and Intel) with Python 3.11 to 3.14 (Intel Macs up to 3.13), measures branch coverage (at least 93 %), also tests the oldest versions `pyproject.toml` allows, and starts the Claude Desktop extension on macOS the way a Mac app started from the Dock would. A nightly run tests the newest versions and yt-dlp's newest build. A test job fails when uv builds a package from source (cryptography on Intel Macs excepted), which it reads from uv's output. #61, #70
 
 ## [0.4.0] - 2026-12-05
 
