@@ -225,6 +225,12 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: real speech through Whisper with delayed audio (the samples Whisper gets were checked, and the CI `whisper` job passed), macOS beyond the CI start check, calls from inside the Claude apps.
 - Open: #53 (reuse the decoder for nearby `frames_at` times) is in its second review round.
 
+### 2026-12-07, sponsor button
+
+- The maintainer's GitHub Sponsors profile is live (https://github.com/sponsors/selim163). `.github/FUNDING.yml` (`github: selim163`, unchanged since 2026-12-04; GitHub's docs accept one name or a list) already pointed to it, but the repository page showed no Sponsor button until the maintainer turned on Settings > General > Features > Sponsorships. The REST API has no field for that setting; GraphQL has it as `hasSponsorshipsEnabled` (GraphQL changelog, 2024-02-07).
+- Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
+- Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
+
 ### 2026-12-07, robust Whisper model download (W1-a)
 
 - Fixed file list: `PINNED` in `models.py` holds, for all 17 repos faster-whisper 1.2.1 knows, the revision of main on 2026-12-07 and each needed file's size and SHA-256. Those models need no call to the Hub's API (500 requests per 5 minutes without an account, against 3,000 for files), and config, tokenizer and vocabulary are now checked too, not only `model.bin`. Measured in GitHub Actions, because the build container can't reach Hugging Face: LFS hashes as the Hub lists them, the 58 other files downloaded, checked against their git blob id and hashed; sizes, blob ids and LFS hashes of all 75 files matched a second listing fetched over another connection. Other repos (`REEL_LENS_WHISPER_MODEL=org/name`) still ask the API. A test fails when a faster-whisper update brings a repo that isn't pinned.
