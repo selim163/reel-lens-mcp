@@ -357,7 +357,7 @@ Fixed since (merged 2026-12-07, not yet released):
 
 - `.github/pull_request_template.md` no longer has the "AI assistance" section (whether an AI assistant helped and which one, and that the contributor read the whole diff and ran the tests), as the maintainer asked. `CONTRIBUTING.md` ("Your responsibility" and "Pull requests") and the definition of done in `AGENTS.md` no longer ask contributors to say whether an AI assistant helped; reading the whole diff and running the tests stay in `CONTRIBUTING.md`. No test referred to the section. `CHANGELOG.md` has a line under Documentation.
 - Tested on Linux with Python 3.13: 943 passed, 4 skipped.
-- Open: the pull request number for the `CHANGELOG.md` line, once the pull request exists.
+- The `CHANGELOG.md` line carries the pull request number, #75.
 
 ## Releasing
 
