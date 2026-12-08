@@ -353,6 +353,12 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 2 (with #71 merged in): the two reworded sentences run on `main` and before #66 and #67, #71's status entry kept byte for byte, 943 passed, 4 skipped, CI 29 of 29 green. FAIL on one point: this entry said round 1 ran every line before and after; corrected above.
 - Open: a regression test for the `.hypothesis/` line (the builder's tool permissions refused writes under `tests/`; the reviewer's proposed test fails on `main` and passes here). The code of conduct line for #71 is in (Documentation), so the open point of #71's entry above is done.
 
+### 2026-12-08, pull request template without the AI section
+
+- `.github/pull_request_template.md` no longer has the "AI assistance" section (whether an AI assistant helped and which one, and that the contributor read the whole diff and ran the tests), as the maintainer asked. `CONTRIBUTING.md` ("Your responsibility" and "Pull requests") and the definition of done in `AGENTS.md` no longer ask contributors to say whether an AI assistant helped; reading the whole diff and running the tests stay in `CONTRIBUTING.md`. No test referred to the section. `CHANGELOG.md` has a line under Documentation.
+- Tested on Linux with Python 3.13: 943 passed, 4 skipped.
+- Open: the pull request number for the `CHANGELOG.md` line, once the pull request exists.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
