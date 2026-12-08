@@ -326,6 +326,11 @@ Fixed since (merged 2026-12-07, not yet released):
 - Tested on Linux with Python 3.11 and 3.13 (891 passed, 3 skipped, with `main` merged in) and 3.14 (`tests/test_server.py`); the new tests fail with the old `server.py`.
 - Open: the README troubleshooting line can use `--version` once a release has it; a `CHANGELOG.md` entry (the `download.py` part of the same review finding came with #67); `_local_video` still gives "Error executing tool" for `~nosuchuser/x.mp4` (`RuntimeError`) and for names too long for the file system, and a link whose resolved target has a name that is no UTF-8 still ends the server, all as on `main` (one follow-up).
 
+### 2026-12-08, code of conduct
+
+- `CODE_OF_CONDUCT.md` is the Contributor Covenant 3.0 from the `release` branch of its source repository (EthicalSource/contributor_covenant, which contributor-covenant.org is built from; fetched 2026-12-08), without the front matter and otherwise unchanged except for two places: the reporting placeholder now names two private ways on GitHub (the repository's private report form, title starting with "Code of conduct", and GitHub's *Report content*) and says the maintainers are the Community Moderators; the note above the enforcement ladder, which asks projects to describe their own process, is gone, so the ladder applies as written. No e-mail address, as the maintainer chose. The text is under CC BY-SA 4.0, which its unchanged Attribution section states; the project stays MIT. `CONTRIBUTING.md` links to it.
+- Open: a `CHANGELOG.md` line under Documentation, with the next bundled changelog update.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
