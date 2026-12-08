@@ -14,7 +14,7 @@ Goal: a public, popular open-source repo under github.com/selim163/reel-lens-mcp
 - `transcribe.py`: decodes audio with PyAV, runs faster-whisper, falls back to the CPU when CUDA libraries are missing, caches transcripts as JSON
 - `report.py`: the text block the model reads; caption and transcript sit inside a random fence marked as untrusted data
 - `log.py`: `log()`, the one way to write messages (to stderr)
-- `installer.py`: `reel-lens-mcp setup chatgpt [--dry-run] [--remove]` writes the plugin for the ChatGPT desktop app and Codex; `server.main` hands over when the first argument is `setup`, otherwise it starts the MCP server as before
+- `installer.py`: `reel-lens-mcp setup chatgpt [--dry-run] [--remove]` writes the plugin for the ChatGPT desktop app and Codex; `server.main` hands over when the first argument is `setup`, answers `--help` and `--version` on stderr, refuses other arguments and otherwise starts the MCP server (with a one-line hint on stderr when stdin is a terminal)
 - `tests/`: offline, generate their own clips and a fake Hugging Face Hub; `test_integration.py` needs a real model (runs in CI)
 - `server.json`: the entry for the official MCP Registry; `scripts/pypi_readme.py` and `scripts/check_dist.py` prepare and check the PyPI package; `.github/workflows/release.yml` publishes (see Releasing)
 - `extension/`: the Claude Desktop extension (MCPB manifest 0.4, server type `uv`); `pyproject.toml` pins the PyPI release, `server/main.py` starts it. `scripts/build_mcpb.py` packs `reel-lens.mcpb` (plus `docs/icon.png` and `LICENSE`), `scripts/check_mcpb.py` checks and starts it; CI job `extension`

@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import base64
 import inspect
+import os
+import signal
 import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -84,9 +88,29 @@ def _frame_times(media_path: Path, duration: float, count: int, scenes: bool, se
     return sample_times(duration, count), None
 
 
+LINK_PREFIXES = ("http://", "https://", "www.")
+
+
+def _path_from(text: str) -> Path:
+    """The file a caller meant: quotes and file:// links as copied from a terminal or browser."""
+    text = text.strip()
+    if len(text) > 1 and text[0] == text[-1] == "'" and not Path(text).expanduser().is_file():
+        text = text[1:-1]
+    text = text.strip('"')
+    parsed = urlparse(text)
+    if parsed.scheme.lower() == "file" and parsed.netloc in ("", "localhost"):
+        text = url2pathname(parsed.path)
+    return Path(text).expanduser()
+
+
 def _local_video(path: str) -> Path:
-    candidate = Path(path.strip().strip('"')).expanduser()
+    candidate = _path_from(path)
     if not candidate.is_file():
+        if path.strip().strip("'\"").lower().startswith(LINK_PREFIXES):
+            raise ToolError(
+                "That is a link, not a file on this computer: call watch_video with it. "
+                "Its report names the local file, which frames_at takes."
+            )
         raise ToolError(
             f"File not found: {candidate}. Downloaded videos are removed after REEL_LENS_KEEP_HOURS "
             "(default 24); call watch_video again to fetch it anew."
@@ -95,6 +119,11 @@ def _local_video(path: str) -> Path:
         raise ToolError(
             f"Not a supported video file ({candidate.suffix or 'no extension'}). "
             f"Supported: {', '.join(sorted(VIDEO_SUFFIXES))}"
+        )
+    if candidate.stat().st_size == 0:
+        raise ToolError(
+            f"The file is empty (0 bytes): {candidate}. If a recording or download is still being "
+            "saved, wait until it is finished and try again."
         )
     return candidate.resolve()
 
@@ -207,6 +236,27 @@ def _analyse(
     return content
 
 
+# Limits and parameter help go into the tool's input schema, where clients and models look for them.
+# They only describe: the checks in the tools themselves (frames, _crop, frames_at) raise the
+# ToolError, with a message that says how to fix the call.
+MAX_FRAMES = Settings.max_frames
+
+Frames = Annotated[
+    Annotated[int, Field(json_schema_extra={"minimum": 1, "maximum": MAX_FRAMES})] | None,
+    Field(description="At most this many still frames (default: about one per 4 seconds, 4-12)."),
+]
+Language = Annotated[str | None, Field(description='Spoken language code like "de". Empty: detect it.')]
+Transcribe = Annotated[bool, Field(description="false skips speech recognition (faster).")]
+Scenes = Annotated[
+    bool,
+    Field(
+        description="Frames where the picture changes, near-identical ones left out (default). "
+        "false: evenly spaced frames."
+    ),
+]
+Fraction = Annotated[float, Field(json_schema_extra={"minimum": 0, "maximum": 1})]
+
+
 def _clean_doc(fn):
     """Strip the docstring's indentation, which Python before 3.13 keeps and the SDK would send."""
     fn.__doc__ = inspect.cleandoc(fn.__doc__ or "")
@@ -225,24 +275,16 @@ def _clean_doc(fn):
 )
 @_clean_doc
 def watch_video(
-    url: str,
-    frames: int | None = None,
-    language: str | None = None,
-    transcribe: bool = True,
-    scenes: bool = True,
+    url: Annotated[str, Field(description="The full link.")],
+    frames: Frames = None,
+    language: Language = None,
+    transcribe: Transcribe = True,
+    scenes: Scenes = True,
 ) -> list[str | Image]:
     """Watch a video from a link: caption, metadata, timestamped transcript and still frames.
 
     Instagram, TikTok, YouTube (incl. Shorts), X and every other site yt-dlp supports.
     The download is cached, so asking about the same link again is fast.
-
-    Args:
-        url: The full link.
-        frames: At most this many still frames (default: about one per 4 seconds, 4-12).
-        language: Spoken language code like "de". Empty: detect it.
-        transcribe: false skips speech recognition (faster).
-        scenes: Frames where the picture changes, near-identical ones left out (default).
-            false: evenly spaced frames.
     """
     settings = _settings()
     language = _validate_options(frames, language, settings)
@@ -272,22 +314,13 @@ def watch_video(
 )
 @_clean_doc
 def watch_file(
-    path: str,
-    frames: int | None = None,
-    language: str | None = None,
-    transcribe: bool = True,
-    scenes: bool = True,
+    path: Annotated[str, Field(description="Full path to the file.")],
+    frames: Frames = None,
+    language: Language = None,
+    transcribe: Transcribe = True,
+    scenes: Scenes = True,
 ) -> list[str | Image]:
-    """Watch a video file on this computer, e.g. a saved reel or a screen recording: duration, timestamped transcript and still frames.
-
-    Args:
-        path: Full path to the file.
-        frames: At most this many still frames (default: about one per 4 seconds, 4-12).
-        language: Spoken language code like "de". Empty: detect it.
-        transcribe: false skips speech recognition (faster).
-        scenes: Frames where the picture changes, near-identical ones left out (default).
-            false: evenly spaced frames.
-    """
+    """Watch a video file on this computer, e.g. a saved reel or a screen recording: duration, timestamped transcript and still frames."""
     settings = _settings()
     language = _validate_options(frames, language, settings)
     media_path = _local_video(path)
@@ -311,16 +344,27 @@ def watch_file(
     )
 )
 @_clean_doc
-def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) -> list[str | Image]:
-    """Still frames at exact moments of a local video file, e.g. the "Local file" that watch_video or watch_file reported.
-
-    Args:
-        path: Full path to the video file.
-        seconds: Moments in seconds from the start, e.g. [2.5, 7, 12]. At most 24.
-        crop: Part of the picture to zoom into, as [left, top, right, bottom] fractions of width
-            and height, e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter. That part comes at full
-            detail, so small text such as error messages becomes readable.
-    """
+def frames_at(
+    path: Annotated[str, Field(description="Full path to the video file.")],
+    seconds: Annotated[
+        list[float],
+        Field(
+            description="Moments in seconds from the start, e.g. [2.5, 7, 12].",
+            json_schema_extra={"maxItems": MAX_FRAMES},
+        ),
+    ],
+    crop: Annotated[
+        Annotated[list[Fraction], Field(json_schema_extra={"minItems": 4, "maxItems": 4})] | None,
+        Field(
+            description=(
+                "Part of the picture to zoom into, as [left, top, right, bottom] fractions of width and height, "
+                "e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter. That part comes at full detail, "
+                "so small text such as error messages becomes readable."
+            )
+        ),
+    ] = None,
+) -> list[str | Image]:
+    """Still frames at exact moments of a local video file, e.g. the "Local file" that watch_video or watch_file reported."""
     settings = _settings()
     media_path = _local_video(path)
     if not seconds:
@@ -343,7 +387,7 @@ def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) 
         raise _read_error(exc) from exc
     if not found:
         raise ToolError(NO_DECODED_FRAMES)
-    header = f"{len(found)} frames from {media_path} (duration {timestamp(info.duration)})"
+    header = f"{len(found)} frame{'s' if len(found) != 1 else ''} from {media_path} (duration {timestamp(info.duration)})"
     if area:
         header += ", cropped to [left, top, right, bottom] = [" + ", ".join(f"{v:g}" for v in area) + "]"
     header += "\n" + FRAME_NOTICE
@@ -362,16 +406,55 @@ def bug_report(
     return bugreport.bug_report_prompt(path, expected)
 
 
+USAGE = f"""usage: reel-lens-mcp [--help | --version]
+       reel-lens-mcp setup chatgpt [--dry-run] [--remove]
+
+reel-lens is an MCP server: an AI app such as Claude Code or Claude Desktop starts it
+and talks to it over stdin and stdout. Started without arguments, it waits for that app.
+Setup for each app: {REPO_URL}#quick-start
+"""
+WAITING = (
+    f"reel-lens-mcp {__version__} is running and waits for an MCP client on stdin. "
+    "Add it to your AI app instead (reel-lens-mcp --help); press Ctrl+C to quit."
+)
+
+
+def _command_line(args: list[str]) -> int:
+    """Answer --help and --version. Everything goes to stderr, like the server's own messages."""
+    if args in (["--version"], ["-V"]):
+        sys.stderr.write(f"reel-lens-mcp {__version__}\n")
+        return 0
+    if args in (["--help"], ["-h"]):
+        sys.stderr.write(USAGE)
+        return 0
+    sys.stderr.write(f"reel-lens-mcp: unknown argument: {' '.join(args)}\n\n{USAGE}")
+    return 2
+
+
 def main() -> None:
-    if sys.argv[1:2] == ["setup"]:
+    args = sys.argv[1:]
+    if args[:1] == ["setup"]:
         from .installer import main as setup
 
-        raise SystemExit(setup(sys.argv[2:]))
+        raise SystemExit(setup(args[1:]))
+    if args:
+        # MCP clients start the server without arguments; anything else is a person at a terminal.
+        raise SystemExit(_command_line(args))
     try:
         cleanup_videos(Settings.from_env())
     except (ValueError, OSError) as exc:
         log(f"cache cleanup skipped: {exc}")
+    if sys.stdin.isatty():
+        log(WAITING)
+        # asyncio answers Ctrl+C by cancelling the server, which then waits for the thread that reads
+        # stdin; at a terminal that read never returns, so the process would not end.
+        signal.signal(signal.SIGINT, _quit)
     server.run("stdio")
+
+
+def _quit(signum: int, frame: object) -> None:
+    sys.stderr.flush()
+    os._exit(130)
 
 
 if __name__ == "__main__":

@@ -29,15 +29,31 @@ def test_tools_are_registered():
     assert names == {"watch_video", "watch_file", "frames_at"}
 
 
+def schemas():
+    return {tool.name: tool.input_schema["properties"] for tool in anyio.run(srv.server.list_tools)}
+
+
 def test_tool_texts_keep_what_they_promise():
     """Short tool texts must still say what comes back and how to treat private data."""
     tools = {tool.name: " ".join(tool.description.split()) for tool in anyio.run(srv.server.list_tools)}
+    param_help = {
+        name: {key: value.get("description", "") for key, value in props.items()} for name, props in schemas().items()
+    }
     for name in ("watch_video", "watch_file"):
-        for promise in ("timestamped transcript", "still frames", "frames:", "language:", "transcribe:", "scenes:"):
+        for promise in ("timestamped transcript", "still frames"):
             assert promise in tools[name], (name, promise)
+        for parameter, promise in (
+            ("frames", "default"),
+            ("language", "detect"),
+            ("transcribe", "false"),
+            ("scenes", "evenly spaced"),
+        ):
+            assert promise in param_help[name][parameter], (name, parameter, promise)
     assert "caption" in tools["watch_video"] and "yt-dlp supports" in tools["watch_video"]
-    for promise in ("seconds:", "At most 24", "crop:", "full detail", "Local file"):
-        assert promise in tools["frames_at"], promise
+    assert "Local file" in tools["frames_at"]
+    assert "in seconds" in param_help["frames_at"]["seconds"]
+    for promise in ("[left, top, right, bottom]", "fractions", "full detail"):
+        assert promise in param_help["frames_at"]["crop"], promise
     for rule in ("yt-dlp supports", "frames_at with crop", "word for word", "[redacted]", "bug_report prompt"):
         assert rule in srv.server.instructions, rule
 
@@ -46,13 +62,15 @@ def test_tool_listing_stays_small():
     """Instructions and tool list are sent in every chat, so every character costs every user tokens.
 
     Measured 4,014 characters on 2026-12-08 with Python 3.11 and 3.13 (4,464 on 3.13 before the texts
-    were shortened). Raise the limit only for a new parameter or a rule the model needs, not for wording.
+    were shortened), then 4,132 once the parameter help moved from the descriptions into the input
+    schema and the schema gained the limits the tools enforce (frames 1-24, at most 24 moments, crop
+    4 values from 0 to 1). Raise the limit only for a new parameter or a rule the model needs, not for wording.
     """
     import json
 
     tools = anyio.run(srv.server.list_tools)
     listing = json.dumps([tool.model_dump(by_alias=True, mode="json", exclude_none=True) for tool in tools])
-    assert len(srv.server.instructions) + len(listing) <= 4100
+    assert len(srv.server.instructions) + len(listing) <= 4220
 
 
 def test_tool_descriptions_carry_no_indentation():
@@ -477,3 +495,155 @@ def test_uncertain_speech_points_to_available_frames(clip, cache_env, monkeypatc
     result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
     assert len(images(result)) == 1
     assert "Rely on the frames and the caption instead." in texts(result)[0]
+
+
+def test_tool_schema_describes_every_parameter_and_its_limits():
+    """Clients and models read help and limits from the input schema, not from the description text."""
+    props = schemas()
+    for name, parameters in props.items():
+        for key, value in parameters.items():
+            assert value.get("description"), (name, key)
+    most = srv.Settings.from_env().max_frames
+    for name in ("watch_video", "watch_file"):
+        integer = next(branch for branch in props[name]["frames"]["anyOf"] if branch.get("type") == "integer")
+        assert (integer["minimum"], integer["maximum"]) == (1, most)
+    assert props["frames_at"]["seconds"]["maxItems"] == most
+    crop = next(branch for branch in props["frames_at"]["crop"]["anyOf"] if branch.get("type") == "array")
+    assert crop["minItems"] == crop["maxItems"] == 4
+    assert (crop["items"]["minimum"], crop["items"]["maximum"]) == (0, 1)
+
+
+def test_schema_limits_are_what_the_tools_accept(clip, cache_env):
+    """The schema only describes; the tools' own checks give the message (the SDK does not enforce it)."""
+    most = srv.Settings.from_env().max_frames
+    with pytest.raises(ToolError, match=f"between 1 and {most}"):
+        call("watch_file", {"path": str(clip), "frames": most + 1, "transcribe": False})
+    with pytest.raises(ToolError, match=f"At most {most} moments"):
+        call("frames_at", {"path": str(clip), "seconds": [0] * (most + 1)})
+    with pytest.raises(ToolError, match="got 3 numbers"):
+        call("frames_at", {"path": str(clip), "seconds": [0], "crop": [0, 0, 1]})
+    with pytest.raises(ToolError, match="between 0 and 1"):
+        call("frames_at", {"path": str(clip), "seconds": [0], "crop": [0, 0, 1.5, 1]})
+    assert not call("frames_at", {"path": str(clip), "seconds": [i / 10 for i in range(most)]}).is_error
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize("link", ["https://www.example.com/v/123", "www.example.com/v/123", "'http://example.com/a.mp4'"])
+def test_link_given_as_file_points_to_watch_video(tool, link, cache_env):
+    arguments = {"path": link, "seconds": [0]} if tool == "frames_at" else {"path": link}
+    with pytest.raises(ToolError, match="That is a link, not a file on this computer: call watch_video"):
+        call(tool, arguments)
+
+
+@pytest.mark.parametrize("form", ["uri", "single quotes", "double quotes"])
+def test_file_links_and_quoted_paths_are_opened(form, clip, cache_env, tmp_path):
+    folder = tmp_path / "mein Ordner ü"
+    folder.mkdir()
+    target = folder / "clip 1.mp4"
+    target.write_bytes(clip.read_bytes())
+    path = {"uri": target.as_uri(), "single quotes": f"'{target}'", "double quotes": f'"{target}"'}[form]
+    result = call("frames_at", {"path": path, "seconds": [0]})
+    assert not result.is_error and len(images(result)) == 1
+    assert str(target.resolve()) in texts(result)[0]
+
+
+def test_a_quoted_name_that_exists_is_taken_as_it_is(clip, cache_env, tmp_path, monkeypatch):
+    """Quotes are only taken off when the name with them is not a file (here: one ending in .mp4')."""
+    name = "'clip.mp4'"
+    (tmp_path / name).write_bytes(clip.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ToolError, match="Not a supported video file"):
+        call("frames_at", {"path": name, "seconds": [0]})
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_empty_file_says_it_is_empty(tool, tmp_path, cache_env):
+    empty = tmp_path / "recording.mp4"
+    empty.touch()
+    arguments = {"path": str(empty), "seconds": [0]} if tool == "frames_at" else {"path": str(empty)}
+    with pytest.raises(ToolError, match=r"The file is empty \(0 bytes\).*wait until it is finished"):
+        call(tool, arguments)
+
+
+def test_frames_at_header_counts_one_frame(clip, cache_env):
+    header = texts(call("frames_at", {"path": str(clip), "seconds": [1]}))[0]
+    assert header.startswith("1 frame from "), header
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["--version"], f"reel-lens-mcp {srv.__version__}\n"),
+        (["-V"], f"reel-lens-mcp {srv.__version__}\n"),
+        (["--help"], "usage: reel-lens-mcp [--help | --version]"),
+        (["-h"], "reel-lens-mcp setup chatgpt"),
+    ],
+)
+def test_version_and_help_answer_without_starting_the_server(argv, expected, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp", *argv])
+    monkeypatch.setattr(srv.server, "run", lambda *a, **k: pytest.fail("the MCP server started"))
+    with pytest.raises(SystemExit) as stop:
+        srv.main()
+    assert stop.value.code == 0
+    out, err = capsys.readouterr()
+    assert out == ""  # stdout stays the MCP channel's, even here
+    assert expected in err
+
+
+def test_unknown_argument_is_refused(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp", "--port", "8000"])
+    monkeypatch.setattr(srv.server, "run", lambda *a, **k: pytest.fail("the MCP server started"))
+    with pytest.raises(SystemExit) as stop:
+        srv.main()
+    assert stop.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == "" and "unknown argument: --port 8000" in err and "usage:" in err
+
+
+def test_server_started_by_a_client_stays_quiet(cache_env):
+    """MCP clients start the server with stdin as a pipe: no terminal hint, nothing on stdout."""
+    import subprocess
+
+    done = subprocess.run(
+        [sys.executable, "-m", "reel_lens"], stdin=subprocess.DEVNULL, capture_output=True, timeout=120
+    )
+    assert done.returncode == 0
+    assert done.stdout == b""
+    assert b"waits for an MCP client" not in done.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a pseudo-terminal")
+def test_terminal_start_explains_itself_and_ctrl_c_quits(cache_env):
+    """Started by hand at a terminal, the server says what it is waiting for, and Ctrl+C ends it."""
+    import os
+    import pty
+    import selectors
+    import signal
+    import subprocess
+    import time
+
+    leader, follower = pty.openpty()
+    process = subprocess.Popen(
+        [sys.executable, "-m", "reel_lens"], stdin=follower, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    os.close(follower)
+    try:
+        watcher = selectors.DefaultSelector()
+        watcher.register(process.stderr, selectors.EVENT_READ)
+        said = b""
+        deadline = time.monotonic() + 60
+        while b"Ctrl+C" not in said and time.monotonic() < deadline:
+            if watcher.select(timeout=0.5):
+                chunk = os.read(process.stderr.fileno(), 4096)
+                if not chunk:
+                    break
+                said += chunk
+        assert b"waits for an MCP client on stdin" in said and b"Ctrl+C to quit" in said, said
+        process.send_signal(signal.SIGINT)  # what Ctrl+C sends
+        assert process.wait(timeout=10) == 130
+        assert process.stdout.read() == b""
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        os.close(leader)
