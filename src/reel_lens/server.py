@@ -8,6 +8,7 @@ import functools
 import inspect
 import math
 import os
+import re
 import signal
 import sys
 from decimal import Decimal
@@ -39,6 +40,8 @@ FRAME_NOTICE = (
 
 
 SHOWN_LIMIT = 200
+ERROR_LIMIT = 2000  # a site's own error text can run to tens of thousands of characters
+CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # all but tab and line feed: ESC, BEL, CR, the C1 codes
 
 
 def _utf8_safe(text: object) -> bool:
@@ -66,11 +69,18 @@ def _shown(value: object) -> str:
     return text if len(text) <= SHOWN_LIMIT else text[: SHOWN_LIMIT - 1] + "…"
 
 
+def _plain(text: str) -> str:
+    """`_utf8`, and control characters as spaces: an error text a site wrote must not move the cursor,
+    ring a bell or start an escape sequence wherever the answer is shown or logged."""
+    return CONTROL.sub(" ", _utf8(text))
+
+
 def _safe_output(tool):
-    """Everything a tool answers, an error message included, is made safe to send as UTF-8.
+    """Everything a tool answers, an error message included, is made safe to send.
 
     This is the last line of defence: text from sites (titles, captions, their error messages) and from the
-    file system can hold lone surrogates, and one of them made the server stop answering before.
+    file system can hold lone surrogates, and one of them made the server stop answering before. Control
+    characters become spaces (line feeds and tabs stay), and an error message is cut at `ERROR_LIMIT`.
     """
 
     @functools.wraps(tool)
@@ -78,10 +88,13 @@ def _safe_output(tool):
         try:
             result = tool(*args, **kwargs)
         except ToolError as exc:
-            if _utf8_safe(exc):
+            message = _plain(str(exc))
+            if len(message) > ERROR_LIMIT:
+                message = message[: ERROR_LIMIT - 1] + "…"
+            if message == str(exc):
                 raise
-            raise ToolError(_utf8(str(exc))) from None
-        return [_utf8(block) if isinstance(block, str) else block for block in result]
+            raise ToolError(message) from None
+        return [_plain(block) if isinstance(block, str) else block for block in result]
 
     return wrapper
 

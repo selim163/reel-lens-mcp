@@ -577,6 +577,15 @@ def test_a_quoted_name_that_exists_is_taken_as_it_is(clip, cache_env, tmp_path, 
         call("frames_at", {"path": name, "seconds": [0]})
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows reads such a name as a missing file")
+def test_the_quotes_around_a_too_long_name_are_not_in_the_message(cache_env):
+    """The look at the quoted name fails with ENAMETOOLONG; that must read as "no such file", so the quotes
+    come off and the message names the name the caller meant."""
+    with pytest.raises(ToolError, match="too long") as caught:
+        call("frames_at", {"path": f"'{LONG_NAME}'", "seconds": [0]})
+    assert "file system: aaaa" in str(caught.value), "the name follows the colon without a quote"
+
+
 def test_quotes_come_off_when_only_a_folder_has_the_quoted_name(clip, cache_env, tmp_path, monkeypatch):
     """A folder named 'clip.mp4' (quotes included) is no file, so the quotes around a real clip.mp4 still go."""
     (tmp_path / "'clip.mp4'").mkdir()
@@ -626,7 +635,7 @@ def test_file_link_with_bytes_that_are_no_utf8_gets_a_tool_error(name, tmp_path,
     str(caught.value).encode("utf-8")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+@pytest.mark.skipif(sys.platform == "win32", reason="the test saves a file under raw bytes, which Windows does not take")
 def test_link_to_a_latin1_file_name_keeps_the_server_running(clip, tmp_path, cache_env):
     """Over stdio a message that isn't UTF-8 made the SDK's writer fail, and the server process ended."""
     from mcp import ClientSession
@@ -904,7 +913,7 @@ def _result_images(result: dict) -> list[dict]:
 def _file_with_a_non_utf8_name(clip, folder) -> Path | None:
     """A copy of `clip` named M<0xFC>ll.mp4 (Latin-1), as old systems save it; None where the OS refuses."""
     if sys.platform == "win32":
-        return None  # Windows file names are always Unicode
+        return None  # Windows does not take a file name made of raw bytes
     odd = Path(os.fsdecode(os.fsencode(folder) + b"/M\xfcll.mp4"))
     try:
         odd.write_bytes(clip.read_bytes())
@@ -1008,7 +1017,7 @@ def test_names_too_long_for_the_file_system_get_a_tool_error(tool, path, cache_e
     assert len(str(caught.value)) < 600, "the long path is cut, not echoed in full"
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+@pytest.mark.skipif(sys.platform == "win32", reason="the test saves a file under raw bytes, which Windows does not take")
 def test_a_folder_that_can_not_be_read_gets_a_tool_error(clip, tmp_path, cache_env):
     """PermissionError from is_file() on a path inside a folder the user may not enter (not for root)."""
     if os.geteuid() == 0:
@@ -1096,16 +1105,21 @@ def test_paths_that_can_never_exist_say_file_not_found(tool, kind, clip, tmp_pat
         call(tool, _tool_arguments(tool, path))
 
 
-def test_a_link_that_stops_working_between_the_look_and_the_open_is_explained(clip, cache_env, monkeypatch):
+@pytest.mark.parametrize(
+    "error",
+    [RuntimeError("Symlink loop from here"), OSError(errno.EIO, "Symlink loop from here")],
+    ids=["RuntimeError before 3.13", "OSError when the drive goes away"],
+)
+def test_a_link_that_stops_working_between_the_look_and_the_open_is_explained(error, clip, cache_env, monkeypatch):
     def loop(self, *args, **kwargs):
-        raise RuntimeError(f"Symlink loop from {self}")
+        raise error
 
     monkeypatch.setattr(Path, "resolve", loop)
     with pytest.raises(ToolError, match="Could not open .*Symlink loop"):
         call("watch_file", {"path": str(clip), "transcribe": False})
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+@pytest.mark.skipif(sys.platform == "win32", reason="the test saves a file under raw bytes, which Windows does not take")
 @pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
 def test_a_link_to_a_file_with_a_non_utf8_name_answers_in_utf8(tool, clip, tmp_path, cache_env):
     """resolve() gave a path with a lone surrogate (the bytes 0xFC); it went into the report, the SDK
@@ -1120,7 +1134,7 @@ def test_a_link_to_a_file_with_a_non_utf8_name_answers_in_utf8(tool, clip, tmp_p
     assert str(link) in texts(result)[0]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows file names are always Unicode")
+@pytest.mark.skipif(sys.platform == "win32", reason="the test saves a file under raw bytes, which Windows does not take")
 @pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
 @pytest.mark.parametrize("absolute_fails", [False, True], ids=["link as typed", "no absolute path"])
 def test_a_file_that_can_not_be_named_in_utf8_is_explained(tool, absolute_fails, clip, tmp_path, cache_env, monkeypatch):
@@ -1157,7 +1171,7 @@ def test_the_frames_at_header_is_safe_even_when_the_path_is_not(tmp_path, cache_
     must be UTF-8: the last line of defence, tested without the fallback in _local_video."""
     from reel_lens.frames import Frame, MediaInfo
 
-    odd = Path(os.fsdecode(b"/videos/M\xfcll.mp4"))
+    odd = Path("/videos/M\udcfcll.mp4")  # as the OS gives a name with the byte 0xFC; no bytes, Windows decodes them strictly
     monkeypatch.setattr(srv, "_local_video", lambda path: odd)
     monkeypatch.setattr(srv, "probe", lambda path: MediaInfo(duration=4.0, has_video=True, has_audio=False))
     monkeypatch.setattr(srv, "extract_frames", lambda *args: [Frame(seconds=1.0, jpeg=b"jpeg", width=1, height=1)])
@@ -1220,6 +1234,54 @@ def test_watch_file_text_is_sent_safely_too(clip, cache_env, monkeypatch):
     with pytest.raises(ToolError, match="broken") as caught:
         call("watch_file", {"path": str(clip)})
     str(caught.value).encode("utf-8")
+
+
+def test_control_characters_in_a_sites_error_text_become_spaces(cache_env, monkeypatch):
+    """A site writes its error text; ESC, BEL and CR in it would reach whatever shows the answer."""
+
+    def fail(url, settings):
+        raise srv.DownloadError("ERROR: x\x1b[2J\x07\rfake\x85\x9b line\nsecond line\there\x7f\x00")
+
+    monkeypatch.setattr(srv, "download", fail)
+    with pytest.raises(ToolError, match="fake") as caught:
+        call("watch_video", {"url": "https://example.invalid/v"})
+    message = str(caught.value)
+    assert not [c for c in message if ord(c) < 32 and c not in "\n\t" or 0x7F <= ord(c) <= 0x9F], repr(message)
+    assert "\n" in message and "\t" in message, "line feeds and tabs stay"
+    assert "x [2J" in message and "fake" in message and "second line" in message
+
+
+def test_a_very_long_error_text_is_cut(cache_env, monkeypatch):
+    def fail(url, settings):
+        raise srv.DownloadError("ERROR: " + "boom " * 4000)
+
+    monkeypatch.setattr(srv, "download", fail)
+    with pytest.raises(ToolError, match="boom") as caught:
+        call("watch_video", {"url": "https://example.invalid/v"})
+    message = str(caught.value)
+    assert len(message) < srv.ERROR_LIMIT + 100 and message.endswith("…"), len(message)
+
+
+@pytest.mark.parametrize("extra", [0, 1], ids=["exactly the limit", "one over"])
+def test_the_error_limit_is_exact(extra):
+    """The cut is made at ERROR_LIMIT: a message of that length is left alone, one more is cut."""
+
+    @srv._safe_output
+    def tool():
+        raise ToolError("e" * (srv.ERROR_LIMIT + extra))
+
+    with pytest.raises(ToolError) as caught:
+        tool()
+    message = str(caught.value)
+    assert len(message) == srv.ERROR_LIMIT
+    assert message.endswith("…") == bool(extra)
+
+
+def test_control_characters_in_the_text_of_an_answer_become_spaces(clip, cache_env, monkeypatch):
+    monkeypatch.setattr(srv, "_analyse", lambda *args, **kwargs: ["Title \x1b[31mred\x07\r\nnext line\ttab \x9b"])
+    result = call("watch_file", {"path": str(clip)})
+    (text,) = texts(result)
+    assert text == "Title  [31mred  \nnext line\ttab  "
 
 
 def test_error_text_from_the_downloader_is_sent_safely(cache_env, monkeypatch):
