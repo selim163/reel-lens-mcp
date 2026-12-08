@@ -53,7 +53,13 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-بعد ذلك يعمل reel-lens في محادثات Codex وفي محادثات Work التي تعمل على حاسوبك ([التفاصيل بالإنجليزية](docs/clients.md#chatgpt-desktop-app-and-codex)). أما Cursor وVS Code والتطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
+بعد ذلك يعمل reel-lens في محادثات Codex وفي محادثات Work التي تعمل على حاسوبك ([التفاصيل بالإنجليزية](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+في Cursor (يلزم uv هنا أيضًا): انقر على الزر، ثم أكّد التثبيت في Cursor ([التفاصيل بالإنجليزية](docs/clients.md#cursor)).
+
+[![التثبيت في Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+لا يوجد زر لـ VS Code هنا: رابط التثبيت الخاص به لا يستطيع ضبط المهلة الأطول لكل استدعاء أداة التي يحتاجها reel-lens في Copilot، لذا اتبع [خطوات Copilot](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (بالإنجليزية). أما التطبيقات الأخرى، فاتبع [دليل الإعداد](docs/clients.md) (بالإنجليزية).
 
 ## يعمل مع
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 إذا لم يعثر Claude Desktop على `uvx`، فاكتب مساره الكامل (في Windows: ‏`C:\\Users\\<username>\\.local\\bin\\uvx.exe`).
 
-يعمل ملف JSON نفسه في Cursor وVS Code وWindsurf وغيرها من عملاء MCP. يستغرق التشغيل الأول دقيقة تقريبًا ريثما يثبّت uv كل شيء. وعند أول تفريغ نصي يُنزَّل نموذج Whisper مرة واحدة (`small`: نحو 480 MB)؛ وإذا تعثّر الاتصال، يُستأنف التنزيل من حيث توقف.
+يعمل ملف JSON نفسه في Cursor وWindsurf وكثير من عملاء MCP الآخرين. أما GitHub Copilot في VS Code فيحتاج إلى ملف آخر ومهلة أطول لكل استدعاء أداة: راجع [دليل الإعداد](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (بالإنجليزية). يستغرق التشغيل الأول دقيقة تقريبًا ريثما يثبّت uv كل شيء. وعند أول تفريغ نصي يُنزَّل نموذج Whisper مرة واحدة (`small`: نحو 480 MB)؛ وإذا تعثّر الاتصال، يُستأنف التنزيل من حيث توقف.
 
 > ‏reel-lens خادم محلي (stdio): يعمل في تطبيقات سطح المكتب وسطر الأوامر على حاسوبك، ولا يعمل في تطبيق Claude للهاتف ولا في claude.ai عبر المتصفح.
 

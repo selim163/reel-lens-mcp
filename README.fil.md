@@ -53,7 +53,13 @@ ChatGPT desktop app (kailangan din ng uv): patakbuhin ang command na ito, i-rest
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Pagkatapos nito, gagana ang reel-lens sa mga Codex chat at sa mga Work chat na tumatakbo sa computer mo ([detalye sa Ingles](docs/clients.md#chatgpt-desktop-app-and-codex)). Para sa Cursor, VS Code at iba pang app, sundin ang [gabay sa pag-set up](docs/clients.md) (nasa Ingles).
+Pagkatapos nito, gagana ang reel-lens sa mga Codex chat at sa mga Work chat na tumatakbo sa computer mo ([detalye sa Ingles](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (kailangan din ng uv): i-click ang button, saka kumpirmahin ang pag-install sa Cursor ([detalye sa Ingles](docs/clients.md#cursor)).
+
+[![I-install sa Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+Walang button dito para sa VS Code: hindi kayang itakda ng install link nito ang mas mahabang time limit bawat tool call na kailangan ng reel-lens sa Copilot, kaya sundin ang [mga hakbang para sa Copilot](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (nasa Ingles). Para sa iba pang app, sundin ang [gabay sa pag-set up](docs/clients.md) (nasa Ingles).
 
 ## Gumagana sa
 
@@ -98,7 +104,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Kung hindi makita ng Claude Desktop ang `uvx`, ilagay ang buong path nito (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
 
-Gumagana rin ang parehong JSON sa Cursor, VS Code, Windsurf at iba pang MCP client. Sa unang pagbukas, aabutin nang mga isang minuto habang ini-install ng uv ang lahat ng kailangan. Sa unang transkripsiyon, isang beses na ida-download ang modelo ng Whisper (mga 480 MB para sa `small`). Kung maputol ang koneksiyon, magpapatuloy ang download kung saan ito tumigil.
+Gumagana rin ang parehong JSON sa Cursor, Windsurf at marami pang ibang MCP client. Ang GitHub Copilot sa VS Code ay nangangailangan ng ibang file at mas mahabang time limit bawat tool call: tingnan ang [gabay sa pag-set up](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (nasa Ingles). Sa unang pagbukas, aabutin nang mga isang minuto habang ini-install ng uv ang lahat ng kailangan. Sa unang transkripsiyon, isang beses na ida-download ang modelo ng Whisper (mga 480 MB para sa `small`). Kung maputol ang koneksiyon, magpapatuloy ang download kung saan ito tumigil.
 
 > Lokal na server (stdio) ang reel-lens. Gumagana ito sa mga desktop app at command line sa computer mo. Hindi ito gumagana sa mobile app ng Claude o sa claude.ai sa browser.
 

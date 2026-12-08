@@ -53,7 +53,13 @@ ChatGPT 桌面应用（同样需要 uv）：运行下面的命令，然后重启
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-之后，reel-lens 可以在 Codex 对话和在你电脑上运行的 Work 对话中使用（[详情（英文）](docs/clients.md#chatgpt-desktop-app-and-codex)）。Cursor、VS Code 等其他应用请参阅[配置指南](docs/clients.md)（英文）。
+之后，reel-lens 可以在 Codex 对话和在你电脑上运行的 Work 对话中使用（[详情（英文）](docs/clients.md#chatgpt-desktop-app-and-codex)）。
+
+Cursor（同样需要 uv）：点击按钮，然后在 Cursor 中确认安装（[详情（英文）](docs/clients.md#cursor)）。
+
+[![安装到 Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+VS Code 这里没有安装按钮：它的安装链接无法设置 reel-lens 在 Copilot 中所需的、更长的单次工具调用时限，因此请按照 [Copilot 的步骤](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)（英文）配置。其他应用请参阅[配置指南](docs/clients.md)（英文）。
 
 ## 支持的应用和网站
 
@@ -96,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 如果 Claude Desktop 找不到 `uvx`，请改写为完整路径（Windows：`C:\\Users\\<你的用户名>\\.local\\bin\\uvx.exe`）。
 
-同样的 JSON 也适用于 Cursor、VS Code、Windsurf 和其他 MCP 客户端。首次启动需要约一分钟，uv 会安装所有依赖。第一次生成文字稿时会下载一次 Whisper 模型（`small`：约 480 MB）；如果网络卡住，下载会从中断处继续。
+同样的 JSON 也适用于 Cursor、Windsurf 和许多其他 MCP 客户端。VS Code 中的 GitHub Copilot 需要另一个文件和更长的单次工具调用时限，见[配置指南](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli)（英文）。首次启动需要约一分钟，uv 会安装所有依赖。第一次生成文字稿时会下载一次 Whisper 模型（`small`：约 480 MB）；如果网络卡住，下载会从中断处继续。
 
 > reel-lens 是本地（stdio）服务器：它可以在你电脑上的桌面应用和命令行中使用，不能在 Claude 手机应用或浏览器中的 claude.ai 上使用。
 

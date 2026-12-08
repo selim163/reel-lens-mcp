@@ -53,7 +53,13 @@ App desktop di ChatGPT (anche qui serve uv): esegui questo comando, riavvia l'ap
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Dopodiché reel-lens funziona nelle chat di Codex e nelle chat di Work eseguite sul tuo computer ([dettagli in inglese](docs/clients.md#chatgpt-desktop-app-and-codex)). Per Cursor, VS Code e altre app, segui la [guida all'installazione](docs/clients.md) (in inglese).
+Dopodiché reel-lens funziona nelle chat di Codex e nelle chat di Work eseguite sul tuo computer ([dettagli in inglese](docs/clients.md#chatgpt-desktop-app-and-codex)).
+
+Cursor (anche qui serve uv): fai clic sul pulsante e conferma l'installazione in Cursor ([dettagli in inglese](docs/clients.md#cursor)).
+
+[![Installa in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
+
+Per VS Code qui non c'è un pulsante: il suo link di installazione non può impostare il limite di tempo più lungo per chiamata di strumento che serve a reel-lens in Copilot, quindi segui i [passaggi per Copilot](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (in inglese). Per le altre app, segui la [guida all'installazione](docs/clients.md) (in inglese).
 
 ## Funziona con
 
@@ -98,7 +104,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Se Claude Desktop non trova `uvx`, specifica il percorso completo (Windows: `C:\\Users\\<you>\\.local\\bin\\uvx.exe`).
 
-Lo stesso JSON funziona in Cursor, VS Code, Windsurf e altri client MCP. Il primo avvio richiede circa un minuto, il tempo necessario a uv per installare tutto. Alla prima trascrizione viene scaricato una sola volta il modello Whisper (circa 480 MB per `small`). Se la connessione si blocca, il download riprende da dove si era interrotto.
+Lo stesso JSON funziona in Cursor, Windsurf e molti altri client MCP. GitHub Copilot in VS Code richiede un altro file e un limite di tempo più lungo per chiamata di strumento: vedi la [guida all'installazione](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (in inglese). Il primo avvio richiede circa un minuto, il tempo necessario a uv per installare tutto. Alla prima trascrizione viene scaricato una sola volta il modello Whisper (circa 480 MB per `small`). Se la connessione si blocca, il download riprende da dove si era interrotto.
 
 > reel-lens è un server locale (stdio). Funziona nelle app desktop e negli strumenti da riga di comando sul tuo computer. Non funziona nell'app mobile di Claude o su claude.ai nel browser.
 
