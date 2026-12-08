@@ -411,6 +411,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: a lone surrogate in other text still ends the server, measured for `frames_at` through the same symlink (its header names the path; `server.py`), and possible in error messages that name a path or repeat yt-dlp's text; escape, bell and carriage return stay in the caption inside the fence; invisible Unicode tag characters and bidirectional controls stay in titles and captions; a lone surrogate the client itself sends is dropped by the MCP SDK without an answer.
 - Not tested: CI (no run on this head yet), Windows and macOS, how terminal clients show control and format characters.
 
+### 2026-12-08, test review of the untrusted-title change
+
+- Round 1 on ddc6d85: PASS. Full suite with Python 3.13 and 3.11 green; the branch's report tests fail 37 times against `main`'s code; 25 deliberate weakenings of the new code were all caught. Over MCP stdio with the real server (download replaced, no network), a title with a lone surrogate gave no answer on `main` and the server ended (exit 1); here it got an answer with U+FFFD and the next call worked. A lone surrogate in a `ToolError` message leaves only that call unanswered; the server keeps running. stdout carried only JSON-RPC.
+- Round 2 on 1769de6 (control characters in caption and transcript, the security review's H1): PASS. The 68 new tests fail on f1ae811; 16 deliberate weakenings (each control class kept, tab or line feed blanked, CR LF not joined, caption or either transcript line form left as is) were all caught. Over MCP stdio, a caption and transcript lines with escape sequences, bell, lone CR, NUL, DEL, U+0085, U+009B and U+009D reached the client with none of them (f1ae811: all eight); CR LF stays one line break, the report is as long as before. Full suite 1,154 passed, 4 skipped with Python 3.13 and 3.11.
+- Notes: a line feed in a transcript line still starts a line without a time inside the fence (Whisper hardly ever writes one); U+2028, U+2029 and format characters stay, as the security review noted.
+- Not tested: CI (no run on this head), Windows and macOS, a real Whisper transcription (replaced in the stdio run).
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
