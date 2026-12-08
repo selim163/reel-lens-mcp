@@ -8,12 +8,15 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Security
 
+- `HF_TOKEN`, if set, now goes with the Whisper model download for Hugging Face's higher limits, but only to `HF_ENDPOINT` itself: never to the CDN or another host a redirect points to, never over plain HTTP, neither to another machine nor through a proxy, and never into a log line or a message, also when a server echoes it (a value under 8 characters counts as a placeholder and is not hidden). A proxy's user and password no longer follow a redirect. #60
+- Every file of the Whisper models faster-whisper knows is checked against a SHA-256 pinned in the code, also config, tokenizer and vocabulary and files already in the model folder; before, only `model.bin` was checked, and a file left in the folder was taken on its size. File names from the file list of another model (`REEL_LENS_WHISPER_MODEL=org/name`) can't point outside the model folder and are at most 128 characters long. #60
 - Raise the floor to `yt-dlp[default]>=2026.7.4`, the first release without a known advisory. Releases before 2026.6.9 have CVE-2026-50023 (a crafted file extension makes yt-dlp write shortcut files), which sits on the download path, plus advisories for options reel-lens never sets (curl or aria2c as external downloader, `--exec`, and before 2026.2.21 `--netrc-cmd`); 2026.6.9 has none of those but has CVE-2026-55404, which only concerns the `--write-link`, `--write-url-link` and `--write-desktop-link` options; reel-lens uses none of them. #54
 - Reject links with a broken host, an invalid or zero port, an unclosed IPv6 bracket, whitespace or a line break before yt-dlp starts; the message doesn't repeat the link. Before, `http://local\nhost/clip` reached `localhost:80`. #48
 - Tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them. #38
 
 ### Changed
 
+- The 17 Whisper models faster-whisper knows download from a fixed file list (one revision, with every file's size and SHA-256) without a call to the Hugging Face API, whose rate limit is the lower one. Other models still ask the API. #60
 - Every start command asks uv for Python 3.13: `uvx --python=3.13 reel-lens-mcp` in the READMEs and `docs/clients.md`, the plugin written by `setup chatgpt`, `runtimeArguments` in the MCP Registry entry and `requires-python = "==3.13.*"` in the Claude Desktop extension. Without it uv took the newest Python it could find or download (3.15), which has no onnxruntime wheels, so fresh installs stopped with "No solution found". #47
 - Raise the other dependency floors to the oldest versions the tests pass with: `av>=14.1` (phone rotation needs `VideoFrame.rotation`), `imageio-ffmpeg>=0.6` and `pydantic>=2.12` as a direct dependency. #42, #54
 - Download errors tell a rate limit (HTTP 429, "too many requests") apart from a login wall; the README troubleshooting says to wait on a rate limit and to use cookies only when the site asks for a login. #34
@@ -27,6 +30,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
 - The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
