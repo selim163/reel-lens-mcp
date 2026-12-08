@@ -341,10 +341,11 @@ Fixed since (merged 2026-12-07, not yet released):
 
 ### 2026-12-08, changelog catch-up
 
-- `CHANGELOG.md` under Unreleased now covers #61, #66, #67, #69 and #70, and #71 in a commit of its own (merge after #71). #60 and #63 had their entries already; test and status pull requests stay out.
+- `CHANGELOG.md` under Unreleased now covers #61, #66, #67, #69 and #70, and #71 in a commit of its own (merge after #71). #60 and #63 had their entries already; test and status pull requests stay out, and so does #68 (it reworded the #54 entry itself and only changed local sdists).
 - `.gitignore` lists `.hypothesis/`. Hypothesis writes a `.gitignore` of its own into that folder, so git never showed it, but hatchling reads only the top-level one: after `tests/test_download.py`, a local `uv build --sdist` packed 7 files from it, now 0; `.claude/settings.json` still ships. Released files were not affected, because the `package` job builds from a fresh checkout.
 - Tested on Linux with Python 3.13: 943 passed, 4 skipped.
-- Open: a regression test for the `.hypothesis/` line (the builder's tool permissions refused writes under `tests/`).
+- Independent review round 1 (Linux, MCP stdio, CI): every changelog line checked against its pull request and by running the behaviour it names, before and after; `.hypothesis/` 7 files in the sdist on `main`, 0 here; FAIL only because the CI job `whisper` timed out installing espeak-ng from Ubuntu's mirror. Its notes on two changelog sentences and on #68 are in.
+- Open: a regression test for the `.hypothesis/` line (the builder's tool permissions refused writes under `tests/`; the reviewer's proposed test fails on `main` and passes here). After #71 is merged, this entry and #71's land in the same place; keep both.
 
 ## Releasing
 
