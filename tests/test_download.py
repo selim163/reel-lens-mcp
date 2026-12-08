@@ -707,9 +707,12 @@ def test_session_and_httponly_cookies_are_kept(cookie_site, tmp_path, capfd):
         b"# Netscape HTTP Cookie File\n"
         b"127.0.0.1\tFALSE\t/\tFALSE\t\tsession\tsession-value\n"
         b"#HttpOnly_127.0.0.1\tFALSE\t/\tFALSE\t4102444800\thttponly\thttponly-value\n"
+        + "127.0.0.1\tFALSE\t/\tFALSE\t0\tlatin\tcaf\u00e9\n".encode()  # Latin-1 is fine in a header
     )
     dl.download(f"{site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
-    assert any("session=session-value" in h and "httponly=httponly-value" in h for h in seen)
+    assert any(
+        "session=session-value" in h and "httponly=httponly-value" in h and "latin=caf\u00e9" in h for h in seen
+    )
     assert "skipped" not in capfd.readouterr().err
 
 
