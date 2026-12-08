@@ -208,7 +208,7 @@ Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=fir
 
 **Transkrypcja nie ma sensu.** Gdy słychać tylko muzykę, Whisper czasami wymyśla słowa. reel-lens oznacza takie wiersze jako `(unsure)` i prosi Claude, by opierał się na kadrach i opisie wpisu.
 
-**Brakuje części wypowiedzi.** Whisper słyszy jeden język na film i może pominąć drugi język albo dialekt. reel-lens znajduje mowę bez tekstu, transkrybuje ją ponownie w języku, który tam słyszy, i oznacza te wiersze, na przykład `(de?)`: są przybliżone, a dialekt wychodzi jako język standardowy. Mowa, która nadal nie ma tekstu, jest wskazana, żeby Claude powiedział, że jej brakuje, zamiast zgadywać. Filmy dłuższe niż 10 minut nie są sprawdzane, bo na procesorze sama transkrypcja trwa już około 2 minut. Na procesorze z 4 rdzeniami sprawdzaniu brakuje czasu już od około 8 minut; raport podaje wtedy, ile miejsc nie sprawdzono.
+**Brakuje części wypowiedzi.** Whisper słyszy jeden język na film i może pominąć drugi język albo dialekt. reel-lens znajduje mowę bez tekstu, transkrybuje ją ponownie w języku, który tam słyszy, i oznacza te wiersze, na przykład `(de?)`: są przybliżone i mogą być błędne, a dialekt wychodzi jako język standardowy. Mowa, która nadal nie ma tekstu, jest wskazana, żeby Claude powiedział, że jej brakuje, zamiast zgadywać. Filmy dłuższe niż 10 minut nie są sprawdzane, bo na procesorze sama transkrypcja trwa już około 2 minut. Na procesorze z 4 rdzeniami sprawdzaniu brakuje czasu już od około 8 minut; raport podaje wtedy, ile miejsc nie sprawdzono.
 
 ## Jak to działa?
 

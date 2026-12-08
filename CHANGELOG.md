@@ -14,7 +14,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Added
 
-- Speech the transcript left out, such as a second language or a dialect, is found and transcribed again for audio up to 10 minutes. Those lines are marked like `(de?)` as approximate; speech that still has no text is named, and places there was no time to check are counted, so the model says something is missing instead of guessing. #63
+- Speech the transcript left out, such as a second language or a dialect, is found and transcribed again for audio up to 10 minutes. Those lines are marked like `(de?)` as approximate and possibly wrong; speech that still has no text, or whose language Whisper can't tell, is named, and places there was no time to check are counted, so the model says something is missing instead of guessing. #63
 
 ### Changed
 

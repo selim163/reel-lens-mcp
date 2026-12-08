@@ -96,8 +96,8 @@ def test_left_out_speech_is_transcribed_again_in_its_own_language(tmp_path, medi
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, second=second)
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
 
-    assert fake.detected == [pytest.approx(13.9)], "one language check for one packed window"
-    assert fake.second_calls == [(13.9, "de")]
+    assert fake.detected == [4.3, 4.1, 4.5], "each part's language on its own"
+    assert fake.second_calls == [(13.9, "de")], "parts in one language are transcribed together"
     assert [(s.start, s.end, s.text, s.language) for s in result.segments] == [
         (0.0, 3.9, "one two three four", None),
         (4.4, 5.0, "Grüezi mitenand", "de"),
@@ -119,12 +119,17 @@ def test_speech_without_text_after_the_second_pass_is_reported(tmp_path, media, 
     assert result.missed == [tr.Missed(start, end, "de") for start, end in PARTS]
 
 
-def test_unsure_language_keeps_the_clip_language(tmp_path, media, monkeypatch):
+def test_speech_in_a_language_whisper_cannot_tell_is_reported_not_transcribed(tmp_path, media, monkeypatch):
+    """Regression (review of #63, round 2): such parts were transcribed in the clip's language, and in
+    self-made clips with French sentences in 7 min of English that gave 3 and 7 invented English lines."""
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("nn", 0.3))
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
 
-    assert fake.second_calls == [(13.9, "en")]
+    assert fake.detected == [4.3, 4.1, 4.5]
+    assert fake.second_calls == []
+    assert [s.text for s in result.segments] == ["one two three four", "five six seven eight", "nine ten eleven twelve"]
     assert result.missed == [tr.Missed(start, end, None) for start, end in PARTS]
+    assert result.unchecked == 0, "these parts were checked"
 
 
 def test_unsure_language_is_used_when_the_clip_has_none(tmp_path, monkeypatch):
@@ -221,7 +226,50 @@ def test_a_new_sentence_in_the_same_language_is_not_taken_for_a_repeat():
     assert not tr._repeats(" Ich habe es nicht gewusst, und du?", 14.5, 16.0, first)
     first = [segment(start=10.0, end=14.0, text=" I told you that it was not the right day for a walk.")]
     assert not tr._repeats(" It was the day you did not tell me.", 14.5, 16.0, first)
-    assert not tr._repeats(" so cool, so very cool, really", 14.5, 16.0, first), "a common word alone is not enough"
+    assert not tr._repeats(" it was so cool, really", 14.5, 16.0, first), "two common words are not enough"
+
+
+def test_repeats_needs_runs_of_three_words_in_most_of_the_line():
+    first = [segment(start=10.0, end=14.0, text=" Please bring the blue folder to the office on Monday.")]
+    # One word changed: 5 of 8 runs of three words are known, more than REPEAT_SHARE.
+    assert tr._repeats(" please bring the blue binder to the office on monday", 14.5, 16.0, first)
+    # Exactly REPEAT_SHARE: 3 of 5 runs known.
+    assert tr._repeats(" Please bring the blue folder by the", 14.5, 16.0, first)
+    # Pairs of words are not enough: 4 of 5 pairs are known, 1 of 4 runs of three.
+    assert not tr._repeats(" the office to the blue folder", 14.5, 16.0, first)
+
+
+def test_repeats_looks_at_first_pass_text_on_both_sides():
+    long_before = [segment(start=0.0, end=14.0, text=" We walked along the river until the sun went down.")]
+    assert tr._repeats(" until the sun went down", 14.5, 16.0, long_before), "a long segment that ends nearby"
+    after = [segment(start=17.0, end=20.0, text=" We walked along the river until the sun went down.")]
+    assert tr._repeats(" until the sun went down", 14.5, 16.0, after), "word times bunch up, text can come later"
+
+
+def test_a_loop_of_three_words_counts_whatever_the_case_and_punctuation(tmp_path, media, monkeypatch):
+    def second(audio):  # the parts start at 0, 4.8 and 9.4 s of the packed audio
+        return [segment(*words(0.2, "I", "see", "you.")), segment(*words(5.0, "i", "see", "you!")),
+                segment(*words(9.6, "Yes"))]
+
+    Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("en", 0.9), second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert [s.text for s in result.segments if s.language] == ["Yes"]
+    assert result.missed == [tr.Missed(4.2, 8.5), tr.Missed(14.0, 18.1)], "what Whisper heard there means little"
+
+
+def test_loading_the_audio_counts_towards_the_deadline(tmp_path, media, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(tr, "_clock", lambda: now[0])
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH)
+    audio = tr.load_audio(media)
+
+    def slow_load(media):
+        now[0] += 91.0
+        return audio
+
+    monkeypatch.setattr(tr, "load_audio", slow_load)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert fake.detected == [] and fake.second_calls == [] and result.unchecked == 3
 
 
 def test_whisper_gives_word_times_where_the_check_needs_them(tmp_path, monkeypatch):
@@ -256,13 +304,14 @@ def test_audio_longer_than_ten_minutes_is_not_checked(tmp_path, media, monkeypat
     assert fake.second_calls == [(13.9, "de")]
 
 
-def test_parts_that_sound_like_the_clip_language_together_are_heard_one_by_one(tmp_path, media, monkeypatch):
-    """Regression (review of #63): six French sentences in 4 min of English were packed into one window,
-    which sounded English, and came back as invented English lines. One by one, three sounded French."""
+def test_each_part_is_heard_on_its_own(tmp_path, media, monkeypatch):
+    """Regression (review of #63): the missed parts of a window were given one language. Six French
+    sentences in 4 min of English sounded French at 35 % packed and came back as invented English lines;
+    ten French and one English sentence in 8 min sounded French at 51 % and came back as nonsense. One by
+    one, most French parts sounded French."""
 
     def heard(audio):
-        seconds = round(len(audio) / SR, 2)
-        return {13.9: ("en", 0.8), 4.3: ("fr", 0.7), 4.1: ("en", 0.6), 4.5: ("fr", 0.4)}[seconds]
+        return {4.3: ("fr", 0.7), 4.1: ("en", 0.6), 4.5: ("fr", 0.4)}[round(len(audio) / SR, 2)]
 
     def second(audio):
         return [segment(*words(0.2, "Bonjour"))] if len(audio) == round(4.3 * SR) else []
@@ -270,16 +319,61 @@ def test_parts_that_sound_like_the_clip_language_together_are_heard_one_by_one(t
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=heard, second=second)
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
 
-    assert fake.detected == [13.9, 4.3, 4.1, 4.5], "the window, then each part"
-    # French alone; the other two in the clip's language (one heard as English, one not surely French).
-    assert fake.second_calls == [(4.3, "fr"), (4.1 + 0.5 + 4.5, "en")]
+    assert fake.detected == [4.3, 4.1, 4.5]
+    # French alone, English alone; the part that is not surely French is not transcribed at all.
+    assert fake.second_calls == [(4.3, "fr"), (4.1, "en")]
     assert [(s.text, s.language) for s in result.segments if s.language] == [("Bonjour", "fr")]
-    assert result.missed == [tr.Missed(14.0, 18.1, "en"), tr.Missed(23.5, 28.0, None)]
+    assert result.missed == [tr.Missed(14.0, 18.1), tr.Missed(23.5, 28.0)]
 
-    # A window that sounds like another language is heard once.
-    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("de", 0.9))
-    tr.transcribe(media, Settings(cache_dir=tmp_path / "other"))
-    assert fake.detected == [13.9]
+
+def test_in_the_clip_language_an_unsure_line_is_no_text(tmp_path, media, monkeypatch):
+    """Review of #63, round 3: French parts that sounded English on their own came back as invented
+    English lines, all of them unsure."""
+
+    def second(audio):  # the parts start at 0, 4.8 and 9.4 s of the packed audio
+        return [segment(*words(0.2, "I", "make", "a", "living"), logprob=-0.6), segment(*words(5.0, "Fine"))]
+
+    Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("en", 0.9), second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert [s.text for s in result.segments if s.language] == ["Fine"]
+    assert result.missed == [tr.Missed(4.2, 8.5), tr.Missed(23.5, 28.0)]
+
+    # In another language an unsure line stays, marked: a reel's Swiss German came back like this.
+    Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("de", 0.9), second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "other"))
+    assert [(s.text, s.unsure) for s in result.segments if s.language] == [("I make a living", True), ("Fine", False)]
+
+
+def test_text_whisper_would_have_retried_is_no_text(tmp_path, media, monkeypatch):
+    """Review of #63, round 2: with Whisper's retries at higher temperatures one window took 58 s and
+    came back as one word of fifty repeated letters. The second pass decodes once, and text that repeats
+    itself or that Whisper is very unsure of counts as no text."""
+
+    def second(audio):
+        looped = segment(*words(0.2, "Amécaléééééééééééééééééééééééééééééééééééé"))
+        looped.compression_ratio = 21.3
+        return [looped, segment(*words(5.0, "Hallo", "zusammen"), logprob=-1.2), segment(*words(9.6, "Tschüss"))]
+
+    Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert [s.text for s in result.segments if s.language] == ["Tschüss"]
+    assert result.missed == [tr.Missed(4.2, 8.5, "de"), tr.Missed(14.0, 18.1, "de")]
+
+
+def test_the_second_pass_decodes_once(tmp_path, monkeypatch):
+    seen = {}
+
+    class Model:
+        def transcribe(self, audio, **kwargs):
+            seen.update(kwargs)
+            return iter([]), SimpleNamespace(language="de", language_probability=1.0)
+
+    monkeypatch.setattr(tr, "_model", lambda settings: Model())
+    tr._run_words(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), "de")
+    assert seen["temperature"] == 0.0
+    seen.clear()
+    tr._run(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), None)
+    assert "temperature" not in seen, "the first pass keeps Whisper's retries"
 
 
 def test_the_same_invented_line_in_several_parts_is_no_text(tmp_path, media, monkeypatch):
@@ -293,7 +387,7 @@ def test_the_same_invented_line_in_several_parts_is_no_text(tmp_path, media, mon
     Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("en", 0.9), second=second)
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
     assert [s.text for s in result.segments if s.language] == ["Yes"]
-    assert result.missed == [tr.Missed(4.2, 8.5, "en"), tr.Missed(14.0, 18.1, "en")]
+    assert result.missed == [tr.Missed(4.2, 8.5), tr.Missed(14.0, 18.1)], "what Whisper heard there means little"
 
     def twice_short(audio):
         return [segment(*words(0.2, "Yes", "yes")), segment(*words(5.0, "Yes", "yes"))]
@@ -334,7 +428,7 @@ def test_after_a_gpu_failure_the_second_pass_runs_on_the_cpu(tmp_path, media, mo
     monkeypatch.setattr(tr, "_run_words", lambda settings, audio, language: devices.append(settings.whisper_device) or [])
     monkeypatch.setattr(tr, "_detect_language", lambda settings, audio: devices.append(settings.whisper_device) or ("de", 0.9))
     tr.transcribe(media, Settings(cache_dir=tmp_path / "cache", whisper_device="auto"))
-    assert devices == ["cpu", "cpu"]
+    assert devices == ["cpu"] * 4, "three language checks and one pass"
     assert fake.second_calls == []
 
 
@@ -359,6 +453,15 @@ def test_windows_stay_below_whisper_window_and_total_limit(monkeypatch):
     assert rest == [(46, 48), (50, 51.5)]
 
 
+def test_windows_and_limit_keep_their_measured_sizes():
+    """25 s a window stays below the 30 s Whisper hears at once; 120 s in total keep a call within
+    Claude Desktop's 180 s."""
+    windows, rest = tr._windows([(0, 13), (20, 33)])
+    assert windows == [[(0, 13)], [(20, 33)]], "13 + 13 s are more than one window"
+    windows, rest = tr._windows([(i * 20.0, i * 20.0 + 13) for i in range(10)])
+    assert sum(b - a for window in windows for a, b in window) == 120 and rest == [(183.0, 193.0)]
+
+
 def test_left_over_speech_is_neither_transcribed_nor_reported(tmp_path, media, monkeypatch):
     monkeypatch.setattr(tr, "RETRY_LIMIT_S", 5.0)
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
@@ -376,7 +479,7 @@ def test_no_second_pass_window_starts_after_the_deadline(tmp_path, media, monkey
     """A slow first pass must not push the whole tool call past the client's time limit (Claude Desktop:
     180 s), so later windows are skipped. Their parts were never checked and are not reported."""
     monkeypatch.setattr(tr, "RETRY_WINDOW_S", 5.0)  # one window per part
-    clock = iter([0.0, 89.0, 95.0])  # started; first window at 89 s; second window at 95 s
+    clock = iter([0.0, 89.0, 89.0, 89.5, 95.0])  # started; first window, its part and its pass at 89 s; second window at 95 s
     monkeypatch.setattr(tr, "_clock", lambda: next(clock))
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
                       second=lambda audio: [segment(*words(0.5, "hoi"))])
@@ -393,6 +496,52 @@ def test_no_second_pass_window_starts_after_the_deadline(tmp_path, media, monkey
     assert fake.second_calls == [] and result.missed == [] and result.unchecked == 3
 
 
+def test_the_deadline_also_holds_between_languages_of_one_window(tmp_path, media, monkeypatch):
+    """Review of #63, round 2: the deadline was only checked before a window, and one window can hold
+    parts in several languages, each a Whisper pass of its own (measured: up to 57 s on 4 CPU cores)."""
+
+    def heard(audio):
+        return {13.9: ("en", 0.9), 4.3: ("fr", 0.8), 4.1: ("de", 0.8), 4.5: ("fr", 0.7)}[round(len(audio) / SR, 2)]
+
+    clock = iter([0.0, 10.0, 10.0, 10.0, 10.0, 11.0, 95.0])  # started; window and parts at 10 s; French at 11 s; German at 95 s
+    monkeypatch.setattr(tr, "_clock", lambda: next(clock))
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=heard,
+                      second=lambda audio: [segment(*words(0.2, "Bonjour"))])
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.second_calls == [(4.3 + 0.5 + 4.5, "fr")]
+    assert [(s.start, s.text, s.language) for s in result.segments if s.language] == [(4.4, "Bonjour", "fr")]
+    assert result.missed == [tr.Missed(23.5, 28.0, "fr")]
+    assert result.unchecked == 1, "only the German part was not checked"
+
+
+def test_the_deadline_also_holds_while_languages_are_checked(tmp_path, media, monkeypatch):
+    clock = iter([0.0, 10.0, 10.0, 95.0])  # started; the window and its first part at 10 s; the second at 95 s
+    monkeypatch.setattr(tr, "_clock", lambda: next(clock))
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert fake.detected == [4.3] and fake.second_calls == []
+    assert result.missed == [] and result.unchecked == 3
+
+
+def test_a_failing_later_language_counts_only_its_own_parts_as_unchecked(tmp_path, media, monkeypatch):
+    def heard(audio):
+        return {13.9: ("en", 0.9), 4.3: ("fr", 0.8), 4.1: ("de", 0.8), 4.5: ("nn", 0.2)}[round(len(audio) / SR, 2)]
+
+    def second(audio):
+        if len(audio) == round(4.1 * SR):
+            raise RuntimeError("out of memory")
+        return [segment(*words(0.2, "Bonjour"))]
+
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=heard, second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.second_calls == [(4.3, "fr"), (4.1, "de")]
+    assert [s.text for s in result.segments if s.language] == ["Bonjour"]
+    assert result.missed == [tr.Missed(23.5, 28.0, None)], "checked: Whisper can't tell its language"
+    assert result.unchecked == 1
+
+
 def test_long_parts_become_lines_like_whisper_segments(monkeypatch):
     window, offsets = [(100.0, 130.0)], [0.0]
     lines = tr._lines(window, offsets, [segment(*words(0.0, *"abcdefghij", step=3.0))])
@@ -402,8 +551,12 @@ def test_long_parts_become_lines_like_whisper_segments(monkeypatch):
     # Unsure in one Whisper segment makes the whole joined line unsure.
     lines = tr._lines(window, offsets, [segment(*words(0.0, "a")), segment(*words(1.0, "b"), logprob=-0.9)])
     assert [(line[3].strip(), line[4]) for line in lines] == [("a b", True)]
+    lines = tr._lines(window, offsets, [segment(*words(0.0, "a"), logprob=-0.9), segment(*words(1.0, "b"))])
+    assert [(line[3].strip(), line[4]) for line in lines] == [("a b", True)]
     # Text past the end of the packed audio stays within its part.
     assert tr._place([(4.0, 5.0)], [0.0], 0.5, 9.0) == (0, 4.5, 5.0)
+    # A word that starts in the silence before a part but is mostly in it belongs to that part.
+    assert tr._place([(10.0, 14.0), (20.0, 24.0)], [0.0, 4.5], 4.3, 5.1)[0] == 1
 
 
 def test_a_failing_second_pass_keeps_the_first_one(tmp_path, media, monkeypatch):
@@ -481,12 +634,12 @@ def _report(transcript):
 def test_report_marks_second_pass_lines_as_approximate():
     transcript = tr.Transcript("en", 0.86, "small", [
         tr.Segment(0.0, 3.9, "The weather today is mild."),
-        tr.Segment(4.5, 8.0, "Ich liebe es, wenn du lächelst.", unsure=True, language="de"),
-        tr.Segment(8.8, 13.7, "Please send me the report.", unsure=True),
+        tr.Segment(4.6, 7.6, "Please send me the report.", unsure=True),
+        tr.Segment(8.4, 12.0, "Wir sind am Fluss entlang gelaufen.", unsure=True, language="de"),
         tr.Segment(14.1, 17.9, "Das Wetter ist heute mild.", language="de"),
     ])
     inside, after = _report(transcript)
-    assert "] (de?) Ich liebe es, wenn du lächelst." in inside
+    assert "] (de?) Wir sind am Fluss entlang gelaufen." in inside
     assert "] (de?) Das Wetter ist heute mild." in inside, "approximate whether or not Whisper was sure"
     assert "] (unsure) Please send me the report." in inside
     assert after.count("(de?)") == 1 and "second pass" in after and "approximate" in after
@@ -536,6 +689,8 @@ def test_report_says_when_places_were_not_checked():
     with possibly missed speech were left unchecked and the report said nothing about them."""
     _inside, after = _report(tr.Transcript("en", 0.9, "small", [tr.Segment(0.0, 1.0, "Hi.")], [], 14))
     assert "Note: 14 places that may hold speech without text were not checked" in after
+    _inside, after = _report(tr.Transcript("en", 0.9, "small", [tr.Segment(0.0, 1.0, "Hi.")], [], 1))
+    assert "Note: 1 place that may hold speech without text was not checked" in after
     _inside, after = _report(tr.Transcript("en", 0.9, "small", [tr.Segment(0.0, 1.0, "Hi.")]))
     assert "not checked" not in after
 

@@ -200,7 +200,7 @@ Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. 
 
 **The transcript is nonsense** Over music without speech Whisper sometimes invents words. reel-lens marks such lines as `(unsure)` and tells Claude to rely on the frames and caption.
 
-**Part of the speech is missing** Whisper hears one language per video and can leave out a second language or a dialect. reel-lens finds speech without text, transcribes it again in the language it hears there and marks those lines like `(de?)`: they are approximate, and a dialect comes out as standard language. Speech that still has no text is named, so Claude says it is missing instead of guessing. Videos longer than 10 minutes are not checked, because on a CPU their transcript alone already takes about 2 minutes. On a 4-core CPU the check runs out of time from about 8 minutes on; the report then says how many places were not checked.
+**Part of the speech is missing** Whisper hears one language per video and can leave out a second language or a dialect. reel-lens finds speech without text, transcribes it again in the language it hears there and marks those lines like `(de?)`: they are approximate and can be wrong, and a dialect comes out as standard language. Speech that still has no text is named, so Claude says it is missing instead of guessing. Videos longer than 10 minutes are not checked, because on a CPU their transcript alone already takes about 2 minutes. On a 4-core CPU the check runs out of time from about 8 minutes on; the report then says how many places were not checked.
 
 ## How it works
 

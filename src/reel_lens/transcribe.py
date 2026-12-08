@@ -62,9 +62,11 @@ RETRY_SPACER_S = 0.5
 RETRY_LIMIT_S = 120.0
 # Second-pass text of one part is joined into lines of up to this length, like Whisper's own segments.
 RETRY_LINE_S = 12.0
-# No second-pass window starts later than this after the transcription began. A window took 6 s for
-# 14 s of packed speech (small, 4 CPU cores), so a call that was already slow still ends well within
-# 180 s; what is left is not checked instead of losing the whole call.
+# No language check or second pass starts later than this after the transcription began; what is left
+# is not checked instead of losing the whole call (Claude Desktop stops waiting after 180 s). Measured
+# with the small model on 4 CPU cores: a language check about 1.2 s, one decode of up to 26 s of packed
+# speech 1.6 to 13 s. With Whisper's retries at higher temperatures (no longer used, see _run_words) one
+# decode took up to 58 s.
 RETRY_DEADLINE_S = 90.0
 # A second-pass line is dropped when this share of its runs of REPEAT_RUN words is already in
 # first-pass text less than REPEAT_NEAR_S away (see _repeats). Runs, not single words: a new sentence in
@@ -74,11 +76,16 @@ REPEAT_RUN = 3
 REPEAT_NEAR_S = 10.0
 _WORD = re.compile(r"\w+")
 # In the clip's own language, the same new line of at least this many words in two parts is Whisper
-# repeating itself (seen: four parts of French speech heard as English all got one invented English
-# line); such parts count as missed. In another language a sentence may well come twice.
+# repeating itself (seen: four parts of French speech transcribed as English all got one invented
+# English line); such parts count as missed. In another language a sentence may well come twice.
 LOOP_WORDS = 3
-# Below this language probability a part is transcribed again in the clip's own language.
+# Below this language probability Whisper can't tell a part's language. Such parts used to be transcribed
+# in the clip's own language, which invented text over French speech in self-made clips.
 RETRY_LANGUAGE_SURE = 0.5
+# Whisper's own signs of a failed decode, faster-whisper's defaults for retrying at a higher temperature:
+# text that repeats itself (compression ratio above 2.4) or a very low average log probability.
+FAILED_COMPRESSION = 2.4
+FAILED_LOGPROB = -1.0
 _models: dict[tuple[str, str, str], object] = {}
 _lock = threading.Lock()
 _gpu_unusable = False
@@ -314,9 +321,11 @@ def _detect_language(settings: Settings, audio) -> tuple[str, float]:
 
 
 def _run_words(settings: Settings, audio, language: str | None):
-    """Second pass: the audio holds only speech, so no VAD; word times map the text back to its part."""
+    """Second pass: the audio holds only speech, so no VAD; word times map the text back to its part.
+    One decode, no retries at higher temperatures (see _failed): with them a 26 s window took 50 to 58 s
+    on 4 CPU cores and still came back as one word with fifty repeated letters."""
     segments, _info = _model(settings).transcribe(
-        audio, language=language, vad_filter=False, beam_size=5, word_timestamps=True
+        audio, language=language, vad_filter=False, beam_size=5, word_timestamps=True, temperature=0.0
     )
     return [s for s in segments if s.text and s.text.strip()]
 
@@ -369,11 +378,21 @@ def _place(window: list[tuple[float, float]], offsets: list[float], start: float
     return index, min(max(start + shift, low), high), min(max(end + shift, low), high)
 
 
+def _failed(segment) -> bool:
+    """A second-pass segment Whisper itself would have retried: it counts as no text."""
+    return (
+        getattr(segment, "compression_ratio", 1.0) > FAILED_COMPRESSION
+        or getattr(segment, "avg_logprob", 0.0) < FAILED_LOGPROB
+    )
+
+
 def _lines(window: list[tuple[float, float]], offsets: list[float], segments) -> list[list]:
     """Second-pass text per part as [part index, start, end, text, unsure], at most RETRY_LINE_S a line.
     Words are placed one by one, because one Whisper segment can run across two parts."""
     lines: list[list] = []
     for segment in segments:
+        if _failed(segment):
+            continue
         unsure = getattr(segment, "avg_logprob", 0.0) < UNSURE_LOGPROB
         words = [(w.start, w.end, w.word) for w in (getattr(segment, "words", None) or [])]
         for word_start, word_end, word in words or [(segment.start, segment.end, segment.text)]:
@@ -411,34 +430,51 @@ def _repeats(text: str, start: float, end: float, first) -> bool:
     return sum(run in known for run in runs) >= REPEAT_SHARE * len(runs)
 
 
-def _languages(settings: Settings, audio, window: list[tuple[float, float]], language: str | None):
-    """The parts of a window grouped by the language to transcribe them in: {spoken: {part: reported}},
-    reported being what Whisper heard there when it was sure. Whisper's guess for the whole packed window, or,
-    when that is the clip's own language (the one that left these parts out), its guess for each part:
-    six French sentences in 4 min of English, packed, sounded English; one by one, three sounded French."""
-    packed, _offsets = _pack(audio, window)
-    guesses = [_detect_language(settings, packed)] * len(window)
-    if language and guesses[0][0] == language and len(window) > 1:
-        guesses = [_detect_language(settings, _pack(audio, [part])[0]) for part in window]
-    groups: dict[str | None, dict[tuple[float, float], str | None]] = {}
-    for part, (heard, probability) in zip(window, guesses):
+def _languages(settings: Settings, audio, window: list[tuple[float, float]], language: str | None, deadline: float):
+    """The parts of a window grouped by the language to transcribe them in, {spoken: {part: reported}}
+    with reported being what Whisper heard when it was sure, and the parts whose language Whisper can't
+    tell (below RETRY_LANGUAGE_SURE). Each part is heard on its own, because a window packs parts from
+    all over the clip. Measured with the small model on self-made clips of English with French sentences:
+    packed, the eleven parts of an 8 min clip sounded French at 51 % although five sounded English on
+    their own, and the window came back as nonsense; the six parts of a 4 min clip sounded French at
+    35 %. One by one, French parts of over 2 s sounded French (53 to 82 %); shorter ones can sound
+    English and are then reported as missed (see _new_lines)."""
+    groups: dict[str, dict[tuple[float, float], str | None]] = {}
+    unsure: list[tuple[float, float]] = []
+    for part in window:
+        _in_time(deadline)
+        heard, probability = _detect_language(settings, _pack(audio, [part])[0])
         sure = probability >= RETRY_LANGUAGE_SURE
-        groups.setdefault(heard if sure or not language else language, {})[part] = heard if sure else None
-    return groups
+        if sure or not language:
+            groups.setdefault(heard, {})[part] = heard if sure else None
+        else:
+            unsure.append(part)
+    return groups, unsure
 
 
-def _new_lines(parts: list[tuple[float, float]], offsets: list[float], segments, first, loops: bool):
+def _new_lines(parts: list[tuple[float, float]], offsets: list[float], segments, first, own: bool):
     """Second-pass lines worth showing, and the parts that still have no text. A part whose line only
-    repeats the first pass is covered after all; one with only symbols ("♪") or, with `loops`, with a
-    line Whisper wrote in another part too (LOOP_WORDS) is not."""
-    lines = [line for line in _lines(parts, offsets, segments) if _WORD.search(line[3])]
+    repeats the first pass is covered after all; one with only symbols ("♪") is not. In the clip's own
+    language (`own`), which already left these parts out, neither is a line Whisper is unsure of nor one
+    it wrote in another part too (LOOP_WORDS): on self-made clips every such line was invented, French
+    heard as English."""
+    lines = [line for line in _lines(parts, offsets, segments) if _WORD.search(line[3]) and not (own and line[4])]
     repeated = [line for line in lines if _repeats(line[3], line[1], line[2], first)]
     fresh = [line for line in lines if not _repeats(line[3], line[1], line[2], first)]
     key = [" ".join(_WORD.findall(line[3].lower())) for line in fresh]
     count = Counter(key)
-    new = [line for line, k in zip(fresh, key) if not loops or count[k] < 2 or len(k.split()) < LOOP_WORDS]
+    new = [line for line, k in zip(fresh, key) if not own or count[k] < 2 or len(k.split()) < LOOP_WORDS]
     covered = {line[0] for line in repeated + new}
     return new, [part for index, part in enumerate(parts) if index not in covered]
+
+
+class _OutOfTime(Exception):
+    pass
+
+
+def _in_time(deadline: float) -> None:
+    if _clock() > deadline:
+        raise _OutOfTime
 
 
 def _second_pass(settings: Settings, audio, first, language: str | None, deadline: float):
@@ -459,20 +495,29 @@ def _second_pass(settings: Settings, audio, first, language: str | None, deadlin
     missed: list[Missed] = []
     for number, window in enumerate(windows):
         left = sum(len(w) for w in windows[number:])
-        if _clock() > deadline:
-            log(f"no time left for a second pass over {left} possibly missed parts")
-            unchecked += left
-            break
         try:
-            for spoken, reported in _languages(settings, audio, window, language).items():
+            _in_time(deadline)
+            groups, unsure = _languages(settings, audio, window, language, deadline)
+            if unsure:
+                log(f"{len(unsure)} missed parts in a language Whisper can't tell")
+            missed += [Missed(round(a, 2), round(b, 2)) for a, b in unsure]
+            left -= len(unsure)
+            for spoken, reported in groups.items():
+                _in_time(deadline)
                 parts = list(reported)
                 packed, offsets = _pack(audio, parts)
                 segments = _run_words(settings, packed, spoken)
-                new, empty = _new_lines(parts, offsets, segments, first, loops=spoken == language)
+                new, empty = _new_lines(parts, offsets, segments, first, own=spoken == language)
                 log(f"second pass over {len(parts)} missed parts in {spoken}: {len(new)} new lines")
                 extra += [Segment(round(a, 2), round(b, 2), text.strip(), unsure, spoken) for _i, a, b, text, unsure in new]
-                missed += [Missed(round(a, 2), round(b, 2), reported[(a, b)]) for a, b in empty]
+                # A part the clip's own language left out twice: what Whisper heard there means little.
+                heard = {part: None for part in parts} if spoken == language else reported
+                missed += [Missed(round(a, 2), round(b, 2), heard[(a, b)]) for a, b in empty]
                 left -= len(parts)
+        except _OutOfTime:
+            log(f"no time left for a second pass over {left} possibly missed parts")
+            unchecked += left
+            break
         except Exception as exc:
             log(f"second pass over missed speech stopped: {exc!r}")
             unchecked += left

@@ -61,7 +61,7 @@ def _missed_note(transcript: Transcript) -> str | None:
     if again:
         marks = ", ".join(f"({language}?)" for language in again)
         notes.append(
-            f"Note: lines marked {marks} were transcribed in a second pass and are approximate; "
+            f"Note: lines marked {marks} were transcribed in a second pass and are approximate and may be wrong; "
             "a dialect comes out as standard language."
         )
     if transcript.missed:
@@ -77,8 +77,10 @@ def _missed_note(transcript: Transcript) -> str | None:
             "noise. Say it is missing; don't guess it."
         )
     if transcript.unchecked:
+        places = "1 place" if transcript.unchecked == 1 else f"{transcript.unchecked} places"
+        verb = "was" if transcript.unchecked == 1 else "were"
         notes.append(
-            f"Note: {transcript.unchecked} places that may hold speech without text were not checked; "
+            f"Note: {places} that may hold speech without text {verb} not checked; "
             "the transcript may be incomplete there."
         )
     return " ".join(notes) or None
