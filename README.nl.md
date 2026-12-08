@@ -45,7 +45,7 @@ Als [uv](https://docs.astral.sh/uv/getting-started/installation/) op je computer
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (heeft ook uv nodig): download de [extensie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik erop ([details](#quick-start)).
+Claude Desktop (heeft ook uv nodig): download de [extensie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik erop ([details](#quick-start)). Niet op Windows op ARM of Intel-Macs: zie [welke computers werken](docs/clients.md#which-computers-work).
 
 ChatGPT-desktopapp (heeft ook uv nodig): voer dit commando uit, start de app opnieuw en voeg reel-lens toe met de plusknop onder Plugins → Personal:
 
@@ -81,7 +81,7 @@ Voor YouTube kun je ook [Deno](https://deno.com) installeren (Windows: `winget i
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop met de extensie** — Installeer eerst uv (zie hierboven). Claude Desktop gebruikt uv om reel-lens te starten. Download daarna [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik op het bestand of sleep het naar het venster van Claude Desktop. Je kunt ook Settings → Extensions → Advanced settings → Install Extension… kiezen. Claude Desktop toont reel-lens met het bijbehorende pictogram en vraagt toestemming voor de installatie. De instellingen uit [Configuratie](#configuration) verschijnen in een formulier. Kies de extensie of het configuratiebestand hieronder. Als je beide gebruikt, verschijnt elke tool twee keer.
+**Claude Desktop met de extensie** — Installeer eerst uv (zie hierboven). Claude Desktop gebruikt uv om reel-lens te starten. Download daarna [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik op het bestand of sleep het naar het venster van Claude Desktop. Je kunt ook Settings → Extensions → Advanced settings → Install Extension… kiezen. Claude Desktop toont reel-lens met het bijbehorende pictogram en vraagt toestemming voor de installatie. De instellingen uit [Configuratie](#configuration) verschijnen in een formulier. Kies de extensie of het configuratiebestand hieronder. Als je beide gebruikt, verschijnt elke tool twee keer. De extensie werkt niet op Windows op ARM of op Intel-Macs: ze installeert de nieuwste pakketten voor spraakherkenning, en daarvan bestaan geen builds voor deze computers (vastgesteld door de afhankelijkheden op te lossen, niet getest op zo'n computer). Gebruik daar het configuratiebestand, zoals beschreven in [welke computers werken](docs/clients.md#which-computers-work).
 
 **Claude Desktop met het configuratiebestand** — Voeg het volgende toe aan `claude_desktop_config.json` (Settings → Developer → Edit Config) en start Claude Desktop opnieuw.
 
@@ -200,7 +200,7 @@ Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in
 
 **Een site werkt plotseling niet meer.** Sites veranderen vaak en yt-dlp speelt daar snel op in. Gebruik je uvx, voer dan één keer `uvx --python=3.13 --refresh reel-lens-mcp` uit om de nieuwste versie op te halen.
 
-**De installatie stopt met `No solution found`.** uv heeft een te nieuwe Python gekozen (bijvoorbeeld 3.15) en onnxruntime, dat nodig is voor de transcripten, heeft daar nog geen pakketten voor. Start reel-lens met `uvx --python=3.13 reel-lens-mcp`, zoals in de commando's hierboven. Windows op ARM en Intel-Macs met macOS 12 of ouder hebben een andere Python nodig: zie de [installatiegids](docs/clients.md#before-you-start).
+**De installatie stopt met `No solution found`.** uv heeft een te nieuwe Python gekozen (bijvoorbeeld 3.15) en onnxruntime, dat nodig is voor de transcripten, heeft daar nog geen pakketten voor. Start reel-lens met `uvx --python=3.13 reel-lens-mcp`, zoals in de commando's hierboven. Windows op ARM en Intel-Macs met macOS 11 of 12 hebben een andere Python nodig: zie de [installatiegids](docs/clients.md#before-you-start).
 
 **yt-dlp meldt dat er geen JavaScript-runtime is (YouTube).** Installeer [Deno](https://deno.com) en start je MCP-client opnieuw zodat die `deno` kan vinden.
 

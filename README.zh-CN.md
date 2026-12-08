@@ -45,7 +45,7 @@ reel-lens 是一个本地 [MCP](https://modelcontextprotocol.io) 服务器，为
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。
+Claude Desktop（同样需要 uv）：下载[扩展](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)并双击安装（[详情](#快速开始)）。不支持 ARM 版 Windows 和 Intel Mac，见[哪些电脑可用](docs/clients.md#which-computers-work)。
 
 ChatGPT 桌面应用（同样需要 uv）：运行下面的命令，然后重启应用，在 Plugins → Personal 中用加号按钮添加 reel-lens：
 
@@ -79,7 +79,7 @@ YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.D
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。
+**Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。该扩展在 ARM 版 Windows 和 Intel Mac 上无法使用：它会安装最新的语音识别包，而这些包没有适用于这类电脑的构建版本（通过解析依赖得出，未在此类电脑上测试）。在这类电脑上请改用配置文件，见[哪些电脑可用](docs/clients.md#which-computers-work)。
 
 **Claude Desktop（配置文件）**：把下面的内容加入 `claude_desktop_config.json`（Settings → Developer → Edit Config），然后重启 Claude Desktop：
 
@@ -194,7 +194,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **某个网站突然不能用了** 网站经常变化，yt-dlp 会很快跟进。使用 uvx 时，运行一次 `uvx --python=3.13 --refresh reel-lens-mcp` 即可获取最新版本。
 
-**安装因 `No solution found` 而中止** uv 选了一个太新的 Python（例如 3.15），而生成文字稿所需的 onnxruntime 还没有适用于它的安装包。请像上面的命令一样，用 `uvx --python=3.13 reel-lens-mcp` 启动 reel-lens。ARM 版 Windows 以及 macOS 12 或更早版本的 Intel Mac 需要另一个 Python 版本，见[配置指南](docs/clients.md#before-you-start)。
+**安装因 `No solution found` 而中止** uv 选了一个太新的 Python（例如 3.15），而生成文字稿所需的 onnxruntime 还没有适用于它的安装包。请像上面的命令一样，用 `uvx --python=3.13 reel-lens-mcp` 启动 reel-lens。ARM 版 Windows 以及 macOS 11 或 12 的 Intel Mac 需要另一个 Python 版本，见[配置指南](docs/clients.md#before-you-start)。
 
 **yt-dlp 提示缺少 JavaScript 运行时（YouTube）** 安装 [Deno](https://deno.com)，然后重启你的 MCP 客户端，让它能找到 `deno`。
 
