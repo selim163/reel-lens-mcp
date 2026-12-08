@@ -496,8 +496,15 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
 def _plain_name(name) -> bool:
     """A file name that stays in the model folder. "vocabulary.*" also matches "vocabulary./../../x" or
     "vocabulary.json\\..\\..\\x", and Windows resolves ".." in a path before it opens the file (":" would
-    name an alternate data stream there). A missing name (None) is no name."""
-    return isinstance(name, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", name)) and name.strip(".") != ""
+    name an alternate data stream there). A missing name (None) is no name, and neither is one over 128
+    characters: past the file system's limit (255 bytes on most) the OS error names the whole path, and a
+    server can put HF_TOKEN into a listed name."""
+    return (
+        isinstance(name, str)
+        and len(name) <= 128
+        and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", name))
+        and name.strip(".") != ""
+    )
 
 
 class _Stalled(Exception):

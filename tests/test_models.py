@@ -952,3 +952,71 @@ def test_ratelimit_with_a_huge_remaining_count_gives_a_wait_or_none():
     """int() refuses more than 4,300 digits in r= too, not only in t=."""
     assert models.server_wait(headers(RateLimit='"api";r=' + "0" * 5000 + ";t=5")) == 6
     assert models.server_wait(headers(RateLimit='"api";r=' + "9" * 5000 + ";t=5")) is None
+
+
+# From the security review, round 3 (M3): an echoed token in an overlong listed file name.
+def _list_extra(hub, monkeypatch, name):
+    listing = hub.listing
+    extra = {"rfilename": name, "size": 3}
+    monkeypatch.setattr(hub, "listing", lambda: {**listing(), "siblings": listing()["siblings"] + [extra]})
+
+
+def test_hf_token_echoed_in_an_overlong_listed_file_name_stays_out_of_the_error(hub, tmp_path, monkeypatch, capfd):
+    """A file name longer than the file system allows made Path.is_file() raise a plain OSError, which
+    carries the full path, token included; server.py puts str(exc) into the tool result
+    ("Transcript: failed ([Errno 36] File name too long: '.../vocabulary.<token>xxx')")."""
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    _list_extra(hub, monkeypatch, f"vocabulary.{TOKEN}" + "x" * 300)
+    try:
+        models.ensure_model(REPO, tmp_path, FAST)
+    except Exception as exc:  # what server.py turns into the tool result: f"failed ({exc})"
+        assert TOKEN not in str(exc), type(exc).__name__
+    assert TOKEN not in capfd.readouterr().err
+
+
+# From the test review, round 3 (H7, H8).
+@pytest.mark.parametrize(("value", "hidden"), [("Zq8Xw3Pk", True), ("Zq8Xw3P", False)])
+def test_hf_token_of_8_characters_is_hidden_and_7_is_not(hub, tmp_path, monkeypatch, capfd, value, hidden):
+    """The limit in _hide_token is the documented one: 8 characters and more count as a token,
+    under 8 as a placeholder (P2 mutant N02: `> 8` let an 8-character value through)."""
+    monkeypatch.setenv("HF_TOKEN", value)
+    hub.answers["config.json"] = (418, {}, f"Echo Bearer {value}")
+    with pytest.raises(models.ModelDownloadError) as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    err = capfd.readouterr().err
+    for text in (str(caught.value), err):
+        assert ("Echo Bearer <HF_TOKEN>" in text) is hidden
+        assert (f"Echo Bearer {value}" in text) is not hidden
+
+
+@pytest.mark.parametrize("revision", [None, 1234, SHA + "/../../x", SHA + "\n"])
+def test_listed_revision_must_be_exactly_a_commit_id(hub, tmp_path, monkeypatch, revision):
+    """A missing or non-text revision gives the same clear message, and a commit id with more after it
+    is no commit id (it goes into every file URL and the marker)."""
+    listing = hub.listing
+
+    def changed():
+        data = listing()
+        if revision is None:
+            data.pop("sha")
+        else:
+            data["sha"] = revision
+        return data
+
+    monkeypatch.setattr(hub, "listing", changed)
+    with pytest.raises(models.ModelDownloadError, match="no valid revision"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert not (models.model_dir(tmp_path, REPO) / models.MARKER).exists()
+    assert [p for p, _ in hub.requests] == [f"/api/models/{REPO}/revision/main?blobs=true"]
+
+
+@pytest.mark.parametrize(("length", "fetched"), [(128, True), (129, False)])
+def test_listed_file_names_stop_at_128_characters(hub, tmp_path, monkeypatch, length, fetched):
+    """The limit that keeps a listed name below the file system's (see the M3 test above) is 128
+    characters: a name that long is still fetched, one character more is left out."""
+    name = "vocabulary." + "x" * (length - len("vocabulary."))
+    monkeypatch.setitem(FILES, name, b"abc")
+    _list_extra(hub, monkeypatch, name)
+    target = models.ensure_model(REPO, tmp_path, FAST)
+    assert (target / name).is_file() is fetched
+    assert any(name in path for path, _ in hub.requests) is fetched
