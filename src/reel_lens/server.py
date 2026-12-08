@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
 
@@ -17,7 +18,7 @@ from .config import Settings
 from .download import DownloadError, VideoMeta, cleanup_videos, download
 from .frames import Crop, auto_frame_count, extract_frames, pick_scenes, probe, sample_times
 from .log import log
-from .report import moments, render, timestamp
+from .report import NO_DECODED_FRAMES, moments, render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".3gp"}
@@ -105,7 +106,7 @@ def _read_error(exc: Exception) -> ToolError:
     )
 
 
-MIN_CROP = 0.05
+MIN_CROP = Decimal("0.05")
 CROP_HINT = (
     "crop must be [left, top, right, bottom] as fractions from 0 to 1, "
     "e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter"
@@ -121,7 +122,11 @@ def _crop(crop: list[float] | None) -> Crop | None:
     left, top, right, bottom = (float(v) for v in crop)
     if not all(0.0 <= v <= 1.0 for v in (left, top, right, bottom)):
         raise ToolError(f"{CROP_HINT}; every value must be between 0 and 1")
-    if right - left < MIN_CROP or bottom - top < MIN_CROP:
+    # Compare the decimal coordinates the caller supplied. In binary, 0.35 - 0.30
+    # falls just below 0.05. A blanket tolerance would also admit undersized crops.
+    width = Decimal(str(right)) - Decimal(str(left))
+    height = Decimal(str(bottom)) - Decimal(str(top))
+    if width < MIN_CROP or height < MIN_CROP:
         raise ToolError(
             f"{CROP_HINT}; right must be at least {MIN_CROP} more than left, and bottom {MIN_CROP} more than top"
         )
@@ -176,7 +181,12 @@ def _analyse(
             transcript = transcribe(media_path, settings, language)
         except Exception as exc:
             log(f"transcription failed: {exc!r}")
-            note = f"failed ({exc}). Frames and caption are still below."
+            note = f"failed ({exc})."
+            if still_frames:
+                note += " Frames and caption are still below."
+
+    if info.has_video and not still_frames and meta is None and not (transcript and transcript.segments):
+        raise ToolError(NO_DECODED_FRAMES)
 
     text = render(
         source=source,
@@ -327,11 +337,12 @@ def frames_at(path: str, seconds: list[float], crop: list[float] | None = None) 
         found = extract_frames(media_path, wanted, settings.frame_max_side, area)
     except (av.FFmpegError, OSError, ValueError) as exc:
         raise _read_error(exc) from exc
+    if not found:
+        raise ToolError(NO_DECODED_FRAMES)
     header = f"{len(found)} frames from {media_path} (duration {timestamp(info.duration)})"
     if area:
         header += ", cropped to [left, top, right, bottom] = [" + ", ".join(f"{v:g}" for v in area) + "]"
-    if found:
-        header += "\n" + FRAME_NOTICE
+    header += "\n" + FRAME_NOTICE
     content: list[str | Image] = [header]
     for frame in found:
         content.append(f"Frame at {timestamp(frame.seconds)} ({frame.seconds:.2f} s)")
