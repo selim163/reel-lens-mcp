@@ -28,6 +28,32 @@ def test_tools_are_registered():
     assert names == {"watch_video", "watch_file", "frames_at"}
 
 
+def test_tool_texts_keep_what_they_promise():
+    """Short tool texts must still say what comes back and how to treat private data."""
+    tools = {tool.name: " ".join(tool.description.split()) for tool in anyio.run(srv.server.list_tools)}
+    for name in ("watch_video", "watch_file"):
+        for promise in ("timestamped transcript", "still frames", "frames:", "language:", "transcribe:", "scenes:"):
+            assert promise in tools[name], (name, promise)
+    assert "caption" in tools["watch_video"] and "yt-dlp supports" in tools["watch_video"]
+    for promise in ("seconds:", "At most 24", "crop:", "full detail", "Local file"):
+        assert promise in tools["frames_at"], promise
+    for rule in ("yt-dlp supports", "frames_at with crop", "word for word", "[redacted]", "bug_report prompt"):
+        assert rule in srv.server.instructions, rule
+
+
+def test_tool_listing_stays_small():
+    """Instructions and tool list are sent in every chat, so every character costs every user tokens.
+
+    Measured 4,020 characters on 2026-12-08 (4,464 before the texts were shortened). Raise the limit
+    only for a new parameter or a rule the model needs, not for wording.
+    """
+    import json
+
+    tools = anyio.run(srv.server.list_tools)
+    listing = json.dumps([tool.model_dump(by_alias=True, mode="json", exclude_none=True) for tool in tools])
+    assert len(srv.server.instructions) + len(listing) <= 4100
+
+
 def test_watch_file_without_transcript(clip, cache_env):
     result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False, "scenes": False})
     assert not result.is_error
