@@ -183,7 +183,7 @@ Fixed since (merged 2026-12-07, not yet released):
 ### 2026-12-05, README first impression
 
 - The top of every README now leads with what people get, in this order: banner, language bar, title naming Claude and other AI assistants, a two-line slogan, the place for the demo GIF, the example dialogue, "What you can do with it" (build what a video shows, screen recording to bug report, the useful part of a reel), "Install in one command" (`claude mcp add`, the Claude Desktop extension, both needing uv, and a link to `docs/clients.md`) and "Works with" (the former "Supported sites" plus the AI apps: tested in Claude Code and Claude Desktop, about 20 more set up from vendor docs only). The rest of the README is unchanged.
-- All 19 translations got the same sections, written by Claude; native-speaker review is still outstanding. Newer translations link `#quick-start` through an `<a name="quick-start"></a>` alias, older ones through their own heading. Arabic and Urdu paragraphs that start with Latin text got a leading U+200F.
+- All 19 translations got the same sections; native-speaker review is still outstanding. Newer translations link `#quick-start` through an `<a name="quick-start"></a>` alias, older ones through their own heading. Arabic and Urdu paragraphs that start with Latin text got a leading U+200F.
 
 ### 2026-12-07, pull requests #27 to #39
 
