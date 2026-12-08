@@ -1,3 +1,4 @@
+import contextlib
 import functools
 import hashlib
 import http.server
@@ -9,9 +10,12 @@ import sys
 import tempfile
 import threading
 import time
+import warnings
 from pathlib import Path
 
 import pytest
+from hypothesis import example, given, strategies as st
+from hypothesis import settings as hypothesis_settings
 
 from reel_lens import download as dl
 from reel_lens.config import Settings
@@ -374,8 +378,7 @@ def test_missing_cookie_file_is_refused_and_not_created(tmp_path, monkeypatch):
     with pytest.raises(dl.DownloadError) as err:
         dl.download("https://www.example.com/v/1", Settings(cache_dir=tmp_path / "cache", cookies_file=missing))
     message = str(err.value)
-    assert str(missing) in message
-    assert "REEL_LENS_COOKIES_FILE" in message
+    assert message.startswith(f"The cookies file {missing} (REEL_LENS_COOKIES_FILE) does not exist.")
     assert not missing.exists()
 
 
@@ -538,6 +541,8 @@ def _pretend(monkeypatch, **fields):
         ({"live_status": "is_live", "is_live": True, "duration": 30}, "live stream"),
         ({"live_status": "is_upcoming", "duration": None}, "has not started"),
         ({"live_status": "post_live", "duration": None}, "still processing"),
+        ({"live_status": "not_live", "is_live": True, "duration": 30}, "live stream"),
+        ({"live_status": "was_live", "is_live": True, "duration": 30}, "live stream"),
     ],
 )
 def test_live_states_are_refused_before_downloading(local_site, tmp_path, monkeypatch, fields, words):
@@ -572,7 +577,11 @@ def test_finished_recordings_of_streams_still_download(local_site, tmp_path, mon
         "/home/me/clip.mp4",
         "~/clip.mp4",
         "./clip.mp4",
+        "../clip.mp4",
         "file:///home/me/clip.mp4",
+        "FILE:///home/me/clip.mp4",
+        r'"C:\Users\me\Videos\clip.mp4"',
+        r"Videos\clip.mp4",
     ],
 )
 def test_local_path_points_to_watch_file(path):
@@ -584,7 +593,10 @@ def test_local_path_points_to_watch_file(path):
     assert path not in message
 
 
-@pytest.mark.parametrize("link", ["www.example.com/reel/abc/", "example.com/v/123", "example.com:8080/v?x=1"])
+@pytest.mark.parametrize(
+    "link",
+    ["www.example.com/reel/abc/", "example.com/v/123", "example.com:8080/v?x=1", "example.com?v=1", "localhost:8080/v"],
+)
 def test_link_without_scheme_asks_for_https(link):
     with pytest.raises(dl.DownloadError) as err:
         dl.validate_url(link)
@@ -592,6 +604,15 @@ def test_link_without_scheme_asks_for_https(link):
     assert "add https:// in front" in message
     assert "watch_file" in message
     assert link not in message
+
+
+def test_other_inputs_get_the_fitting_hint():
+    relative = str(pytest.raises(dl.DownloadError, dl.validate_url, "videos/clip.mp4").value)
+    assert "watch_file" in relative
+    assert "add https://" not in relative
+    other_scheme = str(pytest.raises(dl.DownloadError, dl.validate_url, "ftp://example.com/clip.mp4").value)
+    assert "watch_file" not in other_scheme
+    assert "add https://" not in other_scheme
 
 
 @pytest.mark.parametrize(
@@ -614,3 +635,105 @@ def test_ffmpeg_hint_matches_the_bundled_ffmpeg():
     assert "reinstall reel-lens" in hint
     assert "imageio-ffmpeg" in hint
     assert "brew install ffmpeg" in hint
+
+
+# --- cookies.txt lines yt-dlp would quote in its warnings and errors ---
+
+FILE_SECRET = "made-up-file-secret"
+
+
+@pytest.mark.parametrize(
+    "bad_line",
+    [
+        f"127.0.0.1 FALSE / FALSE 4102444800 spaced {FILE_SECRET}\n",  # spaces instead of tabs
+        f".wrong-flag.example\tFALSE\t/\tFALSE\t4102444800\tdot\t{FILE_SECRET}\n",  # dot without TRUE
+        f"wrong-flag.example\tTRUE\t/\tFALSE\t4102444800\tdot\t{FILE_SECRET}\n",  # TRUE without dot
+        f"127.0.0.1\tFALSE\t/\tFALSE\tnever\texpiry\t{FILE_SECRET}\n",  # expiry not a number
+        f"  $dollar\t{FILE_SECRET}\n",  # indented: no comment for yt-dlp
+        f"#HttpOnly_#HttpOnly_.a.example\tFALSE\t/\tFALSE\t0\tn\t{FILE_SECRET}\n",
+    ],
+)
+def test_bad_cookie_lines_are_skipped_by_number_never_by_content(cookie_site, tmp_path, capfd, bad_line):
+    """Regression: yt-dlp printed a malformed line, cookie value included, to stderr (kept in the MCP
+    host's log files), and http.cookiejar put it into the error for the model."""
+    site, seen = cookie_site
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_bytes((COOKIE_FILE + bad_line).encode())
+
+    meta = dl.download(f"{site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
+
+    assert meta.path.is_file()
+    assert any("fromfile=file-value" in header for header in seen), "the good line must still be used"
+    output = capfd.readouterr()
+    assert FILE_SECRET not in output.out + output.err
+    assert "cookies file: skipped line 3, not in cookies.txt format" in output.err
+
+
+@pytest.mark.parametrize(
+    "content, kind",
+    [
+        (f'[{{"domain": ".a.example", "name": "n", "value": "{FILE_SECRET}"}}]', "a JSON file"),
+        (f"127.0.0.1\tFALSE\t/\tFALSE\t0\tn\t{FILE_SECRET}\n", "not in Netscape cookies.txt format"),
+        ("", "not in Netscape cookies.txt format"),
+    ],
+)
+def test_cookie_file_without_header_is_refused_without_its_content(tmp_path, monkeypatch, capfd, content, kind):
+    """Regression: the model got "<_io.StringIO object at 0x…> does not look like a Netscape format
+    cookies file" and the advice to set the cookie setting that was already set."""
+    _no_fetch(monkeypatch)
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_bytes(content.encode())
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download("https://www.example.com/v/1", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
+    message = str(err.value)
+    assert message.startswith(f"The cookies file {cookies} (REEL_LENS_COOKIES_FILE) is {kind}: its first line")
+    output = capfd.readouterr()
+    assert FILE_SECRET not in message + output.out + output.err
+
+
+def test_cookie_file_with_byte_order_mark_still_works(cookie_site, tmp_path):
+    site, seen = cookie_site
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_bytes(("\ufeff" + COOKIE_FILE).encode())
+    dl.download(f"{site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
+    assert any("fromfile=file-value" in header for header in seen)
+
+
+COOKIE_TEXT_PARTS = st.sampled_from(
+    ["\n", "\t", " ", "#", "$", ".", "#HttpOnly_", "TRUE", "FALSE", "a.example", ".a.example", "/", "0", "1.5", "x", "["]
+)
+
+
+@hypothesis_settings(max_examples=400, deadline=None)
+@given(st.lists(COOKIE_TEXT_PARTS, max_size=40).map("".join))
+@example("a.example\tTRUE\t/\tFALSE\t0\tn\tv\n.a.example\tFALSE\t/\tFALSE\t0\tn\tv\n")
+@example("a.example\tFALSE\t/\tFALSE\tx\tn\tv\nx y\n  $x\n")
+@example("#HttpOnly_#HttpOnly_.a.example\tFALSE\t/\tFALSE\t0\tn\tv\n#HttpOnly_.a.example\tTRUE\t/\tFALSE\t1.5\tn\tv")
+def test_every_kept_cookie_line_loads_without_a_word(body):
+    """Whatever cookie_line_ok keeps, yt-dlp and http.cookiejar load without printing or raising."""
+    from yt_dlp.cookies import YoutubeDLCookieJar
+
+    usable, _ = dl.usable_cookie_lines("# Netscape HTTP Cookie File\n" + body)
+    printed = io.StringIO()
+    with contextlib.redirect_stderr(printed), warnings.catch_warnings():
+        warnings.simplefilter("error")
+        YoutubeDLCookieJar(io.StringIO(usable)).load()
+    assert printed.getvalue() == ""
+
+
+def test_login_hint_knows_cookies_are_already_set(local_site, tmp_path, monkeypatch):
+    """Regression: with cookies set, a login wall still advised to set the cookie settings."""
+    import yt_dlp
+
+    def login_wall(self, url, download=True, **kwargs):
+        raise yt_dlp.utils.DownloadError("ERROR: [Generic] reel: This video requires login")
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", login_wall)
+    cookies = tmp_path / "cookies.txt"
+    _write_cookie_file(cookies)
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path / "cache", cookies_file=cookies))
+    assert "already sends cookies" in str(err.value)
+    assert "set REEL_LENS_COOKIES_FROM_BROWSER" not in str(err.value)
+    plain = dl.explain_download_error("ERROR: This video requires login")
+    assert "set REEL_LENS_COOKIES_FROM_BROWSER" in plain
