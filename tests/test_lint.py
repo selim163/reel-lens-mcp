@@ -38,16 +38,19 @@ def test_personal_claude_code_settings_stay_out_of_the_sdist():
     file along until it was listed there; the shared .claude/settings.json must still ship."""
     from fnmatch import fnmatch
 
-    lines = [line.strip() for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()]
+    # Only trailing blanks are dropped: git and hatchling read leading ones as part of the pattern.
+    lines = [line.rstrip() for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()]
     patterns = [line for line in lines if line and not line.startswith("#")]
     assert ".claude/settings.local.json" in patterns
     for pattern in patterns:
         if pattern.startswith("!"):
             # A negation would put the personal file back into the sdist.
-            assert not fnmatch(".claude/settings.local.json", pattern[1:].strip("/")), pattern
+            negated = pattern[1:].strip("/")
+            assert not any(fnmatch(p, negated) for p in (".claude/settings.local.json", "/.claude/settings.local.json")), pattern
             assert "settings.local" not in pattern, pattern
             continue
-        # fnmatch's * also crosses "/", so this errs on the side of flagging a pattern.
+        # fnmatch's * also crosses "/", so this errs on the side of flagging a pattern; the paths
+        # with a leading "/" let "**/" match at the top as in gitignore. Escapes are not modelled.
         bare = pattern.strip("/")
         for path in (".claude", ".claude/settings.json", "settings.json"):
-            assert not fnmatch(path, bare), f"{pattern} drops the shared .claude/settings.json"
+            assert not (fnmatch(path, bare) or fnmatch("/" + path, bare)), f"{pattern} drops the shared .claude/settings.json"
