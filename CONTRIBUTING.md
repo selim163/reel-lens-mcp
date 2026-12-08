@@ -2,7 +2,7 @@
 
 Thanks for helping! Bug reports, fixes for sites that broke, test results from your computer, speed-ups and new ideas are all welcome. You can contribute on your own or together with an AI assistant; both are fine, and this guide covers both.
 
-Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). It also says how to report a problem privately.
+Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). It also says how to report a violation privately.
 
 ## Choose how you want to help
 
