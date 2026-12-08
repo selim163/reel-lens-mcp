@@ -9,6 +9,7 @@ import re
 import tempfile
 import threading
 import time
+import zlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -43,7 +44,8 @@ SEGMENT_SLACK_S = 0.3
 # without and with word times: 4 min 45.3/48.9 s and 46.3/42.2 s, 10 min 118.3 s and 114.9 s (no
 # difference beyond noise; the whole check cost 3.5 % at 4 min in the review), 20 min 198 s and 218 s
 # (+10 %). Longer audio is not checked. On 4 cores the first pass of a 9:50 min clip already took
-# 100.6 s, past RETRY_DEADLINE_S, so there only the number of unchecked places is reported.
+# 100.6 s, past RETRY_DEADLINE_S, so there only the number of unchecked places is reported; self-made
+# 5, 7 and 8 min clips took about 80 s, so depending on the video time can run out from about 5 min.
 CHECK_MAX_S = 600.0
 # Word alignment can stretch a word over speech Whisper left out ("bought" over 3.8 s of French in a
 # self-made clip). Spoken words were at most 1.18 s long in self-made English and German speech
@@ -83,7 +85,10 @@ LOOP_WORDS = 3
 # in the clip's own language, which invented text over French speech in self-made clips.
 RETRY_LANGUAGE_SURE = 0.5
 # Whisper's own signs of a failed decode, faster-whisper's defaults for retrying at a higher temperature:
-# text that repeats itself (compression ratio above 2.4) or a very low average log probability.
+# text that repeats itself (compression ratio above 2.4) or a very low average log probability. The
+# ratio is taken per line, not over the whole decode as Whisper does: parts of one language sit side by
+# side there, and a clip that says the same sentence in several places gave a decode of seven correct
+# French lines a ratio of 2.45 (independent review). One looped line had 6.4, single sentences 0.7 to 0.9.
 FAILED_COMPRESSION = 2.4
 FAILED_LOGPROB = -1.0
 _models: dict[tuple[str, str, str], object] = {}
@@ -322,7 +327,7 @@ def _detect_language(settings: Settings, audio) -> tuple[str, float]:
 
 def _run_words(settings: Settings, audio, language: str | None):
     """Second pass: the audio holds only speech, so no VAD; word times map the text back to its part.
-    One decode, no retries at higher temperatures (see _failed): with them a 26 s window took 50 to 58 s
+    One decode, no retries at higher temperatures (see FAILED_COMPRESSION): with them a 26 s window took 50 to 58 s
     on 4 CPU cores and still came back as one word with fifty repeated letters."""
     segments, _info = _model(settings).transcribe(
         audio, language=language, vad_filter=False, beam_size=5, word_timestamps=True, temperature=0.0
@@ -379,11 +384,14 @@ def _place(window: list[tuple[float, float]], offsets: list[float], start: float
 
 
 def _failed(segment) -> bool:
-    """A second-pass segment Whisper itself would have retried: it counts as no text."""
-    return (
-        getattr(segment, "compression_ratio", 1.0) > FAILED_COMPRESSION
-        or getattr(segment, "avg_logprob", 0.0) < FAILED_LOGPROB
-    )
+    """A second-pass segment Whisper itself would have retried for its log probability: no text."""
+    return getattr(segment, "avg_logprob", 0.0) < FAILED_LOGPROB
+
+
+def _repetitive(text: str) -> bool:
+    """A line that repeats itself like a looped decode ("Amécaléééé…"), by Whisper's compression ratio."""
+    data = text.encode("utf-8")
+    return len(data) / len(zlib.compress(data)) > FAILED_COMPRESSION
 
 
 def _lines(window: list[tuple[float, float]], offsets: list[float], segments) -> list[list]:
@@ -458,7 +466,11 @@ def _new_lines(parts: list[tuple[float, float]], offsets: list[float], segments,
     language (`own`), which already left these parts out, neither is a line Whisper is unsure of nor one
     it wrote in another part too (LOOP_WORDS): on self-made clips every such line was invented, French
     heard as English."""
-    lines = [line for line in _lines(parts, offsets, segments) if _WORD.search(line[3]) and not (own and line[4])]
+    lines = [
+        line
+        for line in _lines(parts, offsets, segments)
+        if _WORD.search(line[3]) and not _repetitive(line[3]) and not (own and line[4])
+    ]
     repeated = [line for line in lines if _repeats(line[3], line[1], line[2], first)]
     fresh = [line for line in lines if not _repeats(line[3], line[1], line[2], first)]
     key = [" ".join(_WORD.findall(line[3].lower())) for line in fresh]

@@ -346,18 +346,35 @@ def test_in_the_clip_language_an_unsure_line_is_no_text(tmp_path, media, monkeyp
 
 def test_text_whisper_would_have_retried_is_no_text(tmp_path, media, monkeypatch):
     """Review of #63, round 2: with Whisper's retries at higher temperatures one window took 58 s and
-    came back as one word of fifty repeated letters. The second pass decodes once, and text that repeats
-    itself or that Whisper is very unsure of counts as no text."""
+    came back as one word of fifty repeated letters. The second pass decodes once, and a line that
+    repeats itself or a segment Whisper is very unsure of counts as no text."""
 
     def second(audio):
-        looped = segment(*words(0.2, "Amécaléééééééééééééééééééééééééééééééééééé"))
-        looped.compression_ratio = 21.3
-        return [looped, segment(*words(5.0, "Hallo", "zusammen"), logprob=-1.2), segment(*words(9.6, "Tschüss"))]
+        return [segment(*words(0.2, "Amécal" + "é" * 60)), segment(*words(5.0, "Hallo", "zusammen"), logprob=-1.2),
+                segment(*words(9.6, "Tschüss"))]
 
     Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, second=second)
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
     assert [s.text for s in result.segments if s.language] == ["Tschüss"]
     assert result.missed == [tr.Missed(4.2, 8.5, "de"), tr.Missed(14.0, 18.1, "de")]
+
+
+def test_the_same_sentence_in_several_parts_is_not_a_looped_decode(tmp_path, media, monkeypatch):
+    """Review of #63, round 3: Whisper's compression ratio covers the whole decode, where parts of one
+    language sit side by side; a clip that said the same French sentences in several places lost seven
+    correct lines to it (2.45). Each line is judged on its own."""
+    sentence = ("Le", "temps", "est", "doux", "aujourd'hui.")
+
+    def second(audio):
+        decoded = [segment(*words(0.2, *sentence)), segment(*words(5.0, *sentence)), segment(*words(9.6, *sentence))]
+        for item in decoded:
+            item.compression_ratio = 2.45
+        return decoded
+
+    Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("fr", 0.8), second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert [s.text for s in result.segments if s.language] == ["Le temps est doux aujourd'hui."] * 3
+    assert result.missed == []
 
 
 def test_the_second_pass_decodes_once(tmp_path, monkeypatch):

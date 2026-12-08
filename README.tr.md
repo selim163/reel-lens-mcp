@@ -208,7 +208,7 @@ Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarın
 
 **Konuşma dökümü anlamsız.** Konuşma olmadan yalnızca müzik çaldığında Whisper bazen sözcükler uydurur. reel-lens bu satırları `(unsure)` ile işaretler ve Claude'dan kareleri ve gönderi açıklamasını esas almasını ister.
 
-**Konuşmanın bir kısmı eksik.** Whisper her videoda tek bir dil duyar ve ikinci bir dili ya da bir lehçeyi atlayabilir. reel-lens metni olmayan konuşmayı bulur, orada duyduğu dilde yeniden yazıya döker ve bu satırları örneğin `(de?)` ile işaretler: bunlar yaklaşıktır, yanlış da olabilir ve bir lehçe standart dil olarak çıkar. Hâlâ metni olmayan konuşma belirtilir; böylece Claude tahmin etmek yerine eksik olduğunu söyler. 10 dakikadan uzun videolar kontrol edilmez, çünkü CPU'da yalnızca yazıya dökme bile yaklaşık 2 dakika sürer. 4 çekirdekli bir CPU'da kontrolün süresi yaklaşık 8 dakikadan itibaren yetmez; rapor o zaman kaç yerin kontrol edilmediğini söyler.
+**Konuşmanın bir kısmı eksik.** Whisper her videoda tek bir dil duyar ve ikinci bir dili ya da bir lehçeyi atlayabilir. reel-lens metni olmayan konuşmayı bulur, orada duyduğu dilde yeniden yazıya döker ve bu satırları örneğin `(de?)` ile işaretler: bunlar yaklaşıktır, yanlış da olabilir ve bir lehçe standart dil olarak çıkar. Hâlâ metni olmayan konuşma belirtilir; böylece Claude tahmin etmek yerine eksik olduğunu söyler. 10 dakikadan uzun videolar kontrol edilmez, çünkü CPU'da yalnızca yazıya dökme bile yaklaşık 2 dakika sürer. 4 çekirdekli bir CPU'da videoya bağlı olarak kontrolün süresi yaklaşık 5 dakikadan itibaren yetmeyebilir; rapor o zaman kaç yerin kontrol edilmediğini söyler.
 
 ## Nasıl çalışır?
 
