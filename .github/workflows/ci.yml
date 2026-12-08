@@ -11,13 +11,24 @@ permissions:
 
 jobs:
   test:
+    # Every operating system and Python users have, with the newest dependency versions, as `uvx`
+    # and the Claude Desktop extension install them (scripts/ci_install.py; tests/test_ci.py keeps
+    # all this in place). main requires the four Linux and Windows jobs with 3.11 and 3.13, so their
+    # names must stay "test (<os>, <python>)": no further matrix keys.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
-        python: ["3.11", "3.13"]
+        os: [ubuntu-24.04, windows-latest, macos-26, macos-15-intel]
+        python: ["3.11", "3.13", "3.14"]
+        exclude:
+          # onnxruntime has no Intel Mac wheels for Python 3.14 (scripts/check_python_support.py)
+          - os: macos-15-intel
+            python: "3.14"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,7 +36,44 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install -e ".[dev]"
+      - run: python -m pip install uv==0.13.13
+      - name: Set the time zone
+        # Python 3.11 runs in UTC like the runners, the others in Berlin time like the maintainer's
+        # PC: a bug in reading Retry-After dates (#27) showed only outside UTC.
+        run: python scripts/ci_timezone.py "$ZONE"
+        env:
+          ZONE: ${{ matrix.python == '3.11' && 'UTC' || 'Europe/Berlin' }}
+      - name: Install reel-lens and the dev tools (newest versions, no source builds)
+        # Intel Macs build cryptography, which has had no Intel Mac wheels since 49.0.0, as users'
+        # Macs do; any other source build fails the job.
+        run: python scripts/ci_install.py ${MAY_BUILD:+--may-build "$MAY_BUILD"}
+        env:
+          MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
+      - name: Tests with branch coverage
+        run: python -m coverage run -m pytest -q
+      - name: Coverage (fails below fail_under in pyproject.toml)
+        run: python -m coverage report
+
+  lowest:
+    # The oldest version of every dependency that pyproject.toml allows (`--resolution
+    # lowest-direct`, see the dependency floors in CLAUDE.md), so a floor that is too low fails
+    # here and not on a computer that already has an older package. Python 3.11, because numpy
+    # 1.24.0 and Pillow 10.0.0 have no wheels for newer ones.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_install.py --lowest
       - run: python -m pytest -q
 
   whisper:
@@ -44,11 +92,21 @@ jobs:
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends espeak-ng
           espeak-ng --version
-      - run: python -m pip install -e ".[dev]"
-      - name: Real transcription (downloads the tiny Whisper model)
+      - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_install.py
+      - name: Keep the Whisper model between runs
+        # Hugging Face rate-limits the runners' shared addresses, so the model comes from Hugging
+        # Face only when the cache is empty, and again whenever the download code (models.py)
+        # changes. No restore-keys: an older model would hide a broken download.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/reel-lens-test-cache/models
+          key: whisper-tiny-${{ hashFiles('src/reel_lens/models.py') }}
+      - name: Real transcription (the tiny Whisper model)
         run: python -m pytest -q -m integration -rs
         env:
           REEL_LENS_INTEGRATION: "1"
+          REEL_LENS_TEST_CACHE: ${{ runner.temp }}/reel-lens-test-cache
 
   package:
     # Builds what goes to PyPI exactly as the release does, so a broken package shows up in the
@@ -92,11 +150,14 @@ jobs:
     # (pinned to the commit of @anthropic-ai/mcpb v2.1.2), packed by scripts/build_mcpb.py, then
     # unpacked into a folder with spaces and umlauts and started the way Claude Desktop does,
     # with this commit's wheel. The release workflow attaches the "mcpb" artifact to the release.
+    # On macOS it starts like a Mac app from the Dock (check_mcpb.py --like-macos-app). Not on
+    # Intel Macs: uv resolves the extension for every platform at once and picks onnxruntime
+    # 1.32.0, which has no Intel Mac wheels, so it can't start there (the READMEs say so).
     needs: package
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest]
+        os: [ubuntu-24.04, windows-latest, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -121,13 +182,22 @@ jobs:
         run: check-jsonschema --schemafile "$MCPB_SCHEMA" extension/manifest.json
       - name: Pack the extension
         run: python scripts/build_mcpb.py build/reel-lens.mcpb
+      - name: Put uv where `brew install uv` would
+        # The README's command for macOS. A Mac app doesn't see the runner's PATH.
+        if: runner.os == 'macOS'
+        run: ln -sf "$(command -v uv)" /opt/homebrew/bin/uv
       - name: Check the archive and start it like Claude Desktop
-        run: python scripts/check_mcpb.py build/reel-lens.mcpb --wheel dist/*.whl ${TAG:+--tag "$TAG"}
+        run: >-
+          python scripts/check_mcpb.py build/reel-lens.mcpb --wheel dist/*.whl
+          ${TAG:+--tag "$TAG"} ${LIKE_APP:+--like-macos-app}
         env:
           # As on a computer without Python: uv may only use Pythons it downloads itself, into an
           # empty folder, so the runner's Python can't hide a Python version without wheels.
           UV_PYTHON_PREFERENCE: only-managed
           UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+          # Nothing from source: the runners have compilers that most users lack.
+          UV_NO_BUILD: "1"
+          LIKE_APP: ${{ runner.os == 'macOS' && '1' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Linux'
         with:

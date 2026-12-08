@@ -298,6 +298,12 @@ def test_nightly_is_the_newest_upload_not_the_highest_number():
     assert install.newest_release(data) == "2026.12.7.232651.dev0"
 
 
+def test_nightly_check_compares_versions_like_pip():
+    assert install.same_version("2026.12.06", "2026.12.6")
+    assert install.same_version("2026.12.07.232651dev", "2026.12.7.232651.dev0")
+    assert not install.same_version("2026.12.6", "2026.12.7.232651.dev0")
+
+
 def test_main_dependencies_are_reported():
     assert {"reel-lens-mcp", "yt-dlp", "yt-dlp-ejs", "av", "mcp", "faster-whisper", "ctranslate2", "onnxruntime"} <= set(
         install.REPORTED
@@ -336,7 +342,7 @@ def test_time_zone_check_reads_the_offset_a_new_python_sees():
     timezone.check("UTC", 0)
     timezone.check("Europe/Berlin", 3600)
     timezone.check("Europe/Berlin", 7200)
-    with pytest.raises(SystemExit, match="still UTC"):
+    with pytest.raises(SystemExit, match="still sees UTC"):
         timezone.check("Europe/Berlin", 0)
     with pytest.raises(SystemExit, match="not UTC"):
         timezone.check("UTC", 3600)
