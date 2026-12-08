@@ -208,6 +208,8 @@ Accedi al sito da Firefox e imposta `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Su
 
 **La trascrizione non ha senso.** Quando c'è solo musica senza parlato, a volte Whisper inventa parole. reel-lens contrassegna queste righe con `(unsure)` e chiede a Claude di basarsi sui fotogrammi e sulla descrizione del post.
 
+**Manca una parte del parlato.** Whisper sente una sola lingua per video e può tralasciare una seconda lingua o un dialetto. reel-lens trova il parlato senza testo, lo trascrive di nuovo nella lingua che sente in quel punto e segna quelle righe, per esempio con `(de?)`: sono approssimative e possono essere sbagliate, e un dialetto esce come lingua standard. Il parlato che resta senza testo viene indicato, così Claude dice che manca invece di tirare a indovinare. I video più lunghi di 10 minuti non vengono controllati, perché su una CPU la sola trascrizione richiede già circa 2 minuti. Su una CPU a 4 core il controllo può restare senza tempo già da circa 5 minuti, a seconda del video; il resoconto dice allora quanti punti non sono stati controllati.
+
 ## Come funziona
 
 ```text
