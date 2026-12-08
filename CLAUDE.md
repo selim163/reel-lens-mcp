@@ -378,6 +378,12 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 2 (head 9f442a3, only `tests/test_packaging.py` changed since round 1): PASS. The test now fails on any negation in the top-level `.gitignore`. With the same 41 variants it agrees with the sdist 37 times, is stricter 4 times (as in round 1) and never passes while the sdist holds cache files; `!constants/` now fails it, and `uv build --sdist` packs 0 cache files on the branch, 22 without the line and 19 with `!constants/`. Seven more variants agree too: a `!` after leading spaces or a tab and an escaped `\!` are no negation for hatchling and pass, a negation with trailing spaces or in a file with CRLF line endings fails. 965 passed, 4 skipped; passes without network; CI green on Linux, Windows and `whisper`. The note on where the checkout lives stays open as a change of its own.
 - Not tested: Windows and macOS outside CI, Python versions other than 3.13 locally, hatchling versions other than 1.33.0.
 
+### 2026-12-08, pull request template without the AI section
+
+- `.github/pull_request_template.md` no longer has the "AI assistance" section (whether an AI assistant helped and which one, and that the contributor read the whole diff and ran the tests), as the maintainer asked. `CONTRIBUTING.md` ("Your responsibility" and "Pull requests") and the definition of done in `AGENTS.md` no longer ask contributors to say whether an AI assistant helped; reading the whole diff and running the tests stay in `CONTRIBUTING.md`. No test referred to the section. `CHANGELOG.md` has a line under Documentation.
+- Tested on Linux with Python 3.13: 965 passed, 4 skipped (with #74 and #77 merged in).
+- The `CHANGELOG.md` line carries the pull request number, #75.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
