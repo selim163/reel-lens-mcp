@@ -12,7 +12,9 @@ two steps, and neither touches what a running server uses:
    work does it store the new lock as .update/next.lock, atomically. The real uv.lock and the
    environment stay as they are, so a check that is killed or loses the network changes nothing.
    Without --refresh-package, uv would read yt-dlp-ejs from its index cache (up to 10 minutes old)
-   and miss the solver version a brand-new yt-dlp needs.
+   and miss the solver version a brand-new yt-dlp needs. A file the new lock brings must have been
+   on the index for MIN_AGE_S (its upload time, as uv records it); until then the check waits.
+   The check ends with the server that started it (its stdin is a pipe from that server).
 2. take, in the launcher before the server imports anything an update can change: when a next.lock
    is waiting and no other instance of the extension is running, swap it in atomically and run
    `uv sync --locked --offline`, which installs from the cache in a fraction of a second. If that
@@ -47,6 +49,7 @@ import sys
 import threading
 import time
 import tomllib
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .locks import LockTimeout, _try_lock, _unlock, file_lock
@@ -63,18 +66,32 @@ CHECK_POLL_S = 15 * 60  # how often a running server looks whether a check is du
 LOCK_TIMEOUT_S = 300  # `uv lock` in the copy
 DOWNLOAD_TIMEOUT_S = 600  # `uv sync` in the copy (downloads the new wheels)
 TAKE_TIMEOUT_S = 60  # `uv sync --offline` at start; it installs from the cache
-START_WAIT_S = 150  # wait for another start that is taking an update (two syncs at most)
+# A second start waits longer than a first one can hold the start lock: four syncs (finish or undo
+# a swap an earlier start left halfway, then the swap and its undo), each up to TAKE_TIMEOUT_S.
+START_WAIT_S = 4 * TAKE_TIMEOUT_S + 60
+# An update takes only files that have been on the index for a day. A compromised release is
+# usually found and removed within hours (PyPI's incident report on LiteLLM and Telnyx: 3 h 42 min
+# of exposure), and nobody looks at an update before it runs. yt-dlp's stable releases came 12
+# days apart (median, 2026), so a day rarely delays one.
+MIN_AGE_S = 24 * 3600
 LOG_LIMIT_BYTES = 256_000  # update.log starts afresh when it is bigger
+LEFTOVER_AGE_S = 600  # .update/.*.tmp older than this was left by a killed write
 CLOCK_SLACK_S = 60
+WATCH_FLAG = "--until-stdin-closes"
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 # Variables that would make uv ignore the flags given here or work on the wrong environment.
 UV_OVERRIDES = ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC")
-URL_USERINFO = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/\s]*@")
+URL = re.compile(r"\b([A-Za-z][A-Za-z0-9+.-]*)://(\S+)")
+URL_END = ")]}>'\"`.,;:!?"
 
 # Files of this process in .update/instances/, kept open and locked until the process ends.
 _registered: dict[str, int] = {}
+# uv processes of this check, so that the check can end them when its server ends.
+_children: set[subprocess.Popen] = set()
+_children_lock = threading.Lock()
+_stopping = False
 
 
 def _uv() -> str | None:
@@ -86,8 +103,17 @@ def _uv() -> str | None:
 
 
 def _mask(text: str) -> str:
-    """Hide user and password in URLs: uv's messages can name an index URL that carries them."""
-    return URL_USERINFO.sub(r"\1***@", text)
+    """Shorten every URL to scheme and host. uv's messages name the index URL, and an index can
+    carry a token as user or password, in the path (Cloudsmith: dl.cloudsmith.io/<token>/...) or
+    in the query; the log is meant for bug reports."""
+
+    def short(match: re.Match) -> str:
+        rest = match.group(2)
+        url = rest.rstrip(URL_END)
+        host = re.split(r"[/?#\\]", url.rpartition("@")[2], maxsplit=1)[0]  # the last @: a password may hold a /
+        return f"{match.group(1)}://{host}{rest[len(url):]}"
+
+    return URL.sub(short, text)
 
 
 def _tail(text: str, lines: int = 3, width: int = 300) -> str:
@@ -103,25 +129,36 @@ def _child_options(detach: bool = False) -> dict:
 
 def _run(uv: str, args: list[str], env: dict[str, str], timeout_s: float) -> tuple[int | None, str]:
     """Run uv without stdin and stdout; returns its exit code (None if it never finished) and the
-    end of its stderr, with URL credentials masked."""
+    end of its stderr, with URLs cut to scheme and host."""
+    with _children_lock:
+        if _stopping:
+            return None, "stopped"
+        try:
+            proc = subprocess.Popen(
+                [uv, *args],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                env=env,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                **_child_options(),
+            )
+        except OSError as exc:
+            return None, _mask(str(exc))[:300]
+        _children.add(proc)
     try:
-        done = subprocess.run(
-            [uv, *args],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            env=env,
-            timeout=timeout_s,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            **_child_options(),
-        )
-    except subprocess.TimeoutExpired:
-        return None, f"no answer within {timeout_s:g} s"
-    except OSError as exc:
-        return None, _mask(str(exc))[:300]
-    return done.returncode, _tail(done.stderr or "")
+        try:
+            _, err = proc.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            return None, f"no answer within {timeout_s:g} s"
+    finally:
+        with _children_lock:
+            _children.discard(proc)
+    return proc.returncode, _tail(err or "")
 
 
 def _env(project_environment: Path | None = None) -> dict[str, str]:
@@ -150,6 +187,55 @@ def _describe(old: dict[str, str], new: dict[str, str]) -> str:
     if others:
         parts.append(f"{others} other package{'s' if others > 1 else ''}")
     return ", ".join(parts) or "lock file only"
+
+
+def _files(lock: bytes) -> dict[str, tuple[str, str | None]]:
+    """Hash -> ("name version", upload time or None) for every file a uv.lock names."""
+    try:
+        packages = tomllib.loads(lock.decode("utf-8")).get("package", [])
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return {}
+    files = {}
+    for package in packages if isinstance(packages, list) else []:
+        if not isinstance(package, dict):
+            continue
+        name = f"{package.get('name')} {package.get('version', '')}".strip()
+        wheels = package.get("wheels")
+        for dist in [package.get("sdist"), *(wheels if isinstance(wheels, list) else [])]:
+            if isinstance(dist, dict) and isinstance(dist.get("hash"), str):
+                uploaded = dist.get("upload-time")
+                files[dist["hash"]] = (name, uploaded if isinstance(uploaded, str) else None)
+    return files
+
+
+def _young_files(current: bytes, new: bytes, now: float) -> tuple[dict[str, float], set[str]]:
+    """The packages whose files the new lock adds: those younger than MIN_AGE_S (with the age of
+    their youngest file, in seconds; an upload time in the future counts as young) and those with
+    a file that has no readable upload time (an index without PEP 700, as some mirrors are)."""
+    known = _files(current)
+    young: dict[str, float] = {}
+    unknown: set[str] = set()
+    for digest, (name, uploaded) in _files(new).items():
+        if digest in known:
+            continue
+        try:
+            when = datetime.fromisoformat(uploaded.replace("Z", "+00:00")) if uploaded else None
+        except ValueError:
+            when = None
+        if when is None:
+            unknown.add(name)
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        age = now - when.timestamp()
+        if age < MIN_AGE_S:
+            young[name] = min(age, young.get(name, age))
+    return young, unknown
+
+
+def _wait_note(young: dict[str, float]) -> str:
+    ages = ", ".join(f"{name} ({max(age, 0) / 3600:.0f} h old)" for name, age in sorted(young.items()))
+    return f"{ages}; an update takes only files at least {MIN_AGE_S // 3600} h old"
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -191,7 +277,7 @@ def check_due(state: Path, now: float) -> bool:
 
 
 def check(folder: Path) -> str:
-    """One background check; returns busy, not due, up to date, ready or failed."""
+    """One background check; returns busy, not due, up to date, waiting, ready or failed."""
     state = folder / STATE
     state.mkdir(exist_ok=True)
     try:
@@ -220,6 +306,12 @@ def _check(folder: Path, state: Path) -> tuple[str, str]:
     old = _versions(current)
     for stale in state.glob("work-*"):  # left by a check that was killed
         shutil.rmtree(stale, ignore_errors=True)
+    for part in state.glob(".*.tmp"):  # left by a write that was killed; a fresh one may be in use
+        try:
+            if time.time() - part.stat().st_mtime > LEFTOVER_AGE_S:
+                part.unlink()
+        except OSError:
+            pass
     work = state / f"work-{secrets.token_hex(3)}"
     work.mkdir()
     try:
@@ -239,6 +331,9 @@ def _check(folder: Path, state: Path) -> tuple[str, str]:
             (state / "next.lock").unlink(missing_ok=True)  # an older one would only go back
             return "up to date", f"{PACKAGE} {old.get(PACKAGE, 'none')}"
         versions = _versions(new)
+        young, unknown = _young_files(current, new, time.time())
+        if young:  # a next.lock an earlier check prepared stays
+            return "waiting", _wait_note(young)
         keep = [name for name, version in versions.items() if old.get(name) == version]
         args = ["sync", "--locked", "--directory", str(work)]
         for name in keep:
@@ -247,13 +342,16 @@ def _check(folder: Path, state: Path) -> tuple[str, str]:
         if code != 0:
             return "failed", f"uv sync: {message}"
         _write_atomic(state / "next.lock", new)
-        return "ready", _describe(old, versions)
+        note = f"; no upload time for {', '.join(sorted(unknown))}" if unknown else ""
+        return "ready", _describe(old, versions) + note
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
 def _spawn_check(folder: Path) -> subprocess.Popen:
-    """Start check() in its own process, its messages going to .update/update.log."""
+    """Start check() in its own process, its messages going to .update/update.log. Its stdin is a
+    pipe from this process that nothing writes to: the OS closes it when this process ends,
+    however it ends, and the check then stops (see _stop_with_server)."""
     state = folder / STATE
     logfile = state / "update.log"
     try:
@@ -262,8 +360,8 @@ def _spawn_check(folder: Path) -> subprocess.Popen:
         mode = "a"
     with open(logfile, mode, encoding="utf-8") as err:
         return subprocess.Popen(
-            [sys.executable, "-I", "-m", "reel_lens.updater", "check", str(folder)],
-            stdin=subprocess.DEVNULL,
+            [sys.executable, "-I", "-m", "reel_lens.updater", "check", str(folder), WATCH_FLAG],
+            stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=err,
             close_fds=True,
@@ -278,7 +376,8 @@ def _keep_checking(folder: Path) -> None:
     while True:
         try:
             if check_due(folder / STATE, time.time()):
-                _spawn_check(folder).wait()
+                with _spawn_check(folder) as proc:  # closes the pipe when the check is done
+                    proc.wait()
         except Exception as exc:  # never take the server down
             log(f"update check could not start: {_mask(str(exc))[:300]}")
         time.sleep(CHECK_POLL_S)
@@ -397,11 +496,34 @@ def _undo(uv: str, sync: list[str], env: dict[str, str], previous: Path, lock: P
     log(f"kept the installed yt-dlp: the prepared update did not install ({why}){note}")
 
 
+def _stop_with_server() -> None:
+    """Thread in a check process that a server started: when the server ends, its end of the stdin
+    pipe closes, and this ends uv and the check at once, so no process of the extension outlives
+    the server. The copy it leaves is cleared by the next check."""
+    global _stopping
+    try:
+        while sys.stdin.buffer.read(4096):
+            pass
+    except (OSError, ValueError, AttributeError):
+        pass
+    with _children_lock:
+        _stopping = True
+        for child in _children:
+            try:
+                child.kill()
+            except OSError:
+                pass
+        log(f"{time.strftime('%Y-%m-%d %H:%M:%S')} update check stopped: the server ended", "reel-lens update")
+        os._exit(0)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 2 or args[0] != "check":
-        log("usage: python -m reel_lens.updater check <extension folder>")
+    if len(args) not in (2, 3) or args[0] != "check" or args[2:] not in ([], [WATCH_FLAG]):
+        log(f"usage: python -m reel_lens.updater check <extension folder> [{WATCH_FLAG}]")
         return 2
+    if args[2:]:
+        threading.Thread(target=_stop_with_server, name="reel-lens-update-watch", daemon=True).start()
     check(Path(args[1]))
     return 0
 

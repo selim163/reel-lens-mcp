@@ -72,7 +72,7 @@ def main():
 '''
 
 
-def wheel(folder: Path, name: str, version: str, requires=(), extras=(), files: dict[str, str] | None = None) -> None:
+def wheel(folder: Path, name: str, version: str, requires=(), extras=(), files: dict[str, str] | None = None) -> str:
     dist = name.replace("-", "_")
     info = f"{dist}-{version}.dist-info"
     lines = ["Metadata-Version: 2.1", f"Name: {name}", f"Version: {version}"]
@@ -91,15 +91,19 @@ def wheel(folder: Path, name: str, version: str, requires=(), extras=(), files: 
         for path, data in content.items():
             zf.writestr(path, data)
     (folder / f"{filename}.metadata").write_bytes(metadata)  # PEP 658: uv resolves without the wheel
+    return filename
 
 
 class FakeIndex:
     """A PEP 503 index on 127.0.0.1. hold(text) stops each request whose path contains text until
-    release(); drop=True then closes the connection without an answer, as a lost network would."""
+    release(); drop=True then closes the connection without an answer, as a lost network would.
+    Once a file has an upload time (publish with age_s), the pages are PEP 691 JSON with PEP 700
+    upload times, as PyPI serves them; before that, HTML without upload times, as some mirrors do."""
 
     def __init__(self, root: Path):
         self.files = root
-        self.files.mkdir(parents=True)
+        self.files.mkdir(parents=True, exist_ok=True)
+        self.uploaded: dict[str, float] = {}  # file name -> upload time
         self.requests: list[str] = []
         self.holds: dict[str, threading.Event] = {}
         self.drop = False
@@ -129,7 +133,7 @@ class FakeIndex:
                             self.close_connection = True
                             return
                 if match := re.fullmatch(r"/simple/([^/]+)/?", path):
-                    links = []
+                    links, entries = [], []
                     for file in sorted(index.files.glob("*.whl")):
                         if re.sub(r"[-_.]+", "-", file.name.split("-")[0]).lower() == match.group(1):
                             sha = hashlib.sha256(file.read_bytes()).hexdigest()
@@ -138,6 +142,15 @@ class FakeIndex:
                                 f'<a href="/files/{file.name}#sha256={sha}" data-core-metadata="sha256={meta}" '
                                 f'data-dist-info-metadata="sha256={meta}">{file.name}</a>'
                             )
+                            entry = {"filename": file.name, "url": f"/files/{file.name}", "hashes": {"sha256": sha}}
+                            entry["core-metadata"] = {"sha256": meta}
+                            if file.name in index.uploaded:
+                                when = time.gmtime(index.uploaded[file.name])
+                                entry["upload-time"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", when)
+                            entries.append(entry)
+                    if links and index.uploaded:
+                        page = {"meta": {"api-version": "1.1"}, "name": match.group(1), "files": entries}
+                        return self.send(200, json.dumps(page).encode(), "application/vnd.pypi.simple.v1+json", True)
                     if links:
                         return self.send(200, ("<html><body>" + "\n".join(links) + "</body></html>").encode(), cache=True)
                 elif (match := re.fullmatch(r"/files/(.+)", path)) and (index.files / match.group(1)).is_file():
@@ -150,9 +163,17 @@ class FakeIndex:
         self.running = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def publish(self, version: str) -> None:
-        wheel(self.files, "yt-dlp-ejs", version)
-        wheel(self.files, "yt-dlp", version, [f'yt-dlp-ejs=={version}; extra == "default"'], ["default"])
+    def publish(self, version: str, age_s: float | None = None, requires=()) -> None:
+        names = [
+            wheel(self.files, "yt-dlp-ejs", version),
+            wheel(self.files, "yt-dlp", version, [f'yt-dlp-ejs=={version}; extra == "default"', *requires], ["default"]),
+        ]
+        if age_s is not None:
+            self.age(names, age_s)
+
+    def age(self, names: list[str], age_s: float) -> None:
+        """Give these files an upload time age_s seconds ago."""
+        self.uploaded.update(dict.fromkeys(names, time.time() - age_s))
 
     def hold(self, text: str) -> None:
         self.holds[text] = threading.Event()
@@ -216,10 +237,10 @@ class World:
             monkeypatch.setenv(name, value)
         monkeypatch.setattr(updater, "_registered", {})
 
-    def publish_reel(self, version: str, package: Path | None = None) -> None:
+    def publish_reel(self, version: str, package: Path | None = None, requires=()) -> None:
         package = package or self.package
         wheel(
-            self.index.files, "reel-lens-mcp", version, ["yt-dlp[default]>=2026.1.1"],
+            self.index.files, "reel-lens-mcp", version, ["yt-dlp[default]>=2026.1.1", *requires],
             files={"fake_reel_server.py": FAKE_SERVER, "reel_lens_under_test.pth": f"{package}\n"},
         )
 
@@ -238,8 +259,10 @@ class World:
     def reopen_index(self) -> None:
         """A new index with the same files (the old one was stopped)."""
         folder = self.tmp / f"index-{len(list(self.tmp.glob('index*')))}"
+        uploaded = self.index.uploaded
         self.index = FakeIndex(folder)
         shutil.copytree(self.tmp / "index", folder, dirs_exist_ok=True)
+        self.index.uploaded.update(uploaded)
         self.monkeypatch.setenv("UV_DEFAULT_INDEX", self.index.url)
 
     def launch(self, hold: Path | None = None) -> subprocess.Popen:
@@ -628,21 +651,19 @@ def test_a_sync_that_hangs_is_stopped_and_undone(world, monkeypatch, capsys):
     world.index.publish(NEW)
     assert updater.check(world.ext) == "ready"
     monkeypatch.setattr(updater, "TAKE_TIMEOUT_S", 0.5)
-    real = subprocess.run
-    seen = []
+    real = subprocess.Popen
+    started = []
 
-    def hang_once(args, **kwargs):
-        seen.append(kwargs["timeout"])
-        if len(seen) == 1:
-            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
-        return real(args, **{**kwargs, "timeout": WAIT_S})
+    def hang_once(args, **kwargs):  # the first uv call is a process that never answers
+        started.append(real([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs) if not started else real(args, **kwargs))
+        return started[-1]
 
-    monkeypatch.setattr(updater.subprocess, "run", hang_once)
+    monkeypatch.setattr(updater.subprocess, "Popen", hang_once)
     updater.start(world.ext, background=False)
-    monkeypatch.setattr(updater.subprocess, "run", real)
+    monkeypatch.setattr(updater.subprocess, "Popen", real)
     err = capsys.readouterr().err
     assert "kept the installed yt-dlp: the prepared update did not install (no answer within 0.5 s)" in err
-    assert seen == [0.5, 0.5]
+    assert len(started) == 2 and started[0].returncode is not None  # the hung one was ended
     assert world.locked()["yt-dlp"] == OLD and not (world.state / "previous.lock").exists()
     assert world.in_sync().returncode == 0 and world.installed() == OLD
 
@@ -690,6 +711,298 @@ def test_no_index_password_reaches_the_log(world):
         if path.is_file():
             assert secret not in path.read_text(encoding="utf-8", errors="replace"), path.name
     assert "update check: failed" in (world.state / "update.log").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("status", [401, 500])
+@pytest.mark.parametrize("where", ["path", "query"])
+def test_no_index_token_reaches_the_log(world, capsys, where, status):
+    """Some indexes take a token in the path (Cloudsmith: dl.cloudsmith.io/<token>/...) or in the
+    query. uv names the index URL when the index refuses or fails; only scheme and host are logged."""
+    world.install()
+    secret = "GEHEIM-7f1d"
+
+    class Refuse(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Refuse)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    host = f"http://127.0.0.1:{server.server_address[1]}"
+    url = f"{host}/{secret}/simple" if where == "path" else f"{host}/simple?token={secret}"
+    world.monkeypatch.setenv("UV_DEFAULT_INDEX", url)
+    try:
+        capsys.readouterr()
+        assert updater.check(world.ext) == "failed"
+        err = capsys.readouterr().err
+        (world.state / "check.json").unlink()
+        with updater._spawn_check(world.ext) as proc:
+            proc.wait(timeout=WAIT_S)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert secret not in err and host in err, err  # the message still says which index failed
+    for path in world.state.iterdir():
+        if path.is_file():
+            assert secret not in path.read_text(encoding="utf-8", errors="replace"), path.name
+
+
+def test_a_check_moves_only_yt_dlp_and_what_it_needs(world):
+    """The vote was for yt-dlp and yt-dlp-ejs; other packages stay as installed, even when newer
+    ones exist (they change with a new release of the extension)."""
+    wheel(world.index.files, "helperlib", "1.0")
+    world.publish_reel("0.5.0", requires=["helperlib>=1.0"])
+    world.install()
+    wheel(world.index.files, "helperlib", "1.1")
+    world.index.publish(NEW)
+    assert updater.check(world.ext) == "ready"
+    waiting = world.locked(world.state / "next.lock")
+    assert (waiting["yt-dlp"], waiting["yt-dlp-ejs"], waiting["helperlib"]) == (NEW, NEW, "1.0")
+
+
+def test_the_swap_at_start_never_uses_the_network(world):
+    """The swap installs from uv's cache only; when the prepared files are gone from it, the start
+    keeps the installed yt-dlp at once instead of downloading while Claude Desktop waits."""
+    world.install()
+    world.index.publish(NEW)
+    assert updater.check(world.ext) == "ready"
+    shutil.rmtree(world.tmp / "uv-cache")
+    asked = len(world.index.requests)
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and f"SERVER yt-dlp {OLD}" in err, err
+    assert "kept the installed yt-dlp: the prepared update did not install" in err
+    assert world.index.requests[asked:] == []
+    assert world.locked()["yt-dlp"] == OLD and world.in_sync().returncode == 0
+
+
+def test_a_check_installs_only_the_changed_packages_in_its_copy(world, monkeypatch):
+    world.install()
+    world.index.publish(NEW)
+    real, calls = updater._run, []
+    monkeypatch.setattr(updater, "_run", lambda uv, args, env, timeout_s: calls.append(args) or real(uv, args, env, timeout_s))
+    assert updater.check(world.ext) == "ready"
+    (sync,) = [args for args in calls if args[0] == "sync"]
+    skipped = {sync[i + 1] for i, arg in enumerate(sync) if arg == "--no-install-package"}
+    assert skipped == {"reel-lens-mcp", "reel-lens-extension"} and "--locked" in sync  # the project itself too
+
+
+def test_leftovers_of_a_killed_write_are_cleared(world):
+    """A kill between writing a temporary file and moving it into place leaves .update/.*.tmp; the
+    next check removes those that are older than a few minutes (a fresh one may be in use)."""
+    world.install()
+    old, fresh = world.state / ".next.lock.0123abcd.tmp", world.state / ".previous.lock.4567cdef.tmp"
+    for path in (old, fresh):
+        path.write_bytes(b"part of a lock")
+    hour_ago = time.time() - 3600
+    os.utime(old, (hour_ago, hour_ago))
+    world.index.publish(NEW)
+    assert updater.check(world.ext) == "ready"
+    assert not old.exists() and fresh.exists()
+
+
+def test_settings_that_would_redirect_uv_are_not_passed_on(monkeypatch):
+    for name in ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC"):
+        monkeypatch.setenv(name, "1")
+    monkeypatch.setenv("UV_CACHE_DIR", "kept")
+    env = updater._env()
+    assert not {"VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC"} & {name.upper() for name in env}
+    assert env["UV_CACHE_DIR"] == "kept" and "UV_PROJECT_ENVIRONMENT" not in env
+    assert updater._env(Path("copy"))["UV_PROJECT_ENVIRONMENT"] == "copy"
+
+
+def test_an_instance_file_that_cannot_be_opened_counts_as_running(tmp_path, monkeypatch):
+    (tmp_path / "instances").mkdir()
+    (tmp_path / "instances" / "99-ab.lock").write_bytes(b"")
+    real_open = os.open
+
+    def refuse(path, *args, **kwargs):
+        if Path(path).name == "99-ab.lock":
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(updater.os, "open", refuse)
+    assert updater._alone(tmp_path) is False
+    assert (tmp_path / "instances" / "99-ab.lock").exists()
+
+
+# Minimum age ----------------------------------------------------------------------------------
+
+
+def test_an_update_waits_until_its_files_are_a_day_old(world):
+    """A compromised release is usually found and removed within hours; the unattended update takes
+    only files that have been on the index for a day, and keeps what an earlier check prepared."""
+    world.install()
+    world.index.publish(NEW, age_s=2 * 3600)
+    assert updater.check(world.ext) == "waiting"
+    status = json.loads((world.state / "check.json").read_text(encoding="utf-8"))
+    assert status["detail"] == (
+        f"yt-dlp {NEW} (2 h old), yt-dlp-ejs {NEW} (2 h old); an update takes only files at least 24 h old"
+    )
+    assert not (world.state / "next.lock").exists() and world.locked()["yt-dlp"] == OLD
+    assert not updater.check_due(world.state, time.time() + updater.CHECK_EVERY_S - 60)  # the usual 6 hours
+
+    world.index.age([f"yt_dlp-{NEW}-py3-none-any.whl", f"yt_dlp_ejs-{NEW}-py3-none-any.whl"], 24 * 3600 + 60)
+    (world.state / "check.json").unlink()
+    assert updater.check(world.ext) == "ready"
+    detail = json.loads((world.state / "check.json").read_text(encoding="utf-8"))["detail"]
+    assert detail == f"yt-dlp {OLD} -> {NEW}, yt-dlp-ejs {OLD} -> {NEW}"  # upload times known: no note
+
+    world.index.publish(NEWER, age_s=3600)  # a newer release that is too young keeps the prepared one
+    (world.state / "check.json").unlink()
+    assert updater.check(world.ext) == "waiting"
+    assert world.locked(world.state / "next.lock")["yt-dlp"] == NEW
+    world.index.stop()
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and f"SERVER yt-dlp {NEW}" in err, err
+
+
+def test_a_new_dependency_of_an_update_must_be_a_day_old_too(world):
+    world.install()
+    young = wheel(world.index.files, "yt-dlp-helper", "1.0")
+    world.index.age([young], 2 * 3600)
+    world.index.publish(NEW, age_s=3 * 86400, requires=["yt-dlp-helper==1.0"])
+    assert updater.check(world.ext) == "waiting"
+    status = json.loads((world.state / "check.json").read_text(encoding="utf-8"))
+    assert status["detail"].startswith("yt-dlp-helper 1.0 (2 h old);"), status
+    world.index.age([young], 2 * 86400)
+    (world.state / "check.json").unlink()
+    for pages in (world.tmp / "uv-cache").glob("simple-v*"):  # 6 hours on, uv's 10-minute page cache is stale
+        shutil.rmtree(pages)
+    assert updater.check(world.ext) == "ready"
+    assert world.locked(world.state / "next.lock")["yt-dlp-helper"] == "1.0"
+
+
+def test_files_without_an_upload_time_are_taken_with_a_note(world):
+    """An index without PEP 700 upload times (some company mirrors) still gets updates."""
+    world.install()
+    world.index.publish(NEW)
+    assert updater.check(world.ext) == "ready"
+    status = json.loads((world.state / "check.json").read_text(encoding="utf-8"))
+    assert status["detail"] == (
+        f"yt-dlp {OLD} -> {NEW}, yt-dlp-ejs {OLD} -> {NEW}; no upload time for yt-dlp {NEW}, yt-dlp-ejs {NEW}"
+    )
+
+
+def lock_with_files(*files: tuple[str, str, str, str | None]) -> bytes:
+    """A uv.lock with one package per (name, version, hash, upload time) and that file as its wheel."""
+    lines = []
+    for name, version, digest, uploaded in files:
+        extra = f', upload-time = "{uploaded}"' if uploaded else ""
+        lines += [
+            "[[package]]", f'name = "{name}"', f'version = "{version}"',
+            f'sdist = {{ url = "https://x/{name}.tar.gz", hash = "sha256:s{digest}", size = 1{extra} }}',
+            f'wheels = [{{ url = "https://x/{name}.whl", hash = "sha256:{digest}", size = 1{extra} }}]', "",
+        ]
+    return "\n".join(lines).encode()
+
+
+def test_the_age_rule():
+    now = 2_000_000_000.0
+    day = updater.MIN_AGE_S
+
+    def stamp(ago: float) -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now - ago)) + ".000Z"
+
+    old = lock_with_files(("yt-dlp", "1", "a", stamp(30 * day)))
+    assert updater._young_files(old, old, now) == ({}, set())  # nothing new
+    new = lock_with_files(("yt-dlp", "2", "b", stamp(day)))
+    assert updater._young_files(old, new, now) == ({}, set())  # exactly a day: old enough
+    new = lock_with_files(("yt-dlp", "2", "b", stamp(day - 1)))
+    assert updater._young_files(old, new, now) == ({"yt-dlp 2": day - 1}, set())
+    new = lock_with_files(("yt-dlp", "2", "b", stamp(day - 1).removesuffix(".000Z")))  # no zone: UTC, not local time
+    assert updater._young_files(old, new, now) == ({"yt-dlp 2": day - 1}, set())
+    new = lock_with_files(("yt-dlp", "2", "b", stamp(-3600)))  # in the future: too young
+    assert updater._young_files(old, new, now) == ({"yt-dlp 2": -3600}, set())
+    new = lock_with_files(("yt-dlp", "1", "a", stamp(30 * day)), ("helper", "1", "c", None))
+    assert updater._young_files(old, new, now) == ({}, {"helper 1"})
+    new = lock_with_files(("helper", "1", "c", "yesterday"))  # unreadable: as if there were none
+    assert updater._young_files(old, new, now) == ({}, {"helper 1"})
+    young, unknown = updater._young_files(b"", lock_with_files(("a", "1", "d", stamp(10)), ("b", "1", "e", stamp(20))), now)
+    assert young == {"a 1": 10, "b 1": 20} and unknown == set()
+    assert updater._wait_note({"a 1": 7199, "b 1": -5}) == "a 1 (2 h old), b 1 (0 h old); an update takes only files at least 24 h old"
+
+
+# Lifetime -------------------------------------------------------------------------------------
+
+
+def processes_with(marker: str) -> list[str]:
+    """Command lines of running processes that contain marker (zombies left out)."""
+    if os.name == "nt":
+        script = "Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }"
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True, errors="replace").stdout
+        return [line for line in out.splitlines() if marker in line]
+    out = subprocess.run(["ps", "-axww", "-o", "stat=,command="], capture_output=True, text=True, errors="replace").stdout  # ww: no width cut
+    return [line for line in out.splitlines() if marker in line and not line.lstrip().startswith("Z")]
+
+
+def test_a_check_ends_with_the_server_that_started_it(world):
+    """However the server ends (Claude Desktop quit, a crash, a kill), no process of the extension
+    stays behind: the check notices its stdin pipe close and stops uv too."""
+    world.install()
+    world.index.publish(NEW)
+    world.index.hold("/simple/yt-dlp/")
+    server = subprocess.Popen(
+        [
+            sys.executable, "-I", "-c",
+            "import sys, threading, time; from pathlib import Path; from reel_lens import updater; "
+            "updater.FIRST_CHECK_DELAY_S = 0; "
+            "threading.Thread(target=updater._keep_checking, args=(Path(sys.argv[1]),), daemon=True).start(); "
+            "time.sleep(600)",
+            str(world.ext),
+        ],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    try:
+        until(lambda: world.index.held("/simple/yt-dlp/"), "uv to ask the index")
+        (work,) = world.state.glob("work-*")
+        assert processes_with(work.name), "uv runs in the copy"
+        assert [p for p in processes_with("reel_lens.updater") if str(world.tmp) in p], "the check runs"
+        server.kill()  # not its children
+        out, _ = server.communicate(timeout=WAIT_S)
+        assert out == b""
+        until(lambda: not processes_with(work.name), "uv to end", 10)
+        until(lambda: not [p for p in processes_with("reel_lens.updater") if str(world.tmp) in p], "the check to end", 10)
+    finally:
+        if server.poll() is None:
+            server.kill()
+        world.index.release()
+    assert "update check stopped: the server ended" in (world.state / "update.log").read_text(encoding="utf-8")
+    assert world.locked()["yt-dlp"] == OLD and not (world.state / "next.lock").exists()
+    world.index.holds.clear()
+    assert updater.check(world.ext) == "ready"  # the next check clears the copy and works
+    assert list(world.state.glob("work-*")) == []
+
+
+def test_a_start_holds_the_start_lock_shorter_than_another_start_waits(tmp_path, monkeypatch, capsys):
+    """Worst case: an earlier swap was killed halfway and every sync hangs until its timeout. The
+    second instance must still be waiting when the first one lets go, or it would import the
+    server while yt-dlp changes under it."""
+    state = tmp_path / updater.STATE
+    state.mkdir()
+    lock = b'[[package]]\nname = "yt-dlp"\nversion = "1"\n'
+    (tmp_path / "uv.lock").write_bytes(lock)
+    (state / "previous.lock").write_bytes(lock)
+    (state / "next.lock").write_bytes(lock.replace(b'"1"', b'"2"'))
+    timeouts = []
+    monkeypatch.setenv("UV", sys.executable)
+    monkeypatch.setattr(updater, "_run", lambda uv, args, env, timeout_s: timeouts.append(timeout_s) or (None, "no answer"))
+    updater._take(tmp_path, state)
+    assert len(timeouts) == 4 and sum(timeouts) < updater.START_WAIT_S
+    assert (tmp_path / "uv.lock").read_bytes() == lock and not (state / "previous.lock").exists()
+    assert capsys.readouterr().err.count("going back failed too") == 2
+
+
+def test_the_launcher_starts_a_reel_lens_without_the_updater(world):
+    """An extension packed from main before the release that brings the updater pins the previous
+    reel-lens, which has no updater; the server starts anyway."""
+    world.install()
+    (world.package / "reel_lens" / "updater.py").unlink()
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and f"SERVER yt-dlp {OLD}" in err, err
 
 
 # Pieces ---------------------------------------------------------------------------------------
@@ -746,24 +1059,33 @@ def test_an_unexpected_error_in_a_check_is_recorded(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "_check", broken)
     assert updater.check(tmp_path) == "failed"
     status = json.loads((tmp_path / updater.STATE / "check.json").read_text(encoding="utf-8"))
-    assert status["detail"] == "RuntimeError: boom at http://***@example.invalid/x"
+    assert status["detail"] == "RuntimeError: boom at http://example.invalid"
 
 
 def test_uv_runs_without_stdin_stdout_or_window(monkeypatch):
     seen = {}
 
-    def fake_run(args, **kwargs):
-        seen.update(kwargs, args=args)
-        return subprocess.CompletedProcess(args, 1, None, "line 1\n\nhttp://u:p@h/x failed\n")
+    class FakePopen:
+        returncode = 1
 
-    monkeypatch.setattr(updater.subprocess, "run", fake_run)
-    assert updater._run("uv", ["sync"], {"A": "1"}, 7) == (1, "line 1 | http://***@h/x failed")
+        def __init__(self, args, **kwargs):
+            seen.update(kwargs, args=args)
+
+        def communicate(self, timeout=None):
+            seen["timeout"] = timeout
+            return None, "line 1\n\nhttp://u:p@h/x failed\n"
+
+    monkeypatch.setattr(updater.subprocess, "Popen", FakePopen)
+    assert updater._run("uv", ["sync"], {"A": "1"}, 7) == (1, "line 1 | http://h failed")
     assert seen["args"] == ["uv", "sync"] and seen["env"] == {"A": "1"} and seen["timeout"] == 7
     assert seen["stdin"] is subprocess.DEVNULL and seen["stdout"] is subprocess.DEVNULL
     if os.name == "nt":
         assert seen["creationflags"] & subprocess.CREATE_NO_WINDOW
-    monkeypatch.setattr(updater.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError(2, "No such file", "uv")))
+    assert updater._children == set()
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError(2, "No such file", "uv")))
     assert updater._run("uv", ["sync"], {}, 7)[0] is None
+    monkeypatch.setattr(updater, "_stopping", True)  # the check is ending: start nothing new
+    assert updater._run("uv", ["sync"], {}, 7) == (None, "stopped")
 
 
 def test_the_check_process_is_detached_and_logs_to_a_file(tmp_path, monkeypatch):
@@ -778,8 +1100,8 @@ def test_the_check_process_is_detached_and_logs_to_a_file(tmp_path, monkeypatch)
 
     monkeypatch.setattr(updater.subprocess, "Popen", FakePopen)
     updater._spawn_check(tmp_path)
-    assert seen["args"] == [sys.executable, "-I", "-m", "reel_lens.updater", "check", str(tmp_path)]
-    assert seen["stdin"] is subprocess.DEVNULL and seen["stdout"] is subprocess.DEVNULL
+    assert seen["args"] == [sys.executable, "-I", "-m", "reel_lens.updater", "check", str(tmp_path), "--until-stdin-closes"]
+    assert seen["stdin"] is subprocess.PIPE and seen["stdout"] is subprocess.DEVNULL
     assert Path(seen["log"]) == state / "update.log"
     assert (state / "update.log").stat().st_size == 0  # too big: started afresh
     if os.name == "nt":
@@ -801,6 +1123,12 @@ def test_a_running_server_checks_when_a_check_is_due(tmp_path, monkeypatch):
             raise Stop
 
     class Proc:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            spawned.append("pipe closed")
+
         def wait(self):
             spawned.append("waited")
 
@@ -818,7 +1146,7 @@ def test_a_running_server_checks_when_a_check_is_due(tmp_path, monkeypatch):
     with pytest.raises(Stop):
         updater._keep_checking(tmp_path)
     assert sleeps == [updater.FIRST_CHECK_DELAY_S, updater.CHECK_POLL_S, updater.CHECK_POLL_S, updater.CHECK_POLL_S]
-    assert spawned == [tmp_path, "waited"]  # the second due check failed to start; the server ran on
+    assert spawned == [tmp_path, "waited", "pipe closed"]  # the second due check failed to start; the server ran on
 
 
 def test_start_begins_the_checks_in_a_daemon_thread(tmp_path, monkeypatch):
@@ -832,11 +1160,16 @@ def test_start_begins_the_checks_in_a_daemon_thread(tmp_path, monkeypatch):
 
 
 def test_main_runs_a_check_or_explains_itself(tmp_path, monkeypatch, capsys):
-    calls = []
+    calls, watching = [], []
     monkeypatch.setattr(updater, "check", lambda folder: calls.append(folder) or "up to date")
-    assert updater.main(["check", str(tmp_path)]) == 0 and calls == [tmp_path]
-    assert updater.main(["nonsense"]) == 2
-    assert "usage: python -m reel_lens.updater check <extension folder>" in capsys.readouterr().err
+    monkeypatch.setattr(updater, "_stop_with_server", lambda: watching.append(True))
+    assert updater.main(["check", str(tmp_path)]) == 0 and calls == [tmp_path] and watching == []
+    assert updater.main(["check", str(tmp_path), "--until-stdin-closes"]) == 0 and len(calls) == 2
+    time.sleep(0.2)
+    assert watching == [True]
+    for wrong in (["nonsense"], ["check", str(tmp_path), "--other"], ["check"]):
+        assert updater.main(wrong) == 2
+    assert "usage: python -m reel_lens.updater check <extension folder> [--until-stdin-closes]" in capsys.readouterr().err
 
 
 def test_describe_names_yt_dlp_and_counts_the_rest():
@@ -854,7 +1187,11 @@ def test_versions_refuses_what_is_no_lock():
     assert updater._versions(b'[[package]]\nname = "a"\nversion = "1"\n[[package]]\nname = "b"\n') == {"a": "1", "b": ""}
 
 
-def test_masking_hides_url_credentials_only():
-    assert updater._mask("GET https://user:p@ss@host:1/simple failed") == "GET https://***@host:1/simple failed"
-    assert updater._mask("mail me at a@b.c, see https://host/x") == "mail me at a@b.c, see https://host/x"
+def test_masking_keeps_only_scheme_and_host_of_urls():
+    assert updater._mask("GET https://user:p@ss@host:1/simple failed") == "GET https://host:1 failed"
+    assert updater._mask("An index URL (http://127.0.0.1:8/GEHEIM/simple) could") == "An index URL (http://127.0.0.1:8) could"
+    assert updater._mask("for url (`https://h/simple/x/?token=GEHEIM`).") == "for url (`https://h`)."
+    assert updater._mask("bad http://reel:pa/GEHEIM@h/x and git+https://t@g/r#f") == "bad http://h and git+https://g"
+    assert updater._mask("C:\\Users\\x and file:///home/x/y") == "C:\\Users\\x and file://"
+    assert updater._mask("mail me at a@b.c, see https://host/x") == "mail me at a@b.c, see https://host"
     assert updater._tail("") == "no message"

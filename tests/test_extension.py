@@ -89,13 +89,14 @@ def test_launcher_takes_updates_before_it_starts_the_installed_server(monkeypatc
 
 def test_launcher_is_only_the_two_calls():
     """The bundle carries no logic of its own: the update step ships in the reel-lens package, and
-    it runs before the server module (and with it yt-dlp) is imported."""
+    it runs before the server module (and with it yt-dlp) is imported. A reel-lens without the
+    updater (an extension packed before its release) still starts."""
     tree = ast.parse((EXTENSION / "server" / "main.py").read_text(encoding="utf-8"))
     body = [ast.unparse(node) for node in tree.body[1:]]  # after the docstring
     assert body == [
         "from pathlib import Path",
-        "from reel_lens.updater import start",
-        "start(Path(__file__).resolve().parents[1])",
+        "try:\n    from reel_lens.updater import start\nexcept ImportError:\n    pass\n"
+        "else:\n    start(Path(__file__).resolve().parents[1])",
         "from reel_lens.server import main",
         "main()",
     ]
@@ -104,9 +105,11 @@ def test_launcher_is_only_the_two_calls():
 def test_description_says_the_extension_updates_yt_dlp():
     """Users and admins learn that the extension contacts PyPI on its own and changes what runs."""
     hours = updater.CHECK_EVERY_S // 3600
+    assert updater.MIN_AGE_S == 24 * 3600
     assert (
-        f"reel-lens keeps yt-dlp current by itself: every {hours} hours at most it looks for a newer yt-dlp on "
-        "PyPI in the background, and the next time Claude Desktop starts it switches to it."
+        f"reel-lens keeps yt-dlp current by itself: every {hours} hours at most it looks on PyPI in the "
+        "background for a newer yt-dlp (and the yt-dlp-ejs it needs) that has been out for at least a day, "
+        "and the next time Claude Desktop starts it switches to it."
     ) in MANIFEST["long_description"]
 
 

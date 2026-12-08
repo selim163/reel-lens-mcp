@@ -35,9 +35,12 @@ import re
 import shutil
 import subprocess
 import sys
+import math
 import tempfile
+import time
 import tomllib
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from build_mcpb import BUNDLE_FILES  # scripts/ is on sys.path when this script runs
@@ -48,6 +51,7 @@ TOOLS = ["frames_at", "watch_file", "watch_video"]
 PROMPTS = ["bug_report"]
 PLACEHOLDER = re.compile(r"\$\{([^}]+)\}")
 START_TIMEOUT_S = 900  # the first start installs every dependency
+MIN_AGE_S = 24 * 3600  # reel_lens.updater.MIN_AGE_S; tests/test_check_mcpb.py keeps them equal
 # launchd's PATH for apps started from the Dock or Finder, and where a Mac app is assumed to look
 # for commands: that PATH plus Homebrew's folders on Intel and on Apple silicon.
 APP_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -153,8 +157,10 @@ def start(mcpb: Path, manifest: dict, version: str, wheel: Path | None, like_app
         print(f"check_mcpb: starting {executable} in {cwd}", file=sys.stderr)
         params = StdioServerParameters(command=executable, args=args, env=server_env, cwd=cwd)
         check_listing(*session_info(params, Path(tmp) / "first-start.log"))
+        newest_age = age_of_newest(folder)
         older, _newest = take_back_yt_dlp(executable, folder, server_env)
-        run_update_check(executable, folder, server_env, older)
+        if not run_update_check(executable, folder, server_env, older, newest_age):
+            return
         log = Path(tmp) / "second-start.log"
         check_listing(*session_info(params, log))
         check_updated(executable, folder, server_env, older, log.read_text(encoding="utf-8", errors="replace"))
@@ -216,16 +222,35 @@ def take_back_yt_dlp(uv: str, folder: Path, env: dict[str, str]) -> tuple[str, s
     return older, newest
 
 
-def run_update_check(uv: str, folder: Path, env: dict[str, str], older: str) -> None:
-    """The check the launcher starts in the background, run now and waited for."""
+def age_of_newest(folder: Path, now: float | None = None) -> float:
+    """Seconds since the youngest file of yt-dlp and yt-dlp-ejs in uv.lock was uploaded (infinite
+    when the index gives no upload times)."""
+    stamps = []
+    for package in tomllib.loads((folder / "uv.lock").read_text(encoding="utf-8"))["package"]:
+        if package["name"] in ("yt-dlp", "yt-dlp-ejs"):
+            for dist in [package.get("sdist") or {}, *package.get("wheels", [])]:
+                if dist.get("upload-time"):
+                    stamps.append(datetime.fromisoformat(dist["upload-time"].replace("Z", "+00:00")).timestamp())
+    return (time.time() if now is None else now) - max(stamps) if stamps else math.inf
+
+
+def run_update_check(uv: str, folder: Path, env: dict[str, str], older: str, newest_age: float = math.inf) -> bool:
+    """The check the launcher starts in the background, run now and waited for. True when it
+    prepared the newest yt-dlp; False when that is under a day old and the check rightly waits."""
     done = uv_call(uv, ["run", "--locked", "--directory", str(folder), "python", "-I", "-m", "reel_lens.updater", "check", str(folder)], env)
     sys.stderr.write(done.stderr)
     if done.stdout:
         fail(f"the update check wrote to stdout: {done.stdout[:200]!r}")
-    if f"update check: ready (yt-dlp {older} -> " not in done.stderr:
-        fail("the update check did not prepare a newer yt-dlp")
     if locked(folder) != older:
         fail("the update check changed uv.lock; only the next start may")
+    if newest_age < MIN_AGE_S:
+        if "update check: waiting (" not in done.stderr or (folder / ".update" / "next.lock").exists():
+            fail(f"the newest yt-dlp is {newest_age / 3600:.0f} h old, but the check did not wait")
+        print(f"check_mcpb: the newest yt-dlp is {newest_age / 3600:.0f} h old, so the check waits; the switch is checked once it is a day old", file=sys.stderr)
+        return False
+    if f"update check: ready (yt-dlp {older} -> " not in done.stderr:
+        fail("the update check did not prepare a newer yt-dlp")
+    return True
 
 
 def check_updated(uv: str, folder: Path, env: dict[str, str], older: str, server_log: str) -> None:

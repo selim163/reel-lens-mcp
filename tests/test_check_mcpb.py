@@ -13,12 +13,16 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+
+from reel_lens import updater
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -169,9 +173,43 @@ def test_the_update_check_must_prepare_a_newer_yt_dlp_and_leave_uv_lock(tmp_path
     answers(monkeypatch, stdout="hello", stderr=ready)
     with pytest.raises(SystemExit, match="wrote to stdout"):
         check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+    answers(monkeypatch, stderr=ready)
+    assert check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1") is True
     answers(monkeypatch, stderr=ready, effect=lambda args: lock_with(tmp_path, "2026.2.2"))
     with pytest.raises(SystemExit, match="changed uv.lock"):
         check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1")
+
+
+def test_a_newest_yt_dlp_under_a_day_old_must_make_the_check_wait(tmp_path, monkeypatch):
+    lock_with(tmp_path, "2026.1.1")
+    waiting = "[reel-lens update] ... update check: waiting (yt-dlp 2026.2.2 (3 h old); an update takes only files at least 24 h old)\n"
+    answers(monkeypatch, stderr=waiting)
+    assert check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1", 3 * 3600) is False
+    (tmp_path / ".update").mkdir()
+    (tmp_path / ".update" / "next.lock").write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit, match="did not wait"):
+        check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1", 3 * 3600)
+    answers(monkeypatch, stderr="... update check: ready (yt-dlp 2026.1.1 -> 2026.2.2)\n")
+    with pytest.raises(SystemExit, match="3 h old, but the check did not wait"):
+        check_mcpb.run_update_check("uv", tmp_path, {}, "2026.1.1", 3 * 3600)
+
+
+def test_the_age_of_the_newest_yt_dlp_comes_from_the_lock(tmp_path):
+    assert check_mcpb.MIN_AGE_S == updater.MIN_AGE_S
+    (tmp_path / "uv.lock").write_text(
+        'version = 1\n\n[[package]]\nname = "yt-dlp"\nversion = "2"\n'
+        'sdist = { url = "u", hash = "sha256:a", upload-time = "2026-12-07T10:00:00Z" }\n'
+        'wheels = [{ url = "w", hash = "sha256:b", upload-time = "2026-12-07T11:00:00.500Z" }]\n\n'
+        '[[package]]\nname = "yt-dlp-ejs"\nversion = "1"\n'
+        'wheels = [{ url = "e", hash = "sha256:c", upload-time = "2026-12-06T11:00:00Z" }]\n\n'
+        '[[package]]\nname = "other"\nversion = "1"\n'
+        'wheels = [{ url = "o", hash = "sha256:d", upload-time = "2026-12-08T11:00:00Z" }]\n',
+        encoding="utf-8",
+    )
+    noon = datetime(2026, 12, 7, 12, tzinfo=timezone.utc).timestamp()
+    assert check_mcpb.age_of_newest(tmp_path, noon) == 3599.5
+    lock_with(tmp_path, "2")  # an index without upload times
+    assert check_mcpb.age_of_newest(tmp_path, noon) == math.inf
 
 
 def test_the_second_start_must_switch_and_leave_nothing_behind(tmp_path, monkeypatch):

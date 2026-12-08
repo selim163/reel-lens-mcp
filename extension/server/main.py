@@ -7,9 +7,12 @@ because it may replace yt-dlp, which the server must not have loaded yet.
 
 from pathlib import Path
 
-from reel_lens.updater import start
-
-start(Path(__file__).resolve().parents[1])
+try:
+    from reel_lens.updater import start
+except ImportError:  # a reel-lens from before the updater: start the server all the same
+    pass
+else:
+    start(Path(__file__).resolve().parents[1])
 
 from reel_lens.server import main
 
