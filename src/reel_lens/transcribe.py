@@ -8,6 +8,8 @@ import json
 import re
 import tempfile
 import threading
+import time
+from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
@@ -35,6 +37,13 @@ CACHE_SAMPLE_BYTES = 64 * 1024
 SPEECH_CHECK = {"min_silence_duration_ms": 300, "speech_pad_ms": 100, "min_speech_duration_ms": 250}
 # Word times can be a few tenths of a second off the speech they belong to.
 SEGMENT_SLACK_S = 0.3
+# The check needs word times: segment times can run over speech Whisper left out (one English
+# sentence over 4 to 11 s, a French one in between, in a self-made clip) and drift by seconds (7 s at
+# the end of a self-made 4 min English clip). Measured with the small model on 4 CPU cores, first pass
+# without and with word times: 4 min 45.3/48.9 s and 46.3/42.2 s, 10 min 118.3 s and 114.9 s (no
+# difference beyond noise), 20 min 198 s and 218 s (+10 %). Past 10 min the first pass alone also
+# outlasts RETRY_DEADLINE_S there, so no second pass could run. Longer audio is not checked.
+CHECK_MAX_S = 600.0
 # Word alignment can stretch a word over speech Whisper left out ("bought" over 3.8 s of French in a
 # self-made clip). Spoken words were at most 1.18 s long in self-made English and German speech
 # and in the reel above (median 0.28 s), so a longer word covers only its two ends.
@@ -52,11 +61,21 @@ RETRY_SPACER_S = 0.5
 RETRY_LIMIT_S = 120.0
 # Second-pass text of one part is joined into lines of up to this length, like Whisper's own segments.
 RETRY_LINE_S = 12.0
+# No second-pass window starts later than this after the transcription began. A window took 6 s for
+# 14 s of packed speech (small, 4 CPU cores), so a call that was already slow still ends well within
+# 180 s; what is left is not checked instead of losing the whole call.
+RETRY_DEADLINE_S = 90.0
+# A second-pass line is dropped when this share of its words is already in first-pass text less than
+# REPEAT_NEAR_S away (see _repeats).
+REPEAT_SHARE = 0.6
+REPEAT_NEAR_S = 10.0
+_WORD = re.compile(r"\w+")
 # Below this language probability a part is transcribed again in the clip's own language.
 RETRY_LANGUAGE_SURE = 0.5
 _models: dict[tuple[str, str, str], object] = {}
 _lock = threading.Lock()
 _gpu_unusable = False
+_clock = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -148,12 +167,16 @@ def _model(settings: Settings):
         return _models[key]
 
 
+def _checked(audio) -> bool:
+    """Whether the audio is short enough for the check for missed speech (see CHECK_MAX_S)."""
+    return len(audio) <= CHECK_MAX_S * SAMPLE_RATE
+
+
 def _run(settings: Settings, audio, language: str | None):
-    """Transcribe and consume the lazy segment generator here, so GPU errors surface inside the caller's try."""
-    # Word times show where the text really is: a segment can stretch over speech it left out
-    # (measured: one English sentence spanning 4 to 11 s over a French one it skipped).
+    """Transcribe and consume the lazy segment generator here, so GPU errors surface inside the caller's try.
+    Word times only where the check for missed speech needs them."""
     segments, info = _model(settings).transcribe(
-        audio, language=language, vad_filter=True, beam_size=5, word_timestamps=True
+        audio, language=language, vad_filter=True, beam_size=5, word_timestamps=_checked(audio)
     )
     return [s for s in segments if s.text and s.text.strip()], info
 
@@ -354,17 +377,40 @@ def _lines(window: list[tuple[float, float]], offsets: list[float], segments) ->
     return [line for line in lines if line[3].strip()]
 
 
-def _second_pass(settings: Settings, audio, spans: list[tuple[float, float]], language: str | None):
-    """Transcribe speech the first pass left out again, in the language Whisper hears in it.
-    Returns the new segments and the parts that still have no text."""
+def _repeats(text: str, start: float, end: float, first) -> bool:
+    """Whether a second-pass line only says again what the first pass has next to it. Word times can
+    bunch up: in a self-made 21 min clip a 3.6 s sentence got all its words within its first second,
+    so the rest of it looked like speech without text."""
+    words = _WORD.findall(text.lower())
+    nearby = Counter(
+        word
+        for s in first
+        if s.end >= start - REPEAT_NEAR_S and s.start <= end + REPEAT_NEAR_S
+        for word in _WORD.findall(s.text.lower())
+    )
+    known = sum(min(count, nearby[word]) for word, count in Counter(words).items())
+    return known >= REPEAT_SHARE * len(words)
+
+
+def _second_pass(settings: Settings, audio, first, language: str | None, deadline: float):
+    """Transcribe speech the first pass (`first`, Whisper segments) left out again, in the language
+    Whisper hears in it, until `deadline` (a _clock() time). Returns the new segments and the parts
+    that still have no text. Only parts the second pass went over are returned: word alignment can
+    bunch a sentence's words at its start (seen in a self-made 21 min clip), so an unchecked part may
+    have its text after all."""
     try:
-        windows, rest = _windows(missed_parts(_speech(audio), spans))
+        windows, rest = _windows(missed_parts(_speech(audio), _spans(first)))
     except Exception as exc:  # the check must never cost the transcript itself
         log(f"check for missed speech skipped: {exc!r}")
         return [], []
+    if rest:
+        log(f"{len(rest)} parts of possibly missed speech left unchecked (limit {RETRY_LIMIT_S:.0f} s)")
     extra: list[Segment] = []
-    missed = [Missed(round(a, 2), round(b, 2)) for a, b in rest]
+    missed: list[Missed] = []
     for number, window in enumerate(windows):
+        if _clock() > deadline:
+            log(f"no time left for a second pass over {sum(len(w) for w in windows[number:])} possibly missed parts")
+            break
         packed, offsets = _pack(audio, window)
         try:
             heard, probability = _detect_language(settings, packed)
@@ -373,12 +419,12 @@ def _second_pass(settings: Settings, audio, spans: list[tuple[float, float]], la
             segments = _run_words(settings, packed, spoken)
         except Exception as exc:
             log(f"second pass over missed speech stopped: {exc!r}")
-            missed += [Missed(round(a, 2), round(b, 2)) for later in windows[number:] for a, b in later]
             break
         lines = _lines(window, offsets, segments)
-        log(f"second pass over {len(window)} missed parts in {spoken}: {len(lines)} lines")
-        extra += [Segment(round(a, 2), round(b, 2), text.strip(), unsure, spoken) for _i, a, b, text, unsure in lines]
         filled = {line[0] for line in lines}
+        lines = [line for line in lines if not _repeats(line[3], line[1], line[2], first)]
+        log(f"second pass over {len(window)} missed parts in {spoken}: {len(lines)} new lines")
+        extra += [Segment(round(a, 2), round(b, 2), text.strip(), unsure, spoken) for _i, a, b, text, unsure in lines]
         missed += [
             Missed(round(a, 2), round(b, 2), heard if sure else None)
             for index, (a, b) in enumerate(window)
@@ -395,6 +441,7 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
         if cached is not None:
             return cached
 
+    started = _clock()
     audio = load_audio(media)
     run_settings = settings
     if settings.whisper_device == "auto" and _gpu_unusable:
@@ -422,7 +469,12 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
         )
         for s in segments
     ]
-    extra, missed = _second_pass(run_settings, audio, _spans(segments), info.language)
+    extra: list[Segment] = []
+    missed: list[Missed] = []
+    if _checked(audio):
+        extra, missed = _second_pass(run_settings, audio, segments, info.language, started + RETRY_DEADLINE_S)
+    else:
+        log(f"no check for missed speech: the audio is longer than {CHECK_MAX_S / 60:.0f} min")
     transcript = Transcript(
         language=info.language,
         language_probability=round(info.language_probability, 3)

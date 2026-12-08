@@ -131,7 +131,8 @@ def test_unsure_language_is_used_when_the_clip_has_none(tmp_path, monkeypatch):
     monkeypatch.setattr(tr, "_speech", lambda audio: [(0.0, 3.0)])
     monkeypatch.setattr(tr, "_detect_language", lambda settings, audio: ("sw", 0.2))
     monkeypatch.setattr(tr, "_run_words", lambda settings, audio, language: calls.append(language) or [])
-    extra, missed = tr._second_pass(Settings(cache_dir=tmp_path), np.zeros(3 * SR, dtype=np.float32), [], None)
+    audio = np.zeros(3 * SR, dtype=np.float32)
+    extra, missed = tr._second_pass(Settings(cache_dir=tmp_path), audio, [], None, tr._clock() + 60)
     assert calls == ["sw"] and extra == [] and missed == [tr.Missed(0.0, 3.0, None)]
 
 
@@ -178,7 +179,36 @@ def test_a_stretched_word_does_not_hide_left_out_speech():
     assert tr._spans([segment(start=4.32, end=10.68, text="whole")]) == [(4.32, 10.68)]
 
 
-def test_first_pass_asks_whisper_for_word_times(tmp_path, monkeypatch):
+def test_a_line_that_only_repeats_the_first_pass_is_dropped(tmp_path, media, monkeypatch):
+    """Regression: in a self-made 21 min clip the words of a 3.6 s sentence were all placed in its first
+    second, so its end looked like speech without text and the second pass wrote it out again."""
+    bunched = segment(*words(222.27, "Please", "send", "me", "the", "report", "before", "the", "meeting",
+                             "on", "Friday.", step=0.1))
+    later = segment(*words(227.19, "We", "walked", "along", "the", "river", step=0.7))
+
+    def second(audio):
+        # One packed window: the end of the bunched sentence (223.57-226.2 s) at 0 s, then new speech
+        # (231.4-233.3 s) at 3.13 s.
+        return [segment(*words(0.1, "the", "meeting", "on", "Friday")), segment(*words(3.3, "Bonjour", "à", "tous"))]
+
+    fake = Recogniser(monkeypatch, seconds=240.0, speech=[(222.2, 226.2), (231.4, 233.3)], first=[bunched, later],
+                      heard=("en", 0.9), second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.second_calls == [(5.03, "en")]
+    assert [(s.start, s.text, s.language) for s in result.segments if s.language] == [(231.57, "Bonjour à tous", "en")]
+    assert result.missed == [], "the repeated part was transcribed after all"
+
+
+def test_repeats_counts_words_near_the_line():
+    first = [segment(start=10.0, end=14.0, text="I love talking to you, it's always so relaxing.")]
+    assert tr._repeats(" always so relaxing", 14.5, 16.0, first)
+    assert not tr._repeats(" Also, ich finde es cool", 14.5, 16.0, first)
+    assert not tr._repeats(" always so relaxing", 30.0, 32.0, first), "too far away to be the same speech"
+    assert not tr._repeats(" so cool, so very cool, really", 14.5, 16.0, first), "a common word alone is not enough"
+
+
+def test_whisper_gives_word_times_where_the_check_needs_them(tmp_path, monkeypatch):
     seen = {}
 
     class Model:
@@ -187,12 +217,27 @@ def test_first_pass_asks_whisper_for_word_times(tmp_path, monkeypatch):
             return iter([]), SimpleNamespace(language="en", language_probability=1.0)
 
     monkeypatch.setattr(tr, "_model", lambda settings: Model())
-    tr._run(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), None)
+    tr._run(Settings(cache_dir=tmp_path), np.zeros(600 * SR, dtype=np.float32), None)
     assert seen["word_timestamps"] is True and seen["vad_filter"] is True
+    tr._run(Settings(cache_dir=tmp_path), np.zeros(600 * SR + 1, dtype=np.float32), None)
+    assert seen["word_timestamps"] is False, "no check for long audio, so no word times either"
     seen.clear()
     tr._run_words(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), "de")
     assert seen["word_timestamps"] is True and seen["language"] == "de"
     assert seen["vad_filter"] is False, "the packed parts are all speech"
+
+
+def test_audio_longer_than_ten_minutes_is_not_checked(tmp_path, media, monkeypatch):
+    """Word times cost 10 % on a 20 min clip (198 s against 218 s, small model, 4 CPU cores), and its
+    first pass alone already took longer than the second pass may start."""
+    fake = Recogniser(monkeypatch, seconds=600.01, speech=[(0.1, 28.0)], first=ENGLISH)
+    monkeypatch.setattr(tr, "_speech", lambda samples: pytest.fail("no voice check for long audio"))
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert fake.second_calls == [] and result.missed == [] and len(result.segments) == 3
+
+    fake = Recogniser(monkeypatch, seconds=600.0, speech=[(0.1, 28.0)], first=ENGLISH)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "other"))
+    assert fake.second_calls == [(13.9, "de")]
 
 
 def test_detect_language_reads_whisper(tmp_path, monkeypatch):
@@ -216,16 +261,38 @@ def test_windows_stay_below_whisper_window_and_total_limit(monkeypatch):
     assert rest == [(46, 48), (50, 51.5)]
 
 
-def test_left_over_speech_is_reported_and_not_transcribed(tmp_path, media, monkeypatch):
+def test_left_over_speech_is_neither_transcribed_nor_reported(tmp_path, media, monkeypatch):
     monkeypatch.setattr(tr, "RETRY_LIMIT_S", 5.0)
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
                       second=lambda audio: [segment(*words(0.5, "hoi"))])
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
 
-    # 4.3 s of the first part, then 0.7 s are left, too short for the second one.
+    # 4.3 s of the first part, then 0.7 s are left, too short for the second one. Unchecked parts
+    # may be text placed too early, so they are not reported.
     assert fake.second_calls == [(4.3, "de")]
     assert [(s.text, s.language) for s in result.segments if s.language] == [("hoi", "de")]
-    assert result.missed == [tr.Missed(14.0, 18.1), tr.Missed(23.5, 28.0)]
+    assert result.missed == []
+
+
+def test_no_second_pass_window_starts_after_the_deadline(tmp_path, media, monkeypatch):
+    """A slow first pass must not push the whole tool call past the client's time limit (Claude Desktop:
+    180 s), so later windows are skipped. Their parts were never checked and are not reported."""
+    monkeypatch.setattr(tr, "RETRY_WINDOW_S", 5.0)  # one window per part
+    clock = iter([0.0, 89.0, 95.0])  # started; first window at 89 s; second window at 95 s
+    monkeypatch.setattr(tr, "_clock", lambda: next(clock))
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
+                      second=lambda audio: [segment(*words(0.5, "hoi"))])
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.second_calls == [(4.3, "de")]
+    assert [s.text for s in result.segments if s.language] == ["hoi"]
+    assert result.missed == []
+
+    clock = iter([0.0, 90.5])  # the first pass alone took longer than 90 s
+    monkeypatch.setattr(tr, "_clock", lambda: next(clock))
+    fake.second_calls.clear()
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "other"))
+    assert fake.second_calls == [] and result.missed == []
 
 
 def test_long_parts_become_lines_like_whisper_segments(monkeypatch):
@@ -245,7 +312,7 @@ def test_a_failing_second_pass_keeps_the_first_one(tmp_path, media, monkeypatch)
     Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=RuntimeError("no memory"))
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
     assert [s.text for s in result.segments] == ["one two three four", "five six seven eight", "nine ten eleven twelve"]
-    assert result.missed == [tr.Missed(start, end) for start, end in PARTS]
+    assert result.missed == [], "not checked, so not reported"
 
 
 def test_a_failing_speech_check_keeps_the_transcript(tmp_path, media, monkeypatch):
@@ -296,6 +363,67 @@ def test_transcripts_cached_before_the_check_are_made_anew(tmp_path, media, monk
     assert fake.second_calls, "Whisper ran again instead of reading the old file"
     assert tr.cache_path(settings, media, None) != old
     assert result.missed
+
+
+def _report(transcript):
+    from reel_lens.frames import MediaInfo
+    from reel_lens.report import render
+
+    text = render(source="s", media=MediaInfo(30.0, True, True), frames=[], transcript=transcript)
+    fence = next(line for line in text.splitlines() if line.startswith("===== video content"))
+    inside, after = text.split(fence)[1], text.split(fence)[2]
+    return inside, after
+
+
+def test_report_marks_second_pass_lines_as_approximate():
+    transcript = tr.Transcript("en", 0.86, "small", [
+        tr.Segment(0.0, 3.9, "I love that every time you smile."),
+        tr.Segment(4.5, 8.0, "Ich liebe es, wenn du lächelst.", unsure=True, language="de"),
+        tr.Segment(8.8, 13.7, "I love talking to you.", unsure=True),
+        tr.Segment(14.1, 17.9, "Also, ich finde es cool.", language="de"),
+    ])
+    inside, after = _report(transcript)
+    assert "] (de?) Ich liebe es, wenn du lächelst." in inside
+    assert "] (de?) Also, ich finde es cool." in inside, "approximate whether or not Whisper was sure"
+    assert "] (unsure) I love talking to you." in inside
+    assert after.count("(de?)") == 1 and "second pass" in after and "approximate" in after
+    assert "no text for speech" not in after
+
+
+def test_second_pass_lines_do_not_count_as_music():
+    """Unsure dialect lines (typical: approximate standard German) are not a sign of music."""
+    transcript = tr.Transcript("en", 0.86, "small", [
+        tr.Segment(0.0, 3.0, "I love that every time you smile."),
+        tr.Segment(4.0, 14.0, "Ungefähres Hochdeutsch.", unsure=True, language="de"),
+        tr.Segment(15.0, 25.0, "Noch mehr davon.", unsure=True, language="de"),
+    ])
+    _inside, after = _report(transcript)
+    assert "music" not in after and "(unsure)" not in after
+
+
+def test_report_says_where_speech_has_no_text():
+    missed = [tr.Missed(4.2, 8.5, "de"), tr.Missed(14.0, 18.1), tr.Missed(23.5, 28.0, "de")]
+    transcript = tr.Transcript("en", 0.86, "small", [tr.Segment(0.0, 3.9, "Hello there.")], missed)
+    inside, after = _report(transcript)
+    assert "no text for speech at 0:04–0:08 (de), 0:14–0:18, 0:23–0:28 (de):" in after
+    assert "don't guess" in after
+    assert "no text" not in inside, "our own note stays outside the block of untrusted video content"
+
+
+def test_report_lists_a_bounded_number_of_missed_parts():
+    from reel_lens.report import MISSED_LISTED
+
+    missed = [tr.Missed(10.0 * i, 10.0 * i + 2) for i in range(MISSED_LISTED + 3)]
+    _inside, after = _report(tr.Transcript("en", 0.9, "small", [tr.Segment(0.0, 1.0, "Hi.")], missed))
+    assert after.count("–") == MISSED_LISTED and "3 more" in after
+
+
+def test_report_without_any_text_does_not_claim_there_was_no_speech():
+    _inside_none, after_none = _report(tr.Transcript("en", 0.5, "small", []))
+    inside, after = _report(tr.Transcript("de", 0.5, "small", [], [tr.Missed(1.0, 9.0, "de")]))
+    assert "(no text)" in inside and "no speech detected" not in inside
+    assert "no text for speech at 0:01–0:09 (de)" in after
+    assert "no speech detected" in _inside_none, "unchanged when nothing was heard at all"
 
 
 def _tone(seconds, hz=440.0):

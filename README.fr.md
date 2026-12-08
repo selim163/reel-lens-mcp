@@ -202,6 +202,8 @@ Connectez-vous au site dans Firefox et définissez `REEL_LENS_COOKIES_FROM_BROWS
 
 **La transcription n'a aucun sens** Sur de la musique sans paroles, Whisper invente parfois des mots. reel-lens marque ces lignes `(unsure)` et dit à Claude de se fier aux images et à la légende.
 
+**Une partie de la parole manque** Whisper entend une seule langue par vidéo et peut omettre une deuxième langue ou un dialecte. reel-lens repère la parole sans texte, la retranscrit dans la langue qu'il y entend et marque ces lignes, par exemple avec `(de?)` : elles sont approximatives, et un dialecte ressort en langue standard. La parole restée sans texte est signalée, pour que Claude dise qu'elle manque au lieu de deviner. Les vidéos de plus de 10 minutes ne sont pas vérifiées : sur un processeur, la transcription seule prend déjà environ 2 minutes ou plus, et la vérification l'allongerait encore.
+
 ## Fonctionnement
 
 ```text

@@ -208,6 +208,8 @@ Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWS
 
 **Walang saysay ang transkripsiyon.** Kapag musika lang ang maririnig at walang nagsasalita, minsan ay nag-iimbento ng mga salita ang Whisper. Nilalagyan ng reel-lens ng markang `(unsure)` ang mga linyang ito at sinasabihan si Claude na gamitin ang mga frame at caption bilang batayan.
 
+**May kulang na bahagi ng pananalita.** Isang wika lang ang naririnig ng Whisper sa bawat video at puwede nitong laktawan ang ikalawang wika o isang diyalekto. Hinahanap ng reel-lens ang pananalitang walang teksto, isinusulat ito ulit bilang teksto sa wikang naririnig doon, at minamarkahan ang mga linyang iyon, halimbawa ng `(de?)`: tantiya lang ang mga ito, at lumalabas ang diyalekto bilang pamantayang wika. Binabanggit ang pananalitang wala pa ring teksto, para sabihin ni Claude na kulang ito sa halip na manghula. Hindi sinusuri ang mga video na mas mahaba sa 10 minuto: sa CPU, ang transcript pa lang ay umaabot na nang mga 2 minuto o higit pa, at lalo pa itong patatagalin ng pagsusuri.
+
 ## Paano ito gumagana?
 
 ```text

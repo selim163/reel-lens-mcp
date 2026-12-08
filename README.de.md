@@ -202,6 +202,8 @@ In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` s
 
 **Das Transkript ist Unsinn** Bei Musik ohne Sprache erfindet Whisper manchmal Wörter. reel-lens markiert solche Zeilen als `(unsure)` und sagt Claude, sich an Standbilder und Beschreibung zu halten.
 
+**Ein Teil der Sprache fehlt** Whisper hört pro Video eine Sprache und kann eine zweite Sprache oder einen Dialekt auslassen. reel-lens findet Sprache ohne Text, transkribiert sie noch einmal in der Sprache, die es dort hört, und markiert diese Zeilen etwa mit `(de?)`: Sie sind ungefähr, und ein Dialekt kommt als Hochsprache heraus. Sprache, die danach noch keinen Text hat, wird benannt, damit Claude sagt, dass sie fehlt, statt zu raten. Videos über 10 Minuten werden nicht geprüft: Auf einer CPU dauert dort schon das Transkript allein etwa 2 Minuten oder länger, und die Prüfung würde es noch länger machen.
+
 ## So funktioniert es
 
 ```text
