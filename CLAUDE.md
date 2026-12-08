@@ -225,6 +225,12 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: real speech through Whisper with delayed audio (the samples Whisper gets were checked, and the CI `whisper` job passed), macOS beyond the CI start check, calls from inside the Claude apps.
 - Open: #53 (reuse the decoder for nearby `frames_at` times) is in its second review round.
 
+### 2026-12-07, sponsor button
+
+- The maintainer's GitHub Sponsors profile is live (https://github.com/sponsors/selim163). `.github/FUNDING.yml` (`github: selim163`, unchanged since 2026-12-04; GitHub's docs accept one name or a list) already pointed to it, but the repository page showed no Sponsor button until the maintainer turned on Settings > General > Features > Sponsorships. The REST API has no field for that setting; GraphQL has it as `hasSponsorshipsEnabled` (GraphQL changelog, 2024-02-07).
+- Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
+- Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
