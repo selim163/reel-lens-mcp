@@ -503,13 +503,38 @@ def test_download_stops_at_the_known_size(hub, tmp_path, monkeypatch):
     assert not (folder / "model.bin.part").exists() and not (folder / "model.bin").exists()
 
 
+def test_download_stops_at_one_byte_too_many(hub, tmp_path, monkeypatch):
+    """The limit is the file's size itself, not the size plus a block (P2 mutant R09: one chunk of slack
+    let a 1-byte overrun through, and the download was then retried until it 'kept stalling')."""
+    pin_fake_repo(monkeypatch)
+    hub.extra["model.bin"] = b"y"
+    with pytest.raises(models.ModelDownloadError, match=r"more than the 524288 bytes model.bin should have"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert len(requests_for(hub, "model.bin")) == 1
+
+
+def test_download_stops_at_the_known_size_when_resuming(hub, tmp_path, monkeypatch):
+    """Bytes already in the .part file count toward the size (P2 mutant R10: counting only the bytes of
+    the resumed answer let it overrun, and a second request was needed to notice)."""
+    pin_fake_repo(monkeypatch)
+    folder = models.model_dir(tmp_path, REPO)
+    folder.mkdir(parents=True)
+    (folder / "model.bin.part").write_bytes(MODEL_BIN[:400_000])
+    hub.extra["model.bin"] = b"y" * 100
+    with pytest.raises(models.ModelDownloadError, match=r"more than the 524288 bytes model.bin should have"):
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert [r for p, r in hub.requests if p.endswith("/model.bin")] == ["bytes=400000-"]
+    assert not (folder / "model.bin.part").exists()
+
+
 @pytest.mark.parametrize(
     "name",
-    ["vocabulary./../../../escape.txt", "vocabulary.json\\..\\..\\escape.txt", "vocabulary.txt:stream"],
+    ["vocabulary./../../../escape.txt", "vocabulary.json\\..\\..\\escape.txt", "vocabulary.txt:stream", None],
 )
 def test_file_list_names_that_leave_the_model_folder_are_skipped(hub, tmp_path, monkeypatch, name):
     """The API's file list of an unpinned repo matches vocabulary.* by pattern; '*' also matches path
-    separators, and Windows resolves '..' in such a name before it opens the file."""
+    separators, and Windows resolves '..' in such a name before it opens the file. A missing name (None)
+    gave a TypeError instead of a message."""
     extra = {"rfilename": name, "size": 3}
     listing = hub.listing
     monkeypatch.setattr(hub, "listing", lambda: {**listing(), "siblings": listing()["siblings"] + [extra]})
@@ -664,6 +689,118 @@ def test_hf_token_echoed_in_a_rate_limit_is_hidden_in_the_log(hub, tmp_path, mon
     models.ensure_model(REPO, tmp_path, FAST)
     err = capfd.readouterr().err
     assert "answered 429 (Echo Bearer <HF_TOKEN>)" in err and TOKEN not in err
+
+
+def test_hf_token_with_spaces_around_it_is_hidden_too(hub, tmp_path, monkeypatch, capfd):
+    """hf_token() strips the value before it is sent, so the stripped value is what a server can echo
+    (P2 mutant R24: _hide_token without strip() let it through)."""
+    monkeypatch.setenv("HF_TOKEN", f"  {TOKEN}\n")
+    hub.answers["config.json"] = (418, {}, f"Echo Bearer {TOKEN}")
+    with pytest.raises(models.ModelDownloadError) as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert hub.auth[0][1] == f"Bearer {TOKEN}"  # the stripped value went out
+    assert TOKEN not in str(caught.value)
+    assert TOKEN not in capfd.readouterr().err
+
+
+def test_short_hf_token_does_not_garble_messages(hub, tmp_path, monkeypatch):
+    """A placeholder like HF_TOKEN=e is no secret, but replacing every 'e' made every message
+    unreadable ('Hugging Fac<HF_TOKEN> r<HF_TOKEN>fus<HF_TOKEN>d ...')."""
+    monkeypatch.setenv("HF_TOKEN", "e")
+    hub.answers["config.json"] = (404, {})
+    with pytest.raises(models.ModelDownloadError, match=r"Hugging Face refused to send config.json"):
+        models.ensure_model(REPO, tmp_path, FAST)
+
+
+def test_hf_token_echoed_in_a_listed_file_name_stays_out_of_the_log(hub, tmp_path, monkeypatch, capfd):
+    """A server that got the token can echo it in the file list of an unpinned repo, as a file name that
+    matches vocabulary.*. The log line for a wrong file already in the folder and the one for a refused
+    token printed that name as it is; the module docstring and CLAUDE.md promise the value never reaches
+    a log line, also when a server echoes it."""
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    name = f"vocabulary.{TOKEN}"
+    extra = {"rfilename": name, "size": 3, "lfs": {"sha256": hashlib.sha256(b"abc").hexdigest(), "size": 3}}
+    listing = hub.listing
+    monkeypatch.setattr(hub, "listing", lambda: {**listing(), "siblings": listing()["siblings"] + [extra]})
+    hub.answers[name] = [(401, {})]  # refuses the token once, then 404: the file is not on the fake Hub
+    folder = models.model_dir(tmp_path, REPO)
+    folder.mkdir(parents=True)
+    (folder / name).write_bytes(b"xyz")  # the listed size, other bytes
+    with pytest.raises(models.ModelDownloadError) as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert TOKEN not in str(caught.value)
+    assert TOKEN not in capfd.readouterr().err
+
+
+def test_listed_revision_that_is_not_a_commit_id_is_refused(hub, tmp_path, monkeypatch, capfd):
+    """The revision from the file list goes into every file URL and the marker; a server could put
+    anything there, the token included."""
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    listing = hub.listing
+    monkeypatch.setattr(hub, "listing", lambda: {**listing(), "sha": f"main {TOKEN}"})
+    with pytest.raises(models.ModelDownloadError, match="revision") as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert TOKEN not in str(caught.value) and TOKEN not in capfd.readouterr().err
+    assert not (models.model_dir(tmp_path, REPO) / models.MARKER).exists()
+    assert [p for p, _ in hub.requests] == [f"/api/models/{REPO}/revision/main?blobs=true"]
+
+
+class _Recorder(http.server.ThreadingHTTPServer):
+    """Answers every GET with `answer(handler)` and records the request headers."""
+
+    def __init__(self, answer):
+        self.seen: list[dict[str, str]] = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                server.seen.append({k.lower(): v for k, v in self.headers.items()} | {"path": self.path})
+                answer(self)
+
+        server = self
+        super().__init__(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server_address[1]}"
+
+
+def test_proxy_credentials_do_not_follow_a_redirect_past_the_proxy(hub, tmp_path, monkeypatch):
+    """urllib puts the credentials of HTTP_PROXY into an ordinary header, which it copies into the request
+    a redirect leads to. _Proxies sends requests to this machine past the proxy, so after a redirect to
+    127.0.0.1 the proxy's user name and password went there in plain text (before #60 they went to the
+    proxy). The same happens with only HTTPS_PROXY set and an https->http redirect to any host."""
+
+    def serve_blob(h):  # what it answers doesn't matter; the request headers do
+        h.send_response(404)
+        h.send_header("Content-Length", "0")
+        h.end_headers()
+
+    local = _Recorder(serve_blob)
+
+    def proxy_answer(h):  # the proxy's upstream answers with a redirect to a server on this machine
+        h.send_response(302)
+        h.send_header("Location", f"{local.url}/blobs/model.bin")
+        h.send_header("Content-Length", "0")
+        h.end_headers()
+
+    proxy = _Recorder(proxy_answer)
+    try:
+        pin_fake_repo(monkeypatch)
+        monkeypatch.setenv("HF_ENDPOINT", f"http://127.0.0.1:{hub.httpd.server_address[1]}")
+        monkeypatch.setenv("http_proxy", proxy.url.replace("http://", "http://puser:p3-proxy-password@"))
+        for var in ("NO_PROXY", "no_proxy", "HTTP_PROXY"):
+            monkeypatch.delenv(var, raising=False)
+        hub.redirects["model.bin"] = "http://cdn.example/blobs/model.bin"
+        with pytest.raises(models.ModelDownloadError):
+            models.ensure_model(REPO, tmp_path, FAST)
+        assert proxy.seen and all("proxy-authorization" in s for s in proxy.seen), proxy.seen  # the proxy gets them
+        assert local.seen, "the redirect target was not reached"
+        assert not [s for s in local.seen if "proxy-authorization" in s], local.seen
+    finally:
+        for server in (local, proxy):
+            server.shutdown()
+            server.server_close()
 
 
 @pytest.fixture

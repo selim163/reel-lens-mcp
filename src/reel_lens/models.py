@@ -20,7 +20,8 @@ large ones. Other repos (REEL_LENS_WHISPER_MODEL=org/name) still ask the API for
 A user's HF_TOKEN goes to the Hub for its higher limits, but only to HF_ENDPOINT itself, never to
 the CDN or any other host a redirect points to (urllib would copy it there), never over plain HTTP
 to another machine (requests to this machine skip any proxy), and never into a log line or a message,
-not even when a server echoes it back.
+not even when a server echoes it back (a value under 8 characters is a placeholder and stays as it is).
+A proxy's own user and password don't follow a redirect either.
 """
 
 from __future__ import annotations
@@ -179,10 +180,17 @@ _sleep = time.sleep  # tests replace it to record the pauses instead of waiting
 
 
 def _hide_token(text: str) -> str:
-    """text without the value of HF_TOKEN. A server that got the token could echo it in a reason phrase,
-    and messages from here reach the log and the tool result."""
+    """text without the value of HF_TOKEN. A server that got the token could echo it in a reason phrase
+    or a listed file name, and messages from here reach the log and the tool result. Values under 8
+    characters are placeholders, not tokens (Hugging Face's are much longer); replacing every "e" would
+    garble each message and give the value away."""
     token = os.environ.get("HF_TOKEN", "").strip()
-    return text.replace(token, "<HF_TOKEN>") if token else text
+    return text.replace(token, "<HF_TOKEN>") if len(token) >= 8 else text
+
+
+def _log(text: str) -> None:
+    """This module's way to write to the log, without HF_TOKEN: names and reasons can come from the server."""
+    log(_hide_token(text))
 
 
 class ModelDownloadError(Exception):
@@ -252,7 +260,7 @@ def hf_token() -> str | None:
     if not re.fullmatch(r"[\x21-\x7e]+", token):
         # A space or line break would end the header early, and a ValueError from http.client
         # would carry the value into the error message.
-        log("HF_TOKEN holds spaces, line breaks or other characters a token never has; not using it")
+        _log("HF_TOKEN holds spaces, line breaks or other characters a token never has; not using it")
         return None
     return token
 
@@ -300,7 +308,13 @@ class _TokenRedirect(HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None and self.token and token_allowed(new.full_url):
+        if new is None:
+            return None
+        # urllib keeps the proxy's user and password (HTTP_PROXY=http://user:pw@proxy) in an ordinary
+        # header and copies it here; a target that skips the proxy (this machine, or plain HTTP with only
+        # HTTPS_PROXY set) would get them. ProxyHandler adds them again when the proxy is used.
+        new.headers.pop("Proxy-authorization", None)
+        if self.token and token_allowed(new.full_url):
             new.add_unredirected_header("Authorization", f"Bearer {self.token}")
         return new
 
@@ -338,7 +352,7 @@ class _Auth:
         the token (the CDN a redirect points to) says nothing about it."""
         if not self.token or exc.code not in (401, 403) or not token_allowed(exc.url or ""):
             return False
-        log(f"{what}: Hugging Face did not accept HF_TOKEN (HTTP {exc.code}); going on without it")
+        _log(f"{what}: Hugging Face did not accept HF_TOKEN (HTTP {exc.code}); going on without it")
         self.token = None
         return True
 
@@ -424,7 +438,7 @@ class _Patience:
         if self.waited + delay > self.policy.max_wait_s:
             raise ModelDownloadError(_not_now_message(exc.code, asked)) from exc
         reason = f"{exc.code} ({exc.reason})"
-        log(_hide_token(f"{what}: Hugging Face answered {reason}; trying again in {delay:.0f} s"))
+        _log(f"{what}: Hugging Face answered {reason}; trying again in {delay:.0f} s")
         _sleep(delay)
         self.pauses += 1
         self.waited += delay
@@ -463,7 +477,7 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
             ) from exc
     wanted = [
         s for s in data.get("siblings") or []
-        if _plain_name(s.get("rfilename", ""))
+        if _plain_name(s.get("rfilename"))
         and any(fnmatch.fnmatch(s["rfilename"], p) for p in ALLOW_PATTERNS)
     ]
     if not any(s["rfilename"] == "model.bin" for s in wanted):
@@ -472,14 +486,18 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
     for s in wanted:
         lfs = s.get("lfs") or {}
         files.append(ModelFile(s["rfilename"], s.get("size") or lfs.get("size"), lfs.get("sha256")))
-    return data["sha"], files
+    revision = data.get("sha")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        # It goes into every file URL and the marker; a commit id is 40 hex digits.
+        raise ModelDownloadError(f"Hugging Face listed no valid revision for {repo}. Try again later.")
+    return revision, files
 
 
-def _plain_name(name: str) -> bool:
-    """A file name that stays in the model folder. "vocabulary.*" also matches "vocabulary./../x" or
-    "vocabulary.json\\..\\x", and Windows resolves ".." in a path before it opens the file (":" would
-    name an alternate data stream there)."""
-    return bool(re.fullmatch(r"[A-Za-z0-9_.-]+", name)) and name.strip(".") != ""
+def _plain_name(name) -> bool:
+    """A file name that stays in the model folder. "vocabulary.*" also matches "vocabulary./../../x" or
+    "vocabulary.json\\..\\..\\x", and Windows resolves ".." in a path before it opens the file (":" would
+    name an alternate data stream there). A missing name (None) is no name."""
+    return isinstance(name, str) and bool(re.fullmatch(r"[A-Za-z0-9_.-]+", name)) and name.strip(".") != ""
 
 
 class _Stalled(Exception):
@@ -573,7 +591,7 @@ def fetch_file(
         attempt += 1
         done = part.stat().st_size if part.exists() else 0
         where = f"resuming at {done / 1e6:.0f} MB"
-        log(_hide_token(f"{dest.name}: attempt {attempt} interrupted ({last_error}); {where}"))
+        _log(f"{dest.name}: attempt {attempt} interrupted ({last_error}); {where}")
         if attempt >= policy.attempts:
             raise ModelDownloadError(
                 f"Downloading {dest.name} kept stalling ({last_error}). The connection to Hugging Face is "
@@ -594,7 +612,7 @@ def _already_there(path: Path, item: ModelFile) -> bool:
     if item.size is not None and path.stat().st_size != item.size:
         return False
     if item.sha256 and _sha256(path) != item.sha256:
-        log(f"{path.name} in {path.parent} is not the expected file; downloading it again")
+        _log(f"{path.name} in {path.parent} is not the expected file; downloading it again")
         return False
     return True
 
@@ -615,7 +633,7 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
     target.mkdir(parents=True, exist_ok=True)
     total = sum(f.size or 0 for f in files)
     with_token = " with HF_TOKEN" if auth.token and token_allowed(endpoint()) else ""
-    log(f"downloading Whisper model '{model}' ({total / 1e6:.0f} MB) to {target}{with_token}")
+    _log(f"downloading Whisper model '{model}' ({total / 1e6:.0f} MB) to {target}{with_token}")
     started = time.monotonic()
     for item in files:
         dest = target / item.name
@@ -624,5 +642,5 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
         url = f"{endpoint()}/{quote(repo)}/resolve/{sha}/{quote(item.name)}"
         fetch_file(url, dest, item.size, item.sha256, policy, patience, auth)
     (target / MARKER).write_text(json.dumps({"repo": repo, "sha": sha}), encoding="utf-8")
-    log(f"Whisper model '{model}' ready after {time.monotonic() - started:.0f} s")
+    _log(f"Whisper model '{model}' ready after {time.monotonic() - started:.0f} s")
     return target
