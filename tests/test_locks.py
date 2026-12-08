@@ -170,7 +170,9 @@ def test_lock_excludes_other_threads_until_released(tmp_path):
         outcome = _attempt(path, 0.3)
         assert isinstance(outcome, LockTimeout)
         assert "busy with the other work" in str(outcome)
-        assert time.monotonic() - started >= 0.3
+        # Windows before Python 3.13 reads time.monotonic() in steps of about 16 ms, and a lock
+        # wait there may end one step early (CI measured 0.297 s); it must not end at once.
+        assert time.monotonic() - started >= 0.25
     assert _attempt(path, 0) == "acquired"
 
 
