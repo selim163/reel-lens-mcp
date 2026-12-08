@@ -1,0 +1,139 @@
+"""Install reel-lens with its dev tools into the Python that runs this script, for a CI job.
+
+    python scripts/ci_install.py [--lowest | --yt-dlp-nightly] [--may-build PACKAGE]
+
+Runs `uv pip install --python <this Python> --editable .[dev]`, so uv resolves afresh for this
+platform, as `uvx` and the Claude Desktop extension do for users, not from uv.lock:
+
+- by default the newest versions pyproject.toml allows;
+- with --lowest the oldest version of every direct dependency (`--resolution lowest-direct`), the
+  method behind the dependency floors in pyproject.toml, so a floor that is too low fails here;
+- with --yt-dlp-nightly the newest versions plus the newest yt-dlp on PyPI, usually a nightly build
+  (sites change daily, and yt-dlp fixes land there first). It asks PyPI which one that is.
+
+No package is built from source (UV_NO_BUILD=1): runners have compilers that most users lack, so a
+build would hide a missing wheel. --may-build allows exactly the named packages, for platforms
+without wheels for them (Intel Macs: cryptography), and uv's output must then show no other build.
+Prints the versions of the main dependencies to stderr. Needs uv on PATH and internet.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+from check_fresh_install import built_packages  # scripts/ is on sys.path when this script runs
+
+ROOT = Path(__file__).resolve().parents[1]
+PYPI_YT_DLP = "https://pypi.org/pypi/yt-dlp/json"
+REPORTED = [
+    "reel-lens-mcp", "yt-dlp", "yt-dlp-ejs", "av", "mcp", "faster-whisper", "ctranslate2",
+    "onnxruntime", "numpy", "pillow", "cryptography", "pytest", "coverage",
+]
+
+
+def fail(message: str) -> None:
+    sys.exit(f"ci_install: {message}")
+
+
+def command(python: str, lowest: bool = False, extra: list[str] | None = None) -> list[str]:
+    args = ["uv", "pip", "install", "--python", python, "--editable", ".[dev]"]
+    if lowest:
+        args += ["--resolution", "lowest-direct"]
+    return [*args, *(extra or [])]
+
+
+def install_env(may_build: list[str]) -> dict[str, str]:
+    hidden = ("UV_NO_BUILD", "UV_PYTHON")  # --python names the interpreter
+    env = {k: v for k, v in os.environ.items() if k not in hidden}
+    if not may_build:
+        env["UV_NO_BUILD"] = "1"
+    return env
+
+
+def unexpected_builds(uv_output: str, may_build: list[str]) -> list[str]:
+    """Packages uv built from source that nobody allowed (the project itself never counts)."""
+    return sorted(set(built_packages(uv_output)) - set(may_build))
+
+
+def newest_release(releases: dict[str, list[dict]]) -> str:
+    """The version uploaded last, from PyPI's JSON `releases`, without yanked ones.
+
+    By upload time, not by number: yt-dlp's nightly 2026.12.6.3813.dev0 sorts above the stable
+    2026.12.6 that came out an hour later (PEP 440 compares the release numbers first)."""
+    uploads = {
+        version: max(f["upload_time_iso_8601"] for f in files)
+        for version, files in releases.items()
+        if files and not all(f.get("yanked") for f in files)
+    }
+    if not uploads:
+        fail("PyPI lists no yt-dlp release")
+    return max(uploads, key=uploads.__getitem__)
+
+
+def nightly_requirement() -> str:
+    with urllib.request.urlopen(PYPI_YT_DLP, timeout=60) as response:
+        version = newest_release(json.load(response)["releases"])
+    return f"yt-dlp[default]=={version}"
+
+
+def same_version(a: str, b: str) -> bool:
+    """Equal by PEP 440: yt-dlp's metadata says 2026.12.07.232651dev where PyPI lists
+    2026.12.7.232651.dev0. packaging comes with pytest, which the dev extra installs."""
+    from packaging.version import Version
+
+    return Version(a) == Version(b)
+
+
+def installed(name: str) -> str:
+    return importlib.metadata.version(name)
+
+
+def versions(names: list[str]) -> list[str]:
+    lines = []
+    for name in names:
+        try:
+            lines.append(f"{name} {installed(name)}")
+        except importlib.metadata.PackageNotFoundError:
+            lines.append(f"{name} (not installed)")
+    return lines
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--lowest", action="store_true", help="oldest allowed versions of direct dependencies")
+    mode.add_argument("--yt-dlp-nightly", action="store_true", help="newest yt-dlp on PyPI, nightly builds included")
+    parser.add_argument(
+        "--may-build", action="append", default=[], metavar="PACKAGE",
+        help="allow uv to build this package from source (repeatable); by default nothing is built",
+    )
+    args = parser.parse_args(argv)
+
+    extra = [nightly_requirement()] if args.yt_dlp_nightly else []
+    args_uv = command(sys.executable, lowest=args.lowest, extra=extra)
+    print(f"ci_install: {' '.join(args_uv)}", file=sys.stderr)
+    result = subprocess.run(
+        args_uv, env=install_env(args.may_build), cwd=ROOT, check=False,
+        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    )
+    sys.stderr.write(result.stderr)
+    if result.returncode != 0:
+        fail(f"uv failed (exit {result.returncode}, its message above)")
+    if unexpected := unexpected_builds(result.stderr, args.may_build):
+        fail(f"uv built {unexpected} from source, which users without a compiler can't do")
+    print(f"ci_install: built from source: {', '.join(built_packages(result.stderr)) or 'nothing'}", file=sys.stderr)
+    for line in versions(REPORTED):
+        print(f"ci_install: {line}", file=sys.stderr)
+    if extra and not same_version(installed("yt-dlp"), extra[0].split("==")[1]):
+        fail(f"asked for {extra[0]}, got {versions(['yt-dlp'])[0]}")
+
+
+if __name__ == "__main__":
+    main()
