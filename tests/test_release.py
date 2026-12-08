@@ -157,6 +157,9 @@ def test_release_notes_come_from_the_changelog(tmp_path):
     )
     assert release_notes.main(["v1.1.0", *args]) == 0
     assert notes.read_text(encoding="utf-8") == f"- Older.\n\nFull changelog: {REPO}/releases/tag/v1.1.0\n"
+    for tag in ("1.2.0", "v1.2", "v１.2.0", "v1.2.0.post1", "v1.2.0-rc1", f"v1.2.{'9' * 10}"):
+        with pytest.raises(ValueError, match="is not vX.Y.Z"):
+            release_notes.parse_tag(tag)
     # No section, an empty one, no "v", not three numbers: no notes, so no release.
     for tag in ("v1.3.0", "v1.0.0", "1.2.0", "v1.2", "v１.2.0", "v1.2.0.post1", f"v1.2.{'9' * 5000}"):
         with pytest.raises(SystemExit, match="release_notes: "):
@@ -214,14 +217,27 @@ def test_release_workflow_prepares_everything_before_it_publishes():
     (notes,) = [step for step in prepare["steps"] if step.get("id") == "notes"]
     assert '--existing "$RUNNER_TEMP/tags.txt" -- "$TAG" >> "$GITHUB_OUTPUT"' in notes["run"]
     (sbom,) = [step for step in prepare["steps"] if "uv export" in step.get("run", "")]
-    export = sbom["run"].split("uv export", 1)[1]
-    assert "--frozen" in export and "--format cyclonedx1.5" in export
-    assert not re.search(r"--(all-)?(extras?|groups?|dev)\b", export)  # the server's dependencies only
+    # The server's dependencies as locked: no extras, groups or dev tools (`--only-dev` gave 0).
+    assert sbom["run"].splitlines()[-1].strip() == (
+        "uv export --quiet --frozen --preview-features sbom-export --format cyclonedx1.5"
+        ' --output-file "release/reel-lens-mcp-${TAG#v}-sbom.cdx.json"'
+    )
 
-    # Only GitHub's own actions run where OIDC tokens can be had for signing.
+    # OIDC tokens only where they are needed, and where signing happens, only GitHub's own two actions.
+    signers = {name for name, job in jobs.items() if job.get("permissions", {}).get("id-token") == "write"}
+    assert signers == {"attest", "pypi", "mcp-registry"} and "id-token" not in RELEASE.get("permissions", {})
     attest = jobs["attest"]
     assert attest["permissions"] == {"contents": "read", "id-token": "write", "attestations": "write"}
-    assert all(set(step) <= {"name", "uses", "with"} and step["uses"].startswith("actions/") for step in attest["steps"])
+    for step in attest["steps"]:
+        assert set(step) <= {"name", "uses", "with"}
+        assert step["uses"].split("@")[0] in {"actions/download-artifact", "actions/attest"}
+
+    # actions/attest fails only when no pattern matches, so a missing download would ship a file
+    # unattested: both jobs fetch the same artifacts into the same folders.
+    def downloads(job):
+        return {s["with"]["name"]: s["with"]["path"] for s in job["steps"] if "download-artifact@" in s.get("uses", "")}
+
+    assert downloads(attest) == downloads(jobs["github-release"]) == {"dist": "dist/", "mcpb": "mcpb/", "release": "release/"}
     (sign,) = [step for step in attest["steps"] if step["uses"].startswith("actions/attest@")]
     attested = set(sign["with"]["subject-path"].split())
     assert attested == {"dist/*", "mcpb/reel-lens.mcpb", "release/*.cdx.json"}
