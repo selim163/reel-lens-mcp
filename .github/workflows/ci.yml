@@ -12,10 +12,11 @@ on:
 permissions:
   contents: read
 
-# A new commit in a pull request cancels the run of the one before; runs on main and releases
-# always finish. Called from release.yml, github.workflow is "Release", so the group differs.
+# A new commit in a pull request cancels the run of the one before. Every other run gets a group of
+# its own (the run ID), because GitHub also cancels a run that waits in a group when the next one
+# arrives, cancel-in-progress or not: so runs on main, by hand and for releases always finish.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -48,8 +49,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install uv==0.13.13
       - name: Set the time zone
-        # Python 3.11 runs in UTC like the runners, the others in Berlin time like the maintainer's
-        # PC: a bug in reading Retry-After dates (#27) showed only outside UTC.
+        # Python 3.11 runs in UTC like the runners, the others in Berlin time, a zone with daylight
+        # saving time: a bug in reading Retry-After dates (#27) showed only outside UTC.
         run: python scripts/ci_timezone.py "$ZONE"
         env:
           ZONE: ${{ matrix.python == '3.11' && 'UTC' || 'Europe/Berlin' }}

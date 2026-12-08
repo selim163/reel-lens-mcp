@@ -8,7 +8,7 @@ reads only forms like "CET-1CEST", with US daylight saving rules), so on Windows
 system time zone is changed with tzutil instead. Then a new Python checks the UTC offset it sees,
 so a setting that didn't take fails here, not as tests that quietly ran in UTC: it must be the
 zone's offset right now where this Python knows the zone (Linux, macOS), otherwise (Windows has no
-time zone database) at least not UTC's.
+time zone database) at least not UTC's, and Windows must report the zone ID that was set.
 """
 
 from __future__ import annotations
@@ -60,6 +60,11 @@ def expected_offset(zone: str) -> int | None:
     return int(offset.total_seconds())
 
 
+def windows_zone() -> str:
+    """The time zone ID Windows reports now."""
+    return subprocess.run(["tzutil", "/g"], capture_output=True, text=True, check=True).stdout.strip()
+
+
 def offset_seconds(env: dict[str, str]) -> int:
     """The UTC offset a new Python process sees with this environment."""
     result = subprocess.run(
@@ -90,6 +95,8 @@ def main() -> None:
     zone = sys.argv[1]
     system = platform.system()
     variables = apply(zone, system, lambda args: subprocess.run(args, check=True))
+    if system == "Windows" and (now := windows_zone()) != WINDOWS[zone]:
+        fail(f"asked for {zone} ({WINDOWS[zone]}), Windows reports {now}")
     offset = offset_seconds(check_env(variables, system, dict(os.environ)))
     check(zone, offset, expected_offset(zone))
     print(f"ci_timezone: {zone}, a new Python sees UTC offset {shown(offset)}", file=sys.stderr)

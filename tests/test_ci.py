@@ -1,10 +1,10 @@
 """The CI safety net: what the workflows run, where, and with which versions.
 
-ci.yml runs on every push and pull request: the tests with branch coverage on Linux, Windows and
-macOS (Apple silicon and Intel) with Python 3.11, 3.13 and 3.14, in UTC and in Berlin time, a run
-with the oldest dependency versions pyproject.toml allows, the real Whisper transcription with the
-model kept in the Actions cache, and the Claude Desktop extension on macOS too. nightly.yml runs the
-tests every night with the newest versions of everything, yt-dlp's nightly build included, in Tokyo
+ci.yml runs on pull requests and pushes to main: the tests with branch coverage on Linux, Windows
+and macOS (Apple silicon and Intel) with Python 3.11 to 3.14, in UTC and in Berlin time, a run with
+the oldest dependency versions pyproject.toml allows, the real Whisper transcription with the model
+kept in the Actions cache, and the Claude Desktop extension on macOS too. nightly.yml runs the tests
+every night with the newest versions of everything, yt-dlp's nightly build included, in Tokyo
 time. These tests keep the workflows from losing any of that unnoticed, and check the scripts they
 call (scripts/ci_install.py, scripts/ci_timezone.py) without a network.
 """
@@ -18,6 +18,8 @@ import re
 import subprocess
 import sys
 import tomllib
+import urllib.request
+from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -81,14 +83,21 @@ def combinations(job: dict) -> list[dict]:
 
 
 def check_names(workflow: dict) -> set[str]:
+    """Check names as GitHub shows them: the job's name (its ID without one), and for a matrix job
+    the matrix values in brackets after it."""
     names = set()
     for job_id, job in workflow["jobs"].items():
+        name = job.get("name", job_id)
         if "strategy" not in job:
-            names.add(job.get("name", job_id))
+            names.add(name)
             continue
         for entry in combinations(job):
-            names.add(f"{job_id} ({', '.join(str(v) for v in entry.values())})")
+            names.add(f"{name} ({', '.join(str(v) for v in entry.values())})")
     return names
+
+
+def workflow_files() -> list[Path]:
+    return sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")])
 
 
 def steps(job: dict) -> list[dict]:
@@ -119,7 +128,8 @@ def test_main_still_gets_every_required_check():
 def test_main_still_gets_no_check_of_the_same_name_from_another_workflow():
     """GitHub: "Using the same job name in multiple workflows can cause ambiguous status check
     results and block pull requests from being merged" (About protected branches)."""
-    for path in sorted(WORKFLOWS.glob("*.yml")):
+    assert {p.name for p in workflow_files()} >= {"ci.yml", "nightly.yml"}
+    for path in workflow_files():
         if path.name != "ci.yml":
             assert not REQUIRED & check_names(load_workflow(path.name)), path.name
 
@@ -140,27 +150,75 @@ def test_ci_runs_once_per_commit():
     triggers = CI[True]  # PyYAML reads the key `on` as True
     assert triggers["push"] == {"branches": ["main"]}
     assert {"pull_request", "workflow_dispatch", "workflow_call"} <= set(triggers)
-    group = CI["concurrency"]["group"]
-    assert "github.event.pull_request.number" in group and "github.workflow" in group
-    # only a pull request's older run is cancelled; main and releases always finish
-    assert CI["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_only_a_pull_requests_older_run_is_cancelled():
+    """GitHub cancels a run that waits in a concurrency group when the next one arrives, even
+    without cancel-in-progress ("Control the concurrency of workflows and jobs"). So only pull
+    requests share a group (per pull request); every other run, on main, by hand or for a release,
+    gets its own through the run ID and always finishes."""
+    assert CI["concurrency"] == {
+        "group": "ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    }
 
 
 def test_failures_are_never_swallowed():
-    """A step that can't fail checks nothing: no `|| true`, no continue-on-error."""
+    """A step that can't fail checks nothing: no `||` fallback, no continue-on-error."""
     for workflow in (CI, NIGHTLY):
         for job_id, job in workflow["jobs"].items():
             assert "continue-on-error" not in job, job_id
             for step in job.get("steps", []):
                 assert "continue-on-error" not in step, (job_id, step)
-                assert not re.search(r"\|\|\s*(true|:|exit 0)|; *true\b", step.get("run", "")), (job_id, step)
+                assert not re.search(r"\|\||\bset \+e\b|\bexit 0\b|; *(true|:)\s*$", step.get("run", ""), re.M), (job_id, step)
     exact = [
         (CI, "test", ["python -m coverage run -m pytest -q", "python -m coverage report"]),
         (CI, "lowest", ["python -m pytest -q"]),
+        (CI, "whisper", ["python -m pytest -q -m integration -rs"]),
         (NIGHTLY, "latest", ["python -m pytest -q"]),
+        (NIGHTLY, "whisper-newest", ["python -m pytest -q -m integration -rs"]),
     ]
     for workflow, job_id, lines in exact:
         assert set(lines) <= {s.get("run", "") for s in steps(workflow["jobs"][job_id])}, job_id
+
+
+def test_no_job_or_step_is_switched_off():
+    """`if: false` on a job or step skips it and the run stays green. Only these three may depend
+    on where they run."""
+    conditions = set()
+    for file, workflow in (("ci.yml", CI), ("nightly.yml", NIGHTLY)):
+        for job_id, job in workflow["jobs"].items():
+            if "if" in job:
+                conditions.add((file, job_id, None, job["if"]))
+            for step in job.get("steps", []):
+                if "if" in step:
+                    conditions.add((file, job_id, step.get("name") or step["uses"].split("@")[0], step["if"]))
+    assert conditions == {
+        ("ci.yml", "extension", "Put uv where `brew install uv` would", "runner.os == 'macOS'"),
+        ("ci.yml", "extension", "actions/upload-artifact", "runner.os == 'Linux'"),
+        ("ci.yml", "security", "Audit the locked dependencies", "github.ref_type != 'tag'"),
+    }
+
+
+def test_test_steps_run_in_bash_on_every_os():
+    """The steps use bash syntax ("$ZONE", ${MAY_BUILD:+...}); Windows' default shell is pwsh."""
+    for job in (CI["jobs"]["test"], NIGHTLY["jobs"]["latest"]):
+        assert job["defaults"]["run"]["shell"] == "bash"
+
+
+def test_actions_are_pinned_by_commit():
+    """A tag can be moved to other code; a commit SHA can't (zizmor checks this in CI too)."""
+    for workflow in (CI, NIGHTLY):
+        for job_id, job in workflow["jobs"].items():
+            for step in job.get("steps", []):
+                if "uses" in step:
+                    assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), (job_id, step["uses"])
+
+
+def test_whisper_jobs_make_the_test_speech():
+    """Without espeak-ng the real transcription test is skipped and the job stays green."""
+    for job in (CI["jobs"]["whisper"], NIGHTLY["jobs"]["whisper-newest"]):
+        assert "sudo apt-get install -y --no-install-recommends espeak-ng" in runs(job)
 
 
 def test_every_job_uses_the_same_uv():
@@ -198,13 +256,18 @@ def test_ci_builds_nothing_from_source_except_cryptography_on_intel_macs():
     assert start["env"]["UV_NO_BUILD"] == "1"
 
 
+def zone_before_tests(job: dict) -> bool:
+    order = [s.get("run", "") for s in steps(job)]
+    zone = next(i for i, r in enumerate(order) if "scripts/ci_timezone.py" in r)
+    return all(zone < i for i, r in enumerate(order) if "pytest" in r)
+
+
 def test_tests_run_in_utc_and_in_berlin_time():
-    """A time zone bug (Retry-After dates, #27) showed only outside UTC; the maintainer's PC runs
-    in Berlin time."""
+    """A time zone bug (Retry-After dates, #27) showed only outside UTC; Berlin has daylight
+    saving time, so the offset changes over the year."""
     step = step_running(CI["jobs"]["test"], "scripts/ci_timezone.py")
     assert step["env"]["ZONE"] == "${{ matrix.python == '3.11' && 'UTC' || 'Europe/Berlin' }}"
-    order = [s.get("run", "") for s in steps(CI["jobs"]["test"])]
-    assert order.index(step["run"]) < next(i for i, r in enumerate(order) if "pytest" in r)
+    assert zone_before_tests(CI["jobs"]["test"])
 
 
 def test_lowest_versions_run_on_every_os():
@@ -265,11 +328,10 @@ def test_nightly_tests_the_newest_versions_with_yt_dlp_nightly():
     script = runs(job)
     assert "--yt-dlp-nightly" in step_running(job, "scripts/ci_install.py")["run"]
     assert "python scripts/ci_timezone.py Asia/Tokyo" in script
+    assert zone_before_tests(job)
     assert "python -m pytest -q" in script
     assert "integration" not in script  # offline tests only; the whisper job does the real model
-    whisper = NIGHTLY["jobs"]["whisper-newest"]
-    assert "--yt-dlp-nightly" in runs(whisper)
-    assert "espeak-ng" in runs(whisper)
+    assert "--yt-dlp-nightly" in runs(NIGHTLY["jobs"]["whisper-newest"])
 
 
 # --- scripts/ci_install.py ----------------------------------------------------------------------
@@ -334,6 +396,23 @@ def test_nightly_is_the_newest_upload_not_the_highest_number():
     assert install.newest_release(data) == "2026.12.7.232651.dev0"
 
 
+def test_nightly_asks_pypi_for_the_newest_upload(monkeypatch):
+    """PyPI's `info.version` names the highest stable release, never a nightly build."""
+    answer = {
+        "info": {"version": "2026.12.6"},
+        "releases": releases(**{"2026_12_6": "2026-12-06T01:09:19Z", "2026_12_7_232651_dev0": "2026-12-07T23:32:27Z"}),
+    }
+    asked = []
+
+    def urlopen(url, timeout):
+        asked.append(url)
+        return BytesIO(install.json.dumps(answer).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert install.nightly_requirement() == "yt-dlp[default]==2026.12.7.232651.dev0"
+    assert asked == ["https://pypi.org/pypi/yt-dlp/json"]
+
+
 def test_nightly_check_compares_versions_like_pip():
     assert install.same_version("2026.12.06", "2026.12.6")
     assert install.same_version("2026.12.07.232651dev", "2026.12.7.232651.dev0")
@@ -386,6 +465,17 @@ def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_u
         install.main([])
 
 
+def test_install_script_runs_main_when_started():
+    """Started as a script, it parses its options (the two modes exclude each other) before any
+    install."""
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "ci_install.py"), "--lowest", "--yt-dlp-nightly"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 2 and "not allowed with argument" in result.stderr
+    assert result.stdout == ""
+
+
 def test_main_dependencies_are_reported():
     assert {"reel-lens-mcp", "yt-dlp", "yt-dlp-ejs", "av", "mcp", "faster-whisper", "ctranslate2", "onnxruntime"} <= set(
         install.REPORTED
@@ -411,7 +501,12 @@ def test_time_zone_is_set_with_tzutil_on_windows():
     calls = []
     assert timezone.apply("Asia/Tokyo", system="Windows", run=calls.append) == {}
     assert calls == [["tzutil", "/s", "Tokyo Standard Time"]]
-    assert timezone.WINDOWS["Europe/Berlin"] == "W. Europe Standard Time"
+    # Windows IDs (`tzutil /l`); "GMT Standard Time" would be London, which is UTC only in winter
+    assert timezone.WINDOWS == {
+        "UTC": "UTC",
+        "Europe/Berlin": "W. Europe Standard Time",
+        "Asia/Tokyo": "Tokyo Standard Time",
+    }
     with pytest.raises(SystemExit, match="no Windows name"):
         timezone.apply("America/Caracas", system="Windows", run=calls.append)
 
@@ -434,13 +529,15 @@ def test_time_zone_check_compares_with_the_zone_database():
     timezone.check("Asia/Tokyo", 9 * 3600, expected=9 * 3600)
     with pytest.raises(SystemExit, match="Asia/Tokyo"):
         timezone.check("Asia/Tokyo", 3600, expected=9 * 3600)  # some zone, but not this one
-    if timezone.expected_offset("Asia/Tokyo") is not None:  # Windows has no time zone database
+    if sys.platform != "win32":  # Windows has no time zone database (zoneinfo docs)
         assert timezone.expected_offset("Asia/Tokyo") == 9 * 3600
+        assert timezone.expected_offset("UTC") == 0
     assert timezone.expected_offset("Mars/Base") is None
 
 
 def test_time_zone_script_checks_the_offset_of_the_zone_it_set(monkeypatch):
     """A zone that took, but not the one asked for, fails too."""
+    monkeypatch.setattr(timezone.platform, "system", lambda: "Linux")
     monkeypatch.setattr(timezone, "apply", lambda zone, system, run: {"TZ": zone})
     monkeypatch.setattr(timezone, "expected_offset", lambda zone: 9 * 3600)
     monkeypatch.setattr(timezone, "offset_seconds", lambda env: 3600)
@@ -448,6 +545,21 @@ def test_time_zone_script_checks_the_offset_of_the_zone_it_set(monkeypatch):
     with pytest.raises(SystemExit, match=r"Asia/Tokyo \(\+0900 now\), a new Python sees \+0100"):
         timezone.main()
     monkeypatch.setattr(timezone, "offset_seconds", lambda env: 9 * 3600)
+    timezone.main()
+
+
+def test_time_zone_script_checks_the_zone_windows_reports(monkeypatch):
+    """Without a time zone database on Windows, the offset check only knows "not UTC"; Windows
+    itself says which zone it has."""
+    monkeypatch.setattr(timezone.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(timezone, "apply", lambda zone, system, run: {})
+    monkeypatch.setattr(timezone, "expected_offset", lambda zone: None)
+    monkeypatch.setattr(timezone, "offset_seconds", lambda env: 3600)
+    monkeypatch.setattr(timezone, "windows_zone", lambda: "W. Europe Standard Time")
+    monkeypatch.setattr(sys, "argv", ["ci_timezone.py", "Asia/Tokyo"])
+    with pytest.raises(SystemExit, match="Windows reports W. Europe Standard Time"):
+        timezone.main()
+    monkeypatch.setattr(timezone, "windows_zone", lambda: "Tokyo Standard Time")
     timezone.main()
 
 

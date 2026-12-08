@@ -12,7 +12,9 @@ The rest of check_mcpb.py is covered by tests/test_extension.py.
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -105,3 +107,22 @@ def test_start_unpacks_into_a_folder_with_spaces_and_umlauts_and_starts_like_an_
         check_mcpb.start(mcpb, manifest, "0.0.0", None, like_app=True)
     assert seen["folder"].parts[-2:] == check_mcpb.UNPACK_FOLDER.parts
     assert (seen["like_app"]) is True
+
+
+def test_the_script_checks_the_archive_when_started(tmp_path):
+    """The CI job runs the file as a script; without its main() call every check would pass."""
+    mcpb = load_script("build_mcpb").build(tmp_path / "reel-lens.mcpb")
+    version = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))["version"]
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "check_mcpb.py"), str(mcpb), "--no-start"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert f"reel-lens.mcpb holds {len(check_mcpb.BUNDLE_FILES)} files for {version}" in result.stderr
+    assert result.stdout == ""
+    mcpb.write_bytes(b"not a zip")
+    broken = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "check_mcpb.py"), str(mcpb), "--no-start"],
+        capture_output=True, text=True, check=False,
+    )
+    assert broken.returncode != 0
