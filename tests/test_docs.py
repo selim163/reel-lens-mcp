@@ -7,6 +7,7 @@ language bar that reaches every other README, and a note that the English versio
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -188,6 +189,25 @@ def test_local_links_and_anchors_resolve(path):
         assert doc.is_file(), f"{path.name}: {target} does not exist"
         if anchor:
             assert anchor in anchors(read(doc)), f"{path.name}: anchor {target} not found"
+
+
+@pytest.mark.parametrize("path", ALL, ids=names(ALL))
+def test_extension_limits_sit_next_to_the_extension(path):
+    """The extension locks one version of each package for every computer, the newest, so it can't
+    take the older onnxruntime Intel Macs need or the x64 Python for Windows on ARM (uv sync
+    --dry-run --python-platform, uv 0.13.13). Both places that offer it say so and link the list."""
+    lines = [line for line in prose(read(path)).splitlines() if "reel-lens.mcpb)" in line]
+    assert len(lines) == 2, path.name
+    for line in lines:
+        assert "docs/clients.md#which-computers-work" in LINK.findall(line), (path.name, line[:60])
+
+
+def test_extension_manifest_names_its_limits():
+    """Claude Desktop shows the long description before it installs the extension."""
+    manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    text = manifest["long_description"]
+    for words in ("Windows on ARM", "Intel Macs", "macOS 14", "docs/clients.md#which-computers-work"):
+        assert words in text, words
 
 
 def test_slug_matches_github():

@@ -346,3 +346,159 @@ def test_music_hallucinations_are_marked_unsure_not_dropped(tmp_path, clip, monk
     assert [(s.text, s.unsure) for s in result.segments] == [("real words", False), ("three monkeys have won", True)]
     cached = tr.transcribe(clip, settings, "en")
     assert [s.unsure for s in cached.segments] == [False, True], "the flag survives the JSON cache"
+
+
+@pytest.mark.parametrize("damage", ["invalid-json", "missing-field", "invalid-segment"])
+def test_unreadable_cache_is_rebuilt_once(tmp_path, clip, monkeypatch, damage):
+    from types import SimpleNamespace
+
+    settings = Settings(cache_dir=tmp_path)
+    path = tr.cache_path(settings, clip, None)
+    path.parent.mkdir()
+    broken = {
+        "invalid-json": "{",
+        "missing-field": "{}",
+        "invalid-segment": json.dumps({
+            "language": "en", "language_probability": None, "model": "small", "segments": [{}],
+        }),
+    }
+    path.write_text(broken[damage], encoding="utf-8")
+    calls = []
+
+    def recognise(*args):
+        calls.append(1)
+        return [_segment("recovered")], SimpleNamespace(language="en", language_probability=None)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    expected = tr.Transcript("en", None, "small", [tr.Segment(0, 1, "recovered")])
+    assert tr.transcribe(clip, settings) == expected
+    assert tr.transcribe(clip, settings) == expected
+    assert len(calls) == 1
+
+
+def test_model_reuse_requires_same_model_device_and_precision(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    import faster_whisper
+
+    loaded = []
+
+    def load(path, *, device, compute_type):
+        loaded.append((path, device, compute_type))
+        return object()
+
+    monkeypatch.setattr(tr, "_models", {})
+    monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
+    monkeypatch.setattr(faster_whisper, "WhisperModel", load)
+    base = Settings(cache_dir=tmp_path, whisper_device="cpu")
+    first = tr._model(base)
+    for other in (
+        replace(base, whisper_model="medium"),
+        replace(base, whisper_device="cuda"),
+        replace(base, whisper_compute_type="float32"),
+    ):
+        assert tr._model(other) is not first
+    assert tr._model(base) is first
+    assert loaded == [
+        (str(tmp_path / "models" / name), device, precision)
+        for name, device, precision in [
+            ("small", "cpu", "int8"), ("medium", "cpu", "int8"),
+            ("small", "cuda", "int8"), ("small", "cpu", "float32"),
+        ]
+    ]
+
+
+def _stub_audio_packets(monkeypatch, packets):
+    """A track exists, but the decoder may yield nothing or signal a recoverable error."""
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    import av
+
+    class Decoder:
+        def __next__(self):
+            item = next(packets)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+    track = SimpleNamespace(start_time=0)
+    streams = SimpleNamespace(video=[], audio=[track])
+    container = SimpleNamespace(streams=streams, decode=lambda stream: Decoder())
+    monkeypatch.setattr(av, "open", lambda path: nullcontext(container))
+
+
+def test_empty_audio_track_returns_empty_samples(tmp_path, monkeypatch):
+    import numpy as np
+
+    _stub_audio_packets(monkeypatch, iter(()))
+    samples = tr.load_audio(tmp_path / "empty.mkv")
+    assert samples.shape == (0,) and samples.dtype == np.float32
+
+
+def test_damaged_packet_preserves_untimed_audio_on_both_sides(tmp_path, monkeypatch):
+    import av
+    import numpy as np
+
+    def frame(value):
+        samples = np.full((1, 160), value, dtype=np.float32)
+        audio = av.AudioFrame.from_ndarray(samples, format="flt", layout="mono")
+        audio.sample_rate = 16000
+        return audio
+
+    # The iterator can resume. A decoder that closes on error cannot provide later packets.
+    packets = [frame(0.25), av.InvalidDataError(1, "bad packet"), frame(-0.5)]
+    _stub_audio_packets(monkeypatch, iter(packets))
+    samples = tr.load_audio(tmp_path / "damaged.mkv")
+    np.testing.assert_array_equal(samples, np.repeat([0.25, -0.5], 160))
+
+
+def test_padding_budget_counts_all_gaps_and_allows_exact_limit(tmp_path, monkeypatch):
+    # Two 50 ms gaps, each smaller than the budget, total 1600 samples.
+    path = _timed_audio_clip(tmp_path / "two-gaps.mkv", 16000, [50, 200])
+    monkeypatch.setattr(tr, "MAX_PADDING_SAMPLES", 1600)
+    assert len(tr.load_audio(path)) == 4800
+    monkeypatch.setattr(tr, "MAX_PADDING_SAMPLES", 1599)
+    with pytest.raises(ValueError, match="timestamp gaps.*re-export"):
+        tr.load_audio(path)
+
+
+def test_confidence_boundary_and_normalized_language(tmp_path, clip, monkeypatch):
+    from types import SimpleNamespace
+
+    def recognise(settings, audio, language):
+        assert language == "de"
+        segments = [
+            SimpleNamespace(start=0.126, end=1, text="at limit", avg_logprob=-0.4),
+            SimpleNamespace(start=1, end=2, text="below", avg_logprob=-0.4001),
+        ]
+        return segments, SimpleNamespace(language=language, language_probability=None)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    result = tr.transcribe(clip, Settings(cache_dir=tmp_path), " DE ")
+    assert result.segments == [
+        tr.Segment(0.13, 1, "at limit", unsure=False),
+        tr.Segment(1, 2, "below", unsure=True),
+    ]
+
+
+def test_audio_only_uses_first_track_origin(tmp_path):
+    from fractions import Fraction
+
+    import av
+    import numpy as np
+
+    path = tmp_path / "offset.mka"
+    with av.open(str(path), "w", format="matroska") as out:
+        stream = out.add_stream("pcm_s16le", rate=16000)
+        stream.layout = "mono"
+        samples = np.full((1, 1600), 8192, dtype=np.int16)
+        frame = av.AudioFrame.from_ndarray(samples, format="s16", layout="mono")
+        frame.sample_rate = 16000
+        frame.pts, frame.time_base = 32000, Fraction(1, 16000)
+        out.mux(stream.encode(frame))
+        out.mux(stream.encode())
+    with av.open(str(path)) as video:
+        track = video.streams.audio[0]
+        assert track.start_time * track.time_base == 2
+    np.testing.assert_array_equal(tr.load_audio(path), np.full(1600, 0.25))

@@ -45,7 +45,7 @@ Wenn [uv](https://docs.astral.sh/uv/getting-started/installation/) auf deinem Co
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (braucht ebenfalls uv): [Erweiterung](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelt anklicken ([Details](#schnellstart)).
+Claude Desktop (braucht ebenfalls uv): [Erweiterung](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelt anklicken ([Details](#schnellstart)). Nicht auf Windows auf ARM und Intel-Macs: siehe [welche Rechner funktionieren](docs/clients.md#which-computers-work).
 
 ChatGPT-Desktop-App (braucht ebenfalls uv): diesen Befehl ausführen, dann die App neu starten und reel-lens unter Plugins → Personal mit dem Plus-Knopf hinzufügen:
 
@@ -79,7 +79,7 @@ Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLa
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop als Erweiterung**: Zuerst uv installieren (siehe oben, Claude Desktop startet reel-lens damit), dann [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelklicken oder in das Fenster von Claude Desktop ziehen (oder Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop zeigt reel-lens mit seinem Icon und fragt vor der Installation nach; die [Einstellungen](#einstellungen) erscheinen als Formular. Nimm entweder die Erweiterung oder die Konfigurationsdatei unten, nicht beides, sonst erscheint jedes Tool doppelt.
+**Claude Desktop als Erweiterung**: Zuerst uv installieren (siehe oben, Claude Desktop startet reel-lens damit), dann [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelklicken oder in das Fenster von Claude Desktop ziehen (oder Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop zeigt reel-lens mit seinem Icon und fragt vor der Installation nach; die [Einstellungen](#einstellungen) erscheinen als Formular. Nimm entweder die Erweiterung oder die Konfigurationsdatei unten, nicht beides, sonst erscheint jedes Tool doppelt. Auf Windows auf ARM und auf Intel-Macs funktioniert die Erweiterung nicht: Sie installiert die neuesten Pakete der Spracherkennung, und für diese Rechner gibt es davon keine Builds (ermittelt durch Auflösen der Pakete, nicht auf so einem Rechner getestet). Nimm dort die Konfigurationsdatei, wie unter [welche Rechner funktionieren](docs/clients.md#which-computers-work) beschrieben.
 
 **Claude Desktop mit Konfigurationsdatei**: Folgendes in `claude_desktop_config.json` eintragen (Settings → Developer → Edit Config) und Claude Desktop neu starten:
 
@@ -194,7 +194,7 @@ In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` s
 
 **Eine Seite funktioniert plötzlich nicht mehr** Die Seiten ändern sich oft, yt-dlp zieht schnell nach. Mit uvx holst du einmal mit `uvx --python=3.13 --refresh reel-lens-mcp` die neueste Version.
 
-**Die Installation bricht mit `No solution found` ab** uv hat ein zu neues Python gewählt (etwa 3.15), und für onnxruntime, das die Transkripte brauchen, gibt es dafür noch keine Pakete. Starte reel-lens mit `uvx --python=3.13 reel-lens-mcp`, wie in den Befehlen oben. Windows auf ARM und Intel-Macs mit macOS 12 oder älter brauchen ein anderes Python: siehe [Einrichtungsanleitung](docs/clients.md#before-you-start).
+**Die Installation bricht mit `No solution found` ab** uv hat ein zu neues Python gewählt (etwa 3.15), und für onnxruntime, das die Transkripte brauchen, gibt es dafür noch keine Pakete. Starte reel-lens mit `uvx --python=3.13 reel-lens-mcp`, wie in den Befehlen oben. Windows auf ARM und Intel-Macs mit macOS 11 oder 12 brauchen ein anderes Python: siehe [Einrichtungsanleitung](docs/clients.md#before-you-start).
 
 **yt-dlp warnt, dass eine JavaScript-Laufzeit fehlt (YouTube)** Installiere [Deno](https://deno.com) und starte deinen MCP-Client neu, damit er `deno` findet.
 
