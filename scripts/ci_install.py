@@ -91,17 +91,21 @@ def same_version(a: str, b: str) -> bool:
     return Version(a) == Version(b)
 
 
+def installed(name: str) -> str:
+    return importlib.metadata.version(name)
+
+
 def versions(names: list[str]) -> list[str]:
     lines = []
     for name in names:
         try:
-            lines.append(f"{name} {importlib.metadata.version(name)}")
+            lines.append(f"{name} {installed(name)}")
         except importlib.metadata.PackageNotFoundError:
             lines.append(f"{name} (not installed)")
     return lines
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--lowest", action="store_true", help="oldest allowed versions of direct dependencies")
@@ -110,7 +114,7 @@ def main() -> None:
         "--may-build", action="append", default=[], metavar="PACKAGE",
         help="allow uv to build this package from source (repeatable); by default nothing is built",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     extra = [nightly_requirement()] if args.yt_dlp_nightly else []
     args_uv = command(sys.executable, lowest=args.lowest, extra=extra)
@@ -127,7 +131,7 @@ def main() -> None:
     print(f"ci_install: built from source: {', '.join(built_packages(result.stderr)) or 'nothing'}", file=sys.stderr)
     for line in versions(REPORTED):
         print(f"ci_install: {line}", file=sys.stderr)
-    if extra and not same_version(importlib.metadata.version("yt-dlp"), extra[0].split("==")[1]):
+    if extra and not same_version(installed("yt-dlp"), extra[0].split("==")[1]):
         fail(f"asked for {extra[0]}, got {versions(['yt-dlp'])[0]}")
 
 

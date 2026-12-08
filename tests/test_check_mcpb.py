@@ -72,3 +72,36 @@ def test_a_mac_app_without_uv_in_its_folders_says_what_to_do(tmp_path, monkeypat
 def test_app_folders_are_launchds_path_and_homebrews():
     assert check_mcpb.APP_PATH == "/usr/bin:/bin:/usr/sbin:/sbin"
     assert check_mcpb.APP_SEARCH == [*check_mcpb.APP_PATH.split(":"), "/usr/local/bin", "/opt/homebrew/bin"]
+
+
+def test_the_option_reaches_the_start(monkeypatch):
+    started = []
+    monkeypatch.setattr(check_mcpb, "check_contents", lambda mcpb, version: {"manifest": True})
+    monkeypatch.setattr(check_mcpb, "start", lambda *args, **kwargs: started.append(kwargs["like_app"]))
+    check_mcpb.main(["reel-lens.mcpb", "--like-macos-app"])
+    check_mcpb.main(["reel-lens.mcpb"])
+    assert started == [True, False]
+
+
+def test_start_unpacks_into_a_folder_with_spaces_and_umlauts_and_starts_like_an_app(tmp_path, monkeypatch):
+    """Claude Desktop's folders have spaces, and user names often have letters beyond ASCII."""
+    assert " " in str(check_mcpb.UNPACK_FOLDER) and not str(check_mcpb.UNPACK_FOLDER).isascii()
+    mcpb = load_script("build_mcpb").build(tmp_path / "reel-lens.mcpb")
+    manifest = check_mcpb.check_contents(mcpb, check_mcpb.json.loads((ROOT / "server.json").read_text())["version"])
+    seen = {}
+    real_host_config = check_mcpb.host_config
+
+    def host_config(manifest, dirname):
+        seen["folder"] = dirname
+        return real_host_config(manifest, dirname)
+
+    def launch(command, env, folder, like_app, search=None):
+        seen["like_app"] = like_app
+        raise RuntimeError("stop before starting anything")
+
+    monkeypatch.setattr(check_mcpb, "host_config", host_config)
+    monkeypatch.setattr(check_mcpb, "launch", launch)
+    with pytest.raises(RuntimeError, match="stop before"):
+        check_mcpb.start(mcpb, manifest, "0.0.0", None, like_app=True)
+    assert seen["folder"].parts[-2:] == check_mcpb.UNPACK_FOLDER.parts
+    assert (seen["like_app"]) is True

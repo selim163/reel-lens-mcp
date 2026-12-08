@@ -47,8 +47,9 @@ jobs:
           MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
       - run: python -m pytest -q
 
-  whisper:
-    # Real transcription with the newest faster-whisper, CTranslate2 and onnxruntime.
+  whisper-newest:
+    # Real transcription with the newest faster-whisper, CTranslate2 and onnxruntime. Not named
+    # "whisper": that is a required check of ci.yml, and GitHub mixes up checks of the same name.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

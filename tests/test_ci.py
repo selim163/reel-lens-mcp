@@ -116,14 +116,51 @@ def test_main_still_gets_every_required_check():
     assert REQUIRED <= check_names(CI)
 
 
+def test_main_still_gets_no_check_of_the_same_name_from_another_workflow():
+    """GitHub: "Using the same job name in multiple workflows can cause ambiguous status check
+    results and block pull requests from being merged" (About protected branches)."""
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        if path.name != "ci.yml":
+            assert not REQUIRED & check_names(load_workflow(path.name)), path.name
+
+
 def test_tests_run_on_every_os_and_python_that_users_have():
     entries = {(e["os"], e["python"]) for e in combinations(CI["jobs"]["test"])}
     for os_name in ("ubuntu-24.04", "windows-latest", "macos-26"):
-        assert {(os_name, v) for v in ("3.11", PYTHON, "3.14")} <= entries
-    # Intel Macs up to the last Python onnxruntime has Intel Mac wheels for
-    assert {(INTEL_MAC, "3.11"), (INTEL_MAC, PYTHON)} <= entries
+        assert {(os_name, v) for v in ("3.11", "3.12", PYTHON, "3.14")} <= entries
+    # Intel Macs up to the last Python onnxruntime has Intel Mac wheels for; 3.12 is what the docs
+    # give Intel Macs on macOS 12
+    assert {(INTEL_MAC, "3.11"), (INTEL_MAC, "3.12"), (INTEL_MAC, PYTHON)} <= entries
     assert (INTEL_MAC, "3.14") not in entries
     assert support.SUPPORT["3.14"]["macOS Intel"] == "no"
+
+
+def test_ci_runs_once_per_commit():
+    """Pushes to every branch plus pull requests ran each pull request commit twice."""
+    triggers = CI[True]  # PyYAML reads the key `on` as True
+    assert triggers["push"] == {"branches": ["main"]}
+    assert {"pull_request", "workflow_dispatch", "workflow_call"} <= set(triggers)
+    group = CI["concurrency"]["group"]
+    assert "github.event.pull_request.number" in group and "github.workflow" in group
+    # only a pull request's older run is cancelled; main and releases always finish
+    assert CI["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
+
+
+def test_failures_are_never_swallowed():
+    """A step that can't fail checks nothing: no `|| true`, no continue-on-error."""
+    for workflow in (CI, NIGHTLY):
+        for job_id, job in workflow["jobs"].items():
+            assert "continue-on-error" not in job, job_id
+            for step in job.get("steps", []):
+                assert "continue-on-error" not in step, (job_id, step)
+                assert not re.search(r"\|\|\s*(true|:|exit 0)|; *true\b", step.get("run", "")), (job_id, step)
+    exact = [
+        (CI, "test", ["python -m coverage run -m pytest -q", "python -m coverage report"]),
+        (CI, "lowest", ["python -m pytest -q"]),
+        (NIGHTLY, "latest", ["python -m pytest -q"]),
+    ]
+    for workflow, job_id, lines in exact:
+        assert set(lines) <= {s.get("run", "") for s in steps(workflow["jobs"][job_id])}, job_id
 
 
 def test_every_job_uses_the_same_uv():
@@ -133,7 +170,7 @@ def test_every_job_uses_the_same_uv():
     assert len(pins) == 1, pins
     (pin,) = pins
     assert f"| uv | {pin} in CI |" in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    for workflow, job_id in [(CI, "test"), (CI, "lowest"), (CI, "whisper"), (NIGHTLY, "latest"), (NIGHTLY, "whisper")]:
+    for workflow, job_id in [(CI, "test"), (CI, "lowest"), (CI, "whisper"), (NIGHTLY, "latest"), (NIGHTLY, "whisper-newest")]:
         assert f"uv=={pin}" in runs(workflow["jobs"][job_id]), job_id
 
 
@@ -155,7 +192,7 @@ def test_ci_builds_nothing_from_source_except_cryptography_on_intel_macs():
         step = step_running(job, "scripts/ci_install.py")
         assert "${MAY_BUILD:+--may-build \"$MAY_BUILD\"}" in step["run"]
         assert step["env"]["MAY_BUILD"] == f"${{{{ matrix.os == '{INTEL_MAC}' && '{known}' || '' }}}}"
-    for workflow, job_id in [(CI, "lowest"), (CI, "whisper"), (NIGHTLY, "whisper")]:
+    for workflow, job_id in [(CI, "lowest"), (CI, "whisper"), (NIGHTLY, "whisper-newest")]:
         assert "--may-build" not in runs(workflow["jobs"][job_id]), job_id
     start = step_running(CI["jobs"]["extension"], "scripts/check_mcpb.py")
     assert start["env"]["UV_NO_BUILD"] == "1"
@@ -183,8 +220,7 @@ def test_lowest_versions_run_on_every_os():
 def test_whisper_keeps_the_model_in_the_actions_cache():
     """Hugging Face rate-limits shared runner addresses, so the model is fetched only on a cache
     miss, and again whenever the download code (models.py) changes."""
-    for workflow in (CI, NIGHTLY):
-        job = workflow["jobs"]["whisper"]
+    for job in (CI["jobs"]["whisper"], NIGHTLY["jobs"]["whisper-newest"]):
         cache = cache_step(job)
         test = step_running(job, "-m integration")
         folder = test["env"]["REEL_LENS_TEST_CACHE"]
@@ -231,7 +267,7 @@ def test_nightly_tests_the_newest_versions_with_yt_dlp_nightly():
     assert "python scripts/ci_timezone.py Asia/Tokyo" in script
     assert "python -m pytest -q" in script
     assert "integration" not in script  # offline tests only; the whisper job does the real model
-    whisper = NIGHTLY["jobs"]["whisper"]
+    whisper = NIGHTLY["jobs"]["whisper-newest"]
     assert "--yt-dlp-nightly" in runs(whisper)
     assert "espeak-ng" in runs(whisper)
 
@@ -304,6 +340,52 @@ def test_nightly_check_compares_versions_like_pip():
     assert not install.same_version("2026.12.6", "2026.12.7.232651.dev0")
 
 
+class FakeUv:
+    """Stands in for subprocess in ci_install: records the uv call and answers with `output`."""
+
+    PIPE = subprocess.PIPE
+
+    def __init__(self, output: str = "Installed 70 packages in 80ms\n", returncode: int = 0):
+        self.output, self.returncode, self.calls = output, returncode, []
+
+    def run(self, args, **kwargs):
+        self.calls.append((args, kwargs))
+        return subprocess.CompletedProcess(args, self.returncode, stderr=self.output)
+
+
+@pytest.fixture
+def fake_uv(monkeypatch):
+    uv = FakeUv()
+    monkeypatch.setattr(install, "subprocess", uv)
+    monkeypatch.setattr(install, "installed", lambda name: "2026.12.06" if name == "yt-dlp" else "1.0")
+    monkeypatch.setattr(install, "nightly_requirement", lambda: "yt-dlp[default]==2026.12.7.232651.dev0")
+    return uv
+
+
+def test_install_main_passes_each_mode_to_uv(fake_uv, monkeypatch):
+    install.main([])
+    install.main(["--lowest"])
+    monkeypatch.setattr(install, "installed", lambda name: "2026.12.07.232651dev")
+    install.main(["--yt-dlp-nightly"])
+    (newest, plain), (lowest, _), (nightly, _) = fake_uv.calls
+    assert newest == install.command(sys.executable)
+    assert lowest == install.command(sys.executable, lowest=True)
+    assert nightly == install.command(sys.executable, extra=["yt-dlp[default]==2026.12.7.232651.dev0"])
+    assert plain["env"]["UV_NO_BUILD"] == "1" and Path(plain["cwd"]) == ROOT
+
+
+def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_uv, monkeypatch):
+    with pytest.raises(SystemExit, match="asked for yt-dlp"):
+        install.main(["--yt-dlp-nightly"])  # yt-dlp 2026.12.06 is installed, not the nightly
+    fake_uv.output = "      Built cryptography==51.0.1\n      Built av==19.0.2\n"
+    with pytest.raises(SystemExit, match=r"built \['av'\] from source"):
+        install.main(["--may-build", "cryptography"])
+    assert "UV_NO_BUILD" not in fake_uv.calls[-1][1]["env"]
+    fake_uv.output, fake_uv.returncode = "error: No solution found\n", 1
+    with pytest.raises(SystemExit, match="uv failed"):
+        install.main([])
+
+
 def test_main_dependencies_are_reported():
     assert {"reel-lens-mcp", "yt-dlp", "yt-dlp-ejs", "av", "mcp", "faster-whisper", "ctranslate2", "onnxruntime"} <= set(
         install.REPORTED
@@ -346,6 +428,46 @@ def test_time_zone_check_reads_the_offset_a_new_python_sees():
         timezone.check("Europe/Berlin", 0)
     with pytest.raises(SystemExit, match="not UTC"):
         timezone.check("UTC", 3600)
+
+
+def test_time_zone_check_compares_with_the_zone_database():
+    timezone.check("Asia/Tokyo", 9 * 3600, expected=9 * 3600)
+    with pytest.raises(SystemExit, match="Asia/Tokyo"):
+        timezone.check("Asia/Tokyo", 3600, expected=9 * 3600)  # some zone, but not this one
+    if timezone.expected_offset("Asia/Tokyo") is not None:  # Windows has no time zone database
+        assert timezone.expected_offset("Asia/Tokyo") == 9 * 3600
+    assert timezone.expected_offset("Mars/Base") is None
+
+
+def test_time_zone_script_checks_the_offset_of_the_zone_it_set(monkeypatch):
+    """A zone that took, but not the one asked for, fails too."""
+    monkeypatch.setattr(timezone, "apply", lambda zone, system, run: {"TZ": zone})
+    monkeypatch.setattr(timezone, "expected_offset", lambda zone: 9 * 3600)
+    monkeypatch.setattr(timezone, "offset_seconds", lambda env: 3600)
+    monkeypatch.setattr(sys, "argv", ["ci_timezone.py", "Asia/Tokyo"])
+    with pytest.raises(SystemExit, match=r"Asia/Tokyo \(\+0900 now\), a new Python sees \+0100"):
+        timezone.main()
+    monkeypatch.setattr(timezone, "offset_seconds", lambda env: 9 * 3600)
+    timezone.main()
+
+
+def test_time_zone_check_sees_the_windows_system_zone_not_tz():
+    environ = {"TZ": "UTC", "OTHER": "1"}
+    assert timezone.check_env({}, "Windows", environ) == {"OTHER": "1"}
+    assert timezone.check_env({"TZ": "Asia/Tokyo"}, "Linux", environ) == {"TZ": "Asia/Tokyo", "OTHER": "1"}
+
+
+def test_time_zone_script_fails_when_the_zone_does_not_take(tmp_path):
+    """An unknown zone: Linux and macOS fall back to UTC (caught by the offset check), Windows has
+    no name for it (caught before tzutil changes anything)."""
+    env = {**os.environ, "GITHUB_ENV": str(tmp_path / "github_env")}
+    env.pop("TZ", None)
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "ci_timezone.py"), "Mars/Base"],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert "Mars/Base" in result.stderr
 
 
 def test_time_zone_script_runs_end_to_end(tmp_path):

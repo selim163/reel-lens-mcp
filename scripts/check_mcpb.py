@@ -45,6 +45,9 @@ START_TIMEOUT_S = 900  # the first start installs every dependency
 # for commands: that PATH plus Homebrew's folders on Intel and on Apple silicon.
 APP_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 APP_SEARCH = [*APP_PATH.split(":"), "/usr/local/bin", "/opt/homebrew/bin"]
+# Where the archive is unpacked, below a temporary folder: Claude Desktop's folders have spaces
+# ("Application Support", "Claude Extensions"), and user names often have letters beyond ASCII.
+UNPACK_FOLDER = Path("Claude Extensions") / "reel lens Ä ü"
 
 
 def fail(message: str) -> None:
@@ -134,7 +137,7 @@ def start(mcpb: Path, manifest: dict, version: str, wheel: Path | None, like_app
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
     with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp) / "Claude Extensions" / "reel lens Ä ü"
+        folder = Path(tmp) / UNPACK_FOLDER
         folder.mkdir(parents=True)
         with zipfile.ZipFile(mcpb) as zf:
             zf.extractall(folder)
@@ -162,7 +165,7 @@ def start(mcpb: Path, manifest: dict, version: str, wheel: Path | None, like_app
         fail("the server sent no icons in serverInfo")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mcpb", type=Path)
     parser.add_argument("--wheel", type=Path, help="install this wheel instead of the PyPI release")
@@ -172,7 +175,7 @@ def main() -> None:
         "--like-macos-app", action="store_true",
         help="find uv and start the server as a Mac app from the Dock would (see above)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     version = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))["version"]
     if args.tag is not None and args.tag != f"v{version}":

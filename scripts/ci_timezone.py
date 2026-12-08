@@ -6,7 +6,9 @@ Linux and macOS read the TZ variable, so this appends TZ=<zone> to $GITHUB_ENV, 
 Actions passes to every later step of the job. Windows' C runtime ignores IANA names in TZ (it
 reads only forms like "CET-1CEST", with US daylight saving rules), so on Windows the runner's
 system time zone is changed with tzutil instead. Then a new Python checks the UTC offset it sees,
-so a setting that didn't take fails here, not as tests that quietly ran in UTC.
+so a setting that didn't take fails here, not as tests that quietly ran in UTC: it must be the
+zone's offset right now where this Python knows the zone (Linux, macOS), otherwise (Windows has no
+time zone database) at least not UTC's.
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ import platform
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # IANA name -> Windows time zone ID (`tzutil /l` lists them)
 WINDOWS = {"UTC": "UTC", "Europe/Berlin": "W. Europe Standard Time", "Asia/Tokyo": "Tokyo Standard Time"}
@@ -37,6 +41,25 @@ def apply(zone: str, system: str, run: Callable[[list[str]], object] | None) -> 
     return {"TZ": zone}
 
 
+def check_env(variables: dict[str, str], system: str, environ: dict[str, str]) -> dict[str, str]:
+    """The environment of the Python that checks the offset, as later steps will have it.
+
+    On Windows a TZ variable would win over the system time zone that tzutil just set."""
+    env = {**environ, **variables}
+    if system == "Windows":
+        env.pop("TZ", None)
+    return env
+
+
+def expected_offset(zone: str) -> int | None:
+    """The zone's UTC offset now, or None where this Python has no time zone database."""
+    try:
+        offset = datetime.now(ZoneInfo(zone)).utcoffset()
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+    return int(offset.total_seconds())
+
+
 def offset_seconds(env: dict[str, str]) -> int:
     """The UTC offset a new Python process sees with this environment."""
     result = subprocess.run(
@@ -52,11 +75,13 @@ def shown(offset: int) -> str:
     return f"{sign}{hours:02d}{minutes:02d}"
 
 
-def check(zone: str, offset: int) -> None:
+def check(zone: str, offset: int, expected: int | None = None) -> None:
     if zone == "UTC" and offset != 0:
         fail(f"asked for UTC, a new Python sees {shown(offset)}: not UTC")
     if zone != "UTC" and offset == 0:
         fail(f"asked for {zone}, a new Python still sees UTC")
+    if expected is not None and offset != expected:
+        fail(f"asked for {zone} ({shown(expected)} now), a new Python sees {shown(offset)}")
 
 
 def main() -> None:
@@ -65,11 +90,8 @@ def main() -> None:
     zone = sys.argv[1]
     system = platform.system()
     variables = apply(zone, system, lambda args: subprocess.run(args, check=True))
-    env = {**os.environ, **variables}
-    if system == "Windows":
-        env.pop("TZ", None)
-    offset = offset_seconds(env)
-    check(zone, offset)
+    offset = offset_seconds(check_env(variables, system, dict(os.environ)))
+    check(zone, offset, expected_offset(zone))
     print(f"ci_timezone: {zone}, a new Python sees UTC offset {shown(offset)}", file=sys.stderr)
 
 

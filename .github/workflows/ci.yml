@@ -1,25 +1,35 @@
 name: CI
 
 on:
+  # Branches get CI through their pull request; a push to every branch as well ran each commit
+  # twice. Without a pull request, start it by hand (workflow_dispatch).
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
   workflow_call: # the release workflow runs all of CI before it publishes
 
 permissions:
   contents: read
 
+# A new commit in a pull request cancels the run of the one before; runs on main and releases
+# always finish. Called from release.yml, github.workflow is "Release", so the group differs.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     # Every operating system and Python users have, with the newest dependency versions, as `uvx`
     # and the Claude Desktop extension install them (scripts/ci_install.py; tests/test_ci.py keeps
-    # all this in place). main requires the four Linux and Windows jobs with 3.11 and 3.13, so their
-    # names must stay "test (<os>, <python>)": no further matrix keys.
+    # all this in place). 3.12 is what Intel Macs on macOS 12 need. main requires the four Linux
+    # and Windows jobs with 3.11 and 3.13, so their names must stay "test (<os>, <python>)": no
+    # further matrix keys.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest, macos-26, macos-15-intel]
-        python: ["3.11", "3.13", "3.14"]
+        python: ["3.11", "3.12", "3.13", "3.14"]
         exclude:
           # onnxruntime has no Intel Mac wheels for Python 3.14 (scripts/check_python_support.py)
           - os: macos-15-intel
