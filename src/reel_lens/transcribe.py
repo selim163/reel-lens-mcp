@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import re
@@ -24,6 +25,35 @@ MAX_PADDING_SAMPLES = 20 * 60 * SAMPLE_RATE
 UNSURE_LOGPROB = -0.4
 # Bytes read from the start and from the end of a file for its transcript cache key.
 CACHE_SAMPLE_BYTES = 64 * 1024
+# Whisper picks one language for the whole clip and can leave out speech in another language or a
+# dialect without a trace. Measured with the small model in December 2026 on a 28 s reel that switches
+# between English and Swiss German: it heard English (86 %) and returned only the three English
+# sentences; the three Swiss German parts of 4 to 5 s in between were missing. A finer voice activity
+# check than Whisper's own finds such parts, and they are transcribed again without the rest, in the
+# language Whisper hears in them (there German, 80 %, as approximate standard German). What still has
+# no text is reported as missed.
+SPEECH_CHECK = {"min_silence_duration_ms": 300, "speech_pad_ms": 100, "min_speech_duration_ms": 250}
+# Word times can be a few tenths of a second off the speech they belong to.
+SEGMENT_SLACK_S = 0.3
+# Word alignment can stretch a word over speech Whisper left out ("bought" over 3.8 s of French in a
+# self-made clip). Spoken words were at most 1.18 s long in self-made English and German speech
+# and in the reel above (median 0.28 s), so a longer word covers only its two ends.
+LONG_WORD_S = 1.5
+# Uncovered speech closer together than this is one part; shorter parts are breaths, laughs or a
+# word Whisper dropped on purpose ("um") and are not reported.
+MISSED_JOIN_S = 0.5
+MISSED_MIN_S = 1.0
+# Missed parts are packed into windows below Whisper's 30 s, a short silence between them, so that a
+# few seconds of missed speech cost one pass instead of one per part. At most RETRY_LIMIT_S of missed
+# speech per file is transcribed again, so the tool call stays within client time limits (Claude
+# Desktop stops waiting after 180 s); the rest is reported as missed.
+RETRY_WINDOW_S = 25.0
+RETRY_SPACER_S = 0.5
+RETRY_LIMIT_S = 120.0
+# Second-pass text of one part is joined into lines of up to this length, like Whisper's own segments.
+RETRY_LINE_S = 12.0
+# Below this language probability a part is transcribed again in the clip's own language.
+RETRY_LANGUAGE_SURE = 0.5
 _models: dict[tuple[str, str, str], object] = {}
 _lock = threading.Lock()
 _gpu_unusable = False
@@ -35,6 +65,19 @@ class Segment:
     end: float
     text: str
     unsure: bool = False
+    # Set when a second pass found this speech after the first one left it out: the language
+    # it was transcribed in.
+    language: str | None = None
+
+
+@dataclass(frozen=True)
+class Missed:
+    """Speech with no text in the transcript: another language or dialect, singing, or noise."""
+
+    start: float
+    end: float
+    # What Whisper heard there, when it was sure enough.
+    language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,6 +86,7 @@ class Transcript:
     language_probability: float | None
     model: str
     segments: list[Segment] = field(default_factory=list)
+    missed: list[Missed] = field(default_factory=list)
 
 
 def normalize_language(language: str | None) -> str | None:
@@ -58,7 +102,8 @@ def normalize_language(language: str | None) -> str | None:
 
 def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     stat = media.stat()
-    identity = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|".encode("utf-8"))
+    # "missed" marks transcripts that went through the check for missed speech; older ones are made anew.
+    identity = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|".encode("utf-8"))
     # A file re-saved at the same size can keep its timestamp: some tools copy it, and FAT drives
     # count only every 2 seconds. The start and the end of a video file usually hold its index,
     # which changes with the content, so they are part of the key too (a quick read, not a full hash).
@@ -81,6 +126,7 @@ def _load_cached(path: Path) -> Transcript | None:
             language_probability=data["language_probability"],
             model=data["model"],
             segments=[Segment(**s) for s in data["segments"]],
+            missed=[Missed(**m) for m in data.get("missed", [])],
         )
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -104,7 +150,11 @@ def _model(settings: Settings):
 
 def _run(settings: Settings, audio, language: str | None):
     """Transcribe and consume the lazy segment generator here, so GPU errors surface inside the caller's try."""
-    segments, info = _model(settings).transcribe(audio, language=language, vad_filter=True, beam_size=5)
+    # Word times show where the text really is: a segment can stretch over speech it left out
+    # (measured: one English sentence spanning 4 to 11 s over a French one it skipped).
+    segments, info = _model(settings).transcribe(
+        audio, language=language, vad_filter=True, beam_size=5, word_timestamps=True
+    )
     return [s for s in segments if s.text and s.text.strip()], info
 
 
@@ -173,6 +223,170 @@ def load_audio(media: Path):
     return np.concatenate(chunks).astype(np.float32, copy=False)
 
 
+def _speech(audio) -> list[tuple[float, float]]:
+    """Where someone speaks, in seconds, by Silero VAD (shipped with faster-whisper), with shorter
+    pauses than Whisper's own filter so that a sentence between two others shows up on its own."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    if len(audio) == 0:
+        return []
+    chunks = get_speech_timestamps(audio, VadOptions(**SPEECH_CHECK))
+    return [(chunk["start"] / SAMPLE_RATE, chunk["end"] / SAMPLE_RATE) for chunk in chunks]
+
+
+def _spans(segments) -> list[tuple[float, float]]:
+    """Where the transcript has text: word times when Whisper gives them, else segment times.
+    A word longer than LONG_WORD_S counts with its two ends only."""
+    spans: list[tuple[float, float]] = []
+    for segment in segments:
+        words = getattr(segment, "words", None)
+        for start, end in [(w.start, w.end) for w in words] if words else [(segment.start, segment.end)]:
+            if words and end - start > LONG_WORD_S:
+                spans += [(start, start + LONG_WORD_S / 2), (end - LONG_WORD_S / 2, end)]
+            else:
+                spans.append((start, end))
+    return spans
+
+
+def missed_parts(speech: list[tuple[float, float]], spans: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Speech that no text covers, joined into parts and without the short ones."""
+    covered = sorted((start - SEGMENT_SLACK_S, end + SEGMENT_SLACK_S) for start, end in spans)
+    pieces: list[tuple[float, float]] = []
+    for start, end in sorted(speech):
+        for low, high in covered:
+            if high <= start:
+                continue
+            if low >= end:
+                break
+            if low > start:
+                pieces.append((start, low))
+            start = max(start, high)
+            if start >= end:
+                break
+        if start < end:
+            pieces.append((start, end))
+    parts: list[tuple[float, float]] = []
+    for start, end in pieces:
+        if parts and start - parts[-1][1] < MISSED_JOIN_S:
+            parts[-1] = (parts[-1][0], end)
+        else:
+            parts.append((start, end))
+    return [(start, end) for start, end in parts if end - start >= MISSED_MIN_S]
+
+
+def _detect_language(settings: Settings, audio) -> tuple[str, float]:
+    language, probability, _all = _model(settings).detect_language(audio=audio)
+    return language, probability
+
+
+def _run_words(settings: Settings, audio, language: str | None):
+    """Second pass: the audio holds only speech, so no VAD; word times map the text back to its part."""
+    segments, _info = _model(settings).transcribe(
+        audio, language=language, vad_filter=False, beam_size=5, word_timestamps=True
+    )
+    return [s for s in segments if s.text and s.text.strip()]
+
+
+def _windows(parts: list[tuple[float, float]]):
+    """Missed parts packed into windows of up to RETRY_WINDOW_S of audio, one Whisper pass each,
+    RETRY_LIMIT_S in total. Returns the windows and the parts (or ends of parts) left over."""
+    windows: list[list[tuple[float, float]]] = []
+    rest: list[tuple[float, float]] = []
+    budget = RETRY_LIMIT_S
+    used = 0.0
+    for start, end in parts:
+        stop = min(end, start + budget)
+        if stop - start < MISSED_MIN_S:
+            rest.append((start, end))
+            continue
+        budget -= stop - start
+        if stop < end:
+            rest.append((stop, end))
+        if not windows or used + (stop - start) > RETRY_WINDOW_S:
+            windows.append([])
+            used = 0.0
+        windows[-1].append((start, stop))
+        used += stop - start
+    return windows, rest
+
+
+def _pack(audio, window: list[tuple[float, float]]):
+    """The parts of one window back to back, RETRY_SPACER_S of silence between them, and where each starts."""
+    import numpy as np
+
+    spacer = np.zeros(round(RETRY_SPACER_S * SAMPLE_RATE), dtype=np.float32)
+    pieces, offsets, position = [], [], 0
+    for start, stop in window:
+        if pieces:
+            pieces.append(spacer)
+            position += len(spacer)
+        offsets.append(position / SAMPLE_RATE)
+        piece = audio[round(start * SAMPLE_RATE) : round(stop * SAMPLE_RATE)]
+        pieces.append(piece)
+        position += len(piece)
+    return np.concatenate(pieces).astype(np.float32, copy=False), offsets
+
+
+def _place(window: list[tuple[float, float]], offsets: list[float], start: float, end: float):
+    """Map a time span of the packed audio back to the video: (part index, start, end)."""
+    index = max(bisect.bisect_right(offsets, (start + end) / 2) - 1, 0)
+    low, high = window[index]
+    shift = low - offsets[index]
+    return index, min(max(start + shift, low), high), min(max(end + shift, low), high)
+
+
+def _lines(window: list[tuple[float, float]], offsets: list[float], segments) -> list[list]:
+    """Second-pass text per part as [part index, start, end, text, unsure], at most RETRY_LINE_S a line.
+    Words are placed one by one, because one Whisper segment can run across two parts."""
+    lines: list[list] = []
+    for segment in segments:
+        unsure = getattr(segment, "avg_logprob", 0.0) < UNSURE_LOGPROB
+        words = [(w.start, w.end, w.word) for w in (getattr(segment, "words", None) or [])]
+        for word_start, word_end, word in words or [(segment.start, segment.end, segment.text)]:
+            index, begin, finish = _place(window, offsets, word_start, word_end)
+            last = lines[-1] if lines else None
+            if last and last[0] == index and finish - last[1] <= RETRY_LINE_S:
+                last[2] = max(last[2], finish)
+                last[3] += word
+                last[4] = last[4] or unsure
+            else:
+                lines.append([index, begin, finish, word, unsure])
+    return [line for line in lines if line[3].strip()]
+
+
+def _second_pass(settings: Settings, audio, spans: list[tuple[float, float]], language: str | None):
+    """Transcribe speech the first pass left out again, in the language Whisper hears in it.
+    Returns the new segments and the parts that still have no text."""
+    try:
+        windows, rest = _windows(missed_parts(_speech(audio), spans))
+    except Exception as exc:  # the check must never cost the transcript itself
+        log(f"check for missed speech skipped: {exc!r}")
+        return [], []
+    extra: list[Segment] = []
+    missed = [Missed(round(a, 2), round(b, 2)) for a, b in rest]
+    for number, window in enumerate(windows):
+        packed, offsets = _pack(audio, window)
+        try:
+            heard, probability = _detect_language(settings, packed)
+            sure = probability >= RETRY_LANGUAGE_SURE
+            spoken = heard if sure or not language else language
+            segments = _run_words(settings, packed, spoken)
+        except Exception as exc:
+            log(f"second pass over missed speech stopped: {exc!r}")
+            missed += [Missed(round(a, 2), round(b, 2)) for later in windows[number:] for a, b in later]
+            break
+        lines = _lines(window, offsets, segments)
+        log(f"second pass over {len(window)} missed parts in {spoken}: {len(lines)} lines")
+        extra += [Segment(round(a, 2), round(b, 2), text.strip(), unsure, spoken) for _i, a, b, text, unsure in lines]
+        filled = {line[0] for line in lines}
+        missed += [
+            Missed(round(a, 2), round(b, 2), heard if sure else None)
+            for index, (a, b) in enumerate(window)
+            if index not in filled
+        ]
+    return extra, sorted(missed, key=lambda m: m.start)
+
+
 def transcribe(media: Path, settings: Settings, language: str | None = None) -> Transcript:
     language = normalize_language(language)
     cached_file = cache_path(settings, media, language)
@@ -196,23 +410,27 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
                 "REEL_LENS_WHISPER_DEVICE=cpu."
             ) from exc
         _remember_gpu_unusable(exc)
-        segments, info = _run(replace(settings, whisper_device="cpu"), audio, language)
+        run_settings = replace(settings, whisper_device="cpu")
+        segments, info = _run(run_settings, audio, language)
 
+    found = [
+        Segment(
+            start=round(s.start, 2),
+            end=round(s.end, 2),
+            text=s.text.strip(),
+            unsure=getattr(s, "avg_logprob", 0.0) < UNSURE_LOGPROB,
+        )
+        for s in segments
+    ]
+    extra, missed = _second_pass(run_settings, audio, _spans(segments), info.language)
     transcript = Transcript(
         language=info.language,
         language_probability=round(info.language_probability, 3)
         if info.language_probability is not None
         else None,
         model=settings.whisper_model,
-        segments=[
-            Segment(
-                start=round(s.start, 2),
-                end=round(s.end, 2),
-                text=s.text.strip(),
-                unsure=getattr(s, "avg_logprob", 0.0) < UNSURE_LOGPROB,
-            )
-            for s in segments
-        ],
+        segments=sorted(found + extra, key=lambda s: (s.start, s.end)),
+        missed=missed,
     )
     try:
         cached_file.parent.mkdir(parents=True, exist_ok=True)

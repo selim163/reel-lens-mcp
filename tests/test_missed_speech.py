@@ -1,0 +1,386 @@
+"""Speech that Whisper leaves out: found by a finer voice activity check, transcribed again, or reported.
+
+A clip that switches between two languages (or a language and a dialect) used to lose the parts in
+the second one without a trace. These tests fake the recogniser and the voice activity check, so they
+run offline in a second; the integration test at the end uses the real model and espeak-ng speech.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from reel_lens import transcribe as tr
+from reel_lens.config import Settings
+
+SR = tr.SAMPLE_RATE
+
+
+def words(start, *texts, step=0.3):
+    """Words one after another, each `step` seconds long."""
+    return [SimpleNamespace(start=start + i * step, end=start + (i + 1) * step, word=f" {t}") for i, t in enumerate(texts)]
+
+
+def segment(*items, logprob=-0.2, start=None, end=None, text=None):
+    """A Whisper segment made of the given words (or, without words, of start, end and text)."""
+    if items:
+        return SimpleNamespace(
+            start=items[0].start, end=items[-1].end, text="".join(w.word for w in items),
+            avg_logprob=logprob, words=list(items),
+        )
+    return SimpleNamespace(start=start, end=end, text=text, avg_logprob=logprob, words=None)
+
+
+class Recogniser:
+    """Stands in for Whisper: a fixed first pass, then records every second pass."""
+
+    def __init__(self, monkeypatch, *, seconds, speech, first, heard=("de", 0.9), second=None):
+        self.detected: list[float] = []
+        self.second_calls: list[tuple[float, str | None]] = []
+        self.packed: list[np.ndarray] = []
+        self.heard = heard
+        self.second = second or (lambda audio: [])
+        info = SimpleNamespace(language="en", language_probability=0.86)
+        audio = np.zeros(round(seconds * SR), dtype=np.float32)
+        monkeypatch.setattr(tr, "load_audio", lambda media: audio)
+        monkeypatch.setattr(tr, "_speech", lambda samples: list(speech), raising=False)
+        monkeypatch.setattr(tr, "_run", lambda settings, samples, language: (list(first), info))
+        monkeypatch.setattr(tr, "_detect_language", self.detect, raising=False)
+        monkeypatch.setattr(tr, "_run_words", self.run_words, raising=False)
+
+    def detect(self, settings, audio):
+        self.detected.append(len(audio) / SR)
+        if isinstance(self.heard, Exception):
+            raise self.heard
+        return self.heard
+
+    def run_words(self, settings, audio, language):
+        self.second_calls.append((round(len(audio) / SR, 2), language))
+        self.packed.append(audio)
+        return self.second(audio)
+
+
+@pytest.fixture
+def media(tmp_path):
+    path = tmp_path / "mixed.mp4"
+    path.write_bytes(b"not decoded: load_audio is replaced in these tests")
+    return path
+
+
+# Like the reel that showed the problem: English at 0-4, 9-14 and 19-23 s, another language between.
+ENGLISH = [
+    segment(*words(0.0, "one", "two", "three", "four", step=0.975)),
+    segment(*words(8.8, "five", "six", "seven", "eight", step=1.225)),
+    segment(*words(18.4, "nine", "ten", "eleven", "twelve", step=1.2)),
+]
+# Speech without a pause from 0.1 to 28 s. Uncovered: 4.2-8.5, 14.0-18.1, 23.5-28.0 (0.3 s slack).
+PARTS = [(4.2, 8.5), (14.0, 18.1), (23.5, 28.0)]
+
+
+def test_left_out_speech_is_transcribed_again_in_its_own_language(tmp_path, media, monkeypatch):
+    """Regression: Whisper heard English and returned only the English sentences; the speech in
+    between was missing from the transcript and nothing said so."""
+
+    def second(audio):
+        # The three parts packed back to back with 0.5 s of silence: they start at 0, 4.8 and 9.4 s.
+        assert len(audio) == round((4.3 + 0.5 + 4.1 + 0.5 + 4.5) * SR)
+        # One Whisper segment that runs across all three parts: its words go back to each.
+        return [segment(*words(0.2, "Grüezi", "mitenand"), *words(5.0, "merci"), *words(9.6, "ade"))]
+
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, second=second)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.detected == [pytest.approx(13.9)], "one language check for one packed window"
+    assert fake.second_calls == [(13.9, "de")]
+    assert [(s.start, s.end, s.text, s.language) for s in result.segments] == [
+        (0.0, 3.9, "one two three four", None),
+        (4.4, 5.0, "Grüezi mitenand", "de"),
+        (8.8, 13.7, "five six seven eight", None),
+        (14.2, 14.5, "merci", "de"),
+        (18.4, 23.2, "nine ten eleven twelve", None),
+        (23.7, 24.0, "ade", "de"),
+    ]
+    assert result.missed == []
+    assert result.language == "en", "the clip keeps the language of the first pass"
+
+
+def test_speech_without_text_after_the_second_pass_is_reported(tmp_path, media, monkeypatch):
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("de", 0.93))
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.second_calls == [(13.9, "de")]
+    assert [s.text for s in result.segments] == ["one two three four", "five six seven eight", "nine ten eleven twelve"]
+    assert result.missed == [tr.Missed(start, end, "de") for start, end in PARTS]
+
+
+def test_unsure_language_keeps_the_clip_language(tmp_path, media, monkeypatch):
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=("nn", 0.3))
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.second_calls == [(13.9, "en")]
+    assert result.missed == [tr.Missed(start, end, None) for start, end in PARTS]
+
+
+def test_unsure_language_is_used_when_the_clip_has_none(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(tr, "_speech", lambda audio: [(0.0, 3.0)])
+    monkeypatch.setattr(tr, "_detect_language", lambda settings, audio: ("sw", 0.2))
+    monkeypatch.setattr(tr, "_run_words", lambda settings, audio, language: calls.append(language) or [])
+    extra, missed = tr._second_pass(Settings(cache_dir=tmp_path), np.zeros(3 * SR, dtype=np.float32), [], None)
+    assert calls == ["sw"] and extra == [] and missed == [tr.Missed(0.0, 3.0, None)]
+
+
+def test_covered_speech_is_left_alone(tmp_path, media, monkeypatch):
+    # Speech exactly where the words are, with ordinary pauses, a breath of 0.8 s and two
+    # pieces of 0.6 s that are too short alone but closer together than 0.5 s.
+    speech = [(0.0, 3.9), (8.8, 13.7), (18.4, 23.2), (24.0, 24.8)]
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=speech, first=ENGLISH)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    assert fake.detected == [] and fake.second_calls == [], "no second pass when nothing is missed"
+    assert result.missed == []
+    assert tr.missed_parts([(5.0, 5.6), (6.0, 6.6)], []) == [(5.0, 6.6)]
+    assert tr.missed_parts([(5.0, 5.6), (6.2, 6.8)], []) == []
+
+
+def rounded(parts):
+    return [(round(a, 2), round(b, 2)) for a, b in parts]
+
+
+def test_missed_parts_allow_for_word_times_a_little_off():
+    spans = [(1.0, 2.0), (2.1, 3.0)]
+    assert tr.missed_parts([(0.7, 3.3)], spans) == [], "0.3 s around words counts as covered"
+    assert tr.missed_parts([(0.0, 3.3)], spans) == [], "0.7 s before the first word is too short"
+    assert rounded(tr.missed_parts([(0.0, 6.0)], spans)) == [(3.3, 6.0)]
+    assert rounded(tr.missed_parts([(0.0, 6.0)], [(4.0, 4.5)])) == [(0.0, 3.7), (4.8, 6.0)]
+    assert rounded(tr.missed_parts([(5.0, 9.0), (0.0, 2.0)], [(4.0, 4.5), (7.0, 7.5)])) == [
+        (0.0, 2.0), (5.0, 6.7), (7.8, 9.0)
+    ], "speech in any order, a word inside a part"
+
+
+def test_a_stretched_word_does_not_hide_left_out_speech():
+    """Regression: in a self-made clip Whisper skipped a French sentence between two English ones,
+    and word alignment stretched "bought" over it (4.74-8.50 s), so the time looked covered."""
+    rest = words(8.5, "fresh", "bread", "at", "the", "bakery", "on", "the", "corner.", step=0.325)
+    skipped = segment(*words(4.32, "I", step=0.42), SimpleNamespace(start=4.74, end=8.5, word=" bought"), *rest)
+    spans = tr._spans([skipped])
+    assert rounded(spans[:3]) == [(4.32, 4.74), (4.74, 5.49), (7.75, 8.5)]
+    # French at 4.52-7.74 s, the English sentence at 8.14-11.12 s.
+    assert rounded(tr.missed_parts([(4.52, 7.74), (8.14, 11.12)], spans)) == [(5.79, 7.45)]
+    # Counted whole, the stretched word hid it.
+    assert tr.missed_parts([(4.52, 7.74), (8.14, 11.12)], [(4.32, 4.74), (4.74, 8.5), (8.5, 11.1)]) == []
+    # Without words, the segment's own times are all there is.
+    assert tr._spans([segment(start=4.32, end=10.68, text="whole")]) == [(4.32, 10.68)]
+
+
+def test_first_pass_asks_whisper_for_word_times(tmp_path, monkeypatch):
+    seen = {}
+
+    class Model:
+        def transcribe(self, audio, **kwargs):
+            seen.update(kwargs)
+            return iter([]), SimpleNamespace(language="en", language_probability=1.0)
+
+    monkeypatch.setattr(tr, "_model", lambda settings: Model())
+    tr._run(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), None)
+    assert seen["word_timestamps"] is True and seen["vad_filter"] is True
+    seen.clear()
+    tr._run_words(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), "de")
+    assert seen["word_timestamps"] is True and seen["language"] == "de"
+    assert seen["vad_filter"] is False, "the packed parts are all speech"
+
+
+def test_detect_language_reads_whisper(tmp_path, monkeypatch):
+    class Model:
+        def detect_language(self, audio):
+            assert len(audio) == SR
+            return "de", 0.8, [("de", 0.8), ("en", 0.1)]
+
+    monkeypatch.setattr(tr, "_model", lambda settings: Model())
+    assert tr._detect_language(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32)) == ("de", 0.8)
+
+
+def test_windows_stay_below_whisper_window_and_total_limit(monkeypatch):
+    monkeypatch.setattr(tr, "RETRY_WINDOW_S", 10.0)
+    monkeypatch.setattr(tr, "RETRY_LIMIT_S", 30.0)
+    parts = [(0, 4), (5, 9), (10, 14), (20, 32), (40, 48), (50, 51.5)]
+    windows, rest = tr._windows(parts)
+    # 4 + 4 s fit one window, 4 more would make 12. A part longer than a window gets its own (Whisper
+    # splits it itself). After 4 + 4 + 4 + 12 s, 6 s of the 30 s are left: the next part is cut there.
+    assert windows == [[(0, 4), (5, 9)], [(10, 14)], [(20, 32)], [(40, 46)]]
+    assert rest == [(46, 48), (50, 51.5)]
+
+
+def test_left_over_speech_is_reported_and_not_transcribed(tmp_path, media, monkeypatch):
+    monkeypatch.setattr(tr, "RETRY_LIMIT_S", 5.0)
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
+                      second=lambda audio: [segment(*words(0.5, "hoi"))])
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+
+    # 4.3 s of the first part, then 0.7 s are left, too short for the second one.
+    assert fake.second_calls == [(4.3, "de")]
+    assert [(s.text, s.language) for s in result.segments if s.language] == [("hoi", "de")]
+    assert result.missed == [tr.Missed(14.0, 18.1), tr.Missed(23.5, 28.0)]
+
+
+def test_long_parts_become_lines_like_whisper_segments(monkeypatch):
+    window, offsets = [(100.0, 130.0)], [0.0]
+    lines = tr._lines(window, offsets, [segment(*words(0.0, *"abcdefghij", step=3.0))])
+    assert [(line[1], line[2], line[3].strip()) for line in lines] == [
+        (100.0, 112.0, "a b c d"), (112.0, 124.0, "e f g h"), (124.0, 130.0, "i j"),
+    ]
+    # Unsure in one Whisper segment makes the whole joined line unsure.
+    lines = tr._lines(window, offsets, [segment(*words(0.0, "a")), segment(*words(1.0, "b"), logprob=-0.9)])
+    assert [(line[3].strip(), line[4]) for line in lines] == [("a b", True)]
+    # Text past the end of the packed audio stays within its part.
+    assert tr._place([(4.0, 5.0)], [0.0], 0.5, 9.0) == (0, 4.5, 5.0)
+
+
+def test_a_failing_second_pass_keeps_the_first_one(tmp_path, media, monkeypatch):
+    Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=RuntimeError("no memory"))
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert [s.text for s in result.segments] == ["one two three four", "five six seven eight", "nine ten eleven twelve"]
+    assert result.missed == [tr.Missed(start, end) for start, end in PARTS]
+
+
+def test_a_failing_speech_check_keeps_the_transcript(tmp_path, media, monkeypatch):
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[], first=ENGLISH)
+
+    def broken(audio):
+        raise RuntimeError("Applying the VAD filter requires the onnxruntime package")
+
+    monkeypatch.setattr(tr, "_speech", broken)
+    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
+    assert len(result.segments) == 3 and result.missed == [] and fake.second_calls == []
+
+
+def test_second_pass_text_and_missed_parts_survive_the_cache(tmp_path, media, monkeypatch):
+    Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
+               second=lambda audio: [segment(*words(0.2, "Grüezi"), logprob=-0.6)])
+    settings = Settings(cache_dir=tmp_path / "cache")
+    first = tr.transcribe(media, settings)
+    assert [(s.text, s.unsure, s.language) for s in first.segments if s.language] == [("Grüezi", True, "de")]
+    assert first.missed == [tr.Missed(14.0, 18.1, "de"), tr.Missed(23.5, 28.0, "de")]
+
+    def no_model(*_args):
+        raise AssertionError("a cached transcript must not run Whisper again")
+
+    monkeypatch.setattr(tr, "_run", no_model)
+    monkeypatch.setattr(tr, "_run_words", no_model)
+    assert tr.transcribe(media, settings) == first
+    saved = json.loads(tr.cache_path(settings, media, None).read_text(encoding="utf-8"))
+    assert saved["missed"][0] == {"start": 14.0, "end": 18.1, "language": "de"}
+
+
+def test_transcripts_cached_before_the_check_are_made_anew(tmp_path, media, monkeypatch):
+    """A transcript cached by an earlier version may hide missed speech, so its file is not used."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    stat = media.stat()
+    old_key = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|".encode("utf-8"))
+    old_key.update(media.read_bytes()[: tr.CACHE_SAMPLE_BYTES])
+    old = settings.cache_dir / "transcripts" / f"timeline2-{old_key.hexdigest()[:16]}-small-auto.json"
+    old.parent.mkdir(parents=True)
+    old.write_text(json.dumps({
+        "language": "en", "language_probability": 0.86, "model": "small",
+        "segments": [{"start": 0.0, "end": 3.9, "text": "only the English"}],
+    }), encoding="utf-8")
+    assert tr._load_cached(old) is not None, "the old file itself is readable"
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH)
+
+    result = tr.transcribe(media, settings)
+    assert fake.second_calls, "Whisper ran again instead of reading the old file"
+    assert tr.cache_path(settings, media, None) != old
+    assert result.missed
+
+
+def _tone(seconds, hz=440.0):
+    t = np.arange(round(seconds * SR)) / SR
+    return (0.2 * np.sin(2 * np.pi * hz * t)).astype(np.float32)
+
+
+@pytest.mark.parametrize(
+    "audio",
+    [
+        np.zeros(0, dtype=np.float32),
+        np.zeros(5 * SR, dtype=np.float32),
+        _tone(5),  # the test clips' sound
+        np.random.default_rng(1).normal(0, 0.1, 5 * SR).astype(np.float32),
+    ],
+    ids=["empty", "silence", "tone", "noise"],
+)
+def test_real_voice_check_hears_no_speech_in_tone_noise_or_silence(audio):
+    # Silero VAD ships with faster-whisper and runs offline. The other tests' clips carry a 440 Hz
+    # tone: it must not start a second pass that would load a real model.
+    assert tr._speech(audio) == []
+
+
+def _say(tmp_path, name, text):
+    wav = tmp_path / f"{name}.wav"
+    subprocess.run(["espeak-ng", "-v", "en", "-s", "140", "-w", str(wav), text], check=True)
+    import av
+
+    with av.open(str(wav)) as src:
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=SR)
+        return np.concatenate([r.to_ndarray().reshape(-1) for f in src.decode(audio=0) for r in resampler.resample(f)])
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(os.environ.get("REEL_LENS_INTEGRATION") != "1", reason="set REEL_LENS_INTEGRATION=1")
+@pytest.mark.skipif(shutil.which("espeak-ng") is None, reason="espeak-ng is not installed")
+def test_real_model_finds_and_fills_a_left_out_sentence(tmp_path, monkeypatch):
+    """Two spoken sentences with a pause. Left alone, nothing is missed. When the first pass drops the
+    second sentence (as Whisper does with a language it did not expect), the real voice check finds it
+    and the real second pass puts its words back at the right time."""
+    import wave
+
+    from conftest import make_video
+    from reel_lens.models import FetchPolicy, ensure_model
+
+    first = _say(tmp_path, "first", "This is a test of the reel lens server.")
+    second = _say(tmp_path, "second", "Please call me tomorrow morning.")
+    pause = np.zeros(round(2.5 * SR), dtype=np.float32)
+    audio = np.concatenate([pause[: SR // 2], first, pause, second, pause[: SR // 2]])
+    second_at = (SR // 2 + len(first) + len(pause)) / SR
+    wav = tmp_path / "speech.wav"
+    with wave.open(str(wav), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(SR)
+        out.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+    clip = make_video(tmp_path / "speech.mp4", seconds=len(audio) / SR, speech_wav=wav)
+
+    settings = Settings(cache_dir=tmp_path / "cache", whisper_model="tiny", whisper_device="cpu")
+    # As in test_integration.py: CI runners may be rate-limited by Hugging Face, so wait it out here.
+    ensure_model(settings.whisper_model, settings.cache_dir / "models", FetchPolicy(max_wait_s=600))
+
+    plain = tr.transcribe(clip, settings, "en")
+    assert plain.segments and all(s.language is None for s in plain.segments), plain
+    assert plain.missed == [], plain
+
+    real_run = tr._run
+
+    def drops_the_second_sentence(run_settings, samples, language):
+        segments, info = real_run(run_settings, samples, language)
+        kept = []
+        for s in segments:
+            spoken = [w for w in s.words if w.start < second_at - 0.5]
+            if spoken:
+                kept.append(SimpleNamespace(
+                    start=spoken[0].start, end=spoken[-1].end, text="".join(w.word for w in spoken),
+                    avg_logprob=s.avg_logprob, words=spoken,
+                ))
+        return kept, info
+
+    monkeypatch.setattr(tr, "_run", drops_the_second_sentence)
+    tr.cache_path(settings, clip, "en").unlink()
+    fixed = tr.transcribe(clip, settings, "en")
+    again = [s for s in fixed.segments if s.language]
+    text = " ".join(s.text for s in again).lower()
+    assert again and any(word in text for word in ("call", "tomorrow", "morning")), fixed
+    assert all(second_at - 0.6 <= s.start and s.end <= len(audio) / SR + 0.01 for s in again), fixed
+    assert fixed.missed == [], fixed
