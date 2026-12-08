@@ -62,6 +62,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - The ChatGPT desktop app setup in `docs/clients.md` and in every README (#25, #41); a verified Codex check and an issue form for reports from other MCP apps (#35).
 - Which computers work: a table in `docs/clients.md`, linked next to the extension in every README. The Claude Desktop extension can't install on Windows on ARM or Intel Macs and needs macOS 14 on Apple silicon (found by resolving the packages, not on such a computer); there, set reel-lens up with the config file. The extension's description says so too. #58
 - Which computers work: the Claude Desktop extension on Macs with Apple silicon and macOS 14 or newer is marked as working, because CI now starts it on macOS 26 the way a Mac app started from the Dock would (a simulated start, not Claude Desktop itself); the other versions down to macOS 14 are resolved only. #69
+- A code of conduct, the Contributor Covenant 3.0 in `CODE_OF_CONDUCT.md`, linked from `CONTRIBUTING.md`; it names two private ways on GitHub to report a violation. #71
 
 ### Release
 
