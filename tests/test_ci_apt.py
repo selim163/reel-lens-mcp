@@ -279,6 +279,21 @@ def test_every_process_of_the_command_gets_sigterm_first(tmp_path, monkeypatch):
     assert done.read_text() == "yes"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="process groups")
+def test_a_group_with_only_zombies_left_is_no_error(monkeypatch):
+    """macOS answers killpg with EPERM, not ESRCH, when only zombies are left in the group (seen in
+    CI on macOS 26: an orphaned child had ended but was not reaped yet)."""
+    killpg = os.killpg
+
+    def only_zombies_left(pid, signum):
+        if signum == apt.signal.SIGKILL:
+            raise PermissionError(1, "Operation not permitted")
+        killpg(pid, signum)
+
+    monkeypatch.setattr(apt.os, "killpg", only_zombies_left)
+    assert apt.run(python("import time; time.sleep(60)"), 1) is False
+
+
 @pytest.mark.skipif(os.name != "posix", reason="signals")
 def test_a_command_that_ignores_sigterm_is_killed(monkeypatch):
     monkeypatch.setattr(apt, "STOP_S", 1)

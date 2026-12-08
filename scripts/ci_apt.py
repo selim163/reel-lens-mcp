@@ -5,14 +5,15 @@
 
 GitHub's Ubuntu runners list their package mirrors in /etc/apt/apt-mirrors.txt: the runner's own
 (azure.archive.ubuntu.com, or <region>.ec2.archive.ubuntu.com on runners hosted in AWS) with
-priority 1, then archive.ubuntu.com and security.ubuntu.com. In the CI job `whisper` the old step
-(plain apt-get, 6.4 MB) took 8 to 50 s in 252 of the 276 jobs that ran it from 2026-12-07 17:05 to
-2026-12-08 16:40 UTC, up to 147 s when a mirror trickled (Azure and AWS alike), and from 14:35 UTC
-on 2026-12-08 it reached its 5-minute limit in 10 of 10 jobs on the AWS mirrors: in 7 of them the
+priority 1, then archive.ubuntu.com and security.ubuntu.com. In the jobs `whisper` (CI) and
+`whisper-newest` (nightly) the old step (plain apt-get, 6.4 MB) took 8 to 50 s in 252 of the
+276 jobs that ran it from 2026-12-07 17:05 to 2026-12-08 16:40 UTC (275 `whisper`, one
+`whisper-newest`), up to 147 s when a mirror trickled (Azure and AWS alike), and from 14:35 UTC on
+2026-12-08 it reached its 5-minute limit in 10 of 10 jobs on the AWS mirrors: in 7 of them the
 index alone took 2 to 5 minutes or never came down (14.4 MB, in 1 s when healthy), in the other
 3 the packages trickled. apt gave up on single files now and then (`Ign:` in the log, 1 to 6 per
-job) and fetched them again from the same mirror; only once did it fetch a package from
-archive.ubuntu.com (see actions/runner-images#14823).
+job); where the log shows such a file again before the limit, apt had gone back to the same mirror,
+except once, when it fetched the package from archive.ubuntu.com (see actions/runner-images#14823).
 
 So this script runs `apt-get update` and then `apt-get install --download-only` for the packages,
 each with a time limit (60 s; in every one of those jobs whose download finished within a minute,
@@ -68,16 +69,20 @@ def stop(process: subprocess.Popen) -> None:
         process.kill()
         process.wait()
         return
-    os.killpg(process.pid, signal.SIGTERM)
+    signal_group(process.pid, signal.SIGTERM)
     try:
         process.wait(timeout=STOP_S)
     except subprocess.TimeoutExpired:
         pass
-    try:  # also a child that outlived apt-get
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass  # the whole group has ended
+    signal_group(process.pid, signal.SIGKILL)  # also a child that outlived apt-get
     process.wait()
+
+
+def signal_group(pid: int, signum: int) -> None:
+    try:
+        os.killpg(pid, signum)
+    except (ProcessLookupError, PermissionError):
+        pass  # the group has ended; macOS answers EPERM when only zombies are left in it
 
 
 def mirrors(text: str) -> list[tuple[int, float]]:
