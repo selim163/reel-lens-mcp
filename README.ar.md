@@ -45,7 +45,7 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)).
+في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)). لا تعمل على Windows على ARM ولا على أجهزة Mac بمعالج Intel: راجع [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
 
 تطبيق ChatGPT لسطح المكتب (يلزم uv هنا أيضًا): شغّل هذا الأمر، ثم أعد تشغيل التطبيق وأضف reel-lens بزر الإضافة في Plugins → Personal:
 
@@ -79,7 +79,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين.
+**تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين. لا تعمل الإضافة على Windows على ARM ولا على أجهزة Mac بمعالج Intel: فهي تثبّت أحدث حزم التعرّف على الكلام، ولا توجد منها نسخ مبنية لهذه الأجهزة (تبيّن ذلك من حلّ اعتماديات الحزم، ولم يُختبر على جهاز كهذا). استخدم هناك ملف الإعدادات كما هو موضّح في [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
 
 **تطبيق Claude Desktop مع ملف الإعدادات**: أضف ما يلي إلى `claude_desktop_config.json` ‏(Settings → Developer → Edit Config) ثم أعد تشغيل Claude Desktop:
 
@@ -194,7 +194,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --python=3.13 --refresh reel-lens-mcp` للحصول على أحدث إصدار.
 
-**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وأجهزة Mac بمعالج Intel التي تعمل بنظام macOS 12 أو أقدم إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
+**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وأجهزة Mac بمعالج Intel التي تعمل بنظام macOS 11 أو 12 إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
 
 **يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
 

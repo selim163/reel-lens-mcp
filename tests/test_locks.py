@@ -265,7 +265,7 @@ def test_a_lock_file_removed_by_the_cleanup_is_not_trusted(tmp_path, monkeypatch
     with file_lock(lock, 1, "a test"):
         assert lock.exists()
         assert _attempt_elsewhere(lock, 0.3) == "timeout"
-    assert removed in ([1], [0])  # 0 on Windows, which cannot delete an open file
+    assert removed == ([0] if os.name == "nt" else [1])  # Windows cannot delete an open file
     assert _attempt_elsewhere(lock, 2) == "acquired"
 
 
@@ -290,3 +290,13 @@ def test_used_lock_files_survive_the_cache_cleanup(tmp_path):
     with file_lock(lock, 1, "a test"):
         assert dl.cleanup_videos(Settings(cache_dir=tmp_path / "cache", keep_hours=24)) == 0
         assert lock.exists()
+
+
+def test_a_failed_download_releases_the_lock(tmp_path):
+    """Otherwise one failed download would block every server for up to 15 minutes."""
+    path = tmp_path / "work.lock"
+    with pytest.raises(RuntimeError):
+        with file_lock(path, 1, "a test"):
+            raise RuntimeError("the download failed")
+    assert _attempt(path, 0) == "acquired"
+    assert _attempt_elsewhere(path, 0.5) == "acquired"
