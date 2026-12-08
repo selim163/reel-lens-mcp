@@ -231,6 +231,14 @@ Fixed since (merged 2026-12-07, not yet released):
 - Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
 - Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
 
+### 2026-12-08, command line, file messages and tool schema (#66)
+
+- `reel-lens-mcp --help`/`-h` and `--version`/`-V` answer on stderr and exit 0; other arguments are refused with exit 2. Before, they started the server, which waited without a word, so the README's "run it once" line hung. Started by hand at a terminal, the server now says in one line that it waits for an MCP client, and Ctrl+C ends it (exit 130); before, asyncio cancelled the server and then waited forever for the thread reading the terminal. MCP clients, which start it with a pipe, see no change.
+- `watch_file` and `frames_at`: a link gets "call watch_video with it" instead of "File not found"; `file://` links and paths in single quotes are opened; an empty file says it is empty and may still be saving; `frames_at` says "1 frame".
+- The parameter help moved from the tool descriptions into the input schema, which also carries the limits the tools enforce (`frames` 1-24, at most 24 `seconds`, `crop` 4 numbers from 0 to 1). The limits only describe: pydantic does not enforce them, so the tools' own checks still give the messages. Tool listing 4,014 -> 4,132 characters, limit 4,220.
+- Tested on Linux with Python 3.11 and 3.13 (649 passed, 3 skipped); the 19 new tests that cover the changes fail with the old `server.py`. Not tested: Ctrl+C on Windows and macOS (the test needs a pseudo-terminal), clients that check arguments against the schema themselves, calls from inside the Claude apps.
+- Open: the README troubleshooting line can use `--version` once a release has it; the `download.py` part of the same review finding (a local path given to `watch_video`, a link without `https://`, the ffmpeg hint, "20 minutes long; the limit is 20 minutes").
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
