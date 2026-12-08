@@ -44,9 +44,9 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Release
 
-- This changelog. GitHub releases take their notes from it instead of a list of pull request titles, and only the highest version becomes "Latest", so `releases/latest/download/reel-lens.mcpb` never points to a fix for an older version or a pre-release.
-- Release files get build provenance attestations (wheel, sdist, `reel-lens.mcpb` and the SBOM), and a CycloneDX SBOM (software bill of materials) of `uv.lock` is attached to the release. The SBOM lists the locked versions the release was tested with; `uvx`, pip and the Claude Desktop extension resolve current versions when they install. Check a file with `gh attestation verify <file> --repo selim163/reel-lens-mcp`.
-- More links and classifiers on the PyPI page (changelog, documentation, source, funding, Python versions, topics).
+- This changelog. GitHub releases take their notes from it instead of a list of pull request titles, and only the highest version becomes "Latest", so `releases/latest/download/reel-lens.mcpb` never points to a fix for an older version or a pre-release. #64
+- Release files get build provenance attestations (wheel, sdist, `reel-lens.mcpb` and the SBOM), and a CycloneDX SBOM (software bill of materials) of `uv.lock` is attached to the release. The SBOM lists the locked versions the release was tested with; `uvx`, pip and the Claude Desktop extension resolve current versions when they install. Check a file with `gh attestation verify <file> --repo selim163/reel-lens-mcp`. #64
+- More links and classifiers on the PyPI page (changelog, documentation, source, funding, Python versions, topics). #64
 
 ## [0.4.0] - 2026-12-05
 
