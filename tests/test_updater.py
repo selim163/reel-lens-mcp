@@ -25,10 +25,13 @@ import threading
 import time
 import urllib.parse
 import zipfile
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 import reel_lens
 from reel_lens import updater
@@ -433,6 +436,74 @@ def test_an_environment_the_host_chose_is_not_touched_by_the_check(world, monkey
     assert world.installed(host_env) == NEW
 
 
+@pytest.mark.parametrize("kind", ["absolute", "relative"])
+def test_start_and_swap_use_the_environment_the_host_chose(world, monkeypatch, kind):
+    """uv puts a relative UV_PROJECT_ENVIRONMENT into the project folder, for `uv run` and for the
+    swap alike; neither may end up in another environment than the other."""
+    chosen = world.tmp / "host env" if kind == "absolute" else world.ext / ".venv-win"
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(chosen) if kind == "absolute" else ".venv-win")
+    world.install()
+    world.index.publish(NEW)
+    assert updater.check(world.ext) == "ready"
+    world.index.stop()
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and f"SERVER yt-dlp {NEW}" in err, err
+    assert world.installed(chosen) == NEW and not (world.ext / ".venv").exists()
+    assert not (world.state / "next.lock").exists()
+
+
+def bystander(world: World, environment: Path) -> Path:
+    """Install a package the extension does not use into environment; returns its dist-info."""
+    other = wheel(world.tmp, "bystander", "1.0")
+    done = subprocess.run(
+        [world.uv, "pip", "install", "--offline", "--python", str(environment), str(world.tmp / other)],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True,
+    )
+    assert done.returncode == 0, done.stderr
+    (info,) = environment.glob("**/site-packages/bystander-1.0.dist-info")
+    return info
+
+
+def test_a_shared_environment_keeps_the_packages_of_other_work(world, monkeypatch):
+    """With UV_PROJECT_ENVIRONMENT pointing elsewhere the environment may be shared. `uv run` leaves
+    packages it does not need where they are; the swap must not remove them either."""
+    shared = world.tmp / "shared env"
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(shared))
+    world.install()
+    other = bystander(world, shared)
+    code, out, err = world.start()  # a plain start keeps it
+    assert (code, out) == (0, b"") and other.exists(), err
+    world.index.publish(NEW)
+    assert updater.check(world.ext) == "ready"
+    world.index.stop()
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and f"SERVER yt-dlp {NEW}" in err, err
+    assert other.exists(), "the swap removed a package of other work"
+    assert world.installed(shared) == NEW
+
+
+@pytest.mark.parametrize("setting", [None, ""], ids=["unset", "empty"])
+def test_the_extension_s_own_environment_loses_what_an_update_drops(world, monkeypatch, setting):
+    """In the .venv uv made for the extension alone the swap stays exact: a package the new lock no
+    longer names goes, so the environment is exactly the lock. uv takes an empty
+    UV_PROJECT_ENVIRONMENT as not set."""
+    if setting is not None:
+        monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", setting)
+    wheel(world.index.files, "yt-dlp-helper", "1.0")
+    world.index.publish(OLD, requires=["yt-dlp-helper==1.0"])
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and world.locked()["yt-dlp-helper"] == "1.0", err
+    assert list((world.ext / ".venv").glob("**/site-packages/yt_dlp_helper-1.0.dist-info"))
+    world.index.publish(NEW)  # no longer needs the helper
+    assert updater.check(world.ext) == "ready"
+    world.index.stop()
+    code, out, err = world.start()
+    assert (code, out) == (0, b"") and f"SERVER yt-dlp {NEW}" in err, err
+    assert "yt-dlp-helper" not in world.locked()
+    assert not list((world.ext / ".venv").glob("**/site-packages/yt_dlp_helper-*.dist-info"))
+    assert world.in_sync().returncode == 0
+
+
 def test_a_start_killed_during_the_swap_is_finished_by_the_next_one(world, capsys):
     world.install()
     world.index.publish(NEW)
@@ -804,13 +875,39 @@ def test_leftovers_of_a_killed_write_are_cleared(world):
     assert not old.exists() and fresh.exists()
 
 
+@pytest.mark.parametrize("why", ["no uv", "no uv.lock"])
+def test_leftovers_are_cleared_also_when_the_check_stops_early(tmp_path, monkeypatch, why):
+    """A check that fails before it gets to work (uv gone, no uv.lock yet) still removes what killed
+    writes and checks left behind, so they never pile up."""
+    state = tmp_path / updater.STATE
+    state.mkdir()
+    old, fresh = state / ".previous.lock.0123abcd.tmp", state / ".next.lock.4567cdef.tmp"
+    for path in (old, fresh):
+        path.write_bytes(b"part of a lock")
+    hour_ago = time.time() - 3600
+    os.utime(old, (hour_ago, hour_ago))
+    (state / "work-abc123" / ".venv").mkdir(parents=True)
+    if why == "no uv":
+        (tmp_path / "uv.lock").write_bytes(b"")
+        monkeypatch.setattr(updater, "_uv", lambda: None)
+    else:
+        monkeypatch.setattr(updater, "_uv", lambda: "uv")
+    assert updater.check(tmp_path) == "failed"
+    assert not old.exists() and fresh.exists() and not list(state.glob("work-*"))
+
+
 def test_settings_that_would_redirect_uv_are_not_passed_on(monkeypatch):
+    monkeypatch.delenv("UV_PROJECT_ENVIRONMENT", raising=False)  # whatever the shell running the tests has
     for name in ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC"):
         monkeypatch.setenv(name, "1")
     monkeypatch.setenv("UV_CACHE_DIR", "kept")
     env = updater._env()
     assert not {"VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC"} & {name.upper() for name in env}
     assert env["UV_CACHE_DIR"] == "kept" and "UV_PROJECT_ENVIRONMENT" not in env
+    assert updater._env(Path("copy"))["UV_PROJECT_ENVIRONMENT"] == "copy"
+    # `uv run` puts the environment where this says, so the swap at start must use the same one
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", "host env")
+    assert updater._env()["UV_PROJECT_ENVIRONMENT"] == "host env"
     assert updater._env(Path("copy"))["UV_PROJECT_ENVIRONMENT"] == "copy"
 
 
@@ -934,8 +1031,63 @@ def test_the_age_rule():
     assert updater._young_files(plain, lock_with_files(("yt-dlp", "2", None, None)), now) == ({}, {"yt-dlp 2"})
     young, unknown = updater._young_files(b"", lock_with_files(("a", "1", "d", stamp(10)), ("b", "1", "e", stamp(20))), now)
     assert young == {"a 1": 10, "b 1": 20} and unknown == set()
-    assert updater._wait_note({"a 1": 7199, "b 1": -5}) == "a 1 (2 h old), b 1 (0 h old); an update takes only files at least 24 h old"
+    assert updater._wait_note({"a 1": 7199, "b 1": -5}) == (
+        "a 1 (1 h old), b 1 (upload time in the future); an update takes only files at least 24 h old"
+    )
     assert updater._wait_note({"c 1": None}) == "c 1 (upload time unreadable); an update takes only files at least 24 h old"
+
+
+@settings(max_examples=500, deadline=None)
+@given(st.floats(min_value=0, max_value=updater.MIN_AGE_S, exclude_max=True))
+def test_the_wait_note_shows_the_hours_that_have_passed(seconds):
+    """A file 23.9 h old is shown as 23 h, never as the 24 h the rule waits for."""
+    shown = re.fullmatch(r"x 1 \((\d+) h old\); .*", updater._wait_note({"x 1": seconds}))
+    assert shown, updater._wait_note({"x 1": seconds})
+    hours = int(shown.group(1))
+    assert hours * 3600 <= seconds < (hours + 1) * 3600 and hours < updater.MIN_AGE_S // 3600
+
+
+def test_the_wait_note_for_a_file_just_under_a_day():
+    assert updater._wait_note({"yt-dlp 2": updater.MIN_AGE_S - 360}).startswith("yt-dlp 2 (23 h old);")
+
+
+def toml_lock(uploaded: str) -> bytes:
+    """A uv.lock whose yt-dlp 2 wheel has this upload-time entry, written as it is (no quotes)."""
+    return (
+        '[[package]]\nname = "yt-dlp"\nversion = "2"\n'
+        f'wheels = [{{ url = "https://x/yt_dlp-2.whl", hash = "sha256:b", size = 1, upload-time = {uploaded} }}]\n'
+    ).encode()
+
+
+def test_upload_times_written_as_toml_dates_are_read():
+    """uv writes upload-time as a string; written without quotes it is a TOML date-time, which tomllib
+    already hands over as a datetime. That is a time too (a date alone is not)."""
+    now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc).timestamp()
+    old = lock_with_files(("yt-dlp", "1", "a", "2026-11-01T00:00:00Z"))
+    assert updater._young_files(old, toml_lock("2026-12-01T00:00:00Z"), now) == ({}, set())
+    assert updater._young_files(old, toml_lock("2026-12-08T10:00:00Z"), now) == ({"yt-dlp 2": 7200}, set())
+    assert updater._young_files(old, toml_lock("2026-12-08T12:00:00+02:00"), now) == ({"yt-dlp 2": 7200}, set())
+    assert updater._young_files(old, toml_lock("2026-12-08T10:00:00"), now) == ({"yt-dlp 2": 7200}, set())  # no zone: UTC
+    for unreadable in ("2026-12-01", "10:00:00", "1765000000", "true", "[]"):
+        assert updater._young_files(old, toml_lock(unreadable), now) == ({"yt-dlp 2": None}, set()), unreadable
+
+
+def test_a_check_with_a_toml_date_upload_time_waits(tmp_path, monkeypatch):
+    """Such a lock makes the check wait for the day, as with a string; it does not fail."""
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "1"\n', encoding="utf-8")
+    (tmp_path / "uv.lock").write_bytes(lock_with_files(("yt-dlp", "1", "a", "2026-11-01T00:00:00Z")))
+    young = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 2 * 3600))
+
+    def fake_uv(uv, args, env, timeout_s):
+        assert args[0] == "lock", args  # the check stops before it syncs
+        (Path(args[args.index("--directory") + 1]) / "uv.lock").write_bytes(toml_lock(young))
+        return 0, ""
+
+    monkeypatch.setattr(updater, "_uv", lambda: "uv")
+    monkeypatch.setattr(updater, "_run", fake_uv)
+    assert updater.check(tmp_path) == "waiting"
+    status = json.loads((tmp_path / updater.STATE / "check.json").read_text(encoding="utf-8"))
+    assert status["detail"].startswith("yt-dlp 2 (2 h old);"), status
 
 
 # Lifetime -------------------------------------------------------------------------------------
@@ -948,10 +1100,26 @@ from reel_lens import updater
 
 spawn = updater._spawn_check
 
+class Recorded:  # the check process; the server's wait() also writes its exit code next to the PID
+
+    def __init__(self, proc):
+        self.proc = proc
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return self.proc.__exit__(*exc)
+
+    def wait(self):
+        code = self.proc.wait()
+        Path(sys.argv[2] + ".code").write_text(str(code))
+        return code
+
 def recorded(folder):
     proc = spawn(folder)
     Path(sys.argv[2]).write_text(str(proc.pid))
-    return proc
+    return Recorded(proc)
 
 updater._spawn_check = recorded
 updater.FIRST_CHECK_DELAY_S = 0
@@ -1053,8 +1221,11 @@ def test_a_check_the_server_started_finishes_while_the_server_runs(world):
     def seen() -> str:
         return log.read_text(encoding="utf-8") if log.exists() else "(no update.log)"
 
+    code = pidfile.with_name(pidfile.name + ".code")
     try:
-        until(lambda: pidfile.exists() and not alive(int(pidfile.read_text())), "the check to end", detail=seen)
+        # the server's own wait() for the check, not only the check's end: killed earlier, the server
+        # could never say that the check failed
+        until(code.exists, "the server to see the check end", detail=seen)
         assert server.poll() is None, "the server runs"
     finally:
         server.kill()
@@ -1063,7 +1234,8 @@ def test_a_check_the_server_started_finishes_while_the_server_runs(world):
     status = json.loads((world.state / "check.json").read_text(encoding="utf-8"))
     assert status["result"] == "ready", seen()
     assert "stopped" not in seen() and (world.state / "next.lock").exists()
-    assert "Fatal Python error" not in seen() and b"exit code" not in err, seen()  # it ended cleanly
+    assert code.read_text() == "0", f"exit code {code.read_text()}: {seen()}"  # it ended cleanly
+    assert "Fatal Python error" not in seen() and b"exit code" not in err, seen()
     assert world.locked()["yt-dlp"] == OLD  # only the next start takes it
 
 
