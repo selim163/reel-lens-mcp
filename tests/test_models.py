@@ -735,6 +735,51 @@ def test_short_hf_token_does_not_garble_messages(hub, tmp_path, monkeypatch):
         models.ensure_model(REPO, tmp_path, FAST)
 
 
+SPECIAL_TOKEN = "tok/en+1234=5678:not-a-secret"  # characters a URL writes as %XX
+
+
+@pytest.mark.parametrize(
+    ("token", "spelling"),
+    [
+        (TOKEN, TOKEN.upper()),
+        (TOKEN, TOKEN.title()),
+        (SPECIAL_TOKEN, "tok%2Fen%2B1234%3D5678%3Anot-a-secret"),
+        (SPECIAL_TOKEN, "tok%2fen%2b1234%3d5678%3anot-a-secret"),
+        (SPECIAL_TOKEN, "tok%2Fen+1234=5678:not-a-secret"),
+        (SPECIAL_TOKEN, "TOK%2FEN%2B1234%3D5678%3ANOT-A-SECRET"),
+        (TOKEN, "".join(f"%{ord(letter):02X}" for letter in TOKEN)),
+        (TOKEN, "".join(f"%{ord(letter):02x}" if at % 2 else letter for at, letter in enumerate(TOKEN))),
+    ],
+    ids=["upper", "title", "percent", "percent-lower-hex", "percent-in-part", "percent-upper", "percent-all", "percent-mixed"],
+)
+def test_hf_token_is_hidden_in_other_spellings_too(monkeypatch, capfd, token, spelling):
+    """A server that got the token can send it back in another letter case or with characters written as
+    %XX; only the exact value was replaced."""
+    monkeypatch.setenv("HF_TOKEN", token)
+    assert str(models.ModelDownloadError(f"Echo Bearer {spelling} now")) == "Echo Bearer <HF_TOKEN> now"
+    models._log(f"vocabulary.{spelling}: refused")
+    assert capfd.readouterr().err.strip().endswith("vocabulary.<HF_TOKEN>: refused")
+
+
+def test_hf_token_echoed_in_another_case_in_a_listed_file_name_is_hidden(hub, tmp_path, monkeypatch, capfd):
+    """The listed name of a file the Hub then refuses is named in the message and in the log."""
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    name = f"vocabulary.{TOKEN.upper()}"
+    monkeypatch.setitem(FILES, name, b"abc")
+    hub.answers[name] = (404, {})
+    with pytest.raises(models.ModelDownloadError, match=r"refused to send vocabulary\.<HF_TOKEN>") as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    shown = str(caught.value) + capfd.readouterr().err
+    assert TOKEN not in shown.lower()
+    assert any(auth == f"Bearer {TOKEN}" for _, auth in hub.auth), "the token was in use"
+
+
+def test_text_that_only_resembles_the_token_stays(monkeypatch):
+    monkeypatch.setenv("HF_TOKEN", TOKEN)
+    text = f"{TOKEN[:-1]} and {TOKEN[1:]} and %74%65%73%74"
+    assert str(models.ModelDownloadError(text)) == text
+
+
 def test_hf_token_echoed_in_a_listed_file_name_stays_out_of_the_log(hub, tmp_path, monkeypatch, capfd):
     """A server that got the token can echo it in the file list of an unpinned repo, as a file name that
     matches vocabulary.*. The log line for a wrong file already in the folder and the one for a refused
@@ -1337,8 +1382,19 @@ def test_redirect_to_an_invalid_address_ends_with_a_clear_message(hub, tmp_path,
         ("config.json", 302, {"Location": f"http://127.0.0.1:{SERVER_TEXT}/x"}),
         ("config.json", 302, {"Location": f"http://[{SERVER_TEXT}/x"}),
         ("listing", 302, {"Location": f"http://127.0.0.1:{SERVER_TEXT}/x"}),
+        # urllib: "'<host>' does not appear to be an IPv4 or IPv6 address", a ValueError that quotes the host
+        ("config.json", 302, {"Location": f"http://[{SERVER_TEXT}]/x"}),
+        ("listing", 302, {"Location": f"http://[{SERVER_TEXT}]/x"}),
     ],
-    ids=["reason", "redirect-scheme", "redirect-port", "redirect-brackets", "list-redirect-port"],
+    ids=[
+        "reason",
+        "redirect-scheme",
+        "redirect-port",
+        "redirect-brackets",
+        "list-redirect-port",
+        "redirect-bracket-host",
+        "list-redirect-bracket-host",
+    ],
 )
 def test_text_a_server_chose_stays_out_of_the_message(hub, tmp_path, monkeypatch, answer):
     """A reason phrase or a redirect address is text from the Hub, a mirror or a CDN. In the message it
@@ -1401,6 +1457,9 @@ def test_unreadable_status_line_stays_out_of_the_message(tmp_path, monkeypatch, 
         "http://user:{password}@localhost",
         "https://{password}@localhost:{port}",
         "http://user:{password}@[::1",
+        "http://user:1234/{password}@127.0.0.1:{port}",  # host "user", port 1234, the rest a path
+        "https://user:1234/{password}@localhost",
+        "http://127.0.0.1:{port}/a@b",
         "http://user:{password}@127.0.0.1:x",
         "http://127.0.0.1:{port}?key={password}",
         "http://127.0.0.1:{port}#{password}",

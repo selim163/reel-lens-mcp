@@ -197,11 +197,19 @@ _sleep = time.sleep  # tests replace it to record the pauses instead of waiting
 
 def _hide_token(text: str) -> str:
     """text without the value of HF_TOKEN. A server that got the token could echo it in a reason phrase
-    or a listed file name, and messages from here reach the log and the tool result. Values under 8
-    characters are placeholders, not tokens (Hugging Face's are much longer); replacing every "e" would
-    garble each message and give the value away."""
+    or a listed file name, and messages from here reach the log and the tool result. It could also
+    change the spelling, so the value is found in any letter case and with any of its characters
+    written as %XX; other encodings are not looked for. Values under 8 characters are placeholders, not
+    tokens (Hugging Face's are much longer); replacing every "e" would garble each message and give the
+    value away."""
     token = os.environ.get("HF_TOKEN", "").strip()
-    return text.replace(token, "<HF_TOKEN>") if len(token) >= 8 else text
+    if len(token) < 8:
+        return text
+    spelled = "".join(
+        "(?:{}|{})".format(re.escape(letter), "".join(f"%{byte:02x}" for byte in letter.encode("utf-8")))
+        for letter in token
+    )
+    return re.sub(spelled, "<HF_TOKEN>", text, flags=re.IGNORECASE)
 
 
 def _log(text: str) -> None:
@@ -244,6 +252,8 @@ def _check_endpoint() -> None:
     or with a space made urllib quote the whole address in its error. reel-lens sends no user name or
     password to a mirror anyway."""
     value = endpoint()
+    # Anywhere in the value: in http://user:1234/password@host the "@" is part of the path for urlsplit.
+    credentials = "@" in value
     try:
         parts = urlsplit(value)
         usable = (
@@ -254,9 +264,8 @@ def _check_endpoint() -> None:
             and not parts.fragment
             and bool(re.fullmatch(r"[\x21-\x7e]+", value))
         )
-        credentials = "@" in parts.netloc
     except ValueError:  # a port that is no number, an unclosed "["
-        usable, credentials = False, "@" in value
+        usable = False
     if credentials:
         raise ModelDownloadError(
             "HF_ENDPOINT contains a user name or password (https://user:password@host), which reel-lens "
