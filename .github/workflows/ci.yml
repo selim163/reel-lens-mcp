@@ -98,10 +98,13 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install espeak-ng for test speech
-        timeout-minutes: 5
+        # apt stays on a mirror that sends a trickle (actions/runner-images#14823), so the
+        # packages are downloaded with a time limit per mirror (scripts/ci_apt.py), and the
+        # install itself downloads nothing.
+        timeout-minutes: 10
         run: |
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y --no-install-recommends espeak-ng
+          sudo python3 scripts/ci_apt.py espeak-ng
+          sudo apt-get install -y --no-install-recommends espeak-ng --no-download
           espeak-ng --version
       - run: python -m pip install uv==0.13.13
       - run: python scripts/ci_install.py

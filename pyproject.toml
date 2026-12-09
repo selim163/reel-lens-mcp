@@ -58,6 +58,37 @@ reel-lens-mcp = "reel_lens.server:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/reel_lens"]
 
+[tool.hatch.build.targets.sdist]
+# Every .gitignore rule again (tests/test_packaging.py checks it). hatchling drops all .gitignore
+# rules when the checkout's own path matches one of them, such as a checkout inside a folder named
+# build, dist, venv or .cache, and a local sdist then packs .env, cookies.txt, videos and caches.
+# These patterns are matched against paths inside the project only, so they always apply.
+exclude = [
+  "__pycache__/",
+  "*.py[cod]",
+  "*.egg-info/",
+  ".venv/",
+  "venv/",
+  "build/",
+  "dist/",
+  ".pytest_cache/",
+  ".ruff_cache/",
+  ".hypothesis/",
+  "*.mp4",
+  "*.mov",
+  "*.webm",
+  "cookies.txt",
+  ".env",
+  "*.mkv",
+  "*.m4a",
+  "*.opus",
+  "*.part",
+  "*cookies*.txt",
+  ".cache/",
+  "*.mcpb",
+  ".claude/settings.local.json",
+]
+
 [tool.ruff.lint]
 # Only rules this project relies on. T20 (print, pprint): stdout carries the MCP protocol, so
 # code in src/ logs through reel_lens.log.log(). tests/test_lint.py runs ruff with the tests.

@@ -22,6 +22,16 @@ the CDN or any other host a redirect points to (urllib would copy it there), nev
 to another machine (requests to this machine skip any proxy), and never into a log line or a message,
 not even when a server echoes it back (a value under 8 characters is a placeholder and stays as it is).
 A proxy's own user and password don't follow a redirect either.
+
+Messages go to the model as reel-lens's own words, outside the fence for untrusted text. So they carry
+nothing a server chose (a reason phrase, a redirect address, a status line: see _brief), not the value of
+HF_ENDPOINT (it may hold a password) and no file path from an OS error (a listed file name can carry the
+token); the log keeps the details, without the token.
+
+Several servers share the model folder (Claude Desktop starts every local server twice), so a download
+holds a lock per model (locks.file_lock). Two downloads of one model wrote the same partial file: one
+moved it into place while the other still needed it (FileNotFoundError ... model.bin.part), or one cut
+it off under the other.
 """
 
 from __future__ import annotations
@@ -44,6 +54,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from . import __version__
+from .locks import LockTimeout, file_lock
 from .log import log
 
 # The files faster_whisper.utils.download_model asks the Hub for.
@@ -56,6 +67,11 @@ RETRY_LATER = frozenset({408, 429, 500, 502, 503, 504})
 REFUSED = frozenset({401, 403, 404})
 # A wait hint above this is nonsense; it is cut down so it stays a finite number of seconds.
 LONGEST_HINT_S = 7 * 24 * 3600.0
+# How long a call waits for another reel-lens process or call that is downloading the same model. Like
+# FetchPolicy.max_wait_s it leaves the rest of the tool call room within Claude Desktop's 180 s: the small
+# model is 0.46 GB, which many connections don't fetch in that time, and a note with the frames beats a
+# timeout without them. The download itself goes on in the other process.
+MODEL_LOCK_WAIT_S = 60.0
 
 # name, size in bytes, SHA-256
 PinnedFile = tuple[str, int, str]
@@ -181,11 +197,19 @@ _sleep = time.sleep  # tests replace it to record the pauses instead of waiting
 
 def _hide_token(text: str) -> str:
     """text without the value of HF_TOKEN. A server that got the token could echo it in a reason phrase
-    or a listed file name, and messages from here reach the log and the tool result. Values under 8
-    characters are placeholders, not tokens (Hugging Face's are much longer); replacing every "e" would
-    garble each message and give the value away."""
+    or a listed file name, and messages from here reach the log and the tool result. It could also
+    change the spelling, so the value is found in any letter case and with any of its characters
+    written as %XX; other encodings are not looked for. Values under 8 characters are placeholders, not
+    tokens (Hugging Face's are much longer); replacing every "e" would garble each message and give the
+    value away."""
     token = os.environ.get("HF_TOKEN", "").strip()
-    return text.replace(token, "<HF_TOKEN>") if len(token) >= 8 else text
+    if len(token) < 8:
+        return text
+    spelled = "".join(
+        "(?:{}|{})".format(re.escape(letter), "".join(f"%{byte:02x}" for byte in letter.encode("utf-8")))
+        for letter in token
+    )
+    return re.sub(spelled, "<HF_TOKEN>", text, flags=re.IGNORECASE)
 
 
 def _log(text: str) -> None:
@@ -219,6 +243,41 @@ class FetchPolicy:
 
 def endpoint() -> str:
     return os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
+
+
+def _check_endpoint() -> None:
+    """Refuse an HF_ENDPOINT that is no plain web address, before any request and without repeating it.
+    HF_ENDPOINT=https://user:password@host put the password into the log and the tool result ("nonnumeric
+    port: 'password@host'"; urllib takes "user:password@host" for the host), and a value without http://
+    or with a space made urllib quote the whole address in its error. reel-lens sends no user name or
+    password to a mirror anyway."""
+    value = endpoint()
+    # Anywhere in the value: in http://user:1234/password@host the "@" is part of the path for urlsplit.
+    credentials = "@" in value
+    try:
+        parts = urlsplit(value)
+        usable = (
+            parts.scheme in ("http", "https")
+            and bool(parts.hostname)
+            and parts.port != 0
+            and not parts.query
+            and not parts.fragment
+            and bool(re.fullmatch(r"[\x21-\x7e]+", value))
+        )
+    except ValueError:  # a port that is no number, an unclosed "["
+        usable = False
+    if credentials:
+        raise ModelDownloadError(
+            "HF_ENDPOINT contains a user name or password (https://user:password@host), which reel-lens "
+            "does not send, so the Whisper model was not downloaded. Remove that part from HF_ENDPOINT; a "
+            "Hugging Face token belongs in HF_TOKEN."
+        )
+    if not usable:
+        raise ModelDownloadError(
+            "HF_ENDPOINT is not a web address reel-lens can use, so the Whisper model was not downloaded. "
+            "Set it to an address like https://huggingface.co (http or https, a host, optionally a port and "
+            "a path, no spaces) or remove it. Its value is not repeated here."
+        )
 
 
 def repo_for(model: str) -> str:
@@ -470,11 +529,17 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
                 patience.wait(exc, f"{repo} file list")
                 continue
             raise ModelDownloadError(f"Hugging Face answered {exc.code} for {repo}. Try again later.") from exc
-        except (URLError, OSError, ValueError) as exc:
+        except (URLError, OSError, http.client.HTTPException) as exc:
             raise ModelDownloadError(
-                f"Could not reach Hugging Face to download the Whisper model ({exc}). "
+                f"Could not reach Hugging Face to download the Whisper model ({_brief(exc)}). "
                 "Check the internet connection; after the first download everything runs offline."
             ) from exc
+        except ValueError as exc:  # no JSON, or a redirect to something that is no address
+            _log(f"{repo} file list: unusable answer ({exc})")
+            raise ModelDownloadError(
+                f"Hugging Face sent no usable file list for the Whisper model {repo}. Try again later; if "
+                "HF_ENDPOINT is set, check that it points to Hugging Face or a mirror of it."
+            ) from None
     wanted = [
         s for s in data.get("siblings") or []
         if _plain_name(s.get("rfilename"))
@@ -515,6 +580,61 @@ class _TooLong(Exception):
     pass
 
 
+def _brief(exc: BaseException | None) -> str:
+    """Why a request failed, for a message: the HTTP status or what this computer reports (no route, a
+    time-out, a certificate), but nothing a server chose. A reason phrase, the address of a redirect
+    urllib refuses, a status line or port http.client can't read are all quoted in those errors' texts."""
+    if isinstance(exc, HTTPError):
+        return f"HTTP {exc.code}"
+    if isinstance(exc, _Stalled):
+        return str(exc)
+    reason = exc.reason if isinstance(exc, URLError) else exc
+    if isinstance(reason, OSError):
+        # str() of an OSError with a file name would name the path; connection errors have none.
+        return (reason.strerror if reason.filename else str(reason)) or type(reason).__name__
+    return "no usable answer" if exc is None else type(exc).__name__
+
+
+def _storage_message(folder: Path, exc: OSError) -> str:
+    """For an OSError of the model folder. Its own text names the whole path, and a listed file name
+    can carry HF_TOKEN; only what the OS says went wrong is taken from it."""
+    why = exc.strerror or type(exc).__name__
+    return (
+        f"The Whisper model could not be saved in {folder} ({why}). Check that the disk has free space and "
+        "that this folder can be written to and holds nothing but the model's files, or set another cache "
+        "folder with REEL_LENS_CACHE. Files already downloaded are kept."
+    )
+
+
+class _PartFile:
+    """The partial file of one attempt, written while the connection is read. A failed write (disk full,
+    no permission) must not look like a dropped connection there, which would be tried again: it ends
+    the download with _storage_message."""
+
+    def __init__(self, path: Path, append: bool) -> None:
+        self.folder = path.parent
+        try:
+            self.file = path.open("ab" if append else "wb")
+        except OSError as exc:
+            raise ModelDownloadError(_storage_message(self.folder, exc)) from None
+
+    def write(self, block: bytes) -> None:
+        try:
+            self.file.write(block)
+        except OSError as exc:
+            raise ModelDownloadError(_storage_message(self.folder, exc)) from None
+
+    def __enter__(self) -> _PartFile:
+        return self
+
+    def __exit__(self, kind, _value, _traceback) -> None:
+        try:
+            self.file.close()  # writes what is still buffered
+        except OSError as exc:
+            if kind is None:
+                raise ModelDownloadError(_storage_message(self.folder, exc)) from None
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -535,6 +655,8 @@ def fetch_file(
     """Download url to dest. Stalled attempts are resumed from the partial file.
 
     "Not now" answers (429, 5xx) don't count as attempts; they pause, within the patience budget.
+    An OSError that leaves this function comes from the model folder (ensure_model explains it); those
+    of the connection are handled here.
     """
     patience = patience or _Patience(policy)
     auth = auth or _Auth()
@@ -553,7 +675,7 @@ def fetch_file(
             with _open(url, policy.window_s, headers, auth.token) as response:
                 if have and response.status != 206:
                     have = 0  # the server ignored the Range header, start over
-                with part.open("ab" if have else "wb") as out:
+                with _PartFile(part, append=bool(have)) as out:
                     window_start, window_bytes, written = time.monotonic(), 0, have
                     while True:
                         block = response.read1(policy.chunk)
@@ -569,9 +691,6 @@ def fetch_file(
                             if window_bytes < policy.min_bytes:
                                 raise _Stalled(f"only {window_bytes} bytes in {now - window_start:.0f} s")
                             window_start, window_bytes = now, 0
-            if size is None or part.stat().st_size == size:
-                break
-            last_error = _Stalled(f"connection closed at {part.stat().st_size} of {size} bytes")
         except HTTPError as exc:
             if exc.code == 416 and size is not None and have >= size:
                 break
@@ -593,19 +712,34 @@ def fetch_file(
                 f"Hugging Face sent more than the {size} bytes {dest.name} should have, so the download was "
                 "stopped and the partial file deleted. Try again later."
             ) from None
+        except ValueError as exc:
+            # urllib found no address in a redirect ("Invalid IPv6 URL" for http://[::1/x). The same
+            # redirect would come again, so this is no attempt to repeat.
+            _log(f"{dest.name}: redirect to something that is no address ({exc})")
+            raise ModelDownloadError(
+                f"Hugging Face answered the request for {dest.name} of the Whisper model with a redirect to "
+                "something that is not a valid address, so the download was stopped. Try again later; if "
+                "HF_ENDPOINT is set, check that it points to Hugging Face or a mirror of it."
+            ) from None
         except (_Stalled, URLError, OSError, http.client.HTTPException) as exc:
             last_error = exc
+        else:
+            # Outside the try: an error of the file itself is no interrupted attempt.
+            done = part.stat().st_size
+            if size is None or done == size:
+                break
+            last_error = _Stalled(f"connection closed at {done} of {size} bytes")
         attempt += 1
         done = part.stat().st_size if part.exists() else 0
         where = f"resuming at {done / 1e6:.0f} MB"
         _log(f"{dest.name}: attempt {attempt} interrupted ({last_error}); {where}")
         if attempt >= policy.attempts:
             raise ModelDownloadError(
-                f"Downloading {dest.name} kept stalling ({last_error}). The connection to Hugging Face is "
+                f"Downloading {dest.name} kept stalling ({_brief(last_error)}). The connection to Hugging Face is "
                 "too slow or keeps dropping. Try again later; the download resumes where it stopped."
             )
     if size is not None and part.stat().st_size != size:
-        raise ModelDownloadError(f"Downloading {dest.name} failed ({last_error}). Try again later.")
+        raise ModelDownloadError(f"Downloading {dest.name} failed ({_brief(last_error)}). Try again later.")
     if sha256 and _sha256(part) != sha256:
         part.unlink()
         raise ModelDownloadError(f"{dest.name} was corrupted during download and was deleted. Try again.")
@@ -632,9 +766,28 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
     policy = policy or FetchPolicy()
     repo = repo_for(model)
     target = model_dir(models_root, repo)
-    if (target / MARKER).is_file():
-        return target
+    try:
+        if (target / MARKER).is_file():
+            return target
+        _check_endpoint()
+        models_root.mkdir(parents=True, exist_ok=True)
+        # Next to the model folder, not in it: the folder holds nothing but the model's files.
+        lock = target.with_name(target.name + ".lock")
+        with file_lock(lock, MODEL_LOCK_WAIT_S, "downloading this Whisper model"):
+            if not (target / MARKER).is_file():  # else another call finished it while this one waited
+                _download(model, repo, target, policy)
+    except LockTimeout:
+        raise ModelDownloadError(
+            "Another reel-lens call is still downloading the Whisper model (two apps or two chats can share "
+            "one reel-lens cache), so there is no transcript yet. Try again in a few minutes; the download "
+            "goes on in the meantime."
+        ) from None
+    except OSError as exc:  # LockTimeout is one too, hence the order
+        raise ModelDownloadError(_storage_message(target, exc)) from None
+    return target
 
+
+def _download(model: str, repo: str, target: Path, policy: FetchPolicy) -> None:
     patience, auth = _Patience(policy), _Auth()
     sha, files = _files(repo, policy.window_s, patience, auth)
     target.mkdir(parents=True, exist_ok=True)
@@ -650,4 +803,3 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
         fetch_file(url, dest, item.size, item.sha256, policy, patience, auth)
     (target / MARKER).write_text(json.dumps({"repo": repo, "sha": sha}), encoding="utf-8")
     _log(f"Whisper model '{model}' ready after {time.monotonic() - started:.0f} s")
-    return target
