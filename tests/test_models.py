@@ -1350,6 +1350,22 @@ def test_text_a_server_chose_stays_out_of_the_message(hub, tmp_path, monkeypatch
     assert SERVER_TEXT not in str(caught.value), str(caught.value)
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [(200, {}), (302, {"Location": "http://[::1/x"})],
+    ids=["no-json", "redirect-brackets"],
+)
+def test_file_list_that_cannot_be_read_is_not_called_a_connection_problem(hub, tmp_path, capfd, answer):
+    """Both raise ValueError in urllib or json; the message said "Could not reach Hugging Face ... Check the
+    internet connection" with the parser's text in brackets."""
+    hub.answers["listing"] = answer
+    with pytest.raises(models.ModelDownloadError, match="sent no usable file list") as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert "internet connection" not in str(caught.value)
+    assert "file list: unusable answer" in capfd.readouterr().err, "the log keeps the reason"
+    assert len(hub.requests) == 1
+
+
 @pytest.mark.parametrize("pinned", [False, True], ids=["file-list", "file"])
 def test_unreadable_status_line_stays_out_of_the_message(tmp_path, monkeypatch, pinned):
     """http.client quotes a status line it can't read (BadStatusLine). For the file list that error left
