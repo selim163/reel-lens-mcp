@@ -288,6 +288,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: these computers outside CI, Claude Desktop on a Mac, transcripts on a Mac (real Whisper runs in the Linux job only), the extension on macOS 14 and 15 (resolved only), glibc 2.18 to 2.27.
 - Open: Homebrew's installer stops on Intel Macs ("only supported on Apple Silicon processors", `install.sh` on its main branch, read 2026-12-08), so the `brew install openssl@3 rust` step in the READMEs and `docs/clients.md` only works where Homebrew is already installed. `required-environments` for Intel Macs in `extension/pyproject.toml` might make the extension's lock pick onnxruntime 1.23.2 there too (not tried).
 
+### 2026-12-09, Safari permissions
+
+- Safari access errors now explain the macOS permission and offer Firefox. The offline test simulates a denied read through yt-dlp. No Mac permissions are changed.
+
 ### 2026-12-08, cookies and live streams in `watch_video` (#67)
 
 - Fixed: yt-dlp got `REEL_LENS_COOKIES_FILE` as a path and wrote its cookie jar back to it after every download: it replaced the user's file, created it when the path was wrong, and with `REEL_LENS_COOKIES_FROM_BROWSER` also set wrote every cookie of the browser profile, for all sites, in plain text into it. Now it only gets a copy in memory (`io.StringIO`); both settings together still work, merged in memory. A missing, unreadable or non-text file, a JSON export or a file without the `# Netscape HTTP Cookie File` line is refused with its path and what to do, before anything is fetched.

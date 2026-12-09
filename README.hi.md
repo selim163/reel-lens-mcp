@@ -178,7 +178,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`। बड़ा मॉडल ज़्यादा सटीक है, पर धीमा। |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` NVIDIA GPU इस्तेमाल करता है अगर उसकी CUDA 12 लाइब्रेरी इंस्टॉल हैं, वरना CPU। या `cpu` या `cuda` सेट करें। |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | गणना की सटीकता; CPU पर `int8` सबसे तेज़ है |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | जैसे `firefox`, उन साइटों के लिए जहाँ लॉग इन ज़रूरी है |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | जैसे `firefox`, उन साइटों के लिए जहाँ लॉग इन ज़रूरी है। macOS पर Safari की कुकी पढ़ने के लिए reel-lens शुरू करने वाले ऐप को Full Disk Access की अनुमति देनी पड़ सकती है। |
 | `REEL_LENS_COOKIES_FILE` | – | इसकी जगह `cookies.txt` का पाथ |
 | `REEL_LENS_KEEP_HOURS` | `24` | डाउनलोड किए गए वीडियो इतने घंटों बाद हटा दिए जाते हैं (`0` = रखे रहें) |
 | `REEL_LENS_MAX_MINUTES` | `20` | इससे अधिक अवधि वाले वीडियो स्वीकार नहीं किए जाते |

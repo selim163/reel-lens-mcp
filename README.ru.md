@@ -178,7 +178,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Чем больше, тем точнее, но медленнее. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` использует видеокарту NVIDIA, если установлены её библиотеки CUDA 12, иначе процессор. Или укажите `cpu` либо `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Точность вычислений; `int8` быстрее всего на процессоре |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | например `firefox`, для сайтов, где нужен вход в аккаунт |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | например `firefox`, для сайтов, где нужен вход в аккаунт. Чтобы читать файлы cookie Safari в macOS, приложению, которое запускает reel-lens, может потребоваться полный доступ к диску. |
 | `REEL_LENS_COOKIES_FILE` | – | Путь к файлу `cookies.txt` как альтернатива |
 | `REEL_LENS_KEEP_HOURS` | `24` | Скачанные видео удаляются через столько часов (`0` — хранить) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Более длинные видео отклоняются |

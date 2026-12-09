@@ -182,7 +182,7 @@ Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP. W rozszerzeniu do Cl
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Większe modele są dokładniejsze, ale wolniejsze. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | Przy ustawieniu `auto` program używa karty NVIDIA, jeśli zainstalowano biblioteki CUDA 12. W przeciwnym razie używa CPU. Możesz też ustawić `cpu` lub `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precyzja obliczeń. Na CPU najszybciej działa `int8` |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Np. `firefox` dla serwisów wymagających logowania |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Np. `firefox` dla serwisów wymagających logowania. Aby odczytać pliki cookie Safari w systemie macOS, aplikacja uruchamiająca reel-lens może potrzebować pełnego dostępu do dysku. |
 | `REEL_LENS_COOKIES_FILE` | – | Zamiast tego możesz podać ścieżkę do pliku `cookies.txt` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Liczba godzin, po których pobrane filmy są usuwane (`0` zachowuje je bezterminowo) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Dłuższe filmy są odrzucane |

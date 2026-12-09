@@ -182,7 +182,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`، `base`، `small`، `medium`، `large-v3`۔ بڑے ماڈل زیادہ درست ہوتے ہیں مگر زیادہ وقت لیتے ہیں۔ |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | اگر CUDA 12 کی لائبریریاں انسٹال ہوں تو `auto` میں NVIDIA کا GPU استعمال ہوتا ہے، ورنہ CPU۔ آپ خود `cpu` یا `cuda` بھی منتخب کر سکتے ہیں۔ |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | حساب کی عددی دقت۔ CPU پر `int8` سب سے تیز ہے |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلاً `firefox`، ان سائٹس کے لیے جہاں لاگ اِن کرنا ضروری ہے |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلاً `firefox`، ان سائٹس کے لیے جہاں لاگ اِن کرنا ضروری ہے۔ ‏macOS پر Safari کی کوکیز پڑھنے کے لیے reel-lens چلانے والی ایپ کو ڈسک تک مکمل رسائی کی اجازت درکار ہو سکتی ہے۔ |
 | `REEL_LENS_COOKIES_FILE` | – | متبادل طور پر `cookies.txt` فائل کا پاتھ |
 | `REEL_LENS_KEEP_HOURS` | `24` | ڈاؤن لوڈ کی گئی ویڈیوز کتنے گھنٹے بعد حذف ہوں گی (`0` پر محفوظ رہیں گی) |
 | `REEL_LENS_MAX_MINUTES` | `20` | اس سے زیادہ دورانیے کی ویڈیوز قبول نہیں ہوتیں |

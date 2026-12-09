@@ -182,7 +182,7 @@ Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda. Ekstensi Clau
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Model yang lebih besar lebih akurat, tetapi lebih lambat. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` menggunakan GPU NVIDIA jika pustaka CUDA 12 terpasang. Jika tidak, CPU yang digunakan. Anda juga bisa memilih `cpu` atau `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Presisi komputasi. `int8` paling cepat di CPU |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Misalnya `firefox` untuk situs yang mengharuskan Anda masuk |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Misalnya `firefox` untuk situs yang mengharuskan Anda masuk. Untuk membaca kuki Safari di macOS, aplikasi yang menjalankan reel-lens mungkin memerlukan izin Akses Disk Penuh. |
 | `REEL_LENS_COOKIES_FILE` | – | Sebagai alternatif, jalur ke berkas `cookies.txt` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Jumlah jam sebelum video yang diunduh dihapus (`0` untuk menyimpannya) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Video yang lebih panjang ditolak |
