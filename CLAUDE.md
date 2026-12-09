@@ -259,6 +259,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - After the review's second round, the tests also check that only `attest`, `pypi` and `mcp-registry` can get OIDC tokens, that `attest` uses only `actions/download-artifact` and `actions/attest` and downloads the same artifacts as the release job, and the exact SBOM export; the changelog names all three options of CVE-2026-55404.
 - Not tested: the new `prepare` and `attest` jobs themselves (it runs only on a release tag; its commands ran locally with uv 0.13.13), `gh release create` with `--latest`/`--prerelease`, and `gh attestation verify` on real release files.
 
+### 2026-12-09, release workflow documentation
+
+- The comment above the reusable CI job now includes macOS in the test matrix and identifies Linux as the platform for the real Whisper check. The workflow commands, permissions and triggers are unchanged.
+
 ### 2026-12-08, review of #64
 
 - Round 1 (`2dbf4cd`): FAIL without blockers. `pip install uv` ran in the job that held `id-token: write` (a token there could sign any file or publish to the MCP Registry), 13 of 28 mutations survived `test_release.py` (among them `if: always()` on `pypi`, `continue-on-error` on the attest step, dropping `--existing` or `--prerelease`), and two changelog sentences were wrong.
