@@ -502,3 +502,75 @@ def test_audio_only_uses_first_track_origin(tmp_path):
         track = video.streams.audio[0]
         assert track.start_time * track.time_base == 2
     np.testing.assert_array_equal(tr.load_audio(path), np.full(1600, 0.25))
+
+
+@pytest.mark.parametrize(("gap_ms", "silence"), [(1, 0), (2, 0), (3, 48), (10, 160), (20, 320), (100, 1600)])
+def test_audio_gaps_over_2_ms_are_filled_and_shorter_ones_are_not(tmp_path, gap_ms, silence):
+    """The line between a rounded millisecond clock and a real gap is 2 ms: a gap of 10 ms is filled
+    with silence, one of 1 ms is not. (A line at 20 or 100 ms used to pass every test.)"""
+    path = _timed_audio_clip(tmp_path / "gap.mkv", 16000, [0, 100 + gap_ms])
+    audio = tr.load_audio(path)
+    assert len(audio) == 3200 + silence  # two packets of 100 ms at 16 kHz, plus the gap in samples
+    assert not audio[1600 : 1600 + silence].any()
+    assert audio[:1600].all() and audio[1600 + silence :].all()
+
+
+def _counted_runs(monkeypatch, unchecked):
+    """Fake recogniser that counts its runs; the check for missed speech leaves unchecked[0] places."""
+    from types import SimpleNamespace
+
+    runs = []
+
+    def run(*_):
+        runs.append(1)
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        return [SimpleNamespace(start=0, end=1, text=f"run {len(runs)}")], info
+
+    monkeypatch.setattr(tr, "_run", run)
+    monkeypatch.setattr(tr, "_second_pass", lambda *_: ([], [], unchecked[0]))
+    return runs
+
+
+def test_transcript_with_unchecked_places_is_not_cached(tmp_path, clip, monkeypatch, capsys):
+    """A check for missed speech that ran out of time (often on the first call, which also loads or
+    downloads the model) was cached with its "not checked" note, and no later call checked again."""
+    settings = Settings(cache_dir=tmp_path)
+    cached = tr.cache_path(settings, clip, None)
+    unchecked = [2]
+    runs = _counted_runs(monkeypatch, unchecked)
+
+    first = tr.transcribe(clip, settings)
+    assert first.unchecked == 2 and first.segments[0].text == "run 1"
+    assert not cached.exists()
+    assert not cached.parent.exists() or not list(cached.parent.iterdir())
+    captured = capsys.readouterr()
+    assert not captured.out and "not cached" in captured.err
+
+    unchecked[0] = 0  # this time the check gets through
+    second = tr.transcribe(clip, settings)
+    assert len(runs) == 2 and second.unchecked == 0 and second.segments[0].text == "run 2"
+    assert json.loads(cached.read_text(encoding="utf-8"))["unchecked"] == 0
+
+    assert tr.transcribe(clip, settings) == second and len(runs) == 2  # a complete one comes from the cache
+
+
+def test_cached_transcript_with_unchecked_places_is_made_again(tmp_path, clip, monkeypatch):
+    """Such a file from before this fix must not stay the answer for good."""
+    import dataclasses
+
+    settings = Settings(cache_dir=tmp_path)
+    cached = tr.cache_path(settings, clip, None)
+    cached.parent.mkdir(parents=True)
+    old = tr.Transcript("en", 1.0, "small", [tr.Segment(0.0, 1.0, "from the cache")], [], 1)
+    cached.write_text(json.dumps(dataclasses.asdict(old)), encoding="utf-8")
+    runs = _counted_runs(monkeypatch, [0])
+
+    result = tr.transcribe(clip, settings)
+    assert len(runs) == 1 and result.unchecked == 0 and result.segments[0].text == "run 1"
+    assert tr._load_cached(cached) == result
+
+    cached.write_text(json.dumps(dataclasses.asdict(old)), encoding="utf-8")
+    monkeypatch.setattr(tr, "_second_pass", lambda *_: ([], [], 1))
+    again = tr.transcribe(clip, settings)  # still not checked everywhere: the old file is left as it is
+    assert len(runs) == 2 and again.unchecked == 1
+    assert tr._load_cached(cached) == old
