@@ -27,6 +27,28 @@ class Frame:
     height: int
 
 
+def _recorded_duration(container) -> float:
+    """Estimate the video span of a saved Matroska/WebM stream without decoding pictures."""
+    import av
+
+    stream = container.streams.video[0]
+    if not stream.time_base:
+        return 0.0
+    # Use the same origin as frame seeking. Presentation order can differ from packet order.
+    start = stream.start_time or 0
+    end = start
+    deadline = time.monotonic() + 3.0
+    try:
+        for packet in container.demux(stream):
+            if time.monotonic() > deadline:
+                return 0.0  # A partial scan would silently clamp requests to the wrong end.
+            if packet.pts is not None:
+                end = max(end, packet.pts + (packet.duration or 0))
+    except (av.FFmpegError, OSError):
+        return 0.0
+    return float((end - start) * stream.time_base)
+
+
 def probe(path: Path) -> MediaInfo:
     import av
 
@@ -38,6 +60,8 @@ def probe(path: Path) -> MediaInfo:
             for stream in container.streams:
                 if stream.duration and stream.time_base:
                     duration = max(duration, float(stream.duration * stream.time_base))
+            if duration <= 0 and container.streams.video and "matroska" in container.format.name.split(","):
+                duration = _recorded_duration(container)
         return MediaInfo(
             duration=round(duration, 2),
             has_video=bool(container.streams.video),

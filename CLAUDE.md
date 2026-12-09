@@ -525,6 +525,11 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS (CI only; the Windows branches for `winerror` 21, 123, 206 and 1921 are tested with made-up errors), a real file name of the kind Windows refuses, calls from inside the Claude apps, the SDK limit with another client.
 - Open: `CHANGELOG.md` has no line for this change yet (the file was not in this order's list); `frames.py` still decides what "no frame" means (AP-07).
 
+### 2026-12-09, saved WebM and MKV recordings without a duration
+
+- When neither the container nor its tracks give a duration, `probe` checks packet times on the first video track, relative to its start. It uses the latest packet end, or the timestamp when that packet has no duration. The scan checks a three-second budget between packets and discards a partial result on timeout or a read error. A blocking read can take longer.
+- A generated three-second MKV starting at two seconds reproduced the problem through `frames_at`. Requests for 0.2 and 2.4 seconds collapsed to the first red picture. The regression test requires both red and blue and checks the duration. Another test expires the scan after one packet.
+
 ### 2026-12-09, security review of the odd-path change (AP-01)
 
 - Round 1 (27527bf): the server code passed and one test blocked the merge. Over a raw MCP stdio client, 6 of 16 hostile inputs ended the server on `main` (48f5c05): a lone surrogate in a title, uploader or caption, a link to a file whose name is no UTF-8 in `watch_file` and in `frames_at`, and a lone surrogate in a site's own download error. On the branch all 16 were answered, and so was the next call. Nine deliberate weakenings of the cleaning were all caught. The blocker was the header test, which built its path with `os.fsdecode` from raw bytes; Windows decodes those strictly, so every Windows test job failed.
