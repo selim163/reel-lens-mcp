@@ -140,4 +140,4 @@ You are the author of what you submit. Read the whole diff before you open a pul
 2. `uv run --extra dev pytest -q` must pass.
 3. Fill in the pull request template: what changed and how you tested it (ideally with the site and a short example of the output).
 
-CI runs the tests on Linux and Windows and a real Whisper transcription. `main` only changes through pull requests with green CI.
+CI runs the test suite on Linux, Windows and macOS with Python 3.11–3.14 (Intel Macs through 3.13), and a real Whisper transcription on Linux. A nightly workflow tests the newest dependency versions. `main` only changes through pull requests with green CI.
