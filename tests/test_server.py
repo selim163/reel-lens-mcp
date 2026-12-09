@@ -1192,8 +1192,8 @@ def test_text_is_shown_without_lone_surrogates_and_cut_when_very_long():
 
 
 def test_a_path_that_is_not_there_is_named_cut_not_in_full(tmp_path, cache_env):
-    """A long path (here 1,500 characters, within the file system's limit) is cut in the message."""
-    path = str(tmp_path / "/".join(["d" * 50] * 30) / "x.mp4")
+    """A long path (here over 600 characters, within every file system's limit, macOS has the smallest) is cut in the message."""
+    path = str(tmp_path / "/".join(["d" * 50] * 12) / "x.mp4")  # 600+ characters: over the cut, under the 1,024 of macOS
     with pytest.raises(ToolError, match="File not found") as caught:
         call("frames_at", {"path": path, "seconds": [0]})
     assert len(str(caught.value)) < 600 and "…" in str(caught.value)
