@@ -429,6 +429,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS (CI only; `msvcrt.locking` on the model lock runs there for the first time), two real Claude Desktop instances, a network drive, a real Hub or proxy.
 - Open: a transcript with unchecked places is now transcribed again on every call, also when the reason comes back each time (more missed speech than the 120 s limit, or an error in the second pass); keeping the first pass and repeating only the check would avoid that. The file list's JSON shape is not validated (a list instead of an object gives "Transcript: failed ('list' object has no attribute 'get')"). Listed `vocabulary.*` names (plain, up to 128 characters) still appear in messages. `CHANGELOG.md` has no lines for this yet, and Layout and the lock decision above still say the model lock is a follow-up in `transcribe.py`.
 
+### 2026-12-09, test review of the Whisper model lock and download messages
+
+- Round 1 (049af28): PASS. Two processes that fetch the same model against a local fake Hub failed on 48f5c05 in 10 of 10 runs and both got the intact model on the branch in 10 of 10. Over the real server with `HF_TOKEN` set, the branch showed neither token nor password in 4 failure cases (`main`: in 2, a write error and a password in an `HF_ENDPOINT` without a port). The three changed older tests got stricter, not weaker. 22 of 23 deliberate weakenings were caught; the gap threshold test alone catches 20 ms, 100 ms and 0 ms.
+- Round 2 (d99829d): PASS. The token is hidden in any letter case and as `%XX`, and an `@` anywhere in `HF_ENDPOINT` is refused; over the real server 0 of 6 cases show the token or password, while 049af28 logged the other spellings. 12 of 12 weakenings caught, including the one left in round 1. Linux 3.11, 3.13 and 3.14: 1153 passed, 4 skipped; CI run 48202938370 green on Linux, Windows and macOS.
+- Notes: `test_updater.py::test_a_check_ends_with_the_server_that_started_it` (not part of this change) failed once on Windows 3.11, eight processes still alive after 10 s, and passed on the second attempt; a repeated HTTP status such as 418 is reported as "kept stalling … too slow or keeps dropping".
+- Not tested: Windows and macOS outside CI, a real Hugging Face download, token encodings other than letter case and `%XX`.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
