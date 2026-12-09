@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import io
+import json
 import math
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from . import PYTHON
 from .config import Settings
 from .locks import LockTimeout, file_lock
 from .log import log
@@ -127,7 +131,6 @@ def build_options(settings: Settings, target_dir: Path) -> dict[str, Any]:
         "noprogress": True,
         "logger": _StderrLogger(),
         "restrictfilenames": True,
-        "windowsfilenames": True,
         "updatetime": False,
         "max_filesize": settings.max_filesize_mb * 1024 * 1024,
     }
@@ -243,19 +246,183 @@ FOLDER_HINT = (
 WRITE_FAILURES = ("unable to open for writing", "unable to write data", "unable to create directory")
 
 
-def explain_download_error(message: str, cookies_set: bool = False) -> str:
+# yt-dlp ends the message of an error it does not expect with this sentence. Its advice (report it
+# to yt-dlp, run `yt-dlp -U`) cannot be followed from inside reel-lens, and reports to yt-dlp are the
+# maintainer's to make, so the sentence goes and update_note() says what helps.
+BUG_REPORT_FOOTER = re.compile(
+    r"\s*[;.]?\s*please report this issue on\b.*?(?:\byt-dlp\s+-U\b\.?|$)", re.IGNORECASE | re.DOTALL
+)
+# Without that sentence: errors a newer yt-dlp can fix, because the site changed or the extractor
+# was wrong. "unsupported url" is here too: a site may have changed its links.
+OUTDATED_SIGNS = (
+    "unable to extract",
+    "unsupported url",
+    "requested format is not available",
+    "no video formats found",
+    "challenge solving failed",
+    "nsig extraction failed",
+    "http error 403",
+)
+# The browser names yt-dlp's cookiesfrombrowser knows (yt_dlp.cookies.SUPPORTED_BROWSERS).
+CHROMIUM_BROWSERS = ("brave", "chrome", "chromium", "edge", "opera", "vivaldi", "whale")
+BROWSERS = (*CHROMIUM_BROWSERS, "firefox", "safari")
+USE_FIREFOX = (
+    "Firefox is the reliable choice: log in to the site there and set REEL_LENS_COOKIES_FROM_BROWSER=firefox, "
+    "or export a cookies.txt and set REEL_LENS_COOKIES_FILE."
+)
+
+
+def browser_cookie_hint(lower: str, browser: str | None) -> str | None:
+    """What to do when yt-dlp could not read the cookies of the browser, or None for any other error.
+
+    Read in yt-dlp's cookies.py (2026.11.23): the messages of a Chromium browser's locked database
+    on Windows (issue 7271), of cookies Windows would not decrypt (issue 10927, the App-Bound
+    Encryption of Chrome 130 and newer), of a missing profile and of a browser it does not know.
+    """
+    if "could not copy chrome cookie database" in lower:
+        return (
+            "reel-lens could not read the browser's cookies because the browser keeps its cookie database "
+            "locked while it runs (Chrome, Edge and other Chromium browsers do on Windows). Close the browser "
+            f"completely, also in the system tray, and try again. If that does not help: {USE_FIREFOX}"
+        )
+    if "failed to decrypt with dpapi" in lower:
+        return (
+            "Windows would not decrypt the browser's cookies for reel-lens: Chrome, Edge and other Chromium "
+            "browsers (version 130 and newer) store some cookies in a way yt-dlp cannot read. " + USE_FIREFOX
+        )
+    if "unsupported platform" in lower and browser == "safari":
+        return f"Safari's cookies can only be read on a Mac. {USE_FIREFOX}"
+    if "unsupported browser" in lower:
+        return (
+            "REEL_LENS_COOKIES_FROM_BROWSER must be exactly one of "
+            f"{', '.join(BROWSERS)}: in lowercase, without a profile or anything else. {USE_FIREFOX}"
+        )
+    if re.search(r"could not find .{0,40}\bcookies database\b", lower):
+        which = f"the {browser} profile" if browser else "the browser profile"
+        return (
+            f"reel-lens cannot find {which} with the cookies. Check that the browser is installed and that you "
+            f"logged in to the site in it (reel-lens reads the browser's default profile). {USE_FIREFOX}"
+        )
+    return None
+
+
+def yt_dlp_age_days(version: str, today: date | None = None) -> int | None:
+    """Days since the release a yt-dlp version number names (2026.11.23, nightly 2026.12.7.232651.dev0)."""
+    match = re.match(r"(\d{4})\.(\d{1,2})\.(\d{1,2})", version)
+    try:
+        released = date(*map(int, match.groups())) if match else None
+    except ValueError:
+        released = None
+    if released is None:
+        return None
+    # UTC, the clock of the release dates: a computer far east is a day ahead of them for hours.
+    today = today or datetime.fromtimestamp(time.time(), timezone.utc).date()
+    return max((today - released).days, 0)
+
+
+def running_as_extension() -> bool:
+    """Whether the Claude Desktop extension started this server, not uvx or pip.
+
+    The extension runs `uv run --directory <folder> server/main.py`, so the program is
+    <folder>/server/main.py, next to the extension's manifest.json, and uv's environment is
+    <folder>/.venv. Measured on the unpacked extension (see tests/test_download.py).
+    """
+    candidates = []
+    main_file = getattr(sys.modules.get("__main__"), "__file__", None)
+    if main_file:
+        candidates.append(Path(main_file).parent.parent)  # <folder>/server/main.py
+    candidates.append(Path(sys.prefix).parent)  # <folder>/.venv
+    for folder in candidates:
+        try:
+            manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+            if (
+                manifest["name"] == "reel-lens"
+                and manifest["server"]["type"] == "uv"
+                and (folder / "server" / "main.py").is_file()
+            ):
+                return True
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return False
+
+
+def yt_dlp_update_note(version: str, extension: bool | None = None, today: date | None = None) -> str:
+    """Which yt-dlp this is, how old, and how to get a newer one the way this install can."""
+    days = yt_dlp_age_days(version, today)
+    if days is None:
+        age = ""
+    elif days == 0:
+        age = " (released today)"
+    else:
+        age = f" ({days} day{'' if days == 1 else 's'} old)"
+    if running_as_extension() if extension is None else extension:
+        way = (
+            "The extension updates yt-dlp by itself: it looks every 6 hours while Claude Desktop runs, takes a "
+            "release a day after it appears and installs it at the next start. Quit Claude Desktop completely "
+            "(also from the system tray), open it again and try the link once more. If it still fails, the "
+            "site may have changed again and yt-dlp has no fix yet."
+        )
+    else:
+        way = (
+            f"With uvx run `uvx --python={PYTHON} --refresh reel-lens-mcp --version` once, with pip run "
+            "`pip install --upgrade yt-dlp` in the environment reel-lens runs in, then restart your AI app and "
+            "try again. If it still fails, the site may have changed again and yt-dlp has no fix yet."
+        )
+    return (
+        f"This yt-dlp is {version}{age}. Sites change often and each yt-dlp release follows them, "
+        f"so a newer one may fix this. {way}"
+    )
+
+
+def current_update_note() -> str | None:
+    try:
+        import_yt_dlp()
+        from yt_dlp.version import __version__
+    except Exception:  # an install too broken to report its version still gets the plain error
+        return None
+    return yt_dlp_update_note(__version__)
+
+
+def explain_download_error(
+    message: str,
+    cookies_set: bool = False,
+    *,
+    browser: str | None = None,
+    windows: bool | None = None,
+    update_note: str | None = None,
+) -> str:
+    """The message of yt-dlp's error with hints that fit what went wrong.
+
+    browser: the REEL_LENS_COOKIES_FROM_BROWSER setting; windows: None means this computer;
+    update_note: the sentence to add when the error may mean yt-dlp is out of date.
+    """
     text = message.removeprefix("ERROR: ").strip()
+    unexpected = BUG_REPORT_FOOTER.search(text) is not None
+    text = BUG_REPORT_FOOTER.sub("", text).strip()
     lower = text.lower()
+    if windows is None:
+        windows = sys.platform == "win32"
     hints = []
-    if re.search(r"\b(?:http(?: error)?[ :]+429\b|429 too many|too many requests|rate[- ]limit)", lower):
+    rate_limited = bool(
+        re.search(r"\b(?:http(?: error)?[ :]+429\b|429 too many|too many requests|rate[- ]limit)", lower)
+    )
+    if rate_limited:
         hints.append("The site may be limiting requests. Wait before trying again.")
-    if any(word in lower for word in ("login", "log in", "cookies", "private")):
+    cookie_hint = browser_cookie_hint(lower, browser)
+    if cookie_hint:
+        hints.append(cookie_hint)
+    elif any(word in lower for word in ("login", "log in", "cookies", "private")):
         if cookies_set:
             hints.append(
                 "reel-lens already sends cookies (REEL_LENS_COOKIES_FROM_BROWSER or REEL_LENS_COOKIES_FILE). "
                 "If the site requires a login, log in there again in that browser or export a fresh "
                 "cookies.txt. Alternatively save the video yourself and use watch_file."
             )
+            if windows and browser in CHROMIUM_BROWSERS:
+                hints.append(
+                    f"{browser.capitalize()} on Windows often hides its cookies from other programs (it locks "
+                    f"its cookie database and encrypts the cookies). {USE_FIREFOX}"
+                )
         else:
             hints.append(
                 "If the site requires a login, set REEL_LENS_COOKIES_FROM_BROWSER=firefox "
@@ -264,14 +431,19 @@ def explain_download_error(message: str, cookies_set: bool = False) -> str:
             )
     if "unsupported url" in lower:
         hints.append("yt-dlp does not know this site. Save the video yourself and use watch_file.")
-    if "ffmpeg" in lower:
+    ffmpeg_broken = "ffmpeg" in lower
+    if ffmpeg_broken:
         hints.append(
             "ffmpeg is missing or broken. reel-lens brings its own copy through imageio-ffmpeg, so "
             "reinstall reel-lens first; otherwise install ffmpeg (winget install ffmpeg, brew install ffmpeg "
             "or your Linux package manager)."
         )
-    if any(phrase in lower for phrase in WRITE_FAILURES):
+    write_failed = any(phrase in lower for phrase in WRITE_FAILURES)
+    if write_failed:
         hints.append(FOLDER_HINT)
+    outdated = unexpected or any(sign in lower for sign in OUTDATED_SIGNS)
+    if update_note and outdated and not (rate_limited or cookie_hint or ffmpeg_broken or write_failed):
+        hints.append(update_note)
     return " ".join([text, *hints])
 
 
@@ -398,7 +570,10 @@ def download(url: str, settings: Settings) -> VideoMeta:
                 info = ydl.process_ie_result(info, download=True)
     except yt_dlp.utils.DownloadError as exc:
         cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
-        raise DownloadError(explain_download_error(str(exc), cookies_set)) from exc
+        explained = explain_download_error(
+            str(exc), cookies_set, browser=settings.cookies_from_browser, update_note=current_update_note()
+        )
+        raise DownloadError(explained) from exc
     except LockTimeout as exc:
         raise DownloadError(f"{exc.args[0].capitalize()}. Try again in a minute.") from exc
 

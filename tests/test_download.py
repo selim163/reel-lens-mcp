@@ -4,12 +4,14 @@ import hashlib
 import http.server
 import io
 import os
+import re
 import shutil
 import sqlite3
 import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import warnings
 from pathlib import Path
 
@@ -778,3 +780,716 @@ def test_login_hint_knows_cookies_are_already_set(local_site, tmp_path, monkeypa
     assert "set REEL_LENS_COOKIES_FROM_BROWSER" not in str(err.value)
     plain = dl.explain_download_error("ERROR: This video requires login")
     assert "set REEL_LENS_COOKIES_FROM_BROWSER" in plain
+
+
+# --- the safeguards in build_options, checked by what they do (a local site with its own extractor) ---
+
+MIB = 1024 * 1024
+
+
+class LocalMediaSite:
+    """A local site: static files, a log of what was fetched, and pages made by a test extractor.
+
+    `pages[name]` is called by the extractor for <site>/page/<name> with (extractor, site address)
+    and returns what a real extractor would: an info dict, or a playlist of links.
+    """
+
+    def __init__(self, root: Path, url: str):
+        self.root, self.url = root, url
+        self.requests: list[str] = []
+        self.pages: dict = {}
+
+    def put(self, name: str, source: Path, size: int | None = None) -> None:
+        """Serve a copy of `source` as `name`, padded with zeros to `size` bytes."""
+        data = source.read_bytes()
+        (self.root / name).write_bytes(data + bytes(max(0, (size or 0) - len(data))))
+
+    def page(self, name: str) -> str:
+        return f"{self.url}/page/{urllib.parse.quote(name, safe='')}"
+
+    def media_requests(self) -> set[str]:
+        return {path for path in self.requests if path.endswith((".mp4", ".m4a"))}
+
+
+@pytest.fixture
+def media_site(tmp_path, monkeypatch):
+    import yt_dlp
+    from yt_dlp.extractor.common import InfoExtractor
+
+    root = tmp_path / "site"
+    root.mkdir()
+    requests: list[str] = []
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(root), **kwargs)
+
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            requests.append(self.path)
+            try:
+                super().do_GET()
+            except (BrokenPipeError, ConnectionResetError):  # yt-dlp gave up on a file that is too big
+                pass
+
+    class QuietServer(http.server.ThreadingHTTPServer):
+        def handle_error(self, request, client_address):
+            pass
+
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    httpd = QuietServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    site = LocalMediaSite(root, f"http://127.0.0.1:{httpd.server_address[1]}")
+    site.requests = requests
+
+    class LocalSiteIE(InfoExtractor):
+        IE_NAME = "LocalSite"
+        _VALID_URL = r"http://127\.0\.0\.1:\d+/page/(?P<name>[^?#]+)"
+
+        def _real_extract(self, url):
+            return site.pages[urllib.parse.unquote(self._match_valid_url(url)["name"])](self, site.url)
+
+    original = yt_dlp.YoutubeDL.add_default_info_extractors
+
+    def add_default_info_extractors(self):
+        original(self)
+        self.add_info_extractor(LocalSiteIE())
+        # before the generic extractor, which would try the page as a video
+        self._ies = {"LocalSite": self._ies.pop("LocalSite"), **self._ies}
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "add_default_info_extractors", add_default_info_extractors)
+    yield site
+    httpd.shutdown()
+
+
+def _one_file(name: str, ident: str = "f"):
+    return lambda ie, base: {"id": ident, "title": "A title", "url": f"{base}/{name}", "ext": "mp4"}
+
+
+def test_a_link_to_one_video_of_a_playlist_downloads_that_video(media_site, tmp_path, clip):
+    """noplaylist: sites such as YouTube answer a link like watch?v=b&list=L with the whole playlist
+    unless yt-dlp is told it only wants the video; the first entry would be another video."""
+    for name in "abc":
+        media_site.put(f"{name}.mp4", clip)
+
+    def watch(ie, base):
+        if ie._yes_playlist("L", "b"):  # the question YouTube's extractor asks
+            return ie.playlist_result([ie.url_result(f"{base}/{n}.mp4") for n in "abc"], "L")
+        return ie.url_result(f"{base}/b.mp4")
+
+    media_site.pages["watch"] = watch
+    meta = dl.download(media_site.page("watch"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert meta.video_id == "b"
+    assert media_site.media_requests() == {"/b.mp4"}
+
+
+def test_a_playlist_link_looks_at_its_first_video_only(media_site, tmp_path, clip):
+    """playlist_items: yt-dlp resolves every entry of a playlist, so a link to a channel or a list of
+    hundreds would cost hundreds of requests before the first video starts."""
+    names = "abcde"
+    for name in names:
+        media_site.put(f"{name}.mp4", clip)
+    media_site.pages["list"] = lambda ie, base: ie.playlist_result(
+        [ie.url_result(f"{base}/{n}.mp4") for n in names], "L"
+    )
+    meta = dl.download(media_site.page("list"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert meta.video_id == "a"
+    assert media_site.media_requests() == {"/a.mp4"}
+
+
+def _offered(base: str, heights: list[int], split: bool) -> list[dict]:
+    """What a site offers: a file with sound per height, or video-only files plus one audio file."""
+    formats = [
+        {
+            "format_id": f"v{height}",
+            "url": f"{base}/v{height}.mp4",
+            "ext": "mp4",
+            "height": height,
+            "width": height * 9 // 16,
+            "vcodec": "mpeg4",
+            "acodec": "none" if split else "aac",
+        }
+        for height in heights
+    ]
+    if split:
+        formats.append({"format_id": "audio", "url": f"{base}/audio.m4a", "ext": "m4a", "vcodec": "none", "acodec": "aac"})
+    return formats
+
+
+def _put_formats(site: LocalMediaSite, heights: list[int], split: bool, clip: Path, silent_clip: Path, tmp_path: Path):
+    from conftest import make_video
+
+    for height in heights:
+        site.put(f"v{height}.mp4", silent_clip if split else clip)
+    if split:
+        site.put("audio.m4a", make_video(tmp_path / "audio-source.m4a", with_video=False))
+    site.pages["offer"] = lambda ie, base: {"id": "o", "title": "A title", "formats": _offered(base, heights, split)}
+
+
+SPLIT_OR_NOT = pytest.mark.parametrize("split", [False, True], ids=["video with sound", "separate video and audio"])
+
+
+@SPLIT_OR_NOT
+def test_the_picture_is_never_taller_than_1080p(media_site, tmp_path, clip, silent_clip, split):
+    """The format selector caps the height at 1080 in both of its first two branches: the best video
+    plus the best audio, and the best single file."""
+    heights = [360, 720, 1080, 1440, 2160]
+    _put_formats(media_site, heights, split, clip, silent_clip, tmp_path)
+    meta = dl.download(media_site.page("offer"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert meta.path.is_file()
+    assert media_site.media_requests() == {"/v1080.mp4"} | ({"/audio.m4a"} if split else set())
+
+
+@SPLIT_OR_NOT
+def test_a_site_with_only_taller_formats_is_still_downloaded(media_site, tmp_path, clip, silent_clip, split):
+    """The 1080p cap is a preference: with nothing at or below it, the best that exists is taken."""
+    heights = [2160, 1440]
+    _put_formats(media_site, heights, split, clip, silent_clip, tmp_path)
+    meta = dl.download(media_site.page("offer"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert meta.path.is_file()
+    assert media_site.media_requests() == {"/v2160.mp4"} | ({"/audio.m4a"} if split else set())
+
+
+@SPLIT_OR_NOT
+def test_a_site_that_does_not_tell_the_height_is_still_downloaded(media_site, tmp_path, clip, silent_clip, split):
+    """The two last branches of the format selector have no height filter: a filter on height drops
+    formats whose height is unknown, so without them such a site would have nothing to download."""
+    from conftest import make_video
+
+    media_site.put("only.mp4", silent_clip if split else clip)
+    if split:
+        media_site.put("audio.m4a", make_video(tmp_path / "audio-source.m4a", with_video=False))
+
+    def offer(ie, base):
+        formats = [
+            {
+                "format_id": "only",
+                "url": f"{base}/only.mp4",
+                "ext": "mp4",
+                "vcodec": "mpeg4",
+                "acodec": "none" if split else "aac",
+            }
+        ]
+        if split:
+            formats.append(
+                {"format_id": "audio", "url": f"{base}/audio.m4a", "ext": "m4a", "vcodec": "none", "acodec": "aac"}
+            )
+        return {"id": "u", "title": "A title", "formats": formats}
+
+    media_site.pages["unknown"] = offer
+    meta = dl.download(media_site.page("unknown"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert meta.path.is_file()
+    assert media_site.media_requests() == {"/only.mp4"} | ({"/audio.m4a"} if split else set())
+
+
+@pytest.mark.parametrize("delta, refused", [(-1000, False), (1000, True)], ids=["just under", "just over"])
+def test_size_limit_counts_mebibytes_and_refuses_what_is_over(media_site, tmp_path, clip, delta, refused):
+    media_site.put("big.mp4", clip, size=MIB + delta)
+    media_site.pages["file"] = _one_file("big.mp4")
+    settings = Settings(cache_dir=tmp_path / "cache", max_filesize_mb=1)
+
+    if refused:
+        with pytest.raises(dl.DownloadError, match=r"may exceed 1 MB \(REEL_LENS_MAX_FILESIZE_MB\)"):
+            dl.download(media_site.page("file"), settings)
+        assert [p.name for p in (tmp_path / "cache" / "videos").glob("*") if not p.name.endswith(".lock")] == []
+    else:
+        assert dl.download(media_site.page("file"), settings).path.stat().st_size == MIB + delta
+
+
+WEIRD_IDS = [
+    'a b:c?d*e"f<g>h|i',
+    "café über 中文 \U0001f3ac",
+    "../../evil",
+    "x/y\\z",
+    "with&amp;$ and 'quotes'",
+    "trailing dot. ",
+    "..",
+    "NUL",
+]
+
+
+@pytest.mark.parametrize("ident", WEIRD_IDS)
+def test_file_names_are_plain_whatever_the_site_calls_the_video(media_site, tmp_path, clip, ident):
+    """restrictfilenames: the id of a video comes from the site. The file name keeps to letters, digits
+    and . _ - % (no spaces, no & or quotes, no non-ASCII), and the file stays in the videos folder."""
+    media_site.put("clip.mp4", clip)
+    media_site.pages["weird"] = _one_file("clip.mp4", ident)
+    settings = Settings(cache_dir=tmp_path / "cache")
+    meta = dl.download(media_site.page("weird"), settings)
+
+    assert meta.path.parent == settings.cache_dir / "videos"
+    assert re.fullmatch(r"[A-Za-z0-9._%-]+", meta.path.name), meta.path.name
+    assert meta.path.name.startswith("LocalSite-") and meta.path.suffix == ".mp4"
+    assert sorted(p.name for p in settings.cache_dir.iterdir()) == ["videos"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot create folders named like these")
+@pytest.mark.parametrize("folder", ["trailing space ", "trailing dot.", "colon:name", "question?mark"])
+def test_a_download_lands_in_the_cache_folder_whatever_its_name(media_site, tmp_path, clip, folder):
+    """Regression: with windowsfilenames, yt-dlp cleaned the whole path on every system and wrote to
+    "trailing space#/videos" next to the cache folder, where the 24 h cleanup never looks."""
+    media_site.put("clip.mp4", clip)
+    media_site.pages["one"] = _one_file("clip.mp4")
+    home = tmp_path / "home"
+    home.mkdir()
+    settings = Settings(cache_dir=home / folder)
+    meta = dl.download(media_site.page("one"), settings)
+
+    assert meta.path.parent == settings.cache_dir / "videos"
+    assert [p.name for p in home.iterdir()] == [folder], "yt-dlp wrote to a folder next to the cache"
+
+
+# --- errors that say what to do: yt-dlp too old, cookies of the browser not readable ---
+
+
+def _yt_dlp_version() -> str:
+    import yt_dlp.version
+
+    return yt_dlp.version.__version__
+
+
+AGE = r"\((?:\d+ days? old|released today)\)"
+
+
+def test_an_extractor_failure_names_the_yt_dlp_version_its_age_and_the_way_to_update(media_site, tmp_path):
+    """The error yt-dlp gives when a site's page no longer looks as its extractor expects."""
+    from yt_dlp.utils import ExtractorError
+
+    def broken(ie, base):
+        raise ExtractorError("Unable to extract the video data")
+
+    media_site.pages["broken"] = broken
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download(media_site.page("broken"), Settings(cache_dir=tmp_path / "cache"))
+    message = str(caught.value)
+
+    assert "Unable to extract the video data" in message  # what yt-dlp said stays
+    assert re.search(rf"This yt-dlp is {re.escape(_yt_dlp_version())} {AGE}", message), message
+    assert f"uvx --python={dl.PYTHON} --refresh reel-lens-mcp --version" in message
+    assert "pip install --upgrade yt-dlp" in message
+    # yt-dlp's own advice (report it, run `yt-dlp -U`) cannot be followed from here
+    for text in ("report this issue", "yt-dlp -U", "github.com/yt-dlp", "issue template"):
+        assert text not in message, message
+
+
+def test_a_site_error_that_a_newer_yt_dlp_cannot_change_gets_no_update_note(media_site, tmp_path):
+    from yt_dlp.utils import ExtractorError
+
+    def removed(ie, base):
+        raise ExtractorError("This video has been removed by the uploader", expected=True)
+
+    media_site.pages["removed"] = removed
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download(media_site.page("removed"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert "removed by the uploader" in str(caught.value)
+    assert "This yt-dlp is" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("version", "age"),
+    [
+        ("2026.12.8", "(released today)"),
+        ("2026.12.7", "(1 day old)"),
+        ("2026.11.23", "(15 days old)"),
+        ("2026.7.4", "(157 days old)"),
+        ("2026.12.7.232651.dev0", "(1 day old)"),  # a nightly build
+        ("2026.12.9", "(released today)"),  # a clock that is a day behind
+    ],
+)
+def test_the_note_gives_the_age_of_the_yt_dlp_release(version, age):
+    note = dl.yt_dlp_update_note(version, extension=False, today=dl.date(2026, 12, 8))
+    assert note.startswith(f"This yt-dlp is {version} {age}. ")
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="Windows has no time.tzset")
+def test_the_age_counts_in_utc_days_whatever_the_time_zone(monkeypatch):
+    try:
+        with monkeypatch.context() as patched:
+            patched.setattr(time, "time", lambda: 1796731200.0)  # 2026-12-08 12:00 UTC
+            patched.setenv("TZ", "Pacific/Kiritimati")  # UTC+14: the 9th has begun there
+            time.tzset()
+            assert dl.yt_dlp_age_days("2026.12.8") == 0
+            assert dl.yt_dlp_age_days("2026.12.7") == 1
+    finally:
+        time.tzset()  # back to the zone the test run was started in
+
+
+@pytest.mark.parametrize("version", ["", "unknown", "2026.13.40", "2026.2.30", "26.12.7"])
+def test_a_version_number_that_is_no_date_gets_no_age(version):
+    note = dl.yt_dlp_update_note(version, extension=False, today=dl.date(2026, 12, 8))
+    assert note.startswith(f"This yt-dlp is {version}. Sites change")
+
+
+def test_the_note_for_the_extension_says_to_restart_claude_desktop():
+    note = dl.yt_dlp_update_note("2026.11.23", extension=True, today=dl.date(2026, 12, 8))
+    assert "Quit Claude Desktop completely" in note
+    assert "updates yt-dlp by itself" in note and "every 6 hours" in note and "a day after" in note
+    assert "uvx" not in note and "pip" not in note
+
+
+def test_the_note_for_uvx_and_pip_gives_both_commands():
+    note = dl.yt_dlp_update_note("2026.11.23", extension=False, today=dl.date(2026, 12, 8))
+    assert f"`uvx --python={dl.PYTHON} --refresh reel-lens-mcp --version`" in note
+    assert "`pip install --upgrade yt-dlp`" in note
+    assert "Claude Desktop" not in note
+
+
+def test_the_uvx_command_in_the_note_is_the_one_the_readme_gives():
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"uvx --python={dl.PYTHON} --refresh reel-lens-mcp" in readme
+
+
+# What an installed extension looks like: the files of the .mcpb in a folder with spaces and umlauts
+# (Claude Desktop unpacks it into its own folder), started as `uv run --directory <folder> server/main.py`.
+@pytest.fixture
+def unpacked_extension(tmp_path):
+    import importlib.util
+    import zipfile
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("build_mcpb_for_download_tests", root / "scripts" / "build_mcpb.py")
+    build_mcpb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build_mcpb)
+    folder = tmp_path / "Claude Extensions" / "reel lens Ä ü"
+    with zipfile.ZipFile(build_mcpb.build(tmp_path / "reel-lens.mcpb")) as archive:
+        archive.extractall(folder)
+    return folder
+
+
+def test_the_extension_is_recognised_by_its_launcher_and_by_its_environment(unpacked_extension, monkeypatch):
+    main = sys.modules["__main__"]
+    monkeypatch.setattr(sys, "prefix", str(unpacked_extension.parent / "elsewhere"))
+    monkeypatch.setattr(main, "__file__", str(unpacked_extension / "server" / "main.py"), raising=False)
+    assert dl.running_as_extension()  # started as server/main.py
+
+    monkeypatch.setattr(main, "__file__", str(unpacked_extension.parent / "bin" / "reel-lens-mcp"), raising=False)
+    monkeypatch.setattr(sys, "prefix", str(unpacked_extension / ".venv"))
+    assert dl.running_as_extension()  # uv's environment of the extension folder, whoever started it
+
+
+def test_uvx_pip_and_a_checkout_are_not_the_extension(unpacked_extension, tmp_path, monkeypatch):
+    main = sys.modules["__main__"]
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setattr(main, "__file__", str(root / ".venv" / "bin" / "reel-lens-mcp"), raising=False)
+    monkeypatch.setattr(sys, "prefix", str(root / ".venv"))
+    assert not dl.running_as_extension()  # a checkout
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "uv-cache" / "archive-v0" / "abc"))
+    assert not dl.running_as_extension()  # uvx
+    # a server/main.py of some other program, next to a manifest of another extension
+    other = tmp_path / "other"
+    (other / "server").mkdir(parents=True)
+    (other / "server" / "main.py").write_text("")
+    (other / "manifest.json").write_text('{"name": "something-else", "server": {"type": "uv"}}')
+    monkeypatch.setattr(main, "__file__", str(other / "server" / "main.py"), raising=False)
+    assert not dl.running_as_extension()
+
+
+@pytest.mark.parametrize(
+    "damage",
+    ["no manifest", "unreadable manifest", "other name", "other server type", "no launcher", "manifest is a list"],
+)
+def test_a_folder_that_is_not_a_complete_extension_is_not_one(unpacked_extension, monkeypatch, damage):
+    import json
+
+    manifest = unpacked_extension / "manifest.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    if damage == "no manifest":
+        manifest.unlink()
+    elif damage == "unreadable manifest":
+        manifest.write_text("{not json")
+    elif damage == "other name":
+        manifest.write_text(json.dumps({**data, "name": "other"}))
+    elif damage == "other server type":
+        manifest.write_text(json.dumps({**data, "server": {**data["server"], "type": "python"}}))
+    elif damage == "no launcher":
+        (unpacked_extension / "server" / "main.py").unlink()
+    else:
+        manifest.write_text("[]")
+    monkeypatch.setattr(sys.modules["__main__"], "__file__", str(unpacked_extension / "server" / "main.py"), raising=False)
+    monkeypatch.setattr(sys, "prefix", str(unpacked_extension / ".venv"))
+    assert not dl.running_as_extension()
+
+
+def test_the_note_picks_the_way_by_where_the_server_runs(unpacked_extension, monkeypatch):
+    monkeypatch.setattr(sys.modules["__main__"], "__file__", str(unpacked_extension / "server" / "main.py"), raising=False)
+    assert "Quit Claude Desktop" in dl.yt_dlp_update_note("2026.11.23")
+    monkeypatch.setattr(sys.modules["__main__"], "__file__", "/usr/bin/reel-lens-mcp", raising=False)
+    monkeypatch.setattr(sys, "prefix", "/usr")
+    assert "Quit Claude Desktop" not in dl.yt_dlp_update_note("2026.11.23")
+
+
+def test_the_error_still_reaches_the_model_when_the_version_cannot_be_read(media_site, tmp_path, monkeypatch):
+    """The note is a help; an install too broken to name its yt-dlp version must not lose the error."""
+    from yt_dlp.utils import ExtractorError
+
+    def broken(ie, base):
+        raise ExtractorError("Unable to extract the video data")
+
+    media_site.pages["broken"] = broken
+    real = dl.import_yt_dlp
+    calls = []
+
+    def only_the_first_import(*args):
+        calls.append(1)
+        if len(calls) > 1:  # the download imported it already; the note's own import fails
+            raise ImportError("broken install")
+        return real()
+
+    monkeypatch.setattr(dl, "import_yt_dlp", only_the_first_import)
+    with pytest.raises(dl.DownloadError, match="Unable to extract the video data") as caught:
+        dl.download(media_site.page("broken"), Settings(cache_dir=tmp_path / "cache"))
+    assert len(calls) > 1 and "This yt-dlp is" not in str(caught.value)
+
+
+def footer(before: str = ";") -> str:
+    from yt_dlp.utils import bug_reports_message
+
+    return bug_reports_message(before)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "ERROR: [Youtube] abc: Unable to extract player response" + footer(),
+        "ERROR: [Foo] abc: Something went wrong. " + footer("."),  # the sentence starts with a capital
+        "ERROR: [Foo] abc: Unable to download JSON metadata: boom" + footer() + " (caused by KeyError('x'))",
+        "ERROR: [Foo] abc: Unable to extract title; Please Report This Issue On https://x.test/issues, yt-dlp -U",
+        # a message a host wrapped at the commas of the sentence
+        "ERROR: [Foo] abc: Unable to extract title" + footer().replace(", ", ",\n") + " (caused by KeyError('x'))",
+    ],
+)
+def test_yt_dlps_report_sentence_goes_and_the_note_comes(message):
+    explained = dl.explain_download_error(message, update_note="NOTE")
+    for text in ("eport this issue", "yt-dlp -U", "github.com", "issue template"):
+        assert text not in explained, explained
+    assert explained.count("NOTE") == 1 and explained.endswith("NOTE")
+    assert explained.startswith(("[Foo] abc: ", "[Youtube] abc: "))
+    assert "; NOTE" not in explained  # no dangling semicolon where the sentence was cut out
+
+
+def test_the_message_before_and_after_yt_dlps_sentence_stays():
+    message = "ERROR: [Foo] abc: Unable to download JSON metadata: boom" + footer() + " (caused by KeyError('x'))"
+    assert dl.explain_download_error(message, update_note="NOTE") == (
+        "[Foo] abc: Unable to download JSON metadata: boom (caused by KeyError('x')) NOTE"
+    )
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "ERROR: [Foo] abc: Requested format is not available. Use --list-formats for a list of available formats",
+        "ERROR: [Foo] abc: No video formats found!",
+        "ERROR: Unsupported URL: https://example.test/page",
+        "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+        "ERROR: [Youtube] abc: n challenge solving failed: Some formats may be missing",
+        "ERROR: [Youtube] abc: nsig extraction failed: Some formats may be missing",
+        "ERROR: [Foo] abc: Unable to extract the thing",
+    ],
+)
+def test_errors_that_a_newer_yt_dlp_may_fix_get_the_note_without_yt_dlps_sentence(message):
+    assert dl.explain_download_error(message, update_note="NOTE").endswith(" NOTE")
+    assert "NOTE" not in dl.explain_download_error(message)  # no note given, none added
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "ERROR: [Foo] abc: This video has been removed by the uploader",
+        "ERROR: [Foo] abc: Video unavailable. This video is not available in your country",
+        "ERROR: [Foo] abc: HTTP Error 404: Not Found",
+        "ERROR: [Foo] abc: Unable to download webpage: HTTP Error 429: Too Many Requests" + footer(),
+        "ERROR: unable to open for writing: [Errno 13] Permission denied: 'x.part'" + footer(),
+        "ERROR: [Foo] abc: ffmpeg not found" + footer() + " ffmpeg",
+        "ERROR: could not find chrome cookies database in \"/home/u/.config/google-chrome\"" + footer(),
+        "ERROR: Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info"
+        + footer(),
+    ],
+)
+def test_other_errors_get_no_update_note(message):
+    explained = dl.explain_download_error(message, cookies_set=True, browser="chrome", windows=True, update_note="NOTE")
+    assert "NOTE" not in explained
+
+
+def test_a_login_wall_with_the_yt_dlp_sentence_gets_both_hints():
+    message = "ERROR: [Foo] abc: Log in to see this" + footer()
+    explained = dl.explain_download_error(message, update_note="NOTE")
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained and explained.endswith("NOTE")
+
+
+# What yt-dlp 2026.11.23 says when it cannot read the browser's cookies (yt_dlp/cookies.py).
+LOCKED = "ERROR: Could not copy Chrome cookie database. See  https://github.com/yt-dlp/yt-dlp/issues/7271  for more info"
+DPAPI = "ERROR: Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info"
+NO_PROFILE = 'ERROR: could not find chrome cookies database in "C:\\Users\\u\\AppData\\Local\\Google\\Chrome\\User Data"'
+LOGIN_HINT = "log in there again"
+
+
+def test_a_locked_cookie_database_says_to_close_the_browser_then_names_firefox():
+    explained = dl.explain_download_error(LOCKED, cookies_set=True, browser="chrome", windows=True)
+    assert "Close the browser completely, also in the system tray" in explained
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained and "REEL_LENS_COOKIES_FILE" in explained
+    assert LOGIN_HINT not in explained  # the login is not the problem
+
+
+def test_cookies_windows_would_not_decrypt_say_that_chromium_browsers_guard_them():
+    explained = dl.explain_download_error(DPAPI, cookies_set=True, browser="edge", windows=True)
+    assert "Chromium browsers" in explained and "130" in explained
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained
+    assert LOGIN_HINT not in explained and "Close the browser" not in explained
+
+
+def test_a_missing_browser_profile_names_the_browser_and_does_not_ask_to_log_in_again():
+    explained = dl.explain_download_error(NO_PROFILE, cookies_set=True, browser="chrome")
+    assert "cannot find the chrome profile" in explained and "default profile" in explained
+    assert LOGIN_HINT not in explained
+    explained = dl.explain_download_error(NO_PROFILE.replace("chrome", "firefox"), cookies_set=True, browser="firefox")
+    assert "cannot find the firefox profile" in explained
+
+
+def test_safari_off_a_mac_says_so():
+    explained = dl.explain_download_error("ERROR: unsupported platform: linux", cookies_set=True, browser="safari")
+    assert "can only be read on a Mac" in explained and "firefox" in explained
+    plain = dl.explain_download_error("ERROR: unsupported platform: linux", cookies_set=True, browser="firefox")
+    assert "Safari" not in plain
+
+
+def test_an_unknown_browser_lists_the_known_ones_in_lowercase_without_a_profile():
+    from yt_dlp.cookies import SUPPORTED_BROWSERS
+
+    explained = dl.explain_download_error('ERROR: unsupported browser: "netscape"', cookies_set=True, browser="netscape")
+    assert set(dl.BROWSERS) == set(SUPPORTED_BROWSERS)  # the list in the hint is yt-dlp's list
+    for browser in SUPPORTED_BROWSERS:
+        assert browser in explained
+    assert "in lowercase, without a profile" in explained
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained
+
+
+# What reel-lens hands to yt-dlp is the setting as typed, and yt-dlp wants a bare lowercase name: a
+# capital letter, a space or a profile ("chrome:Profile 1", which yt-dlp's command line accepts)
+# fails with "unsupported browser". Run through yt-dlp itself, on any system, before anything is fetched.
+@pytest.mark.parametrize("setting", ["Chrome", "FIREFOX", "chrome ", "chrome:Profile 1", "firefox:default", "chrome+basictext"])
+def test_a_browser_setting_yt_dlp_does_not_take_is_explained_from_a_real_yt_dlp_run(tmp_path, setting):
+    settings = Settings(cache_dir=tmp_path / "cache", cookies_from_browser=setting)
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download("http://127.0.0.1:9/clip.mp4", settings)
+
+    assert f'unsupported browser: "{setting}"' in str(caught.value)
+    assert "must be exactly one of brave, chrome, chromium, edge, opera, vivaldi, whale, firefox, safari" in str(caught.value)
+
+
+CHROMIUM = ["brave", "chrome", "chromium", "edge", "opera", "vivaldi", "whale"]
+
+
+def test_the_chromium_browsers_are_the_ones_yt_dlp_treats_so():
+    from yt_dlp.cookies import CHROMIUM_BASED_BROWSERS
+
+    assert sorted(dl.CHROMIUM_BROWSERS) == sorted(CHROMIUM_BASED_BROWSERS) == CHROMIUM
+
+
+@pytest.mark.parametrize("browser", CHROMIUM)
+def test_a_login_wall_despite_chromium_cookies_on_windows_suggests_firefox_or_a_file(browser):
+    message = "ERROR: [Instagram] abc: Requested content is not available, rate-limit reached or login required"
+    explained = dl.explain_download_error(message, cookies_set=True, browser=browser, windows=True)
+    assert f"{browser.capitalize()} on Windows often hides its cookies" in explained
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained and "cookies.txt" in explained
+
+
+@pytest.mark.parametrize(
+    ("browser", "windows"),
+    [("chrome", False), ("firefox", True), ("safari", True), (None, True), ("", True)],
+)
+def test_that_hint_stays_away_where_it_does_not_apply(browser, windows):
+    message = "ERROR: This video requires login"
+    explained = dl.explain_download_error(message, cookies_set=True, browser=browser, windows=windows)
+    assert "often hides its cookies" not in explained
+    assert "log in there again" in explained  # the older advice for a cookies file or Firefox is the same
+
+
+@pytest.mark.parametrize(("platform", "hint"), [("win32", True), ("linux", False), ("darwin", False)])
+def test_without_a_given_system_the_hint_follows_the_computer_the_server_runs_on(monkeypatch, platform, hint):
+    monkeypatch.setattr(sys, "platform", platform)
+    explained = dl.explain_download_error("ERROR: This video requires login", cookies_set=True, browser="chrome")
+    assert ("often hides its cookies" in explained) is hint
+
+
+def test_a_login_wall_without_cookies_asks_for_the_setting_as_before():
+    explained = dl.explain_download_error("ERROR: This video requires login", cookies_set=False, windows=True)
+    assert "set REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained
+    assert "often hides" not in explained
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the profile folders searched differ on Windows")
+@pytest.mark.parametrize("browser", ["chrome", "firefox"])
+def test_a_browser_without_a_profile_gets_the_hint_from_a_real_yt_dlp_run(tmp_path, monkeypatch, browser):
+    """yt-dlp itself looks for the profile, in this empty home folder, and its message gets the hint."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA"):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(cache_dir=tmp_path / "cache", cookies_from_browser=browser)
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download("http://127.0.0.1:9/clip.mp4", settings)
+
+    assert f"could not find {browser} cookies database" in str(caught.value)
+    assert f"cannot find the {browser} profile" in str(caught.value)
+    assert LOGIN_HINT not in str(caught.value)
+
+
+def _over_stdio(tmp_path: Path, url: str, extra_env: dict[str, str] | None = None):
+    import anyio
+    from mcp import ClientSession
+    from mcp.client.stdio import StdioServerParameters, stdio_client
+
+    env = {"REEL_LENS_CACHE": str(tmp_path / "cache"), "HOME": str(tmp_path / "home"), **(extra_env or {})}
+
+    async def run():
+        params = StdioServerParameters(command=sys.executable, args=["-m", "reel_lens"], env=env)
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            return await session.call_tool("watch_video", {"url": url})
+
+    result = anyio.run(run)
+    return result.is_error, " ".join(c.text for c in result.content if c.type == "text")
+
+
+@pytest.fixture
+def plain_page_site(tmp_path, monkeypatch):
+    """A local web page that is no video, for the real server to be pointed at."""
+    root = tmp_path / "site"
+    root.mkdir()
+    (root / "page.html").write_text("<html><body>No video here.</body></html>")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+    handler.func.log_message = lambda *args: None
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}/page.html"
+    httpd.shutdown()
+
+
+def test_over_stdio_a_page_yt_dlp_cannot_use_comes_back_with_the_note(plain_page_site, tmp_path):
+    is_error, text = _over_stdio(tmp_path, plain_page_site)
+
+    assert is_error
+    assert "Unsupported URL" in text and "yt-dlp does not know this site" in text
+    assert re.search(rf"This yt-dlp is {re.escape(_yt_dlp_version())} {AGE}", text), text
+    assert f"uvx --python={dl.PYTHON} --refresh reel-lens-mcp --version" in text
+
+
+def test_over_stdio_a_browser_setting_with_a_capital_comes_back_with_the_list_of_browsers(tmp_path):
+    is_error, text = _over_stdio(
+        tmp_path, "https://example.test/video", {"REEL_LENS_COOKIES_FROM_BROWSER": "Chrome"}
+    )
+
+    assert is_error
+    assert 'unsupported browser: "Chrome"' in text
+    assert "must be exactly one of brave, chrome, chromium, edge, opera, vivaldi, whale, firefox, safari" in text
+    assert "in lowercase, without a profile" in text
