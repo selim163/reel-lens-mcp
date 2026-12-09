@@ -1406,6 +1406,17 @@ def test_text_a_server_chose_stays_out_of_the_message(hub, tmp_path, monkeypatch
     assert SERVER_TEXT not in str(caught.value), str(caught.value)
 
 
+def test_reason_in_a_message_never_names_a_file():
+    """str() of an OSError with a file name quotes the whole path; a connection error has none."""
+    with_path = OSError(errno.ENOENT, "No such file or directory", f"/somewhere/{SERVER_TEXT}")
+    assert models._brief(with_path) == "No such file or directory"
+    assert models._brief(URLError(with_path)) == "No such file or directory"
+    assert models._brief(URLError(ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused"))) == (
+        f"[Errno {errno.ECONNREFUSED}] Connection refused"
+    )
+    assert models._brief(URLError(f"unknown url type: {SERVER_TEXT}")) == "URLError"
+
+
 @pytest.mark.parametrize(
     "answer",
     [(200, {}), (302, {"Location": "http://[::1/x"})],
