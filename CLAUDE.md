@@ -100,6 +100,11 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-09, malformed Whisper file lists
+
+- For custom models, the downloader checks the response object, file entries and the sizes and checksums it uses before fetching files. Invalid responses get the existing retry and mirror advice. A valid list without `model.bin` keeps its separate message. Pinned models do not use this API.
+- With the local test Hub, twelve malformed responses failed the regression tests before the fix. The empty-list control already passed. No live Hub or mirror was used.
+
 ### 2026-12-04, Windows acceptance
 
 - Test suite on Windows 11 with Python 3.14 (uv-managed venv): green (only the integration test is skipped without espeak-ng).

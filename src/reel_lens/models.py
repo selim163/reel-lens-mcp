@@ -517,6 +517,7 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
         try:
             with _open(url, timeout, token=auth.token) as response:
                 data = json.loads(response.read().decode("utf-8"))
+            files = _listed_files(data)
             break
         except HTTPError as exc:
             if auth.refused(exc, f"{repo} file list"):
@@ -534,28 +535,49 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
                 f"Could not reach Hugging Face to download the Whisper model ({_brief(exc)}). "
                 "Check the internet connection; after the first download everything runs offline."
             ) from exc
-        except ValueError as exc:  # no JSON, or a redirect to something that is no address
+        except ValueError as exc:  # unreadable listing or invalid redirect
             _log(f"{repo} file list: unusable answer ({exc})")
             raise ModelDownloadError(
                 f"Hugging Face sent no usable file list for the Whisper model {repo}. Try again later; if "
                 "HF_ENDPOINT is set, check that it points to Hugging Face or a mirror of it."
             ) from None
-    wanted = [
-        s for s in data.get("siblings") or []
-        if _plain_name(s.get("rfilename"))
-        and any(fnmatch.fnmatch(s["rfilename"], p) for p in ALLOW_PATTERNS)
-    ]
-    if not any(s["rfilename"] == "model.bin" for s in wanted):
+    if not any(item.name == "model.bin" for item in files):
         raise ModelDownloadError(f"{repo} is not a faster-whisper model (no model.bin).")
-    files = []
-    for s in wanted:
-        lfs = s.get("lfs") or {}
-        files.append(ModelFile(s["rfilename"], s.get("size") or lfs.get("size"), lfs.get("sha256")))
     revision = data.get("sha")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         # It goes into every file URL and the marker; a commit id is 40 hex digits.
         raise ModelDownloadError(f"Hugging Face listed no valid revision for {repo}. Try again later.")
     return revision, files
+
+
+def _listed_files(data: object) -> list[ModelFile]:
+    """Validate the fields we use before downloading. Keep server values out of errors."""
+    if not isinstance(data, dict) or not isinstance(data.get("siblings"), list):
+        raise ValueError("expected an object with a file list")
+    files = []
+    for entry in data["siblings"]:
+        if not isinstance(entry, dict):
+            raise ValueError("expected a file entry")
+        name = entry.get("rfilename")
+        if not _plain_name(name) or not any(fnmatch.fnmatch(name, p) for p in ALLOW_PATTERNS):
+            continue
+        lfs = entry.get("lfs")
+        if lfs is None:
+            lfs = {}
+        if not isinstance(lfs, dict):
+            raise ValueError("invalid file metadata")
+        size = entry.get("size")
+        if size is None:
+            size = lfs.get("size")
+        if size is not None and (type(size) is not int or not 0 <= size < 2**63):
+            raise ValueError("invalid file size")
+        digest = lfs.get("sha256")
+        if digest is not None:
+            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                raise ValueError("invalid file checksum")
+            digest = digest.lower()
+        files.append(ModelFile(name, size, digest))
+    return files
 
 
 def _plain_name(name) -> bool:

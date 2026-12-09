@@ -800,6 +800,36 @@ def test_hf_token_echoed_in_a_listed_file_name_stays_out_of_the_log(hub, tmp_pat
     assert TOKEN not in capfd.readouterr().err
 
 
+@pytest.mark.parametrize("answer", [
+    ["unexpected response"],
+    None,
+    {},
+    {"siblings": "unexpected response"},
+    {"siblings": ["unexpected response"]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": ["unexpected response"]}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "size": "unexpected response"}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": {"size": -1}}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": {"sha256": []}}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": {"sha256": "unexpected response"}}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "size": True}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "size": 10**400}]},
+], ids=["list", "null", "missing", "siblings", "entry", "lfs", "size", "negative", "hash",
+        "short-hash", "boolean", "overflow"])
+def test_malformed_listing_gives_recovery_advice_before_download(hub, tmp_path, monkeypatch, capfd, answer):
+    monkeypatch.setattr(hub, "listing", lambda: answer)
+    with pytest.raises(models.ModelDownloadError, match="no usable file list.*Try again.*HF_ENDPOINT") as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert "unexpected response" not in str(caught.value) + capfd.readouterr().err
+    assert len(hub.requests) == 1
+    assert not (models.model_dir(tmp_path, REPO) / models.MARKER).exists()
+
+
+def test_valid_empty_listing_still_explains_missing_model(hub, tmp_path, monkeypatch):
+    monkeypatch.setattr(hub, "listing", lambda: {"sha": SHA, "siblings": []})
+    with pytest.raises(models.ModelDownloadError, match="no model.bin"):
+        models.ensure_model(REPO, tmp_path, FAST)
+
+
 def test_listed_revision_that_is_not_a_commit_id_is_refused(hub, tmp_path, monkeypatch, capfd):
     """The revision from the file list goes into every file URL and the marker; a server could put
     anything there, the token included."""
