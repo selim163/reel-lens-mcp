@@ -413,6 +413,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: with the browser setting `firefox`, the missing-profile hint still recommends Firefox; `hide_home` also shortens a folder that starts with the home folder's name and a space (`/home/al bob` → `~ bob`) and keeps the case on macOS.
 - Not tested: Windows and macOS outside CI, Claude Desktop and a real `.mcpb`, the uvx update command itself.
 
+### 2026-12-09, security review of the download safeguards and error hints
+
+- Round 1 (2d9241e): the new messages carried no cookie value and no path of their own, and 23 hostile video ids (`../../evil`, `CON`, `NUL`, `a:b`, `C:\Windows\x`, `%(title)s` and more) all became plain names in `videos/`, also through yt-dlp's Windows path code. One defect blocked: the pattern for yt-dlp's "please report" sentence began with optional whitespace and took cubic time on a long run of spaces in a site's error text; a site that answered 404 with 1,500 spaces in its reason phrase made `watch_video` take 19.8 s, and with 4,000 spaces there was no answer after 300 s.
+- Round 2 (c18ea3e): PASS. The new pattern starts with the sentence's words: 10 hostile texts of 100,000 characters take at most 0.004 s, and over MCP stdio the 404 with 60,000 spaces is answered in 0.5 s. The new timing test fails with the old pattern and with only a leading `\s*`. With a made-up user name in the home folder, every path in the answers (yt-dlp's profile messages, the cookies file, a browser setting that is a path) appears as `~/...`, and none of the new hints holds a cookie value. Cookie load errors are no longer called a login problem. The 16 removed test lines were moved to `explain_cookie_load_error` or reworded with the shorter note; none was weakened.
+- Notes: a cookie typed into `REEL_LENS_COOKIES_FROM_BROWSER` by mistake (`SID=...`) is still repeated by yt-dlp's "unsupported browser" error, as on `main`; checking the setting against the list of browsers first would keep it out. Merged with the odd-path change (AP-01), a long error text is cut at 2,000 characters before reel-lens's hints, so they drop off when a site's text is long.
+- Not tested: Windows and macOS outside CI, real browser profiles and cookies, real sites.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
