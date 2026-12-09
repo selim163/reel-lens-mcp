@@ -413,6 +413,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS (CI only; the Windows branches for `winerror` 21, 123, 206 and 1921 are tested with made-up errors), a real file name of the kind Windows refuses, calls from inside the Claude apps, the SDK limit with another client.
 - Open: `CHANGELOG.md` has no line for this change yet (the file was not in this order's list); `frames.py` still decides what "no frame" means (AP-07).
 
+### 2026-12-09, security review of the odd-path change (AP-01)
+
+- Round 1 (27527bf): the server code passed and one test blocked the merge. Over a raw MCP stdio client, 6 of 16 hostile inputs ended the server on `main` (48f5c05): a lone surrogate in a title, uploader or caption, a link to a file whose name is no UTF-8 in `watch_file` and in `frames_at`, and a lone surrogate in a site's own download error. On the branch all 16 were answered, and so was the next call. Nine deliberate weakenings of the cleaning were all caught. The blocker was the header test, which built its path with `os.fsdecode` from raw bytes; Windows decodes those strictly, so every Windows test job failed.
+- Round 2 (62283d0, then f8d891a): PASS. The header test now passes on Windows 3.11 to 3.14 and in the lowest-versions job, and it still fails without `@_safe_output` on `frames_at`. Control characters from a site's title or error text and from a typed path no longer reach the answer (9 and 3 on `main`, 0 on the branch). A 30,000-character error text, also with a lone surrogate, comes back cut at 2,000 characters; on `main` it ended the server. 21 of 21 stdio cases were answered, with no control character and no lone surrogate in any answer. 18 deliberate weakenings were all caught. The macOS path test still fails if long paths are no longer cut.
+- Notes: the skip reason of `test_a_folder_that_can_not_be_read_gets_a_tool_error` names raw-byte file names, but that test needs `geteuid` and `chmod`. Unicode format characters (bidirectional controls, U+2028, tag characters) still pass. A lone surrogate is shown as U+FFFD in the report and as `\udcfc` in messages here.
+- Not tested: Windows outside CI, macOS (its CI jobs were still queued), real yt-dlp error texts (simulated through a replaced download), the Claude apps themselves.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
