@@ -406,6 +406,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS outside CI, a real locked Chrome database or a real DPAPI failure (their texts are copied from yt-dlp's source), Claude Desktop itself.
 - Open: a profile or container for the browser setting (yt-dlp takes them as separate arguments; reel-lens passes the setting whole); the README troubleshooting line for uvx could end in `--version` like the note; `CHANGELOG.md` entry.
 
+### 2026-12-09, test review of the download safeguards and error hints
+
+- Round 1 (2d9241e): PASS. 44 of 45 deliberate weakenings were caught, 12 of 12 on the five safeguards; the one left (`except Exception` narrowed to `ImportError` when the yt-dlp version is read) changes nothing in practice. The `windowsfilenames` find holds: the four folder cases fail on 83a4f66. Removing the option changes nothing on Windows, because yt-dlp 2026.11.23 and 2026.7.4 ignore it there (`sanitize_path` does not read `force` on win32); the Windows CI jobs are green and each new Windows skip is explained. Messages checked over MCP stdio with no network in 7 cases, each also on 83a4f66 (only the bare error there).
+- Round 2 (0194c19): PASS. 68 of 68 weakenings caught (the safeguards again, `hide_home`, cookie load errors, the footer cut, the shorter note). The old footer pattern took 24 s for 3,000 spaces; the new cut takes under 0.06 s for a million characters. Over MCP stdio with no network the home folder appears as `~` in all 9 answers, also in yt-dlp's own profile message, and the note is about 100 characters shorter. Linux 3.13 and 3.11: 1166 passed, 4 skipped; CI run 48202903930 green on Linux, Windows and macOS (the `whisper` job passed on its second attempt: the CPU-dependent test that #84 fixed on `main`, which this branch's base does not contain yet).
+- Notes: with the browser setting `firefox`, the missing-profile hint still recommends Firefox; `hide_home` also shortens a folder that starts with the home folder's name and a space (`/home/al bob` → `~ bob`) and keeps the case on macOS.
+- Not tested: Windows and macOS outside CI, Claude Desktop and a real `.mcpb`, the uvx update command itself.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
