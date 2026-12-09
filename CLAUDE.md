@@ -436,6 +436,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: `test_updater.py::test_a_check_ends_with_the_server_that_started_it` (not part of this change) failed once on Windows 3.11, eight processes still alive after 10 s, and passed on the second attempt; a repeated HTTP status such as 418 is reported as "kept stalling … too slow or keeps dropping".
 - Not tested: Windows and macOS outside CI, a real Hugging Face download, token encodings other than letter case and `%XX`.
 
+### 2026-12-09, security review of the Whisper model lock and download messages
+
+- Round 1 (049af28): PASS with notes. Over the real server with a fake Hub on 127.0.0.1 and `HF_TOKEN` set, `main` (48f5c05) showed the token or a password from `HF_ENDPOINT` in 3 of 24 cases (a folder in the way of a listed file, `user:pw/x@host`, a space in the endpoint); the branch in none. Four processes fetching one model broke it on `main` in 3 of 3 runs and never on the branch, also when the process holding the lock was killed. Notes: a redirect to `http://[text]/x` had no test, the token was hidden only as typed, and `http://user:1234/password@host` got past the endpoint check, because there the `@` is part of the path.
+- Round 2 (9adee68): PASS. All three notes are fixed and tested. Over the real server, 36 cases show neither token nor password in any letter case or `%XX` spelling, in the answer or the log; the round 1 head showed them in 5 of these cases, mostly in the log. Every `@` in `HF_ENDPOINT` is refused without repeating the value. The new search takes 0.018 s for a megabyte. 17 of 17 deliberate weakenings of the hiding, the endpoint check and the brief reasons were caught; the lock behaves as in round 1.
+- Notes: no test keeps `%` out of listed file names (harmless now that `%XX` spellings are hidden); other encodings of the token (Base64, HTML entities) are not looked for.
+- Not tested: Windows and macOS outside CI (the `msvcrt` lock only there), a real Hugging Face download.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
