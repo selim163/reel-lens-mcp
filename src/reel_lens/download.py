@@ -187,6 +187,32 @@ def usable_cookie_lines(text: str) -> tuple[str, list[int]]:
     return "".join(kept), skipped
 
 
+def hide_home(text: str, home: str | None = None, ignore_case: bool | None = None) -> str:
+    """The text with the user's home folder written as ~.
+
+    A path in a message carries the user name, and the model, and with it its provider, reads the
+    message. Written as ~ the path still says where to look. A folder that only starts like the home
+    folder (/home/al in /home/alice) stays, and so does everything when the home folder is no more
+    than a root or a drive.
+    home and ignore_case are the computer's own unless given (Windows ignores case in paths).
+    """
+    if home is None:
+        try:
+            home = str(Path.home())
+        except (RuntimeError, KeyError, OSError):  # no home folder to be found on this computer
+            return text
+    home = home.rstrip("/\\")
+    if not re.search(r"[\\/]", home):  # empty, "/" or a bare drive: every path would change
+        return text
+    if ignore_case is None:
+        ignore_case = sys.platform == "win32"
+    # As typed, with forward slashes (yt-dlp and URLs) and with doubled backslashes (repr of a path).
+    spellings = {home, home.replace("\\", "/"), home.replace("\\", "\\\\")}
+    # Not part of a longer name: no name character before it, none after it (a full stop ends a sentence).
+    pattern = rf"(?<![\w.-])(?:{'|'.join(map(re.escape, spellings))})(?![\w-]|\.\w)"
+    return re.sub(pattern, "~", text, flags=re.IGNORECASE if ignore_case else 0)
+
+
 def read_cookie_file(path: Path) -> io.StringIO:
     """The user's cookies.txt as a copy in memory, which is all yt-dlp ever gets.
 
@@ -196,7 +222,7 @@ def read_cookie_file(path: Path) -> io.StringIO:
     browser profile, for all sites, in plain text into it. Given a text stream, yt-dlp reads from it
     and writes back into it, so nothing reaches the disk.
     """
-    where = f"The cookies file {path} (REEL_LENS_COOKIES_FILE)"
+    where = f"The cookies file {hide_home(str(path))} (REEL_LENS_COOKIES_FILE)"
     fix = "Export the cookies again in Netscape cookies.txt format, or fix or remove the setting."
     try:
         # yt-dlp opens cookie files as UTF-8 text too.
@@ -250,7 +276,7 @@ WRITE_FAILURES = ("unable to open for writing", "unable to write data", "unable 
 # to yt-dlp, run `yt-dlp -U`) cannot be followed from inside reel-lens, and reports to yt-dlp are the
 # maintainer's to make, so the sentence goes and update_note() says what helps.
 BUG_REPORT_FOOTER = re.compile(
-    r"\s*[;.]?\s*please report this issue on\b.*?(?:\byt-dlp\s+-U\b\.?|$)", re.IGNORECASE | re.DOTALL
+    r"please report this issue on\b.*?(?:\byt-dlp\s+-U\b\.?|$)", re.IGNORECASE | re.DOTALL
 )
 # Without that sentence: errors a newer yt-dlp can fix, because the site changed or the extractor
 # was wrong. "unsupported url" is here too: a site may have changed its links.
@@ -273,7 +299,7 @@ USE_FIREFOX = (
 
 
 def browser_cookie_hint(lower: str, browser: str | None) -> str | None:
-    """What to do when yt-dlp could not read the cookies of the browser, or None for any other error.
+    """What to do about one of the messages yt-dlp gives when it cannot read the browser's cookies, else None.
 
     Read in yt-dlp's cookies.py (2026.11.23): the messages of a Chromium browser's locked database
     on Windows (issue 7271), of cookies Windows would not decrypt (issue 10927, the App-Bound
@@ -304,6 +330,29 @@ def browser_cookie_hint(lower: str, browser: str | None) -> str | None:
             f"logged in to the site in it (reel-lens reads the browser's default profile). {USE_FIREFOX}"
         )
     return None
+
+
+GENERIC_COOKIE_HINT = (
+    "A browser that is running can keep its cookie database locked: close it completely, also in the "
+    "system tray, and try again. If that does not help, export a cookies.txt and set REEL_LENS_COOKIES_FILE, "
+    "or remove the cookie settings if the site needs no login."
+)
+
+
+def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
+    """The message of yt-dlp's error when it could not load the cookies it was given, with a hint.
+
+    Not a login wall: the site was never asked, so "log in there again" would send the user the
+    wrong way. yt-dlp's text for this is whatever the failing step says (a missing profile, a locked
+    or damaged database, cookies it cannot decrypt), so the known ones get their own hint and any
+    other the general one.
+    """
+    text = message.removeprefix("ERROR: ").strip()
+    hint = browser_cookie_hint(text.lower(), browser)
+    if hint is None:
+        which = f"the cookies of {browser}" if browser else "the cookies it was given"
+        hint = f"reel-lens could not load {which}. {GENERIC_COOKIE_HINT}"
+    return hide_home(f"{text} {hint}")
 
 
 def yt_dlp_age_days(version: str, today: date | None = None) -> int | None:
@@ -357,20 +406,17 @@ def yt_dlp_update_note(version: str, extension: bool | None = None, today: date 
         age = f" ({days} day{'' if days == 1 else 's'} old)"
     if running_as_extension() if extension is None else extension:
         way = (
-            "The extension updates yt-dlp by itself: it looks every 6 hours while Claude Desktop runs, takes a "
-            "release a day after it appears and installs it at the next start. Quit Claude Desktop completely "
-            "(also from the system tray), open it again and try the link once more. If it still fails, the "
-            "site may have changed again and yt-dlp has no fix yet."
+            "The extension fetches new releases itself, a day after they appear, and installs them at the next "
+            "start: quit Claude Desktop completely (also from the system tray), open it again and retry."
         )
     else:
         way = (
-            f"With uvx run `uvx --python={PYTHON} --refresh reel-lens-mcp --version` once, with pip run "
-            "`pip install --upgrade yt-dlp` in the environment reel-lens runs in, then restart your AI app and "
-            "try again. If it still fails, the site may have changed again and yt-dlp has no fix yet."
+            f"Run `uvx --python={PYTHON} --refresh reel-lens-mcp --version` once (uvx) or "
+            "`pip install --upgrade yt-dlp` in reel-lens's environment (pip), restart your AI app and retry."
         )
     return (
-        f"This yt-dlp is {version}{age}. Sites change often and each yt-dlp release follows them, "
-        f"so a newer one may fix this. {way}"
+        f"This yt-dlp is {version}{age}. Sites change, and a newer yt-dlp may fix this. {way} "
+        "If it still fails, yt-dlp may have no fix yet."
     )
 
 
@@ -381,6 +427,22 @@ def current_update_note() -> str | None:
     except Exception:  # an install too broken to report its version still gets the plain error
         return None
     return yt_dlp_update_note(__version__)
+
+
+def cut_bug_report_footer(text: str) -> tuple[str, bool]:
+    """The text without yt-dlp's "please report this issue" sentence, and whether it was there.
+
+    The sentence starts at its fixed words; the separator before it (whitespace, one ; or .) is cut
+    with rstrip, not by the expression: a pattern that began with the optional whitespace took cubic
+    time on a long run of spaces, and the site writes this text.
+    """
+    match = BUG_REPORT_FOOTER.search(text)
+    if match is None:
+        return text, False
+    head = text[: match.start()].rstrip()
+    if head.endswith((";", ".")):
+        head = head[:-1].rstrip()
+    return (head + text[match.end() :]).strip(), True
 
 
 def explain_download_error(
@@ -397,8 +459,7 @@ def explain_download_error(
     update_note: the sentence to add when the error may mean yt-dlp is out of date.
     """
     text = message.removeprefix("ERROR: ").strip()
-    unexpected = BUG_REPORT_FOOTER.search(text) is not None
-    text = BUG_REPORT_FOOTER.sub("", text).strip()
+    text, unexpected = cut_bug_report_footer(text)
     lower = text.lower()
     if windows is None:
         windows = sys.platform == "win32"
@@ -408,10 +469,7 @@ def explain_download_error(
     )
     if rate_limited:
         hints.append("The site may be limiting requests. Wait before trying again.")
-    cookie_hint = browser_cookie_hint(lower, browser)
-    if cookie_hint:
-        hints.append(cookie_hint)
-    elif any(word in lower for word in ("login", "log in", "cookies", "private")):
+    if any(word in lower for word in ("login", "log in", "cookies", "private")):
         if cookies_set:
             hints.append(
                 "reel-lens already sends cookies (REEL_LENS_COOKIES_FROM_BROWSER or REEL_LENS_COOKIES_FILE). "
@@ -442,9 +500,9 @@ def explain_download_error(
     if write_failed:
         hints.append(FOLDER_HINT)
     outdated = unexpected or any(sign in lower for sign in OUTDATED_SIGNS)
-    if update_note and outdated and not (rate_limited or cookie_hint or ffmpeg_broken or write_failed):
+    if update_note and outdated and not (rate_limited or ffmpeg_broken or write_failed):
         hints.append(update_note)
-    return " ".join([text, *hints])
+    return hide_home(" ".join([text, *hints]))
 
 
 def duration_limit_message(duration: float, limit_s: int) -> str:
@@ -532,7 +590,7 @@ def prepare_download_folder(settings: Settings) -> Path:
         with tempfile.TemporaryFile(dir=target_dir):
             pass
     except OSError as exc:
-        raise DownloadError(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}") from exc
+        raise DownloadError(hide_home(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}")) from exc
     return target_dir
 
 
@@ -556,6 +614,12 @@ def download(url: str, settings: Settings) -> VideoMeta:
     target_dir = prepare_download_folder(settings)
     try:
         with yt_dlp.YoutubeDL(build_options(settings, target_dir)) as ydl:
+            try:
+                # yt-dlp reads the cookies the first time it needs them, which is the first request.
+                # An error here is a cookie that could not be loaded, not the site asking for a login.
+                ydl.cookiejar
+            except yt_dlp.utils.DownloadError as exc:
+                raise DownloadError(explain_cookie_load_error(str(exc), settings.cookies_from_browser)) from exc
             info = first_entry(ydl.extract_info(url, download=False))
             refuse_live(info)
             duration = info.get("duration")

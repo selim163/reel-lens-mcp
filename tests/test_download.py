@@ -26,6 +26,19 @@ from reel_lens.config import Settings
 COOKIE_FILE = "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t4102444800\tfromfile\tfile-value\n"
 
 
+@pytest.fixture(autouse=True)
+def home(tmp_path_factory, monkeypatch):
+    """The home folder of every test here, with none of the tests' temporary folders inside it.
+
+    Messages show the home folder as ~ (dl.hide_home). On Windows runners the temporary folders sit in
+    the real home folder, where a path a test asserts would read ~\\AppData\\Local\\Temp\\... instead.
+    """
+    folder = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("USERPROFILE", str(folder))
+    return folder
+
+
 @pytest.mark.parametrize("url", ["", "ftp://x/y", "file:///etc/passwd", "instagram.com/reel/x", "https://"])
 def test_validate_url_rejects(url):
     with pytest.raises(dl.DownloadError):
@@ -773,6 +786,7 @@ def test_login_hint_knows_cookies_are_already_set(local_site, tmp_path, monkeypa
     if source == "file":
         settings = Settings(cache_dir=tmp_path / "cache", cookies_file=cookies)
     else:
+        _fake_firefox(tmp_path / "home", monkeypatch)  # the cookies load; the site still wants a login
         settings = Settings(cache_dir=tmp_path / "cache", cookies_from_browser="firefox")
     with pytest.raises(dl.DownloadError) as err:
         dl.download(f"{local_site}/reel.mp4", settings)
@@ -846,7 +860,7 @@ def media_site(tmp_path, monkeypatch):
     site.requests = requests
 
     class LocalSiteIE(InfoExtractor):
-        IE_NAME = "LocalSite"
+        IE_NAME = "local:site"  # not its key, "LocalSite": the file name must be made of the key
         _VALID_URL = r"http://127\.0\.0\.1:\d+/page/(?P<name>[^?#]+)"
 
         def _real_extract(self, url):
@@ -1031,6 +1045,22 @@ def test_file_names_are_plain_whatever_the_site_calls_the_video(media_site, tmp_
     assert sorted(p.name for p in settings.cache_dir.iterdir()) == ["videos"]
 
 
+def test_the_file_name_is_the_site_and_the_id_never_the_title(media_site, tmp_path, clip):
+    """The title is the site's text: it can be hundreds of characters long, hold path separators and
+    repeat between videos. The name is the extractor's key, a hyphen, the id and the extension."""
+    media_site.put("clip.mp4", clip)
+    media_site.pages["titled"] = lambda ie, base: {
+        "id": "abc123",
+        "title": "../../Lovely title: part 1 " + "very long " * 60,
+        "url": f"{base}/clip.mp4",
+        "ext": "mp4",
+    }
+    meta = dl.download(media_site.page("titled"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert meta.path.name == "LocalSite-abc123.mp4"
+    assert [p.name for p in meta.path.parent.iterdir() if not p.name.endswith(".lock")] == ["LocalSite-abc123.mp4"]
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot create folders named like these")
 @pytest.mark.parametrize("folder", ["trailing space ", "trailing dot.", "colon:name", "question?mark"])
 def test_a_download_lands_in_the_cache_folder_whatever_its_name(media_site, tmp_path, clip, folder):
@@ -1131,9 +1161,18 @@ def test_a_version_number_that_is_no_date_gets_no_age(version):
 
 def test_the_note_for_the_extension_says_to_restart_claude_desktop():
     note = dl.yt_dlp_update_note("2026.11.23", extension=True, today=dl.date(2026, 12, 8))
-    assert "Quit Claude Desktop completely" in note
-    assert "updates yt-dlp by itself" in note and "every 6 hours" in note and "a day after" in note
+    assert "quit Claude Desktop completely" in note
+    assert "fetches new releases itself, a day after they appear" in note and "next start" in note
     assert "uvx" not in note and "pip" not in note
+
+
+@pytest.mark.parametrize("extension", [True, False])
+def test_the_note_stays_short_and_ends_the_same_way(extension):
+    """Every error that carries it is that much longer for the model to read (it was 470 and 399
+    characters, 324 and 302 now)."""
+    note = dl.yt_dlp_update_note("2026.11.23", extension=extension, today=dl.date(2026, 12, 8))
+    assert len(note) < 340
+    assert note.endswith(" If it still fails, yt-dlp may have no fix yet.")
 
 
 def test_the_note_for_uvx_and_pip_gives_both_commands():
@@ -1221,10 +1260,10 @@ def test_a_folder_that_is_not_a_complete_extension_is_not_one(unpacked_extension
 
 def test_the_note_picks_the_way_by_where_the_server_runs(unpacked_extension, monkeypatch):
     monkeypatch.setattr(sys.modules["__main__"], "__file__", str(unpacked_extension / "server" / "main.py"), raising=False)
-    assert "Quit Claude Desktop" in dl.yt_dlp_update_note("2026.11.23")
+    assert "quit Claude Desktop" in dl.yt_dlp_update_note("2026.11.23")
     monkeypatch.setattr(sys.modules["__main__"], "__file__", "/usr/bin/reel-lens-mcp", raising=False)
     monkeypatch.setattr(sys, "prefix", "/usr")
-    assert "Quit Claude Desktop" not in dl.yt_dlp_update_note("2026.11.23")
+    assert "quit Claude Desktop" not in dl.yt_dlp_update_note("2026.11.23")
 
 
 def test_the_error_still_reaches_the_model_when_the_version_cannot_be_read(media_site, tmp_path, monkeypatch):
@@ -1300,6 +1339,75 @@ def test_errors_that_a_newer_yt_dlp_may_fix_get_the_note_without_yt_dlps_sentenc
     assert "NOTE" not in dl.explain_download_error(message)  # no note given, none added
 
 
+def test_a_site_cannot_make_the_error_text_take_long_to_read():
+    """Regression: the pattern for yt-dlp's "please report" sentence took cubic time on a long run of
+    spaces (1,500 of them: 20 s; 4,000: no end in sight), and the site writes the error text. Run in
+    a process of its own, because a pattern that never ends would hang the test run."""
+    import subprocess
+
+    code = (
+        "import time\n"
+        "from reel_lens import download as dl\n"
+        "sentence = '; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the "
+        "appropriate issue template. Confirm you are on the latest version using  yt-dlp -U'\n"
+        "n = 100_000\n"
+        "worst = 0.0\n"
+        "for text in (\n"
+        "    'ERROR: [Foo] abc: Unable to extract' + ' ' * n + sentence,\n"
+        "    'ERROR: [Foo] abc: Unable to extract' + ' ' * n + 'x',\n"
+        "    'ERROR: x; please report this issue on' + ' ' * n,\n"
+        "    'please report this issue on yt-dlp' + ' ' * n + 'x',\n"
+        "    'please report this issue on ' * 20_000,\n"
+        "    ';' * n + sentence,\n"
+        "    '. ' * n + sentence,\n"
+        "    '\\t' * n + sentence,\n"
+        "):\n"
+        "    for explain in (dl.explain_download_error, dl.explain_cookie_load_error):\n"
+        "        started = time.perf_counter()\n"
+        "        explain(text)\n"
+        "        worst = max(worst, time.perf_counter() - started)\n"
+        "print(worst)\n"
+    )
+    try:
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        pytest.fail("reading an error text with a long run of spaces took more than a minute")
+    assert done.returncode == 0, done.stderr
+    assert float(done.stdout) < 1.0
+
+
+@pytest.mark.parametrize(
+    ("before", "text"),
+    [
+        (";", "Unable to extract"),
+        (".", "Unable to extract"),
+        ("", "Unable to extract"),
+        ("   ;   ", "Unable to extract"),
+        (" \t\n", "Unable to extract"),
+    ],
+)
+def test_the_please_report_sentence_goes_with_the_separator_before_it(before, text):
+    assert dl.explain_download_error(text + footer(before)) == text
+    assert dl.explain_download_error(text + footer(before), update_note="NOTE") == f"{text} NOTE"
+    assert dl.cut_bug_report_footer(text + footer(before)) == (text, True)
+    assert dl.cut_bug_report_footer(text) == (text, False)
+
+
+def test_the_cut_leaves_one_space_where_the_sentence_was_and_none_at_the_ends():
+    after = " Retry later."
+    assert dl.cut_bug_report_footer("Unable to extract   " + footer(";") + after) == ("Unable to extract Retry later.", True)
+    assert dl.cut_bug_report_footer(footer("") + "  Retry later.") == ("Retry later.", True)  # the sentence first
+    assert dl.cut_bug_report_footer("Unable to extract" + footer() + "   ") == ("Unable to extract", True)
+    assert dl.cut_bug_report_footer("  no sentence here  ") == ("  no sentence here  ", False)
+
+
+def test_text_after_the_please_report_sentence_stays():
+    assert dl.cut_bug_report_footer("Unable to extract" + footer() + " Retry later.") == (
+        "Unable to extract Retry later.",
+        True,
+    )
+
+
 @pytest.mark.parametrize(
     "message",
     [
@@ -1309,9 +1417,6 @@ def test_errors_that_a_newer_yt_dlp_may_fix_get_the_note_without_yt_dlps_sentenc
         "ERROR: [Foo] abc: Unable to download webpage: HTTP Error 429: Too Many Requests" + footer(),
         "ERROR: unable to open for writing: [Errno 13] Permission denied: 'x.part'" + footer(),
         "ERROR: [Foo] abc: ffmpeg not found" + footer() + " ffmpeg",
-        "ERROR: could not find chrome cookies database in \"/home/u/.config/google-chrome\"" + footer(),
-        "ERROR: Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info"
-        + footer(),
     ],
 )
 def test_other_errors_get_no_update_note(message):
@@ -1333,38 +1438,38 @@ LOGIN_HINT = "log in there again"
 
 
 def test_a_locked_cookie_database_says_to_close_the_browser_then_names_firefox():
-    explained = dl.explain_download_error(LOCKED, cookies_set=True, browser="chrome", windows=True)
+    explained = dl.explain_cookie_load_error(LOCKED, browser="chrome")
     assert "Close the browser completely, also in the system tray" in explained
     assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained and "REEL_LENS_COOKIES_FILE" in explained
     assert LOGIN_HINT not in explained  # the login is not the problem
 
 
 def test_cookies_windows_would_not_decrypt_say_that_chromium_browsers_guard_them():
-    explained = dl.explain_download_error(DPAPI, cookies_set=True, browser="edge", windows=True)
+    explained = dl.explain_cookie_load_error(DPAPI, browser="edge")
     assert "Chromium browsers" in explained and "130" in explained
     assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained
     assert LOGIN_HINT not in explained and "Close the browser" not in explained
 
 
 def test_a_missing_browser_profile_names_the_browser_and_does_not_ask_to_log_in_again():
-    explained = dl.explain_download_error(NO_PROFILE, cookies_set=True, browser="chrome")
+    explained = dl.explain_cookie_load_error(NO_PROFILE, browser="chrome")
     assert "cannot find the chrome profile" in explained and "default profile" in explained
     assert LOGIN_HINT not in explained
-    explained = dl.explain_download_error(NO_PROFILE.replace("chrome", "firefox"), cookies_set=True, browser="firefox")
+    explained = dl.explain_cookie_load_error(NO_PROFILE.replace("chrome", "firefox"), browser="firefox")
     assert "cannot find the firefox profile" in explained
 
 
 def test_safari_off_a_mac_says_so():
-    explained = dl.explain_download_error("ERROR: unsupported platform: linux", cookies_set=True, browser="safari")
+    explained = dl.explain_cookie_load_error("ERROR: unsupported platform: linux", browser="safari")
     assert "can only be read on a Mac" in explained and "firefox" in explained
-    plain = dl.explain_download_error("ERROR: unsupported platform: linux", cookies_set=True, browser="firefox")
+    plain = dl.explain_cookie_load_error("ERROR: unsupported platform: linux", browser="firefox")
     assert "Safari" not in plain
 
 
 def test_an_unknown_browser_lists_the_known_ones_in_lowercase_without_a_profile():
     from yt_dlp.cookies import SUPPORTED_BROWSERS
 
-    explained = dl.explain_download_error('ERROR: unsupported browser: "netscape"', cookies_set=True, browser="netscape")
+    explained = dl.explain_cookie_load_error('ERROR: unsupported browser: "netscape"', browser="netscape")
     assert set(dl.BROWSERS) == set(SUPPORTED_BROWSERS)  # the list in the hint is yt-dlp's list
     for browser in SUPPORTED_BROWSERS:
         assert browser in explained
@@ -1442,6 +1547,181 @@ def test_a_browser_without_a_profile_gets_the_hint_from_a_real_yt_dlp_run(tmp_pa
     assert f"could not find {browser} cookies database" in str(caught.value)
     assert f"cannot find the {browser} profile" in str(caught.value)
     assert LOGIN_HINT not in str(caught.value)
+    assert str(home) not in str(caught.value)  # the user name stays out of the message
+    assert "~/" in str(caught.value)
+
+
+def _chromium_cookie_database(home: Path, content: bytes | None = None) -> Path:
+    """Chrome's cookie database where yt-dlp looks on Linux, as a file of the given bytes or an empty sqlite file."""
+    profile = home / ".config" / "google-chrome" / "Default"
+    profile.mkdir(parents=True)
+    database = profile / "Cookies"
+    if content is not None:
+        database.write_bytes(content)
+    else:
+        sqlite3.connect(database).close()
+    return database
+
+
+def _firefox_database_without_cookie_table(home: Path) -> Path:
+    profile = home / ".mozilla" / "firefox" / "test.default"
+    profile.mkdir(parents=True)
+    database = profile / "cookies.sqlite"
+    db = sqlite3.connect(database)
+    db.execute("CREATE TABLE unrelated (x TEXT)")
+    db.commit()
+    db.close()
+    return database
+
+
+# What yt-dlp says when it finds the browser's cookie database but cannot use it (measured with
+# yt-dlp 2026.11.23, whose messages are sqlite's own): none of them is a login wall.
+@pytest.mark.skipif(sys.platform != "linux", reason="the profile folders searched differ per system")
+@pytest.mark.parametrize(
+    ("browser", "make_database", "says"),
+    [
+        ("chrome", lambda home: _chromium_cookie_database(home, b"not a database " * 40), "file is not a database"),
+        ("chrome", _chromium_cookie_database, "no such table: meta"),
+        ("firefox", _firefox_database_without_cookie_table, "no such table: moz_cookies"),
+    ],
+    ids=["damaged-chrome", "empty-chrome", "firefox-without-cookie-table"],
+)
+def test_a_cookie_database_yt_dlp_cannot_load_is_not_called_a_login_problem(
+    home, tmp_path, monkeypatch, browser, make_database, says
+):
+    """Regression: "no such table: moz_cookies" ended with "log in there again in that browser", the
+    others with no advice at all, though the site had not been asked for anything yet."""
+    for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    make_database(home)
+    settings = Settings(cache_dir=tmp_path / "cache", cookies_from_browser=browser)
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download("http://127.0.0.1:9/clip.mp4", settings)
+
+    message = str(caught.value)
+    assert says in message
+    assert f"reel-lens could not load the cookies of {browser}." in message
+    assert dl.GENERIC_COOKIE_HINT in message
+    assert LOGIN_HINT not in message and "already sends cookies" not in message
+    assert "This yt-dlp is" not in message  # a newer yt-dlp would not read a damaged database either
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the profile folders searched differ per system")
+def test_cookies_are_loaded_before_the_site_is_asked(tmp_path, monkeypatch):
+    """A login wall the site would answer is not what the user sees when the cookies cannot be loaded."""
+    import yt_dlp
+
+    def login_wall(self, url, download=True, **kwargs):
+        raise yt_dlp.utils.DownloadError("ERROR: [Generic] reel: This video requires login")
+
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", login_wall)
+    for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(cache_dir=tmp_path / "cache", cookies_from_browser="chrome")
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download("http://127.0.0.1:9/clip.mp4", settings)
+
+    assert "reel-lens cannot find the chrome profile" in str(caught.value)
+    assert "requires login" not in str(caught.value)
+    assert LOGIN_HINT not in str(caught.value)
+
+
+def test_the_general_cookie_hint_names_the_source_it_was_given_or_none():
+    named = dl.explain_cookie_load_error("ERROR: database disk image is malformed", browser="brave")
+    assert named.startswith("database disk image is malformed reel-lens could not load the cookies of brave. ")
+    unnamed = dl.explain_cookie_load_error("ERROR: failed to load cookies")
+    assert unnamed.startswith("failed to load cookies reel-lens could not load the cookies it was given. ")
+    for explained in (named, unnamed):
+        assert explained.endswith(dl.GENERIC_COOKIE_HINT)
+        assert "close it completely, also in the system tray" in explained
+        assert "export a cookies.txt and set REEL_LENS_COOKIES_FILE" in explained
+        assert "log in" not in explained.lower()
+    # a message with a known hint gets that one, not the general one
+    assert dl.GENERIC_COOKIE_HINT not in dl.explain_cookie_load_error(LOCKED, browser="chrome")
+
+
+# --- the home folder is shown as ~ ---
+
+
+def test_the_home_folder_is_shown_as_a_tilde_wherever_it_appears():
+    text = 'could not find firefox cookies database in \'/home/al/.mozilla\', "/home/al/snap/firefox", /home/al.'
+    assert dl.hide_home(text, home="/home/al") == (
+        "could not find firefox cookies database in '~/.mozilla', \"~/snap/firefox\", ~."
+    )
+    assert dl.hide_home("/home/al", home="/home/al/") == "~"  # a trailing separator does not matter
+
+
+def test_a_folder_that_only_starts_like_the_home_folder_stays():
+    for text in ("/home/alice/x", "/home/al-2/x", "/home/al.old/x", "/srv/home/al/x", "x/home/al/y", "/home/al_/x"):
+        assert dl.hide_home(text, home="/home/al") == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (r"C:\Users\Al\AppData\Local\x.part", r"~\AppData\Local\x.part"),
+        ("C:/Users/Al/AppData/Local/x.part", "~/AppData/Local/x.part"),  # yt-dlp and URLs
+        (r"[Errno 13] Permission denied: 'C:\\Users\\Al\\x.part'", r"[Errno 13] Permission denied: '~\\x.part'"),
+        (r"C:\Users\Alice\x", r"C:\Users\Alice\x"),
+    ],
+    ids=["backslashes", "slashes", "repr of a path", "other user"],
+)
+def test_a_windows_home_folder_is_found_as_typed_with_slashes_and_doubled(text, expected):
+    assert dl.hide_home(text, home="C:\\Users\\Al", ignore_case=True) == expected
+
+
+def test_case_counts_only_where_the_system_ignores_it(monkeypatch):
+    text = r"c:\users\AL\x"
+    assert dl.hide_home(text, home=r"C:\Users\Al", ignore_case=True) == r"~\x"
+    assert dl.hide_home(text, home=r"C:\Users\Al", ignore_case=False) == text
+    for platform, shown in (("win32", True), ("linux", False), ("darwin", False)):
+        monkeypatch.setattr(sys, "platform", platform)
+        assert (dl.hide_home(text, home=r"C:\Users\Al") != text) is shown
+
+
+@pytest.mark.parametrize("home", ["", "/", "//", "C:\\", "C:", "\\", "no separator"])
+def test_nothing_changes_when_the_home_folder_is_no_more_than_a_root(home):
+    text = "/home/al/x C:\\Users\\Al\\x / C: no separator"
+    assert dl.hide_home(text, home=home) == text
+
+
+def test_the_computers_home_folder_is_used_unless_given(home):
+    assert dl.hide_home(f"in {home}/x") == "in ~/x"
+
+
+def test_a_computer_without_a_home_folder_keeps_the_text(monkeypatch):
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(Path, "home", no_home)
+    assert dl.hide_home("in /home/al/x") == "in /home/al/x"
+
+
+def test_yt_dlp_messages_show_the_home_folder_as_a_tilde(home):
+    message = f"ERROR: unable to open for writing: [Errno 13] Permission denied: '{home}/videos/x.part'"
+    explained = dl.explain_download_error(message)
+    assert "Permission denied: '~/videos/x.part'" in explained
+    assert str(home) not in explained
+
+
+def test_a_cookies_file_in_the_home_folder_is_named_with_a_tilde(home, tmp_path, monkeypatch):
+    _no_fetch(monkeypatch)
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download("https://www.example.com/v/1", Settings(cache_dir=tmp_path / "cache", cookies_file=home / "c.txt"))
+    assert str(err.value).startswith(f"The cookies file ~{os.sep}c.txt (REEL_LENS_COOKIES_FILE) does not exist.")
+
+
+def test_a_download_folder_in_the_home_folder_is_named_with_a_tilde(home, monkeypatch):
+    """The OS error repeats the path too: both are shown with ~."""
+    _no_fetch(monkeypatch)
+    cache = home / ".cache" / "reel-lens"
+    cache.parent.mkdir()
+    cache.write_text("not a folder", encoding="utf-8")
+    with pytest.raises(dl.DownloadError) as err:
+        dl.download("https://example.invalid/reel.mp4", Settings(cache_dir=cache))
+    message = str(err.value)
+    assert message.startswith(f"Cannot use the download folder {Path('~/.cache/reel-lens/videos')}: ")
+    assert str(home) not in message and "REEL_LENS_CACHE" in message
 
 
 def _over_stdio(tmp_path: Path, url: str, extra_env: dict[str, str] | None = None):
@@ -1449,7 +1729,8 @@ def _over_stdio(tmp_path: Path, url: str, extra_env: dict[str, str] | None = Non
     from mcp import ClientSession
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
-    env = {"REEL_LENS_CACHE": str(tmp_path / "cache"), "HOME": str(tmp_path / "home"), **(extra_env or {})}
+    home = str(tmp_path / "home")
+    env = {"REEL_LENS_CACHE": str(tmp_path / "cache"), "HOME": home, "USERPROFILE": home, **(extra_env or {})}
 
     async def run():
         params = StdioServerParameters(command=sys.executable, args=["-m", "reel_lens"], env=env)
@@ -1482,6 +1763,17 @@ def test_over_stdio_a_page_yt_dlp_cannot_use_comes_back_with_the_note(plain_page
     assert "Unsupported URL" in text and "yt-dlp does not know this site" in text
     assert re.search(rf"This yt-dlp is {re.escape(_yt_dlp_version())} {AGE}", text), text
     assert f"uvx --python={dl.PYTHON} --refresh reel-lens-mcp --version" in text
+
+
+def test_over_stdio_a_path_in_the_home_folder_comes_back_with_a_tilde(tmp_path):
+    home = tmp_path / "home"
+    is_error, text = _over_stdio(
+        tmp_path, "https://example.test/video", {"REEL_LENS_COOKIES_FILE": str(home / "missing-cookies.txt")}
+    )
+
+    assert is_error
+    assert "The cookies file ~" in text and "missing-cookies.txt (REEL_LENS_COOKIES_FILE) does not exist" in text
+    assert str(home) not in text
 
 
 def test_over_stdio_a_browser_setting_with_a_capital_comes_back_with_the_list_of_browsers(tmp_path):
