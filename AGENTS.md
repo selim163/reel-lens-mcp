@@ -37,7 +37,7 @@ Don't read `uv.lock` (large and generated).
 
 ```bash
 uv sync                                   # install
-uv run --extra dev pytest -q              # all tests, offline, about 15 s; must pass
+uv run --extra dev pytest -q              # all tests, offline, about 2–3 minutes; must pass
 uv run --extra dev pytest -q tests/test_report.py -k fence   # one test
 ```
 
