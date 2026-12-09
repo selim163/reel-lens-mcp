@@ -56,6 +56,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Documentation
 
+- Clarify in all 20 READMEs when downloaded videos are removed. Cleanup runs at server startup and before downloads, so files can remain on disk past the default 24 hours.
 - README in 20 languages, and Arabic text in the right direction. #22
 - Every README leads with what you get, the one-command install and the apps reel-lens works with. #26
 - Six copy-ready prompts in `docs/examples.md` (#29) and the CSV demo in the Tools section (#28).

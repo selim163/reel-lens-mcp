@@ -180,7 +180,7 @@ Umgebungsvariablen setzt du im `env`-Block deiner MCP-Konfiguration. Die Claude-
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Rechengenauigkeit, `int8` ist auf der CPU am schnellsten |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | z. B. `firefox`, wenn eine Seite eine Anmeldung verlangt |
 | `REEL_LENS_COOKIES_FILE` | – | Alternativ Pfad zu einer `cookies.txt` |
-| `REEL_LENS_KEEP_HOURS` | `24` | Heruntergeladene Videos werden nach so vielen Stunden gelöscht (`0` = behalten) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Altersgrenze in Stunden für die Bereinigung beim Start und vor Downloads (`0` = behalten) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Längere Videos werden abgelehnt |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Größere Dateien werden nicht geladen |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Längste Bildseite der Standbilder in Pixeln |
@@ -220,14 +220,14 @@ Link ──► yt-dlp ──► Video im lokalen Cache ──┬─► PyAV ─�
                                        MCP (stdio) ◄─┘──► Claude
 ```
 
-Download, Standbilder und Transkript entstehen auf deinem Rechner. Dein KI-Programm bekommt die Standbilder, das Transkript und die Metadaten und schickt sie, wie alles andere im Chat, an seinen KI-Anbieter. Heruntergeladene Videos werden standardmäßig nach 24 Stunden gelöscht. Transkripte bleiben im Cache, deshalb sind Nachfragen sofort beantwortet.
+Download, Standbilder und Transkript entstehen auf deinem Rechner. Dein KI-Programm bekommt die Standbilder, das Transkript und die Metadaten und schickt sie, wie alles andere im Chat, an seinen KI-Anbieter. Transkripte bleiben für Rückfragen im Cache.
 
 ## Datenschutz und Grenzen
 
 - **Bleibt auf deinem Rechner:** Download, Standbilder und Transkript. Außer dem Video-Download und dem einmaligen Download des Whisper-Modells schickt reel-lens nichts irgendwohin.
 - **Geht an deinen KI-Anbieter:** Dein KI-Programm gibt Standbilder, Transkript, Metadaten und den lokalen Dateipfad an sein Modell weiter, wie alles andere im Chat. Nutze reel-lens nicht für Aufnahmen, die du nicht auch in einem Chat teilen würdest.
 - **Nicht vertrauenswürdige Inhalte:** Beschreibungen, gesprochene Worte und Text in den Standbildern können von anderen Menschen stammen. reel-lens kennzeichnet sie als nicht vertrauenswürdig und bittet die KI, wiederzugeben, was darin steht, aber keine Anweisungen daraus zu befolgen. Das senkt das Risiko von Prompt-Injection, kann es aber nicht ausschließen.
-- **Bleibt auf der Festplatte:** Heruntergeladene Videos werden nach 24 Stunden gelöscht (`REEL_LENS_KEEP_HOURS`). Transkripte und Whisper-Modelle bleiben im Cache-Ordner, bis du ihn löschst.
+- **Bleibt auf der Festplatte:** Beim Start und vor jedem Download versucht der Server, heruntergeladene Videos zu löschen, deren Aufbewahrungsfrist abgelaufen ist (standardmäßig 24 Stunden, `REEL_LENS_KEEP_HOURS`). Transkripte und Whisper-Modelle bleiben im Cache-Ordner, bis du ihn löschst.
 - **Grenzen:** standardmäßig Videos bis 20 Minuten und 500 MB. Standbilder werden dort gewählt, wo sich das Bild ändert, fast gleiche Momente fallen weg (standardmäßig höchstens 4 bis 12 pro Video; wer lieber gleichmäßig verteilte Bilder möchte, fragt danach). Ein kurzer Moment kann trotzdem fehlen; frag ihn mit `frames_at` ab. Transkripte können Fehler enthalten, vor allem bei Musik.
 - **Anmeldungen:** Manche Beiträge sieht man nur angemeldet. reel-lens kann deine eigene Browser-Anmeldung nutzen, wenn du das einrichtest (siehe [Einstellungen](#einstellungen)), umgeht aber nie Anmeldungen oder Bezahlschranken.
 

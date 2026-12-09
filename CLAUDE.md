@@ -159,6 +159,11 @@ Open (not blocking, from the reviews):
 
 - Every file in the whole history, all branches and tags, the images (no EXIF, XMP or text chunks), the PyPI packages 0.1.0 and 0.2.0 and the registry entries were checked for personal data (e-mail addresses, real local paths, machine names, tokens, cookies): none in the repo files. Pull request texts no longer name a machine.
 
+### 2026-12-09, when downloaded videos leave the cache
+
+- The configuration table and privacy section in all 20 READMEs describe cleanup at server startup and before downloads. The age threshold defaults to 24 hours. A file can remain longer if the server is idle or removal fails. Setting `REEL_LENS_KEEP_HOURS` to zero disables cleanup.
+- Checked the calls in `server.main` and `download.prepare_download_folder`. The existing cleanup test covers the modification-time cutoff and the zero setting. No runtime change.
+
 ### 2026-12-05, Claude Desktop extension
 
 - `extension/` and `reel-lens.mcpb` (see Decisions). 17 offline tests (`tests/test_extension.py`): manifest, version pin, launcher, icon, tools against the server, every setting a form field whose default gives the default settings, number limits equal to what the server accepts, reproducible archive, tampered archives rejected.

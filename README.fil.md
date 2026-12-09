@@ -184,7 +184,7 @@ Itakda ang mga environment variable sa `env` na bahagi ng MCP configuration mo. 
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precision ng mga kalkulasyon. Pinakamabilis ang `int8` sa CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Halimbawa, `firefox` para sa mga site na kailangang mag-log in |
 | `REEL_LENS_COOKIES_FILE` | – | Bilang alternatibo, ang path ng isang `cookies.txt` file |
-| `REEL_LENS_KEEP_HOURS` | `24` | Bilang ng oras bago burahin ang mga na-download na video (`0` para panatilihin ang mga ito) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Tagal ng pag-iimbak sa oras. Sinusuri ito kapag nagsimula ang server at bago mag-download (`0` para panatilihin ang mga ito) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Tinatanggihan ang mga video na mas mahaba rito |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Hindi ida-download ang mga file na mas malaki rito |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Haba sa mga pixel ng pinakamahabang gilid ng frame |
@@ -226,14 +226,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Sa computer mo ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon. Natatanggap ng AI client mo ang mga frame, transkripsiyon at metadata at ipinapadala ang mga ito sa AI provider nito gaya ng iba pang nilalaman ng chat. Sa default na setting, binubura ang mga na-download na video makalipas ang 24 na oras. Nananatili sa cache ang mga transkripsiyon para masagot agad ang mga susunod na tanong.
+Sa computer mo ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon. Natatanggap ng AI client mo ang mga frame, transkripsiyon at metadata at ipinapadala ang mga ito sa AI provider nito gaya ng iba pang nilalaman ng chat. Nananatili sa cache ang mga transkripsiyon para sa mga susunod na tanong.
 
 ## Privacy at mga limitasyon
 
 - **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video at sa minsanang pag-download ng modelo ng Whisper, walang ipinapadalang datos ang reel-lens.
 - **Napupunta sa AI provider mo:** ipinapasa ng AI client sa modelo ang mga frame, transkripsiyon, metadata at lokal na file path gaya ng iba pang nilalaman ng chat. Huwag gamitin ang reel-lens sa mga recording na ayaw mong ibahagi sa chat.
 - **Hindi mapagkakatiwalaang nilalaman:** maaaring galing sa ibang tao ang mga caption, ang mga salitang binibigkas at ang tekstong nakikita sa mga frame. Minamarkahan ng reel-lens ang mga ito bilang hindi mapagkakatiwalaan at hinihiling sa AI na iulat ang sinasabi ng mga ito pero huwag sundin ang mga tagubilin dito. Nababawasan ang panganib ng prompt injection pero hindi ito lubusang nawawala.
-- **Nananatili sa disk:** binubura ang mga na-download na video makalipas ang 24 na oras (`REEL_LENS_KEEP_HOURS`). Nananatili ang mga transkripsiyon at modelo ng Whisper sa cache folder hanggang sa burahin mo ito.
+- **Nananatili sa disk:** Sa pagsisimula ng server at bago ang bawat pag-download, sinusubukan ng reel-lens na burahin ang mga na-download na video na lampas na sa takdang panahon (24 na oras bilang default, `REEL_LENS_KEEP_HOURS`). Nananatili ang mga transkripsiyon at modelo ng Whisper sa cache folder hanggang sa burahin mo ito.
 - **Mga limitasyon:** sa default na setting, hanggang 20 minuto at 500 MB bawat video. Pinipili ang mga frame kapag nagbago ang larawan at nilalaktawan ang halos magkakaparehong kuha. Ang default na pinakamataas na bilang ay mula 4 hanggang 12 depende sa video. Puwede ka ring humiling ng mga frame na pantay ang agwat ng oras. Kung may nakaligtaang maikling eksena, hilingin ito gamit ang `frames_at`. Posibleng magkamali ang transkripsiyon, lalo na kapag may musika.
 - **Pag-log in:** may mga post na makikita lang kapag naka-log in ka. Kung ise-set up mo ito, magagamit ng reel-lens ang sarili mong login sa browser (tingnan ang [Mga setting](#configuration)). Hindi nito kailanman nilalampasan ang mga kinakailangan sa pag-log in o pagbabayad.
 

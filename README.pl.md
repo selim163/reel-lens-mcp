@@ -184,7 +184,7 @@ Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP. W rozszerzeniu do Cl
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precyzja obliczeń. Na CPU najszybciej działa `int8` |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Np. `firefox` dla serwisów wymagających logowania |
 | `REEL_LENS_COOKIES_FILE` | – | Zamiast tego możesz podać ścieżkę do pliku `cookies.txt` |
-| `REEL_LENS_KEEP_HOURS` | `24` | Liczba godzin, po których pobrane filmy są usuwane (`0` zachowuje je bezterminowo) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Limit wieku plików w godzinach. Serwer sprawdza go przy uruchamianiu i przed każdym pobraniem (`0` zachowuje je bezterminowo) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Dłuższe filmy są odrzucane |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Większe pliki nie są pobierane |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Długość dłuższego boku kadru w pikselach |
@@ -226,14 +226,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Pobieranie, wyodrębnianie kadrów i transkrypcja odbywają się na Twoim komputerze. Klient AI otrzymuje kadry, transkrypcję i metadane, po czym wysyła je do dostawcy AI tak jak pozostałą treść rozmowy. Domyślnie pobrane filmy są usuwane po 24 godzinach. Transkrypcje trafiają do pamięci podręcznej, dzięki czemu od razu otrzymujesz odpowiedzi na kolejne pytania.
+Pobieranie, wyodrębnianie kadrów i transkrypcja odbywają się na Twoim komputerze. Klient AI otrzymuje kadry, transkrypcję i metadane, po czym wysyła je do dostawcy AI tak jak pozostałą treść rozmowy. Transkrypcje pozostają w pamięci podręcznej na potrzeby kolejnych pytań.
 
 ## Prywatność i ograniczenia
 
 - **Na Twoim komputerze:** pobieranie, wyodrębnianie kadrów i transkrypcja. Poza pobraniem filmu i jednorazowym pobraniem modelu Whisper reel-lens nigdzie nie wysyła danych.
 - **Do dostawcy AI:** klient AI przekazuje modelowi kadry, transkrypcję, metadane i lokalną ścieżkę pliku tak jak pozostałą treść rozmowy. Nie używaj reel-lens do nagrań, których nie chcesz udostępniać na czacie.
 - **Niezaufane treści:** opisy, wypowiedzi i tekst widoczny na kadrach mogą pochodzić od innych osób. reel-lens oznacza je jako niezaufane i prosi AI o zrelacjonowanie ich treści bez wykonywania zawartych w nich instrukcji. Zmniejsza to ryzyko ataku typu prompt injection, ale go nie wyklucza.
-- **Na dysku:** pobrane filmy są usuwane po 24 godzinach (`REEL_LENS_KEEP_HOURS`). Transkrypcje i modele Whisper pozostają w folderze pamięci podręcznej, dopóki go nie usuniesz.
+- **Na dysku:** Przy uruchamianiu serwera i przed każdym pobraniem reel-lens próbuje usunąć filmy starsze niż ustawiony limit (domyślnie 24 godziny, `REEL_LENS_KEEP_HOURS`). Transkrypcje i modele Whisper pozostają w folderze pamięci podręcznej, dopóki go nie usuniesz.
 - **Limity:** domyślnie do 20 minut i 500 MB na film. Kadry są wybierane przy zmianach obrazu, a niemal identyczne ujęcia są pomijane. Domyślny limit wynosi od 4 do 12 kadrów zależnie od filmu. Możesz też poprosić o kadry w równych odstępach czasu. Krótki fragment może zostać pominięty. Poproś o niego za pomocą `frames_at`. Transkrypcje mogą zawierać błędy, zwłaszcza gdy słychać muzykę.
 - **Logowanie:** niektóre wpisy widać tylko po zalogowaniu. Po odpowiednim skonfigurowaniu reel-lens może użyć Twojej sesji w przeglądarce (zobacz [Konfiguracja](#configuration)). Nigdy nie omija wymogu logowania ani opłat za dostęp.
 

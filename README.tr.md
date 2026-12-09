@@ -184,7 +184,7 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Hesaplama hassasiyeti. CPU'da en hızlı seçenek `int8` |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox` |
 | `REEL_LENS_COOKIES_FILE` | – | Alternatif olarak bir `cookies.txt` dosyasının yolu |
-| `REEL_LENS_KEEP_HOURS` | `24` | İndirilen videoların kaç saat sonra silineceği (`0` ile videolar saklanır) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Başlangıçta ve her indirmeden önce yapılan temizlik için saat cinsinden dosya yaşı sınırı (`0` ile videolar saklanır) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Daha uzun videolar reddedilir |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Daha büyük dosyalar indirilmez |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Karelerin en uzun kenarının piksel cinsinden uzunluğu |
@@ -226,14 +226,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bilgisayarında yapılır. Yapay zekâ istemcin kareleri, dökümü ve üst verileri alır ve diğer sohbet içerikleri gibi yapay zekâ sağlayıcısına gönderir. Varsayılan olarak indirilen videolar 24 saat sonra silinir. Dökümler önbellekte tutulduğu için devam sorularına hemen yanıt alırsın.
+Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bilgisayarında yapılır. Yapay zekâ istemcin kareleri, dökümü ve üst verileri alır ve diğer sohbet içerikleri gibi yapay zekâ sağlayıcısına gönderir. Dökümler sonraki sorular için önbellekte tutulur.
 
 ## Gizlilik ve sınırlamalar
 
 - **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek ve Whisper modelini bir kez almak dışında reel-lens hiçbir yere veri göndermez.
 - **Yapay zekâ sağlayıcına giden bilgiler:** İstemcin kareleri, dökümü, üst verileri ve yerel dosya yolunu diğer sohbet içerikleri gibi modele iletir. Sohbette paylaşmayacağın kayıtlar için reel-lens kullanma.
 - **Güvenilmeyen içerik:** Gönderi açıklamaları, videoda söylenenler ve karelerde görünen yazılar başkalarından gelebilir. reel-lens bunları güvenilmeyen içerik olarak işaretler ve yapay zekâdan ne dediklerini aktarmasını ama içlerindeki talimatları uygulamamasını ister. Bu, istem enjeksiyonu riskini azaltır ancak tamamen ortadan kaldırmaz.
-- **Diskte kalanlar:** İndirilen videolar 24 saat sonra silinir (`REEL_LENS_KEEP_HOURS`). Dökümler ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır.
+- **Diskte kalanlar:** Sunucu başlarken ve her indirmeden önce reel-lens, indirilmesinin üzerinden varsayılan olarak 24 saatten fazla süre geçen videoları silmeye çalışır (`REEL_LENS_KEEP_HOURS`). Dökümler ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır.
 - **Sınırlar:** Varsayılan olarak videolar en fazla 20 dakika ve 500 MB olabilir. Görüntünün değiştiği anlardan kareler seçilir, neredeyse aynı olanlar atlanır. Varsayılan üst sınır videoya göre 4 ile 12 kare arasında değişir. İstersen eşit aralıklarla kare alınmasını isteyebilirsin. Kısa bir an gözden kaçarsa `frames_at` ile o anı iste. Özellikle müzik varken dökümde hatalar olabilir.
 - **Oturum açma:** Bazı gönderileri yalnızca oturum açtıktan sonra görebilirsin. Gerekli ayarları yaparsan reel-lens tarayıcıdaki kendi oturumunu kullanabilir (bkz. [Yapılandırma](#configuration)). Oturum açma veya ödeme zorunluluğunu hiçbir zaman aşmaz.
 
