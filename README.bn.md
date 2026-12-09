@@ -182,7 +182,7 @@ Windows 11 চালিত একটি কম্পিউটারে শুধ
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`। বড় মডেল বেশি নির্ভুল হলেও সময় বেশি নেয়। |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` বেছে নিলে CUDA 12 লাইব্রেরি ইনস্টল করা থাকলে NVIDIA GPU ব্যবহৃত হয়, অন্যথায় CPU। চাইলে `cpu` বা `cuda` সেট করতে পারেন। |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | গণনার প্রিসিশন। CPU-তে `int8` সবচেয়ে দ্রুত |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | যেমন `firefox`, যেসব সাইটে লগইন করা দরকার সেগুলোর জন্য |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | যেমন `firefox`, যেসব সাইটে লগইন করা দরকার সেগুলোর জন্য। Safari-এর কুকি পড়তে macOS-এ যে অ্যাপটি reel-lens চালু করে, সেটির Full Disk Access অনুমতি লাগতে পারে। |
 | `REEL_LENS_COOKIES_FILE` | – | বিকল্প হিসেবে `cookies.txt` ফাইলের পাথ |
 | `REEL_LENS_KEEP_HOURS` | `24` | ডাউনলোড করা ভিডিও কত ঘণ্টা পর মুছে ফেলা হবে (`0` দিলে রেখে দেওয়া হয়) |
 | `REEL_LENS_MAX_MINUTES` | `20` | এর চেয়ে দীর্ঘ ভিডিও গ্রহণ করা হয় না |

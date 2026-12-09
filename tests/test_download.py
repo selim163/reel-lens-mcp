@@ -1459,6 +1459,29 @@ def test_a_missing_browser_profile_names_the_browser_and_does_not_ask_to_log_in_
     assert "cannot find the firefox profile" in explained
 
 
+@pytest.mark.parametrize("reason", ["[Errno 1] Operation not permitted", "[Errno 13] Permission denied"])
+def test_safari_access_denied_explains_the_mac_permission_and_an_alternative(reason):
+    message = f"ERROR: {reason}: 'Cookies.binarycookies'"
+    explained = dl.explain_cookie_load_error(message, browser="safari")
+    assert "Full Disk Access" in explained and "app that starts reel-lens" in explained
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained
+    assert "system tray" not in explained
+    assert "Full Disk Access" not in dl.explain_cookie_load_error(message, browser="firefox")
+    assert "Full Disk Access" not in dl.explain_cookie_load_error("unsupported platform", browser="safari")
+
+
+def test_safari_access_denied_reaches_the_caller_through_yt_dlp(tmp_path, monkeypatch):
+    import yt_dlp.cookies
+
+    def denied(profile, logger):
+        raise PermissionError(1, "Operation not permitted", "Cookies.binarycookies")
+
+    monkeypatch.setattr(yt_dlp.cookies, "_extract_safari_cookies", denied)
+    settings = Settings(cache_dir=tmp_path, cookies_from_browser="safari")
+    with pytest.raises(dl.DownloadError, match="Full Disk Access"):
+        dl.download("http://127.0.0.1:9/clip.mp4", settings)
+
+
 def test_safari_off_a_mac_says_so():
     explained = dl.explain_cookie_load_error("ERROR: unsupported platform: linux", browser="safari")
     assert "can only be read on a Mac" in explained and "firefox" in explained

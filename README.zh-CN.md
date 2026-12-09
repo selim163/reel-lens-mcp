@@ -178,7 +178,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`、`base`、`small`、`medium`、`large-v3`。越大越准确，但越慢。 |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` 在安装了 CUDA 12 库时使用 NVIDIA 显卡，否则使用 CPU。也可设为 `cpu` 或 `cuda`。 |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | 计算精度；在 CPU 上 `int8` 最快 |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例如 `firefox`，用于需要登录的网站 |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例如 `firefox`，用于需要登录的网站。在 macOS 上读取 Safari 的 Cookie 时，启动 reel-lens 的应用可能需要“完全磁盘访问权限”。 |
 | `REEL_LENS_COOKIES_FILE` | – | 也可以指定一个 `cookies.txt` 的路径 |
 | `REEL_LENS_KEEP_HOURS` | `24` | 下载的视频将在指定的小时数过后自动删除（`0` 表示保留） |
 | `REEL_LENS_MAX_MINUTES` | `20` | 更长的视频会被拒绝 |

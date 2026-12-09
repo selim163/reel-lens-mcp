@@ -56,6 +56,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Documentation
 
+- All 20 READMEs mention the macOS permission for reading Safari cookies. A denied read now explains Full Disk Access and offers Firefox as an alternative.
 - README in 20 languages, and Arabic text in the right direction. #22
 - Every README leads with what you get, the one-command install and the apps reel-lens works with. #26
 - Six copy-ready prompts in `docs/examples.md` (#29) and the CSV demo in the Tools section (#28).
