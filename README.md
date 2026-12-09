@@ -178,7 +178,7 @@ Set environment variables in the `env` block of your MCP config. The Claude Desk
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precision; `int8` is fastest on CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | e.g. `firefox`, for sites that need you to be logged in |
 | `REEL_LENS_COOKIES_FILE` | – | Path to a `cookies.txt` instead |
-| `REEL_LENS_KEEP_HOURS` | `24` | Downloaded videos are deleted after this many hours (`0` keeps them) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Age threshold in hours for download cleanup at startup and before downloads (`0` keeps them) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Longer videos are refused |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Larger files are not downloaded |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Longest side of still frames in pixels |
@@ -218,14 +218,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Downloading, still frames and transcription run on your computer. Your AI client receives the frames, transcript and metadata and sends them to its AI provider, like everything else in the chat. Downloaded videos are deleted after 24 hours by default; transcripts are cached so follow-up questions are instant.
+Downloading, still frames and transcription run on your computer. Your AI client receives the frames, transcript and metadata and sends them to its AI provider, like everything else in the chat. Transcripts are cached so you can ask follow-up questions.
 
 ## Privacy and limitations
 
 - **Stays on your computer:** downloading, still frames and transcription. Apart from the video download and a one-time download of the Whisper model, reel-lens sends nothing anywhere.
 - **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
 - **Untrusted content:** captions, spoken words and text shown in the still frames can come from other people. reel-lens marks them as untrusted and asks the AI to report what they say but not to follow instructions in them. This lowers the risk of prompt injection, but cannot rule it out.
-- **Stays on disk:** downloaded videos are deleted after 24 hours (`REEL_LENS_KEEP_HOURS`). Transcripts and Whisper models stay in the cache folder until you delete it.
+- **Stays on disk:** At startup and before each download, the server tries to delete downloaded videos older than the configured limit (default 24 hours, `REEL_LENS_KEEP_HOURS`). Transcripts and Whisper models stay in the cache folder until you delete it.
 - **Limits:** videos up to 20 minutes and 500 MB by default. Still frames are picked where the picture changes and near-identical moments are left out (by default at most 4 to 12 per video; ask for evenly spaced frames if you prefer them). A short moment can still be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music.
 - **Logins:** some posts can only be seen when logged in. reel-lens can use your own browser login if you set it up (see [Configuration](#configuration)), but it never gets around logins or paywalls.
 

@@ -184,7 +184,7 @@ Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda. Ekstensi Clau
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Presisi komputasi. `int8` paling cepat di CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Misalnya `firefox` untuk situs yang mengharuskan Anda masuk |
 | `REEL_LENS_COOKIES_FILE` | – | Sebagai alternatif, jalur ke berkas `cookies.txt` |
-| `REEL_LENS_KEEP_HOURS` | `24` | Jumlah jam sebelum video yang diunduh dihapus (`0` untuk menyimpannya) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Batas usia berkas dalam jam untuk pembersihan saat server dimulai dan sebelum mengunduh (`0` untuk menyimpannya) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Video yang lebih panjang ditolak |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Berkas yang lebih besar tidak diunduh |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Panjang sisi terpanjang gambar dalam piksel |
@@ -226,14 +226,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda. Klien AI menerima gambar, transkrip, dan metadata, lalu mengirimkannya ke penyedia AI seperti isi percakapan lainnya. Secara default, video yang diunduh dihapus setelah 24 jam. Transkrip disimpan di cache agar pertanyaan lanjutan bisa langsung dijawab.
+Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda. Klien AI menerima gambar, transkrip, dan metadata, lalu mengirimkannya ke penyedia AI seperti isi percakapan lainnya. Transkrip disimpan di cache untuk pertanyaan lanjutan.
 
 ## Privasi dan batasan
 
 - **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video dan mengunduh model Whisper satu kali, reel-lens tidak mengirim data ke mana pun.
 - **Ke penyedia AI:** klien AI meneruskan gambar, transkrip, metadata, dan jalur berkas lokal ke modelnya seperti isi percakapan lain. Jangan gunakan reel-lens untuk rekaman yang tidak ingin Anda bagikan dalam percakapan.
 - **Konten tidak tepercaya:** deskripsi, ucapan dalam video, dan teks yang tampak pada gambar bisa berasal dari orang lain. reel-lens menandainya sebagai konten yang tidak tepercaya dan meminta AI menyampaikan isinya tanpa menjalankan instruksi di dalamnya. Ini mengurangi risiko injeksi prompt, tetapi tidak menghilangkannya.
-- **Di disk:** video yang diunduh dihapus setelah 24 jam (`REEL_LENS_KEEP_HOURS`). Transkrip dan model Whisper tetap berada di folder cache sampai Anda menghapusnya.
+- **Di disk:** Saat server dimulai dan sebelum setiap unduhan, reel-lens mencoba menghapus video yang usianya melebihi batas penyimpanan (default 24 jam, `REEL_LENS_KEEP_HOURS`). Transkrip dan model Whisper tetap berada di folder cache sampai Anda menghapusnya.
 - **Batas:** secara default, durasi video maksimal 20 menit dan ukurannya maksimal 500 MB. Gambar dipilih saat tampilan berubah. Gambar yang hampir sama dilewati. Batas bawaan berkisar antara 4 dan 12 gambar per video. Anda juga bisa meminta gambar dengan selang waktu yang sama. Jika ada momen singkat yang terlewat, minta gambar dengan `frames_at`. Transkrip bisa keliru, terutama jika ada musik.
 - **Akses akun:** beberapa postingan hanya terlihat setelah Anda masuk. Jika dikonfigurasi, reel-lens bisa menggunakan sesi Anda sendiri di peramban (lihat [Konfigurasi](#configuration)). reel-lens tidak pernah melewati persyaratan masuk atau pembatasan konten berbayar.
 

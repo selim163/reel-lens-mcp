@@ -180,7 +180,7 @@ Définissez les variables d'environnement dans le bloc `env` de votre configurat
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Précision ; `int8` est le plus rapide sur processeur |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | p. ex. `firefox`, pour les sites qui exigent d'être connecté |
 | `REEL_LENS_COOKIES_FILE` | – | Chemin vers un `cookies.txt` à la place |
-| `REEL_LENS_KEEP_HOURS` | `24` | Les vidéos téléchargées sont supprimées après ce nombre d'heures (`0` les conserve) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Âge limite en heures pour le nettoyage au démarrage et avant chaque téléchargement (`0` les conserve) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Les vidéos plus longues sont refusées |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Les fichiers plus gros ne sont pas téléchargés |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Plus grand côté des images fixes, en pixels |
@@ -220,14 +220,14 @@ lien ──► yt-dlp ──► vidéo en cache local ──┬─► PyAV ─�
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Le téléchargement, les images fixes et la transcription se font sur votre ordinateur. Votre client IA reçoit les images, la transcription et les métadonnées et les envoie à son fournisseur d'IA, comme tout le reste de la conversation. Par défaut, les vidéos téléchargées sont supprimées au bout de 24 heures ; les transcriptions restent en cache pour que les questions suivantes soient instantanées.
+Le téléchargement, les images fixes et la transcription se font sur votre ordinateur. Votre client IA reçoit les images, la transcription et les métadonnées et les envoie à son fournisseur d'IA, comme tout le reste de la conversation. Les transcriptions restent en cache pour les questions suivantes.
 
 ## Confidentialité et limites
 
 - **Reste sur votre ordinateur :** le téléchargement, les images fixes et la transcription. À part le téléchargement de la vidéo et un téléchargement unique du modèle Whisper, reel-lens n'envoie rien nulle part.
 - **Part chez votre fournisseur d'IA :** votre client IA transmet les images, la transcription, les métadonnées et le chemin du fichier local à son modèle, comme tout autre contenu de la conversation. N'utilisez pas reel-lens avec des enregistrements que vous ne partageriez pas dans une conversation.
 - **Contenu non fiable :** les légendes, les paroles et le texte visible sur les images fixes peuvent venir d'autres personnes. reel-lens les marque comme contenu non fiable et demande à l'IA de rapporter ce qu'ils disent sans suivre les instructions qu'ils contiennent. Cela réduit le risque d'injection de prompt, sans pouvoir l'exclure.
-- **Reste sur le disque :** les vidéos téléchargées sont supprimées au bout de 24 heures (`REEL_LENS_KEEP_HOURS`). Les transcriptions et les modèles Whisper restent dans le dossier de cache jusqu'à ce que vous le supprimiez.
+- **Reste sur le disque :** Au démarrage du serveur et avant chaque téléchargement, reel-lens tente de supprimer les vidéos téléchargées depuis plus de 24 heures par défaut (`REEL_LENS_KEEP_HOURS`). Les transcriptions et les modèles Whisper restent dans le dossier de cache jusqu'à ce que vous le supprimiez.
 - **Limites :** par défaut, vidéos jusqu'à 20 minutes et 500 Mo. Les images fixes sont choisies là où l'image change, et les moments presque identiques sont omis (par défaut 4 à 12 images au maximum par vidéo ; demandez des images réparties uniformément si vous préférez). Un court moment peut tout de même manquer ; demandez-le avec `frames_at`. Les transcriptions peuvent contenir des erreurs, surtout sur de la musique.
 - **Connexions :** certains posts ne sont visibles qu'une fois connecté. reel-lens peut utiliser votre propre connexion du navigateur si vous la configurez (voir [Configuration](#configuration)), mais il ne contourne jamais les connexions ni les paywalls.
 

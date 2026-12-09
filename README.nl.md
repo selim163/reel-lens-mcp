@@ -184,7 +184,7 @@ Stel de omgevingsvariabelen in het blok `env` van je MCP-configuratie in. In de 
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Rekenprecisie. Op de CPU is `int8` het snelst |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Bijvoorbeeld `firefox` voor sites waarop je moet inloggen |
 | `REEL_LENS_COOKIES_FILE` | – | Je kunt ook het pad naar een bestand `cookies.txt` opgeven |
-| `REEL_LENS_KEEP_HOURS` | `24` | Aantal uur waarna gedownloade video's worden verwijderd (met `0` blijven ze bewaard) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Ouderdomsgrens in uren voor het opruimen bij het opstarten en vóór elke download (met `0` blijven ze bewaard) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Langere video's worden geweigerd |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Grotere bestanden worden niet gedownload |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Langste zijde van de stilstaande beelden in pixels |
@@ -226,14 +226,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Downloaden, beelden selecteren en transcriberen gebeuren op je computer. Je AI-client ontvangt de beelden, het transcript en de metadata en stuurt ze net als de rest van de chat door naar de AI-aanbieder. Gedownloade video's worden standaard na 24 uur verwijderd. Transcripten blijven in de cache zodat je meteen antwoord krijgt op vervolgvragen.
+Downloaden, beelden selecteren en transcriberen gebeuren op je computer. Je AI-client ontvangt de beelden, het transcript en de metadata en stuurt ze net als de rest van de chat door naar de AI-aanbieder. Transcripten blijven in de cache voor vervolgvragen.
 
 ## Privacy en beperkingen
 
 - **Op je computer:** downloaden, beelden selecteren en transcriberen. Behalve voor het downloaden van de video en het eenmalig ophalen van het Whisper-model verstuurt reel-lens geen gegevens.
 - **Naar je AI-aanbieder:** je AI-client geeft de beelden, het transcript, de metadata en het lokale bestandspad net als de rest van je chat door aan het model. Gebruik reel-lens alleen voor opnamen die je ook in een chat zou delen.
 - **Onbetrouwbare inhoud:** bijschriften, gesproken tekst en tekst in de beelden kunnen van anderen komen. reel-lens markeert ze als onbetrouwbaar en vraagt de AI te melden wat erin staat, maar geen instructies erin uit te voeren. Dit verkleint het risico op promptinjectie, maar sluit het niet uit.
-- **Op schijf:** gedownloade video's worden na 24 uur verwijderd (`REEL_LENS_KEEP_HOURS`). Transcripten en Whisper-modellen blijven in de cachemap staan totdat je die verwijdert.
+- **Op schijf:** Bij het starten van de server en vóór elke download probeert reel-lens gedownloade video's te verwijderen die ouder zijn dan de ingestelde bewaartermijn (standaard 24 uur, `REEL_LENS_KEEP_HOURS`). Transcripten en Whisper-modellen blijven in de cachemap staan totdat je die verwijdert.
 - **Grenzen:** standaard maximaal 20 minuten en 500 MB per video. reel-lens selecteert beelden wanneer er iets verandert en slaat vrijwel identieke beelden over. Het standaardmaximum ligt tussen 4 en 12 beelden per video. Je kunt ook om beelden met gelijke tussenpozen vragen. Een kort moment kan ontbreken. Vraag dat dan op met `frames_at`. Transcripten kunnen fouten bevatten, vooral bij muziek.
 - **Inloggen:** sommige berichten zijn alleen zichtbaar als je bent ingelogd. Als je dat instelt, kan reel-lens je eigen browsersessie gebruiken (zie [Configuratie](#configuration)). Het omzeilt nooit een inlogvereiste of betaalmuur.
 

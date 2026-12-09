@@ -184,7 +184,7 @@ Chúng tôi thử một đoạn giọng nói tiếng Đức do máy tính tạo,
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Độ chính xác số học. `int8` nhanh nhất trên CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Ví dụ `firefox` cho các trang yêu cầu đăng nhập |
 | `REEL_LENS_COOKIES_FILE` | – | Thay vào đó, bạn có thể cung cấp đường dẫn đến tệp `cookies.txt` |
-| `REEL_LENS_KEEP_HOURS` | `24` | Số giờ lưu video đã tải trước khi xóa (`0` để giữ lại) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Thời hạn lưu tệp tính bằng giờ. Máy chủ kiểm tra khi khởi động và trước mỗi lần tải xuống (`0` để giữ lại) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Từ chối video dài hơn mức này |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Không tải tệp lớn hơn mức này |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Độ dài cạnh dài nhất của khung hình, tính bằng pixel |
@@ -226,14 +226,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Quá trình tải video, trích xuất khung hình và chép lời diễn ra trên máy tính của bạn. Ứng dụng khách AI nhận khung hình, bản chép lời và siêu dữ liệu rồi gửi chúng đến nhà cung cấp AI như các nội dung trò chuyện khác. Theo mặc định, video đã tải sẽ bị xóa sau 24 giờ. Bản chép lời được lưu vào bộ nhớ đệm để trả lời ngay các câu hỏi tiếp theo.
+Quá trình tải video, trích xuất khung hình và chép lời diễn ra trên máy tính của bạn. Ứng dụng khách AI nhận khung hình, bản chép lời và siêu dữ liệu rồi gửi chúng đến nhà cung cấp AI như các nội dung trò chuyện khác. Bản chép lời được lưu trong bộ nhớ đệm để trả lời các câu hỏi tiếp theo.
 
 ## Quyền riêng tư và giới hạn
 
 - **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video và tải mô hình Whisper một lần, reel-lens không gửi dữ liệu đi đâu cả.
 - **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
 - **Nội dung không đáng tin cậy:** mô tả, lời nói và chữ xuất hiện trong khung hình có thể đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại nội dung nhưng không làm theo các chỉ dẫn bên trong. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
-- **Lưu trên ổ đĩa:** video đã tải bị xóa sau 24 giờ (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
+- **Lưu trên ổ đĩa:** Khi máy chủ khởi động và trước mỗi lần tải xuống, reel-lens cố xóa những video đã tải về quá 24 giờ theo mặc định (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
 - **Giới hạn:** mặc định tối đa 20 phút và 500 MB mỗi video. Các khung hình được chọn khi hình ảnh thay đổi, bỏ qua những hình gần như trùng nhau. Giới hạn mặc định dao động từ 4 đến 12 hình tùy video. Bạn có thể yêu cầu lấy hình cách đều nhau theo thời gian. Nếu bỏ lỡ một khoảnh khắc ngắn, hãy yêu cầu xem bằng `frames_at`. Bản chép lời có thể sai, nhất là khi có nhạc.
 - **Đăng nhập:** một số bài đăng chỉ xem được khi đã đăng nhập. Nếu bạn thiết lập, reel-lens có thể dùng phiên đăng nhập của chính bạn trong trình duyệt (xem [Cấu hình](#configuration)). Công cụ không bao giờ vượt qua yêu cầu đăng nhập hoặc tường phí.
 

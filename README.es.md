@@ -180,7 +180,7 @@ Define las variables de entorno en el bloque `env` de tu configuración MCP. La 
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precisión; `int8` es lo más rápido en CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | p. ej. `firefox`, para sitios que exigen iniciar sesión |
 | `REEL_LENS_COOKIES_FILE` | – | Ruta a un `cookies.txt` como alternativa |
-| `REEL_LENS_KEEP_HOURS` | `24` | Los vídeos descargados se borran tras estas horas (`0` los conserva) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Antigüedad límite en horas para la limpieza al iniciar el servidor y antes de cada descarga (`0` los conserva) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Los vídeos más largos se rechazan |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Los archivos más grandes no se descargan |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Lado más largo de los fotogramas en píxeles |
@@ -220,14 +220,14 @@ enlace ──► yt-dlp ──► vídeo en caché local ──┬─► PyAV �
                                        MCP (stdio) ◄─┘──► Claude
 ```
 
-La descarga, los fotogramas y la transcripción se hacen en tu ordenador. Tu cliente de IA recibe los fotogramas, la transcripción y los metadatos y los envía a su proveedor de IA, como todo lo demás del chat. Por defecto, los vídeos descargados se borran a las 24 horas; las transcripciones se guardan en caché para que las preguntas siguientes sean instantáneas.
+La descarga, los fotogramas y la transcripción se hacen en tu ordenador. Tu cliente de IA recibe los fotogramas, la transcripción y los metadatos y los envía a su proveedor de IA, como todo lo demás del chat. Las transcripciones se guardan en caché para las preguntas posteriores.
 
 ## Privacidad y límites
 
 - **Se queda en tu ordenador:** la descarga, los fotogramas y la transcripción. Aparte de la descarga del vídeo y de una única descarga del modelo de Whisper, reel-lens no envía nada a ningún sitio.
 - **Va a tu proveedor de IA:** tu cliente de IA pasa los fotogramas, la transcripción, los metadatos y la ruta del archivo local a su modelo, como cualquier otro contenido del chat. No uses reel-lens con grabaciones que no compartirías en un chat.
 - **Contenido no fiable:** las descripciones, lo que se dice en el vídeo y el texto que aparece en los fotogramas pueden venir de otras personas. reel-lens los marca como contenido no fiable y pide a la IA que cuente lo que dicen, pero que no siga las instrucciones que contengan. Esto reduce el riesgo de inyección de prompts, pero no puede descartarlo.
-- **Se queda en el disco:** los vídeos descargados se borran a las 24 horas (`REEL_LENS_KEEP_HOURS`). Las transcripciones y los modelos de Whisper se quedan en la carpeta de caché hasta que la borres.
+- **Se queda en el disco:** Al iniciar el servidor y antes de cada descarga, reel-lens intenta borrar los vídeos descargados hace más de 24 horas de forma predeterminada (`REEL_LENS_KEEP_HOURS`). Las transcripciones y los modelos de Whisper se quedan en la carpeta de caché hasta que la borres.
 - **Límites:** por defecto, vídeos de hasta 20 minutos y 500 MB. Los fotogramas se eligen donde cambia la imagen y se omiten los momentos casi idénticos (por defecto, como máximo de 4 a 12 por vídeo; si prefieres fotogramas repartidos de forma uniforme, pídelo). Aun así puede faltar un momento corto; pídelo con `frames_at`. Las transcripciones pueden contener errores, sobre todo con música.
 - **Inicios de sesión:** algunas publicaciones solo se ven con la sesión iniciada. reel-lens puede usar tu propia sesión del navegador si lo configuras (consulta [Configuración](#configuración)), pero nunca se salta inicios de sesión ni muros de pago.
 
