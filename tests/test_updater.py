@@ -1177,24 +1177,45 @@ time.sleep(600)
 """
 
 
-def process_tree(pid: int) -> list[int]:
-    """pid and every process below it, from one listing of all processes (one PowerShell call on
-    Windows, which takes seconds)."""
+def processes() -> list[tuple[int, int, int]]:
+    """(pid, parent pid, creation time) of every process, from one listing (one PowerShell call on
+    Windows, which takes seconds). Creation times are only compared with each other; on Linux and
+    macOS they are all 0, because there a process whose parent ends gets a living parent."""
     if os.name == "nt":
-        script = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'
+        script = (
+            "Get-CimInstance Win32_Process | ForEach-Object "
+            '{ "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.ToFileTimeUtc())" }'
+        )
         out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True).stdout
     else:
         out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
-    below: dict[int, list[int]] = {}
+    rows = []
     for line in out.splitlines():
-        child, _, parent = line.strip().partition(" ")
-        if child.isdigit() and parent.strip().isdigit():
-            below.setdefault(int(parent), []).append(int(child))
+        fields = line.split()
+        if len(fields) in (2, 3) and all(field.isdigit() for field in fields):
+            rows.append((int(fields[0]), int(fields[1]), int(fields[2]) if len(fields) == 3 else 0))
+    return rows
+
+
+def descendants(rows: list[tuple[int, int, int]], pid: int) -> list[int]:
+    """pid and every process below it. A process counts as a child only if it started no earlier
+    than its listed parent: Windows keeps the ID of a parent that ended, and a new process can get
+    that ID (a CI run listed csrss.exe and winlogon.exe from the boot under the check's conhost.exe,
+    which had got the ID of their parent)."""
+    started = {child: created for child, _, created in rows}
+    below: dict[int, list[int]] = {}
+    for child, parent, created in rows:
+        if parent in started and created >= started[parent]:
+            below.setdefault(parent, []).append(child)
     tree, todo = [], [pid]
     while todo:
         tree.append(todo.pop())
         todo += [child for child in below.get(tree[-1], []) if child not in tree]
     return tree
+
+
+def process_tree(pid: int) -> list[int]:
+    return descendants(processes(), pid)
 
 
 def alive(pid: int) -> bool:
@@ -1215,6 +1236,34 @@ def alive(pid: int) -> bool:
         return bool(ok) and code.value == 259  # STILL_ACTIVE
     stat = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
     return bool(stat) and not stat.startswith("Z")
+
+
+def test_the_process_tree_leaves_out_processes_older_than_their_listed_parent():
+    """The listing of a Windows CI run (probe of 2026-12-09, Python 3.13): the check's conhost.exe
+    had the ID of the process that started csrss.exe and winlogon.exe at boot, so the tree held
+    them and winlogon's children, which never end, and the lifetime test failed in 1 of 200 runs."""
+    check, conhost, uv, uv_conhost = 8340, 8068, 8896, 3552
+    rows = [
+        (1160, 900, 134412548320000000),  # the server
+        (check, 1160, 134412548329271370),
+        (conhost, check, 134412548329295300),
+        (uv, check, 134412548329936640),
+        (uv_conhost, uv, 134412548329963440),
+        (8084, conhost, 134412546627880260),  # csrss.exe, from the boot
+        (8132, conhost, 134412546627965790),  # winlogon.exe, from the boot
+        (7220, 8132, 134412546628408420),  # dwm.exe, a real child of winlogon.exe
+        (8180, 8132, 134412546628280100),  # fontdrvhost.exe, as well
+    ]
+    assert sorted(descendants(rows, check)) == sorted([check, conhost, uv, uv_conhost])
+    assert sorted(descendants(rows, 8132)) == [7220, 8132, 8180]
+    # a child that started in the same tick as its parent is its child
+    assert descendants([(1, 0, 5), (2, 1, 5)], 1) == [1, 2]
+    # without creation times (Linux, macOS) every listed child counts
+    assert sorted(descendants([(1, 0, 0), (2, 1, 0), (3, 2, 0)], 1)) == [1, 2, 3]
+    # a parent missing from the listing has ended: nothing counts as its child
+    assert descendants([(2, 1, 9)], 1) == [1]
+    # IDs that name each other, started in the same tick, are listed once
+    assert descendants([(1, 2, 5), (2, 1, 5)], 1) == [1, 2]
 
 
 def test_a_check_ends_with_the_server_that_started_it(world):
