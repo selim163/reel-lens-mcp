@@ -542,7 +542,8 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
     cached_file = cache_path(settings, media, language)
     if cached_file.is_file():
         cached = _load_cached(cached_file)
-        if cached is not None:
+        # One with unchecked places (written before they were kept out of the cache) is made again.
+        if cached is not None and not cached.unchecked:
             return cached
 
     started = _clock()
@@ -592,6 +593,12 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
         missed=missed,
         unchecked=unchecked,
     )
+    if unchecked:
+        # The check for missed speech did not get everywhere, mostly because the time ran out: on the
+        # first call the model is loaded or even downloaded within the same 90 s. Cached, this transcript
+        # would be the answer for good and no later call would check again.
+        log(f"transcript not cached: {unchecked} places were not checked for missed speech; the next call checks again")
+        return transcript
     try:
         cached_file.parent.mkdir(parents=True, exist_ok=True)
         # Keep partial JSON out of concurrent reads. Replace on the same filesystem.
