@@ -420,6 +420,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: the skip reason of `test_a_folder_that_can_not_be_read_gets_a_tool_error` names raw-byte file names, but that test needs `geteuid` and `chmod`. Unicode format characters (bidirectional controls, U+2028, tag characters) still pass. A lone surrogate is shown as U+FFFD in the report and as `\udcfc` in messages here.
 - Not tested: Windows outside CI, macOS (its CI jobs were still queued), real yt-dlp error texts (simulated through a replaced download), the Claude apps themselves.
 
+### 2026-12-09, test review of the odd-path change (AP-01)
+
+- Round 1 (27527bf): the server code passed and one test blocked the merge: the header test built its path with `os.fsdecode` from raw bytes, which Windows decodes strictly, so every Windows test job failed (CI run 48188957219). Over a raw MCP stdio client, offline, `main` (48f5c05) ended the server 5 times in 24 cases on Python 3.13; the branch answered every case and the next call on 3.11, 3.13 and 3.14. 42 of the new tests failed against `main`'s code; 22 of 24 deliberate weakenings were caught, the other two were closed in round 2.
+- Round 2 (62283d0): Windows green, 17 of 17 weakenings caught, 1107 passed on Linux with 3.11, 3.13 and 3.14, 25 stdio cases without a crash. A second test-only blocker on macOS: the long-path test used a 1,500-character path, over the 1,024 characters macOS allows, so the message said "too long" instead of "File not found" in every macOS test job.
+- Round 3 (f8d891a): PASS. The test now builds a path of 12 × 50 characters and still fails if long paths are no longer cut. CI run 48193090576 is green on Linux, Windows and macOS (macOS 3.13: 1103 passed, 9 skipped; before: 1 failed).
+- Not tested: Windows and macOS outside CI, real yt-dlp error texts (simulated through a replaced download), the Claude apps themselves.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
