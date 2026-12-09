@@ -17,10 +17,11 @@ two steps, and neither touches what a running server uses:
    The check ends with the server that started it (its stdin is a pipe from that server).
 2. take, in the launcher before the server imports anything an update can change: when a next.lock
    is waiting and no other instance of the extension is running, swap it in atomically and run
-   `uv sync --locked --offline`, which installs from the cache in a fraction of a second. If that
-   fails, the old uv.lock comes back. --locked, not --frozen: a next.lock made for an older pin of
-   reel-lens (the extension was updated in place since) no longer matches pyproject.toml, so uv
-   refuses it instead of installing the old reel-lens again.
+   `uv sync --locked --offline`, which installs from the cache in a fraction of a second (and
+   removes nothing in an environment that UV_PROJECT_ENVIRONMENT puts elsewhere, as `uv run`
+   does there). If that fails, the old uv.lock comes back. --locked, not --frozen: a next.lock
+   made for an older pin of reel-lens (the extension was updated in place since) no longer
+   matches pyproject.toml, so uv refuses it instead of installing the old reel-lens again.
 
 Why not swap the lock right away: Claude Desktop runs the extension twice (the chat, and Cowork and
 the Code tab), and `uv run` syncs the environment to uv.lock on every start. A new uv.lock would
@@ -82,8 +83,11 @@ WATCH_FLAG = "--until-stdin-closes"
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 NEW_GROUP = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-# Variables that would make uv ignore the flags given here or work on the wrong environment.
-UV_OVERRIDES = ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC")
+# Variables that would make uv ignore the flags given here or work on the wrong environment or
+# project (UV_PROJECT wins over --directory: the check would rewrite another project's lock).
+# UV_PROJECT_ENVIRONMENT is not one of them: `uv run` puts the environment there as well, so the
+# swap at start has to use it too (the check sets its own for its copy).
+UV_OVERRIDES = ("VIRTUAL_ENV", "UV_FROZEN", "UV_LOCKED", "UV_NO_SYNC", "UV_PROJECT")
 URL = re.compile(r"\b([A-Za-z][A-Za-z0-9+.-]*)://(\S+)")
 URL_END = ")]}>'\"`.,;:!?"
 
@@ -216,6 +220,19 @@ def _files(lock: bytes) -> dict[str, tuple[str, object]]:
     return files
 
 
+def _upload_time(value: object) -> datetime | None:
+    """The time in an upload-time entry, or None. uv writes it as a string; written without quotes
+    it is a TOML date-time, which tomllib already turns into a datetime (a date alone is no time)."""
+    if isinstance(value, datetime):
+        return value
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
 def _young_files(current: bytes, new: bytes, now: float) -> tuple[dict[str, float | None], set[str]]:
     """The packages whose files the new lock adds: those younger than MIN_AGE_S (with the age of
     their youngest file, in seconds; an upload time in the future counts as young, and one that is
@@ -230,9 +247,8 @@ def _young_files(current: bytes, new: bytes, now: float) -> tuple[dict[str, floa
         if uploaded is None:
             unknown.add(name)
             continue
-        try:
-            when = datetime.fromisoformat(uploaded.replace("Z", "+00:00"))
-        except (AttributeError, ValueError):  # there, but not a time we can read: not taken
+        when = _upload_time(uploaded)
+        if when is None:  # there, but not a time we can read: not taken
             young[name] = None
             continue
         if when.tzinfo is None:
@@ -245,7 +261,11 @@ def _young_files(current: bytes, new: bytes, now: float) -> tuple[dict[str, floa
 
 def _wait_note(young: dict[str, float | None]) -> str:
     def age(seconds: float | None) -> str:
-        return "upload time unreadable" if seconds is None else f"{max(seconds, 0) / 3600:.0f} h old"
+        if seconds is None:
+            return "upload time unreadable"
+        if seconds < 0:
+            return "upload time in the future"
+        return f"{int(seconds // 3600)} h old"  # whole hours passed: 23.9 h is 23, never the 24 it waits for
 
     ages = ", ".join(f"{name} ({age(seconds)})" for name, seconds in sorted(young.items()))
     return f"{ages}; an update takes only files at least {MIN_AGE_S // 3600} h old"
@@ -308,7 +328,20 @@ def check(folder: Path) -> str:
         return "busy"  # the other instance is checking
 
 
+def _clear_leftovers(state: Path) -> None:
+    """Remove what killed processes left in .update/, before anything else can stop the check."""
+    for stale in state.glob("work-*"):  # left by a check that was killed (this one holds check.lock)
+        shutil.rmtree(stale, ignore_errors=True)
+    for part in state.glob(".*.tmp"):  # left by a write that was killed; a fresh one may be in use
+        try:
+            if time.time() - part.stat().st_mtime > LEFTOVER_AGE_S:
+                part.unlink()
+        except OSError:
+            pass
+
+
 def _check(folder: Path, state: Path) -> tuple[str, str]:
+    _clear_leftovers(state)
     uv = _uv()
     if uv is None:
         return "failed", "uv not found"
@@ -317,14 +350,6 @@ def _check(folder: Path, state: Path) -> tuple[str, str]:
     except FileNotFoundError:
         return "failed", "no uv.lock yet"
     old = _versions(current)
-    for stale in state.glob("work-*"):  # left by a check that was killed
-        shutil.rmtree(stale, ignore_errors=True)
-    for part in state.glob(".*.tmp"):  # left by a write that was killed; a fresh one may be in use
-        try:
-            if time.time() - part.stat().st_mtime > LEFTOVER_AGE_S:
-                part.unlink()
-        except OSError:
-            pass
     work = state / f"work-{secrets.token_hex(3)}"
     work.mkdir()
     try:
@@ -470,6 +495,12 @@ def _take(folder: Path, state: Path) -> None:
         return
     env = _env()
     sync = ["sync", "--locked", "--offline", "--directory", str(folder)]
+    if env.get("UV_PROJECT_ENVIRONMENT"):
+        # uv uses that environment for `uv run` too (the variable is passed on for that reason),
+        # and it may be shared with other work. `uv run` never removes packages, `uv sync` does
+        # unless told otherwise, so the swap only adds and changes there. In the extension's own
+        # .venv it stays exact, so that going back also removes what a failed update added.
+        sync.append("--inexact")
     if previous.exists():  # an earlier start was killed during a swap: finish or undo it
         code, message = _run(uv, sync, env, TAKE_TIMEOUT_S)
         if code == 0:
