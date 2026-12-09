@@ -37,9 +37,12 @@ Don't read `uv.lock` (large and generated).
 
 ```bash
 uv sync                                   # install
-uv run --extra dev pytest -q              # all tests, offline, about 2–3 minutes; must pass
+uv run --extra dev pytest -q              # all tests, offline, must pass
 uv run --extra dev pytest -q tests/test_report.py -k fence   # one test
 ```
+
+If your command runner has a timeout, allow at least five minutes for the full suite.
+Some Windows runs take longer. Allow extra time for the first dependency install.
 
 Try your change in a real client (replace the path):
 
