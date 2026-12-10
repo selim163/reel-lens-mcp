@@ -290,7 +290,9 @@ def _local_video(path: str) -> Path:
 
 
 def _seconds_text(seconds: float) -> str:
-    return f"{seconds:.2f}".rstrip("0").rstrip(".")
+    """Keep the usual two decimals unless rounding would point to a different moment."""
+    rounded = f"{seconds:.2f}"
+    return rounded if float(rounded) == seconds else str(seconds)
 
 
 def _read_error(exc: Exception) -> ToolError:
@@ -566,12 +568,12 @@ def frames_at(
     got = {frame.seconds for frame in found}
     gaps = sorted({moment for moment in wanted if moment not in got})
     if gaps:  # damaged data, or data that end before the stated duration: say so instead of leaving them out
-        listed = ", ".join(_seconds_text(moment) for moment in gaps)
+        listed = ", ".join(str(moment).removesuffix(".0") for moment in gaps)
         header += f"\nNo frame could be decoded at {listed} s; try earlier moments."
     header += "\n" + FRAME_NOTICE
     content: list[str | Image] = [header]
     for frame in found:
-        content.append(f"Frame at {timestamp(frame.seconds)} ({frame.seconds:.2f} s)")
+        content.append(f"Frame at {timestamp(frame.seconds)} ({_seconds_text(frame.seconds)} s)")
         content.append(Image(data=frame.jpeg, format="jpeg"))
     return content
 

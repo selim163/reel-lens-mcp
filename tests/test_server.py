@@ -235,6 +235,22 @@ def _is_blue(image_block) -> bool:
     return blue > red
 
 
+def test_frames_at_labels_identify_both_sides_of_a_cut(tmp_path, cache_env):
+    path = _final_frame_clip(tmp_path / "cut.mp4", fps=30, count=26)
+    result = call("frames_at", {"path": str(path), "seconds": [0.833, 0.834]})
+    assert [_is_blue(block) for block in images(result)] == [False, True]
+    labels = [text for text in texts(result) if text.startswith("Frame at")]
+    assert labels == ["Frame at 0:00 (0.833 s)", "Frame at 0:00 (0.834 s)"]
+
+
+def test_frames_at_names_the_exact_missing_moment_near_a_whole_second(clip, cache_env, monkeypatch):
+    real = srv.extract_frames
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [f for f in real(*args) if f.seconds == 1.0])
+    result = call("frames_at", {"path": str(clip), "seconds": [0.999, 1.0]})
+    assert "No frame could be decoded at 0.999 s" in texts(result)[0]
+    assert "Frame at 0:01 (1.00 s)" in texts(result)
+
+
 def test_frames_at_reaches_the_last_frame(tmp_path, cache_env):
     """Regression: times were capped 50 ms before the end, so the last frame of a 30 fps clip,
     such as a final message or slide, could never be shown."""

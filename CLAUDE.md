@@ -532,6 +532,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: the skip reason of `test_a_folder_that_can_not_be_read_gets_a_tool_error` names raw-byte file names, but that test needs `geteuid` and `chmod`. Unicode format characters (bidirectional controls, U+2028, tag characters) still pass. A lone surrogate is shown as U+FFFD in the report and as `\udcfc` in messages here.
 - Not tested: Windows outside CI, macOS (its CI jobs were still queued), real yt-dlp error texts (simulated through a replaced download), the Claude apps themselves.
 
+### 2026-12-10, precise seconds in frames_at replies
+
+- Two requests at 0.833 and 0.834 seconds returned different pictures with identical labels. The seconds in parentheses now preserve the requested moment after clamping. Missing moments keep their precision too. The whole-second clock label is unchanged.
+
 ### 2026-12-09, test review of the odd-path change (AP-01)
 
 - Round 1 (27527bf): the server code passed and one test blocked the merge: the header test built its path with `os.fsdecode` from raw bytes, which Windows decodes strictly, so every Windows test job failed (CI run 48188957219). Over a raw MCP stdio client, offline, `main` (48f5c05) ended the server 5 times in 24 cases on Python 3.13; the branch answered every case and the next call on 3.11, 3.13 and 3.14. 42 of the new tests failed against `main`'s code; 22 of 24 deliberate weakenings were caught, the other two were closed in round 2.
