@@ -37,6 +37,23 @@ def test_frames_land_on_the_right_moment(clip):
     assert [_dominant(f.jpeg) for f in frames] == ["red", "blue"]
 
 
+def test_uniform_samples_show_the_cut_at_the_last_slice_centre(tmp_path):
+    # At 30 fps the last of three slice centres is exactly the cut at frame 25.
+    red, blue = (Image.new("RGB", SIZE, colour) for colour in ("red", "blue"))
+    path = _write(tmp_path / "cut.mp4", [red] * 25 + [blue] * 5, fps=30)
+    times = sample_times(probe(path).duration, 3)
+    frames = extract_frames(path, times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "blue"]
+
+
+def test_uniform_samples_keep_each_frame_of_a_short_burst(tmp_path):
+    colours = ["red", "blue", "red", "blue"]
+    path = _write(tmp_path / "burst.mp4", [Image.new("RGB", SIZE, c) for c in colours], fps=100)
+    times = sample_times(probe(path).duration, 4)
+    frames = extract_frames(path, times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == colours
+
+
 def test_frame_between_updates_shows_what_is_still_on_screen(tmp_path):
     # A slide is visible until the next one starts, even just before the cut.
     pictures = [Image.new("RGB", SIZE, colour) for colour in ("red", "blue")]

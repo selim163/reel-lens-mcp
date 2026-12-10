@@ -203,6 +203,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - #38: tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them.
 - #29, #35, #28: the prompt collection, the Codex check above with its issue form and README sentence, and the CSV demo in the Tools section (see Layout).
 
+### 2026-12-10, evenly spaced frames
+
+- Keep the slice centres at full precision until decoding. Rounding 25/30 s to 0.83 s showed the previous frame at a cut. In a four-frame burst at 100 fps rounding also collapsed two requests into one. This applies to uniform sampling and the fallback when scene selection is unavailable.
+
 ### 2026-12-07, follow-ups #41 to #46
 
 - Merged one by one after an independent review, each with green CI on its final head; not yet released (PyPI still has 0.4.0). The two open points of the entry above are done by #42 and #43.
