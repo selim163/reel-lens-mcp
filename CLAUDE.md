@@ -565,6 +565,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: a line feed in a transcript line still starts a line without a time inside the fence (Whisper hardly ever writes one); U+2028, U+2029 and format characters stay, as the security review noted.
 - Not tested: CI (no run on this head), Windows and macOS, a real Whisper transcription (replaced in the stdio run).
 
+### 2026-12-10, invisible and text-reordering characters in the report
+
+- Found: the notes of the untrusted-title change (2026-12-08) left Unicode tag characters (U+E0000 to U+E007F) and bidirectional controls in titles, captions and transcript lines. Tag characters are an invisible copy of ASCII: nothing shows in a terminal or a log, a model can still read the letters (a known way to hide an instruction, "ASCII smuggling"). Bidirectional overrides and isolates reorder the text on screen, so a person reading the log sees another order than the model reads.
+- Fixed in `report.py` (`_HIDDEN`, used by `_one_line` and `_free_text`): the tag block, the variation selectors supplement (U+E0100 to U+E01EF, 240 invisible values that can carry bytes) and the bidirectional controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) are deleted, not blanked, so a hidden run does not widen a word or use up the length limits. Emoji variation selectors (U+FE0F), the zero width joiner (U+200D), the zero width space and Arabic, Hebrew and CJK letters stay. A title or caption of nothing else shows nothing and warns of nothing. Cost: a flag made of tag characters (England, Scotland, Wales) becomes the plain black flag, and a rare CJK variation sequence loses its variant mark.
+- Tests (`tests/test_report.py`, 39 new cases): every deleted character in title, uploader, caption and transcript, an instruction spelled in tag characters, only-hidden values, the length limits, the characters next to each range, ordinary emoji and Arabic text, and a Hypothesis test over all text. 26 of them fail without the change; the suite passes (1505 passed, 38 skipped on Windows 11 with Python 3.13).
+- Not tested: macOS and Linux outside CI, a terminal that shows the old text, how a model reads such text in the Claude apps. Not done: other invisible characters (zero width space, word joiner, U+FEFF), which have ordinary uses and can't carry an instruction; the README's "Untrusted content" item is unchanged, because users do not notice this change.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.

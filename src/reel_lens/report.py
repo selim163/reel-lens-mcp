@@ -31,6 +31,15 @@ _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
 _FREE_TEXT_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
+# Characters that draw nothing but still carry meaning, so they can hide or reorder text from a person who
+# reads the report in a terminal or a log while the model reads every one of them: the Unicode tag block
+# (U+E0000 to U+E007F, an invisible copy of ASCII that spells out instructions), the variation selectors
+# supplement (U+E0100 to U+E01EF, 240 invisible values that can carry bytes) and the bidirectional controls
+# (marks, embeddings, overrides and isolates, which reorder the text on screen). They are deleted, not blanked:
+# a space would widen the word. Emoji variation selectors (U+FE0F) and the joiner (U+200D) stay.
+_HIDDEN = re.compile("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f\U000e0100-\U000e01ef]")
+
+
 def _encodable(text: str) -> str:
     """The text with every lone surrogate replaced by U+FFFD, so that it can always be sent as UTF-8."""
     return _LONE_SURROGATE.sub("\ufffd", text)
@@ -39,15 +48,16 @@ def _encodable(text: str) -> str:
 def _one_line(value: object, limit: int = FIELD_LIMIT) -> str:
     """Third-party metadata on a single, bounded line, so it cannot fake report structure."""
     # str.split() also splits at U+0085, U+2028 and U+2029; the controls it leaves are blanked first.
-    text = " ".join(_CONTROL.sub(" ", str(value)).split())
+    text = " ".join(_CONTROL.sub(" ", _HIDDEN.sub("", str(value))).split())
     return text if len(text) <= limit else text[:limit] + " […]"
 
 
 def _free_text(text: str) -> str:
     """Caption or transcript line: the fence keeps it from faking the report's structure, but an escape
     sequence, a bell or a lone carriage return (which rewinds the line on a terminal) would still reach every
-    terminal and log that shows the report. Those become spaces; line breaks (CR LF counts as one) and tabs stay."""
-    return _FREE_TEXT_CONTROL.sub(" ", text.replace("\r\n", "\n"))
+    terminal and log that shows the report. Those become spaces; line breaks (CR LF counts as one) and tabs stay.
+    Invisible and text-reordering characters (`_HIDDEN`) are deleted."""
+    return _FREE_TEXT_CONTROL.sub(" ", _HIDDEN.sub("", text).replace("\r\n", "\n"))
 
 
 def _printable(seconds: float) -> float:
