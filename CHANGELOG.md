@@ -48,6 +48,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
+- A video opened through a readable link can now be transcribed and cached even when the target filename contains bytes outside UTF-8.
 - A finished transcript is returned even if its cache file can't be written. #32
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45
 - Two calls or two servers that fetch the same link at once no longer break each other's download ("Unable to rename file … .part"): the second waits for the first, at most 15 minutes, and then uses the finished file. Claude Desktop starts every local MCP server twice, so this happened in practice. #62

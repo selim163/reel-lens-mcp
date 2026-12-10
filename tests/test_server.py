@@ -934,6 +934,41 @@ def _link_to_a_non_utf8_name(clip, folder) -> Path | None:
     return link
 
 
+def test_watch_file_transcribes_and_caches_through_a_link_to_a_non_utf8_name(clip, tmp_path, cache_env, monkeypatch):
+    from types import SimpleNamespace
+
+    from reel_lens import transcribe as tr
+
+    link = _link_to_a_non_utf8_name(clip, tmp_path)
+    if link is None:
+        # Where the filesystem cannot store this name, simulate only the result of resolving it.
+        link = clip
+        resolve = Path.resolve
+
+        def resolve_target(path, *args, **kwargs):
+            if path == link:
+                return path.with_name("clip-\udcfc.mp4")
+            return resolve(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "resolve", resolve_target)
+
+    calls = []
+
+    def recognise(settings, audio, language):
+        calls.append(1)
+        line = SimpleNamespace(start=0, end=1, text="recognised through the link")
+        return [line], SimpleNamespace(language="en", language_probability=None)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    monkeypatch.setattr(tr, "_checked", lambda audio: False)
+    for _ in range(2):
+        result = call("watch_file", {"path": str(link), "frames": 1, "transcribe": True})
+        assert "recognised through the link" in texts(result)[0]
+        assert str(link) in texts(result)[0]
+        assert images(result)
+    assert calls == [1]
+
+
 def _tool_arguments(tool: str, path: str) -> dict:
     return {"path": path, "seconds": [1]} if tool == "frames_at" else {"path": path, "transcribe": False}
 
