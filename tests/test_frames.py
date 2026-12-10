@@ -382,6 +382,22 @@ def test_scenes_cut_back_to_the_same_shot_is_shown_once(tmp_path):
     assert sorted(_seconds_of(selection.times, plan)) == ["a", "b"]
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_repeated_shot_covers_the_quiet_end_without_an_extra_frame(tmp_path, reverse):
+    # Keeping the longer appearance of B leaves over four seconds uncovered at one end.
+    # The shorter appearance covers that end while still showing every distinct shot.
+    plan = [(1, "a"), (2.5, "b"), (0.5, "c"), (0.5, "d"), (0.5, "e"), (5, "f"), (2, "b")]
+    if reverse:
+        plan.reverse()
+    pictures = _shots([(seconds, _look(ord(label))) for seconds, label in plan])
+    path = _write(tmp_path / "repeat.mp4", pictures)
+    selection = _scenes(path, count=6)
+    assert selection.scenes == 6
+    assert sorted(_seconds_of(selection.times, plan)) == list("abcdef")
+    edges = [0.0, *selection.times, 12.0]
+    assert max(b - a for a, b in zip(edges, edges[1:])) <= 4.0
+
+
 def test_scenes_notice_a_dialog_box_and_its_text(tmp_path):
     """A screen recording: an error dialog appears, then the first line of its message gets shorter."""
     screen = _look(3)

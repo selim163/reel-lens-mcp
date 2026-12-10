@@ -349,7 +349,16 @@ def _select(scenes: list[_Scene], count: int, duration: float) -> tuple[list[_Sc
     alive = np.ones(n, dtype=bool)
     # Over budget, a scene may only be stood in for by a scene at most two frame slots away.
     seconds = np.array([s.seconds for s in scenes])
-    far = np.abs(seconds[:, None] - seconds[None, :]) > 2 * max(duration, seconds[-1]) / count
+    end = max(duration, seconds[-1])
+    max_gap = 2 * end / count
+    far = np.abs(seconds[:, None] - seconds[None, :]) > max_gap
+
+    def removable(order):
+        """Which live scenes can be dropped without opening a gap of more than two slots."""
+        edges = np.concatenate(([0.0], seconds[order], [end]))
+        allowed = np.zeros(n, dtype=bool)
+        allowed[order] = edges[2:] - edges[:-2] <= max_gap
+        return allowed
 
     def remove(drop: int, into: int) -> None:
         weight[into] += weight[drop]
@@ -358,19 +367,23 @@ def _select(scenes: list[_Scene], count: int, duration: float) -> tuple[list[_Sc
         dist[:, drop] = np.inf
 
     # A scene that looks like an earlier one (a cut back to the same shot) adds nothing new.
-    # Of such twins the one on screen longest stays: a fade-in frame should not stand for the shot.
+    # Prefer the longer appearance (a fade-in frame should not stand for the shot), unless
+    # keeping the other one is the only way to avoid a gap. Still show the shot just once.
     for i in range(1, n):
         twins = np.flatnonzero(dist[i, :i] < NEAR_DUPLICATE)
         if twins.size:
             twin = int(twins[0])
-            remove(*((twin, i) if weight[i] > weight[twin] else (i, twin)))
+            drop, keep = (twin, i) if weight[i] > weight[twin] else (i, twin)
+            allowed = removable(np.flatnonzero(alive))
+            if not allowed[drop] and allowed[keep]:
+                drop, keep = keep, drop
+            remove(drop, keep)
     distinct = int(alive.sum())
 
     # Over budget: drop the scene that is short and most like a nearby one, until `count` remain.
     # The neighbours in time always count as nearby. A scene whose removal would leave a gap of
     # more than two frame slots stays while there is another choice, so the whole video is covered.
     # The opening stays when there is room for more than one frame: it is the hook or the title.
-    end = max(duration, seconds[-1])
     while alive.sum() > count:
         near = np.where(far, np.inf, dist)
         order = np.flatnonzero(alive)
@@ -381,10 +394,7 @@ def _select(scenes: list[_Scene], count: int, duration: float) -> tuple[list[_Sc
         loss[order] = weight[order] * near[order].min(axis=1)
         if count > 1:
             loss[order[0]] = np.inf
-        edges = np.concatenate(([0.0], seconds[order], [end]))
-        gap = np.full(n, np.inf)
-        gap[order] = edges[2:] - edges[:-2]
-        keeps_cover = gap <= 2 * end / count
+        keeps_cover = removable(order)
         if np.isfinite(loss[keeps_cover]).any():
             loss[~keeps_cover] = np.inf
         drop = int(np.lexsort((weight, loss))[0])
