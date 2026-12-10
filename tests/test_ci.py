@@ -296,6 +296,19 @@ def test_whisper_keeps_the_model_in_the_actions_cache():
     assert 'os.environ.get("REEL_LENS_TEST_CACHE")' in source
 
 
+def test_every_test_that_needs_the_real_model_takes_it_from_the_ci_cache():
+    """The Whisper jobs run every test marked `integration` (`-m integration`) with REEL_LENS_TEST_CACHE set.
+    A test of that kind that builds its own cache folder ignores the Actions cache and fetches the model from
+    Hugging Face on every run, which rate-limits the runners' shared addresses (it happened to the test of
+    #63 before #84). The mark is looked for at the start of a line, in a decorator or in `pytestmark`."""
+    marked = re.compile(r"^\s*@?pytest\.mark\.integration\b", re.MULTILINE)
+    files = {p.name: p.read_text(encoding="utf-8") for p in sorted((ROOT / "tests").glob("test_*.py"))}
+    needing = sorted(name for name, source in files.items() if marked.search(source))
+    assert {"test_integration.py", "test_missed_speech.py"} <= set(needing)  # the search finds the known ones
+    for name in needing:
+        assert 'os.environ.get("REEL_LENS_TEST_CACHE")' in files[name], f"{name} ignores REEL_LENS_TEST_CACHE"
+
+
 def test_extension_starts_like_a_mac_app_on_macos():
     job = CI["jobs"]["extension"]
     assert {"ubuntu-24.04", "windows-latest", "macos-26"} == {e["os"] for e in combinations(job)}

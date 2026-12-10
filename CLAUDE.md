@@ -565,6 +565,13 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: a line feed in a transcript line still starts a line without a time inside the fence (Whisper hardly ever writes one); U+2028, U+2029 and format characters stay, as the security review noted.
 - Not tested: CI (no run on this head), Windows and macOS, a real Whisper transcription (replaced in the stdio run).
 
+### 2026-12-10, every real-model test takes the model from the CI cache
+
+- Closes the open point of 2026-12-08 ("the real missed-speech test"): `tests/test_ci.py` checked the `REEL_LENS_TEST_CACHE` line only in `test_integration.py`, but the `whisper` jobs run every test marked `integration`, and `test_missed_speech.py` has one too. A test of that kind with its own cache folder would pass while it fetched the model from Hugging Face on every run, which is what the Actions cache is there to avoid.
+- `test_every_test_that_needs_the_real_model_takes_it_from_the_ci_cache` finds every `tests/test_*.py` with `@pytest.mark.integration` or `pytest.mark.integration,` at the start of a line (decorator or `pytestmark` list), requires that the search finds the two known files, and requires `os.environ.get("REEL_LENS_TEST_CACHE")` in each. Only a test file changes.
+- Checked by hand: it passes on `main`; it fails when `test_missed_speech.py` builds its own cache folder, and for a new test file with the mark as a decorator or in a `pytestmark` list and no cache variable.
+- Not covered: a test that reads the variable but then ignores it, and a mark set another way (`pytest.param(..., marks=...)`, `pytestmark = pytest.mark.integration` after other text on the line).
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
