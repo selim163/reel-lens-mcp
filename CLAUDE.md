@@ -152,7 +152,7 @@ Open:
 Open (not blocking, from the reviews):
 
 - Dark cards with only text (subscribe banners, end cards) are not caught by the blank-frame rule: 3 of 12 frames of the YouTube video were such cards.
-- Repeats are removed regardless of time and compared in normalised grey, so two moments that differ only in colour count as the same; the gap rule only applies in the budget step, so this can leave a gap (60 s self-made clip, 8 frames: nothing after 32 s). Applying the gap rule to repeats too would cost no extra frames.
+- Repeats are still compared in normalised grey, so two moments that differ only in colour can count as the same. The gap check now applies to repeats too, but a sequence of local choices can still leave a gap.
 - Reels longer than about 20 s take the keyframe path; with keyframes every 2 s or more that falls back to evenly spaced frames, so the gain there is small. The clear wins are static and slow videos and screen recordings.
 
 ### 2026-12-04, privacy check
@@ -331,6 +331,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Review round 4 (`c08ea68`, only this blocker): PASS, no defects. Over MCP stdio on Python 3.11, 3.13 and 3.14, missing and existing Latin-1 names, `%ff`, `%ED%A0%80` and `%c0%af` all give "File not found" and the next call returns its frame; with the fix taken out the server ends on 3.13 and 3.14; on Windows (simulated with `surrogatepass`) no exception is left; CI 32 of 32 green. Its suggested test with a folder name outside Latin-1 is in.
 - Tested on Linux with Python 3.11 and 3.13 (891 passed, 3 skipped, with `main` merged in) and 3.14 (`tests/test_server.py`); the new tests fail with the old `server.py`.
 - Open: the README troubleshooting line can use `--version` once a release has it; a `CHANGELOG.md` entry (the `download.py` part of the same review finding came with #67); `_local_video` still gives "Error executing tool" for `~nosuchuser/x.mp4` (`RuntimeError`) and for names too long for the file system, and a link whose resolved target has a name that is no UTF-8 still ends the server, all as on `main` (one follow-up).
+
+### 2026-12-10, coverage when a shot returns
+
+- Repeat removal now checks the same two-slot gap as the frame budget. When only one occurrence can be dropped without opening such a gap, drop that one. Otherwise keep the longer appearance as before. Two generated clips exercise opposite ends of the timeline.
 
 ### 2026-12-08, speech the transcript left out (#63)
 
