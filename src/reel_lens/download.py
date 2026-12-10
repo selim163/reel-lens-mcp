@@ -24,6 +24,7 @@ from .log import log
 
 # How long a call waits while another reel-lens call downloads the same video (see download()).
 VIDEO_LOCK_WAIT_S = 15 * 60
+ERROR_LIMIT = 2000  # shared with the final limit on every tool error in server.py
 
 
 class DownloadError(Exception):
@@ -339,6 +340,27 @@ GENERIC_COOKIE_HINT = (
 )
 
 
+def _with_hints(text: str, hints: list[str]) -> str:
+    """Reserve room for the advice after choosing it from the full error.
+
+    Hide home paths before cutting one in half. Count lone surrogates as the six characters
+    the server sends for each, or its final length check could still cut off the advice.
+    """
+
+    def error_text(value: str) -> str:
+        return hide_home(value).encode("utf-8", "backslashreplace").decode("utf-8")
+
+    detail = error_text(text)
+    suffix = " " + error_text(" ".join(hints)) if hints else ""
+    room = ERROR_LIMIT - len(suffix)
+    if room <= 0:
+        advice = suffix[1:]
+        return advice if len(advice) <= ERROR_LIMIT else advice[: ERROR_LIMIT - 1] + "…"
+    if len(detail) > room:
+        detail = detail[: room - 1] + "…"
+    return detail + suffix
+
+
 def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     """The message of yt-dlp's error when it could not load the cookies it was given, with a hint.
 
@@ -352,7 +374,7 @@ def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     if hint is None:
         which = f"the cookies of {browser}" if browser else "the cookies it was given"
         hint = f"reel-lens could not load {which}. {GENERIC_COOKIE_HINT}"
-    return hide_home(f"{text} {hint}")
+    return _with_hints(text, [hint])
 
 
 def yt_dlp_age_days(version: str, today: date | None = None) -> int | None:
@@ -502,7 +524,7 @@ def explain_download_error(
     outdated = unexpected or any(sign in lower for sign in OUTDATED_SIGNS)
     if update_note and outdated and not (rate_limited or ffmpeg_broken or write_failed):
         hints.append(update_note)
-    return hide_home(" ".join([text, *hints]))
+    return _with_hints(text, hints)
 
 
 def duration_limit_message(duration: float, limit_s: int) -> str:
