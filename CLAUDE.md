@@ -313,6 +313,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - The Windows-only failure on 24653c8 came from `os.environ` ignoring case on Windows: `delenv("HTTP_PROXY")` after `setenv("http_proxy")` removed the proxy again. Reproduced on Linux with a Windows-like `os.environ`; e60e089 (delete first, then set) passes there and in CI, the test still fails when `Proxy-authorization` is kept, and no other place in `tests/test_models.py` sets a variable in one spelling and deletes it in another.
 - Mutations: 49 in two rounds on code new since round 1; the three round-2 gaps (1-byte overrun, overrun after a resume, token with spaces) are caught now. Three small gaps remain, with tests written by the reviewer: an `HF_TOKEN` of exactly 8 characters (the documented limit) and a listed revision that is missing or has text after the 40 hex digits.
 
+### 2026-12-09, long download errors
+
+- The download and browser error formatters reserve space for advice within the existing 2,000-character tool limit. They still use the full message to decide which advice applies.
+
 ### 2026-12-08, security review of #60
 
 - Round 3 on b9294d8: the round-2 notes are closed. Every log line in `models.py` hides `HF_TOKEN`, also in listed file names; a listed revision must be a commit id; a proxy's user and password no longer follow a redirect (in 12 proxy cases on Python 3.13 and 3.11 reel-lens sent them to the proxy only); values under 8 characters stay readable. e60e089 keeps the proxy test strict: with Windows-style environment names the old order failed as in CI, and the new one still fails without the fix. Eight deliberate weakenings of these changes were all caught by the tests.
