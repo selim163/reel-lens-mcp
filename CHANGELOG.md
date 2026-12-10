@@ -23,6 +23,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Changed
 
+- If yt-dlp could not decrypt some browser cookies and the site asks for a login, the error now suggests Firefox or a file export without claiming that the required cookies were sent.
 - The 17 Whisper models faster-whisper knows download from a fixed file list (one revision, with every file's size and SHA-256) without a call to the Hugging Face API, whose rate limit is the lower one. Other models still ask the API. #60
 - Every start command asks uv for Python 3.13: `uvx --python=3.13 reel-lens-mcp` in the READMEs and `docs/clients.md`, the plugin written by `setup chatgpt`, `runtimeArguments` in the MCP Registry entry and `requires-python = "==3.13.*"` in the Claude Desktop extension. Without it uv took the newest Python it could find or download (3.15), which has no onnxruntime wheels, so fresh installs stopped with "No solution found". #47
 - Raise the other dependency floors to the oldest versions the tests pass with: `av>=14.1` (phone rotation needs `VideoFrame.rotation`), `imageio-ffmpeg>=0.6` and `pydantic>=2.12` as a direct dependency. #42, #54

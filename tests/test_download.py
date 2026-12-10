@@ -1493,6 +1493,48 @@ def test_a_browser_setting_yt_dlp_does_not_take_is_explained_from_a_real_yt_dlp_
 CHROMIUM = ["brave", "chrome", "chromium", "edge", "opera", "vivaldi", "whale"]
 
 
+@pytest.mark.parametrize("loaded", [0, 3])
+def test_browser_decryption_warning_reaches_only_the_affected_login_error(tmp_path, monkeypatch, loaded):
+    import yt_dlp
+    import yt_dlp.cookies
+
+    summary = f"Extracted {loaded} cookies from chrome (2 could not be decrypted)"
+    failure = "Login required"
+
+    def read_browser(browser_name, profile, keyring, logger):
+        logger.info(summary)
+        return yt_dlp.cookies.YoutubeDLCookieJar()
+
+    def fail(self, url, download=True, **kwargs):
+        # A site message printed after the browser was read must not count as a browser warning.
+        self.to_screen("Extracted 0 cookies from chrome (9 could not be decrypted)")
+        raise yt_dlp.utils.DownloadError(failure)
+
+    monkeypatch.setattr(yt_dlp.cookies, "_extract_chrome_cookies", read_browser)
+    monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", fail)
+    settings = Settings(cache_dir=tmp_path, cookies_from_browser="chrome")
+
+    def error():
+        with pytest.raises(dl.DownloadError) as caught:
+            dl.download("http://127.0.0.1:9/clip.mp4", settings)
+        return str(caught.value)
+
+    explained = error()
+    assert "could not decrypt" in explained
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained
+    assert "already sends cookies" not in explained
+    assert summary not in explained
+
+    failure = "HTTP Error 429"
+    limited = error()
+    assert "Wait before trying again" in limited and "could not decrypt" not in limited
+
+    failure = "Login required"
+    summary = "Extracted 3 cookies from chrome"
+    ordinary = error()
+    assert "already sends cookies" in ordinary and "could not decrypt" not in ordinary
+
+
 def test_the_chromium_browsers_are_the_ones_yt_dlp_treats_so():
     from yt_dlp.cookies import CHROMIUM_BASED_BROWSERS
 
