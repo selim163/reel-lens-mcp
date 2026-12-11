@@ -416,7 +416,8 @@ def test_rate_limit_reaches_the_model_with_frames(hub, tmp_path, pauses, clip, c
     report = result.content[0].text
     assert "Transcript: failed (Hugging Face is limiting downloads" in report
     assert "Try again in about 4 minutes" in report
-    assert "Frames and caption are still below" in report
+    assert "Frames are still below." in report
+    assert "caption" not in report.split("Transcript: failed", 1)[1].splitlines()[0].lower()
     assert sum(1 for block in result.content if block.type == "image") == 2
 
 
@@ -1234,7 +1235,8 @@ def test_waiting_for_the_model_still_gives_frames(hub, clip, cache_env, monkeypa
     assert not result.is_error
     report = result.content[0].text
     assert "Transcript: failed (Another reel-lens call is still downloading the Whisper model" in report
-    assert "Frames and caption are still below" in report
+    assert "Frames are still below." in report
+    assert "caption" not in report.split("Transcript: failed", 1)[1].splitlines()[0].lower()
     assert sum(1 for block in result.content if block.type == "image") == 2
 
 
@@ -1532,7 +1534,8 @@ def test_no_token_or_password_reaches_the_tool_result_or_the_log(hub, clip, cach
     assert not result.is_error
     texts = [block.text for block in result.content if block.type == "text"]
     assert "Transcript: failed (" in texts[0] and expected in texts[0], texts[0]
-    assert "Frames and caption are still below" in texts[0]
+    assert "Frames are still below." in texts[0]
+    assert "caption" not in texts[0].split("Transcript: failed", 1)[1].splitlines()[0].lower()
     for shown in [*texts, capfd.readouterr().err]:
         assert TOKEN not in shown and PASSWORD not in shown
     assert sum(1 for block in result.content if block.type == "image") == 2

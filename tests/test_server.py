@@ -467,6 +467,29 @@ def test_decode_error_gives_both_recovery_options(tool, clip, cache_env, monkeyp
     assert _RECOVERY in str(error.value)
 
 
+@pytest.mark.parametrize("uncertain", [False, True], ids=["failed", "unsure"])
+@pytest.mark.parametrize("local", [False, True], ids=["blank caption", "local file"])
+def test_speech_advice_only_mentions_available_content(clip, cache_env, monkeypatch, uncertain, local):
+    def speech(*args):
+        if uncertain:
+            return Transcript("en", 0.99, "small", [Segment(0, 1, "unclear", unsure=True)])
+        raise RuntimeError("speech unavailable")
+
+    monkeypatch.setattr(srv, "transcribe", speech)
+    if local:
+        result = call("watch_file", {"path": str(clip), "frames": 1})
+    else:
+        meta = srv.VideoMeta(path=clip, source="local fixture", caption=" \t\n\x07 ")
+        monkeypatch.setattr(srv, "download", lambda *args: meta)
+        result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1})
+    report = texts(result)[0]
+    assert len(images(result)) == 1
+    assert "\nCaption:" not in report
+    advice = next(line for line in report.splitlines() if line.startswith("Note:" if uncertain else "Transcript:"))
+    assert "frame" in advice.lower()
+    assert "caption" not in advice.lower()
+
+
 def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cache_env, monkeypatch):
     def unavailable(*args):
         raise RuntimeError("speech unavailable")
@@ -480,6 +503,7 @@ def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cac
     assert "Still useful" in report
     assert "Transcript: failed (speech unavailable)." in report
     assert "Frames and caption are still below" not in report
+    assert "Frames are still below" not in report
     assert "No still frames. " + _RECOVERY in report
     assert not images(result)
 
@@ -493,7 +517,9 @@ def test_failed_speech_with_frames_still_points_to_pictures(clip, cache_env, mon
     monkeypatch.setattr(srv, "download", lambda *args: meta)
     result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
     assert len(images(result)) == 1
-    assert "Transcript: failed (speech unavailable). Frames and caption are still below." in texts(result)[0]
+    report = texts(result)[0]
+    assert report.index("Caption:\nVisible context") < report.index("Transcript: failed")
+    assert "Transcript: failed (speech unavailable). Frames are still below. The caption is above." in report
 
 
 def test_uncertain_speech_points_to_available_frames(clip, cache_env, monkeypatch):
