@@ -205,6 +205,40 @@ def test_download_direct_link_end_to_end(local_site, tmp_path):
     assert again.path == meta.path
 
 
+def test_direct_links_follow_a_changed_video_on_the_same_page(media_site, tmp_path, clip, silent_clip):
+    settings = Settings(cache_dir=tmp_path / "cache")
+    page = media_site.page("watch")
+    for take, source in [("first", clip), ("second", silent_clip)]:
+        (media_site.root / take).mkdir()
+        media_site.put(f"{take}/reel.mp4", source)
+        media_site.pages["watch"] = lambda ie, base, folder=take: ie.url_result(f"{base}/{folder}/reel.mp4")
+        assert dl.download(page, settings).path.read_bytes() == source.read_bytes()
+
+
+def test_direct_links_with_the_same_basename_keep_their_own_videos(local_site, tmp_path, clip, silent_clip):
+    settings = Settings(cache_dir=tmp_path / "cache")
+    other = tmp_path / "site" / "other"
+    other.mkdir()
+    shutil.copy(silent_clip, other / "reel.mp4")
+
+    first = dl.download(f"{local_site}/reel.mp4", settings)
+    second = dl.download(f"{local_site}/other/reel.mp4", settings)
+
+    assert first.video_id == second.video_id == "reel"
+    assert first.path != second.path
+    assert first.path.read_bytes() == clip.read_bytes()
+    assert second.path.read_bytes() == silent_clip.read_bytes()
+    assert dl.download(f"{local_site}/reel.mp4", settings).path == first.path
+
+
+def test_direct_links_distinguish_query_values_without_showing_them(local_site, tmp_path):
+    settings = Settings(cache_dir=tmp_path / "cache")
+    first = dl.download(f"{local_site}/reel.mp4?take=morning", settings)
+    second = dl.download(f"{local_site}/reel.mp4?take=evening", settings)
+    assert first.path != second.path
+    assert "morning" not in first.path.name and "evening" not in second.path.name
+
+
 def test_download_reports_http_errors(local_site, tmp_path):
     with pytest.raises(dl.DownloadError) as err:
         dl.download(f"{local_site}/missing.mp4", Settings(cache_dir=tmp_path))
