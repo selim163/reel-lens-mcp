@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import math
@@ -629,6 +630,12 @@ def download(url: str, settings: Settings) -> VideoMeta:
             # tool call may fetch this video right now. yt-dlp has no lock of its own: both would
             # write the same .part file and one would fail. After the wait, yt-dlp finds the
             # finished file and does not download it again.
+            if info.get("extractor_key") == "Generic":
+                # Direct links can share an id (often just the basename). Key both the file and
+                # its lock by the link and selected entry. A page may later point to another video.
+                key = json.dumps([url, info.get("webpage_url") or url, info.get("id")])
+                digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+                ydl.params["outtmpl"]["default"] = str(target_dir / f"Generic.{digest}.%(ext)s")
             name = Path(ydl.prepare_filename(info)).name
             with file_lock(target_dir / f"{name}.lock", VIDEO_LOCK_WAIT_S, "downloading this video"):
                 info = ydl.process_ie_result(info, download=True)
