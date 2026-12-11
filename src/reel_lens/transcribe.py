@@ -548,6 +548,8 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
 
     started = _clock()
     audio = load_audio(media)
+    if len(audio) == 0:
+        raise ValueError("The track yielded no audio samples. Check the sound and re-export the recording")
     run_settings = settings
     if settings.whisper_device == "auto" and _gpu_unusable:
         run_settings = replace(settings, whisper_device="cpu")

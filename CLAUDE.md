@@ -332,6 +332,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Tested on Linux with Python 3.11 and 3.13 (891 passed, 3 skipped, with `main` merged in) and 3.14 (`tests/test_server.py`); the new tests fail with the old `server.py`.
 - Open: the README troubleshooting line can use `--version` once a release has it; a `CHANGELOG.md` entry (the `download.py` part of the same review finding came with #67); `_local_video` still gives "Error executing tool" for `~nosuchuser/x.mp4` (`RuntimeError`) and for names too long for the file system, and a link whose resolved target has a name that is no UTF-8 still ends the server, all as on `main` (one follow-up).
 
+### 2026-12-11, audio tracks without samples
+
+- A video can have an audio track that yields no samples. Stop before loading Whisper in that case and let the existing transcript failure note explain what to check. A track with silent samples still follows the normal transcription path.
+
 ### 2026-12-08, speech the transcript left out (#63)
 
 - See Decisions. Measured with the small model (int8, 4 CPU cores, Linux): the reel's three Swiss German parts came back as approximate German (`(de?)`), 4.6 s before, about 14 s now; a self-made English clip with two French sentences Whisper skipped got one back as French, and the other (1.7 s, which sounded English on its own) is named as speech without text; self-made English and German speech with pauses, music, noise and 4 min of English gave no extra lines and no missed parts. On the maintainer's Windows PC, German forced on the same reel gave only three unsure lines, so results differ by machine.

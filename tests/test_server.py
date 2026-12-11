@@ -178,6 +178,36 @@ def test_empty_decode_distinguishes_audio_only(tmp_path, cache_env):
     assert "no video track" in texts(result)[0]
 
 
+def test_empty_audio_track_explains_the_problem_before_loading_whisper(tmp_path, cache_env, monkeypatch):
+    import av
+
+    from reel_lens import transcribe as tr
+
+    path = tmp_path / "empty-track.mkv"
+    with av.open(str(path), "w") as out:
+        video = out.add_stream("mpeg4", rate=10)
+        video.width = video.height = 64
+        video.pix_fmt = "yuv420p"
+        out.add_stream("pcm_s16le", rate=16000).layout = "mono"
+        out.mux(video.encode(av.VideoFrame.from_image(Image.new("RGB", (64, 64), "blue"))))
+        out.mux(video.encode())
+
+    assert srv.probe(path).has_audio
+    assert tr.load_audio(path).size == 0
+    attempts = []
+
+    def unexpected_model(*args):
+        attempts.append(1)
+        raise RuntimeError("model loader reached")
+
+    monkeypatch.setattr(tr, "_model", unexpected_model)
+    result = call("watch_file", {"path": str(path), "frames": 1})
+    assert not attempts
+    assert len(images(result)) == 1
+    assert "no audio samples" in texts(result)[0] and "re-export" in texts(result)[0]
+    assert not list((cache_env / "transcripts").glob("*.json"))
+
+
 def test_silent_clip_notes_missing_audio(silent_clip, cache_env):
     result = call("watch_file", {"path": str(silent_clip), "frames": 1})
     assert "no audio track" in texts(result)[0]
