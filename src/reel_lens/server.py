@@ -375,8 +375,6 @@ def _analyse(
         except Exception as exc:
             log(f"transcription failed: {exc!r}")
             note = f"failed ({exc})."
-            if still_frames:
-                note += " Frames and caption are still below."
 
     if info.has_video and not still_frames and meta is None and not (transcript and transcript.segments):
         raise ToolError(NO_DECODED_FRAMES)
@@ -388,6 +386,7 @@ def _analyse(
         meta=meta,
         transcript=transcript,
         transcript_note=note,
+        transcription_failed=with_transcript and info.has_audio and transcript is None,
         local_path=str(media_path),
         frames_note=frames_note if still_frames else None,
     )

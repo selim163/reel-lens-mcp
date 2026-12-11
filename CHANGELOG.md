@@ -44,6 +44,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
+- When transcription fails or most speech is uncertain, the report points to a caption only if it actually shows one.
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
