@@ -141,6 +141,10 @@ Open:
 - MCP prompt `bug_report(path?, expected?)`: summary, environment, steps to reproduce with times, expected and actual behaviour, error messages verbatim, notes; private data replaced with `[redacted]`. Without a path it asks for one, so a path with spaces can also be given in a normal message.
 - Tested: offline tests incl. a real stdio client; self-made 1080p and 1440p recordings driven through the prompt, `watch_file` and `frames_at` with crop over stdio (also by an independent review, PR #7). Not yet tested: the prompt inside Claude Code and Claude Desktop themselves, and whether the model really redacts and zooms in there.
 
+### 2026-12-11, display proportions of still frames
+
+- Apply the stream pixel aspect ratio to the cropped picture, swapping axes for a quarter turn. A 480 by 360 MP4 with 4:3 pixels used to produce a 320 by 240 still instead of 320 by 180. The same resize also applies the maximum side length.
+
 ### 2026-12-04, scene selection
 
 - Still frames are picked by scene (see Decisions). 27 new offline tests on self-made clips (static, cut back to the same shot, dialog box and a changed line in it, moving pointer, fade from black, slow fade-in, budget and opening, which scenes the budget keeps, continuous pan and long-video coverage, VP9 keyframe decoding, keyframe path, time budget, start offset, fallbacks); all 20 deliberate code mutations tried by the builder were caught by them. The independent review tried 14 more and 4 secondary heuristics were not caught (the "far" rule, time neighbours counted as near, the keyframe step size, merging weight into a far scene).

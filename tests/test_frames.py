@@ -335,6 +335,43 @@ def test_phone_rotation_before_crop(tmp_path, angle, size, top_left):
     assert _dominant(corner.jpeg) == top_left
 
 
+@pytest.mark.parametrize(("rotation", "size"), [(0, (320, 180)), (90, (180, 320))])
+def test_non_square_pixels_keep_display_shape_after_rotation_and_crop(tmp_path, rotation, size):
+    import subprocess
+    from fractions import Fraction
+
+    import av
+    import imageio_ffmpeg
+
+    # Stored as 4:3, displayed as 16:9. The right half becomes the top half after rotation.
+    source = tmp_path / "wide.mp4"
+    picture = Image.new("RGB", (480, 360), "red")
+    picture.paste("blue", (240, 0, 480, 360))
+    with av.open(str(source), "w") as out:
+        stream = out.add_stream("mpeg4", rate=10)
+        stream.width, stream.height = picture.size
+        stream.pix_fmt = "yuv420p"
+        stream.codec_context.sample_aspect_ratio = Fraction(4, 3)
+        out.mux(stream.encode(av.VideoFrame.from_image(picture)))
+        out.mux(stream.encode())
+
+    path = tmp_path / "display.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-display_rotation", str(rotation),
+            "-i", str(source), "-c", "copy", str(path),
+        ],
+        check=True,
+    )
+    with av.open(str(path)) as video:
+        assert video.streams.video[0].sample_aspect_ratio == Fraction(4, 3)
+    (full,) = extract_frames(path, [0], max_side=320)
+    (corner,) = extract_frames(path, [0], max_side=1024, crop=(0, 0, 0.5, 0.5))
+    assert Image.open(io.BytesIO(full.jpeg)).size == size
+    assert Image.open(io.BytesIO(corner.jpeg)).size == size
+    assert _dominant(corner.jpeg) == ("blue" if rotation else "red")
+
+
 def _scenes(path, count: int = 12):
     return pick_scenes(path, probe(path).duration, count)
 

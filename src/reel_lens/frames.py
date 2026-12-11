@@ -61,7 +61,7 @@ def sample_times(duration: float, count: int) -> list[float]:
     return [round(duration * (i + 0.5) / count, 2) for i in range(count)]
 
 
-def _fit(image, max_side: int, crop: Crop | None = None):
+def _fit(image, max_side: int, crop: Crop | None = None, pixel_aspect: float = 1.0):
     from PIL import Image
 
     image = image.convert("RGB")
@@ -75,13 +75,14 @@ def _fit(image, max_side: int, crop: Crop | None = None):
                 max(round(bottom * image.height), round(top * image.height) + 1),
             )
         )
-    longest = max(image.width, image.height)
-    if longest > max_side:
-        scale = max_side / longest
-        image = image.resize(
-            (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
-            Image.Resampling.LANCZOS,
-        )
+    # JPEG pixels are square. Correct the shape and apply the size limit in one resize,
+    # so even an extreme pixel aspect ratio cannot create an oversized intermediate image.
+    width = image.width * max(1.0, pixel_aspect)
+    height = image.height / min(1.0, pixel_aspect)
+    scale = min(1.0, max_side / max(width, height))
+    size = max(1, round(width * scale)), max(1, round(height * scale))
+    if size != image.size:
+        image = image.resize(size, Image.Resampling.LANCZOS)
     return image
 
 
@@ -182,8 +183,12 @@ def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop |
             return frames
         stream = container.streams.video[0]
         stream.thread_type = "AUTO"
+        aspect = float(stream.sample_aspect_ratio or 1)
+        if aspect <= 0:
+            aspect = 1.0
         for t, frame in _frames_at(container, stream, sorted(set(seconds))):
-            image = _fit(_display_image(frame), max_side, crop)
+            pixel_aspect = 1 / aspect if frame.rotation % 360 in (90, 270) else aspect
+            image = _fit(_display_image(frame), max_side, crop, pixel_aspect)
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=82, optimize=True)
             frames.append(Frame(seconds=t, jpeg=buffer.getvalue(), width=image.width, height=image.height))
