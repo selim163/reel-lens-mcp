@@ -250,6 +250,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Independent review, round 1 (Linux, MCP stdio, CI on Windows): PASS. Measured with a slow local site, 10 runs each: before, one of two calls failed every time (two processes, two threads, also DASH with separate video and audio merged by ffmpeg); after, both got the same intact file and the server sent the video only once (1.07x instead of 2.07x of its size). Its missing test and its notes (cleanup between open and lock, network drives, slower lock release after a kill on Windows) are in. Round 2: PASS with no defects (10 of 10 runs again, CI on Linux and Windows green); its suggested test that a failed download releases the lock is in.
 - Not yet released. Not tested: two Claude Desktop instances downloading the same link for real, and the lock on macOS (fcntl as on Linux; CI tests Linux and Windows). Open: the same lock around the Whisper model download, and a microsecond window on macOS and Linux in which another call's cleanup can still delete a lock file unused for over 24 h right after its holder checked it (the cleanup should skip lock files it cannot lock itself); both go into one follow-up.
 
+### 2026-12-12, per-file thread lock lifetime
+
+- The in-process table in `locks.py` holds weak references. Holders and waiters retain the same lock while they need it. The tests check collection after normal and interrupted use and leave the on-disk files to the existing cleanup.
+
 ### 2026-12-08, changelog and release preparation
 
 - `CHANGELOG.md` lists the changes since 0.4.0 from the merged pull requests (and short entries for 0.1.0 to 0.4.0); the GitHub release takes its notes from it instead of generated pull request titles. `scripts/release_notes.py` fails the release before PyPI when the version has no section, and marks only the highest final version "Latest", so a later fix for an older version or a pre-release doesn't take over `releases/latest/download/reel-lens.mcpb`.
