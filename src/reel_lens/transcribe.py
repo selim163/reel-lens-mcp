@@ -127,7 +127,8 @@ class Transcript:
     missed: list[Missed] = field(default_factory=list)
     # Places that may hold speech without text but that the second pass did not reach (time limit,
     # RETRY_LIMIT_S or an error): the transcript may be incomplete there.
-    unchecked: int = 0
+    # None means the check itself failed before it could count the places.
+    unchecked: int | None = 0
 
 
 def normalize_language(language: str | None) -> str | None:
@@ -492,14 +493,15 @@ def _in_time(deadline: float) -> None:
 def _second_pass(settings: Settings, audio, first, language: str | None, deadline: float):
     """Transcribe speech the first pass (`first`, Whisper segments) left out again, in the language
     Whisper hears in it, until `deadline` (a _clock() time). Returns the new segments, the parts that
-    still have no text, and how many parts were not checked. Unchecked parts are not listed: word
+    still have no text, and how many parts were not checked (None if the check itself failed).
+    Unchecked parts are not listed: word
     alignment can bunch a sentence's words at its start (seen in a self-made 21 min clip), so such a
     part may have its text after all."""
     try:
         windows, rest = _windows(missed_parts(_speech(audio), _spans(first)))
     except Exception as exc:  # the check must never cost the transcript itself
         log(f"check for missed speech skipped: {exc!r}")
-        return [], [], 0
+        return [], [], None
     unchecked = len(rest)
     if rest:
         log(f"{len(rest)} parts of possibly missed speech left unchecked (limit {RETRY_LIMIT_S:.0f} s)")
@@ -543,7 +545,7 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
     if cached_file.is_file():
         cached = _load_cached(cached_file)
         # One with unchecked places (written before they were kept out of the cache) is made again.
-        if cached is not None and not cached.unchecked:
+        if cached is not None and cached.unchecked == 0:
             return cached
 
     started = _clock()
@@ -593,6 +595,8 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
         missed=missed,
         unchecked=unchecked,
     )
+    if unchecked is None:
+        return transcript  # No reliable count. Let the next call try the check again.
     if unchecked:
         # The check for missed speech did not get everywhere, mostly because the time ran out: on the
         # first call the model is loaded or even downloaded within the same 90 s. Cached, this transcript

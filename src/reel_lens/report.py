@@ -110,7 +110,9 @@ def _missed_note(transcript: Transcript) -> str | None:
             f"Note: no text for speech at {', '.join(spans)}: maybe another language or dialect, singing or "
             "noise. Say it is missing; don't guess it."
         )
-    if transcript.unchecked:
+    if transcript.unchecked is None:
+        notes.append("Note: the check for missed speech failed. The transcript may be incomplete. Please try again.")
+    elif transcript.unchecked:
         places = "1 place" if transcript.unchecked == 1 else f"{transcript.unchecked} places"
         verb = "was" if transcript.unchecked == 1 else "were"
         notes.append(
@@ -212,8 +214,8 @@ def render(
                 untrusted.append(line)
                 shown_in_full = full
         else:
-            heard = transcript.missed or transcript.unchecked
-            untrusted.append("(no text)" if heard else "(no speech detected, probably music only)")
+            incomplete = transcript.missed or transcript.unchecked != 0
+            untrusted.append("(no text)" if incomplete else "(no speech detected, probably music only)")
         missed_note = _missed_note(transcript)
     elif transcript_note:
         note_line = f"Transcript: {transcript_note}"
