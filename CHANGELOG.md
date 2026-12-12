@@ -40,6 +40,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- Rebuild unreadable transcript cache entries with invalid field types, times or language probabilities. A damaged entry could previously break every subsequent report for the same file.
 - Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
 - The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42

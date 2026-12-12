@@ -100,6 +100,10 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-11, invalid values in saved transcripts
+
+- Check the JSON against the existing transcript dataclasses before rendering. Missing segments and empty segments have different meanings. The offline tests verify that damaged entries trigger one new transcription and the repaired file is reused.
+
 ### 2026-12-04, Windows acceptance
 
 - Test suite on Windows 11 with Python 3.14 (uv-managed venv): green (only the integration test is skipped without espeak-ng).
