@@ -659,6 +659,34 @@ def test_a_failing_speech_check_keeps_the_transcript(tmp_path, media, monkeypatc
     assert len(result.segments) == 3 and result.missed == [] and fake.second_calls == []
 
 
+@pytest.mark.parametrize("first", [[], ENGLISH], ids=["no text yet", "first pass has text"])
+def test_retry_after_failed_speech_check(tmp_path, media, monkeypatch, first):
+    settings = Settings(cache_dir=tmp_path / "cache")
+    Recogniser(monkeypatch, seconds=28.3, speech=[], first=first,
+               second=lambda audio: [segment(*words(0.2, "Hallo"))])
+    checks = []
+
+    def speech(audio):
+        checks.append(1)
+        if len(checks) == 1:
+            raise RuntimeError("temporary speech check failure")
+        return [(5.0, 8.0)]
+
+    monkeypatch.setattr(tr, "_speech", speech)
+    partial = tr.transcribe(media, settings)
+    assert len(partial.segments) == len(first)
+    inside, after = _report(partial)
+    assert "no speech detected" not in inside
+    assert "check for missed speech failed" in after and "try again" in after
+    assert not tr.cache_path(settings, media, None).exists()
+
+    recovered = tr.transcribe(media, settings)
+    assert [s.text for s in recovered.segments if s.language] == ["Hallo"]
+    assert "check for missed speech failed" not in _report(recovered)[1]
+    assert tr.transcribe(media, settings) == recovered
+    assert len(checks) == 2  # only the completed result was cached
+
+
 def test_second_pass_text_and_missed_parts_survive_the_cache(tmp_path, media, monkeypatch):
     Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
                second=lambda audio: [segment(*words(0.2, "Grüezi"), logprob=-0.6)])

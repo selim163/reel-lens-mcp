@@ -35,6 +35,8 @@ def _speech_is_the_text_in_the_file(monkeypatch):
         return [SimpleNamespace(start=0, end=1, text=" ".join(audio))], info
 
     monkeypatch.setattr(tr, "load_audio", words)
+    # This fixture passes words, not samples. Simulate a successful speech check too.
+    monkeypatch.setattr(tr, "_speech", lambda audio: [(0.0, 1.0)])
     monkeypatch.setattr(tr, "_run", run)
 
 

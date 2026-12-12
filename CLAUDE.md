@@ -100,6 +100,10 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-11, failed check for missed speech
+
+- A failure before counting speech gaps used to look like a completed check with zero gaps. Keep the first pass, avoid a false music-only message and leave this result out of the cache. Offline tests simulate recovery with and without text on the first pass.
+
 ### 2026-12-04, Windows acceptance
 
 - Test suite on Windows 11 with Python 3.14 (uv-managed venv): green (only the integration test is skipped without espeak-ng).
