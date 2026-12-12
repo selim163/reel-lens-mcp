@@ -269,6 +269,21 @@ def test_frames_are_jpeg_and_scaled(clip):
         assert frame.height > frame.width
 
 
+@pytest.mark.parametrize(
+    "crop, size",
+    [((0.95, 0, 1, 1), (1, 10)), ((0, 0.95, 1, 1), (10, 1)), ((0.95, 0.95, 1, 1), (1, 1))],
+)
+def test_tiny_edge_crop_keeps_the_last_pixel(tmp_path, crop, size):
+    from conftest import make_video
+
+    path = make_video(tmp_path / "tiny.mp4", size=(10, 10), seconds=0.2, with_audio=False)
+    [frame] = extract_frames(path, [0], max_side=256, crop=crop)
+    with Image.open(io.BytesIO(frame.jpeg)) as image:
+        assert image.size == size
+        red, green, blue = image.getpixel((0, 0))
+        assert red > 180 and green < 60 and blue < 60
+
+
 def test_audio_only_file_has_no_frames(tmp_path):
     from conftest import make_video
 

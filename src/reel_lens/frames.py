@@ -67,12 +67,15 @@ def _fit(image, max_side: int, crop: Crop | None = None):
     image = image.convert("RGB")
     if crop is not None:
         left, top, right, bottom = crop
+        # On a tiny picture even a valid 5% strip can round past the last pixel.
+        x = min(round(left * image.width), image.width - 1)
+        y = min(round(top * image.height), image.height - 1)
         image = image.crop(
             (
-                round(left * image.width),
-                round(top * image.height),
-                max(round(right * image.width), round(left * image.width) + 1),
-                max(round(bottom * image.height), round(top * image.height) + 1),
+                x,
+                y,
+                max(round(right * image.width), x + 1),
+                max(round(bottom * image.height), y + 1),
             )
         )
     longest = max(image.width, image.height)
