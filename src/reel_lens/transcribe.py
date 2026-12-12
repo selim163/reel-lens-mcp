@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from .config import Settings
+from .frames import video_stream
 from .log import log
 from .models import ensure_model
 
@@ -232,7 +233,7 @@ def load_audio(media: Path):
         if not container.streams.audio:
             return np.zeros(0, dtype=np.float32)
         # Match the video clock used by frames_at. For audio-only files start at the audio origin.
-        stream = container.streams.video[0] if container.streams.video else container.streams.audio[0]
+        stream = video_stream(container) or container.streams.audio[0]
         origin = stream.start_time * stream.time_base if stream.start_time and stream.time_base else 0
         written = padded = 0
 

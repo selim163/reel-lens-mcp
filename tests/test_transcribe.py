@@ -235,6 +235,32 @@ def test_audio_timeline_keeps_delayed_start_and_gap(tmp_path, rate):
     assert audio[12800] > 0.2
 
 
+def test_cover_art_does_not_set_the_audio_clock(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from fractions import Fraction
+    from types import SimpleNamespace
+
+    import av
+    import numpy as np
+    from av.stream import Disposition
+    from conftest import make_video
+
+    audio = make_video(tmp_path / "sound.mp4", seconds=1.5, with_video=False)
+    expected = tr.load_audio(audio)
+    original_open = av.open
+    # Give the cover a different origin from the audio, independent of muxer defaults.
+    cover = SimpleNamespace(disposition=Disposition.attached_pic, start_time=-1, time_base=Fraction(1, 1))
+
+    @contextmanager
+    def with_cover(*args, **kwargs):
+        with original_open(*args, **kwargs) as media:
+            streams = SimpleNamespace(video=[cover], audio=media.streams.audio)
+            yield SimpleNamespace(streams=streams, decode=media.decode, demux=media.demux)
+
+    monkeypatch.setattr(av, "open", with_cover)
+    np.testing.assert_array_equal(tr.load_audio(audio), expected)
+
+
 def test_audio_timeline_ignores_millisecond_rounding(tmp_path):
     path = _timed_audio_clip(tmp_path / "jitter.mkv", 16000, [0, 101, 200, 301])
     assert len(tr.load_audio(path)) == 6400
