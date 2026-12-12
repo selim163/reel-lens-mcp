@@ -827,6 +827,36 @@ def test_start_without_arguments(at_terminal, monkeypatch, capsys, cache_env):
         assert "waits for an MCP client" not in err and handlers == []
 
 
+@pytest.mark.parametrize("setting", [None, "REEL_LENS_CACHE", "REEL_LENS_COOKIES_FILE"])
+def test_unresolved_home_keeps_stdio_available_and_explains_the_setting(setting, monkeypatch, cache_env, capsys):
+    """Some hosts start the server without a resolvable home directory."""
+    started = []
+    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp"])
+    monkeypatch.setattr(srv, "_stdin_is_terminal", lambda: False)
+    monkeypatch.setattr(srv.server, "run", started.append)
+    if setting is None:
+        monkeypatch.delenv("REEL_LENS_CACHE")
+        monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    else:
+        monkeypatch.setenv(setting, "~/unresolved-folder")
+    expand = Path.expanduser
+
+    def no_home(path):
+        if path.parts[:1] == ("~",):
+            raise RuntimeError("no home for unresolved-folder")
+        return expand(path)
+
+    monkeypatch.setattr(Path, "expanduser", no_home)
+    srv.main()
+    out, err = capsys.readouterr()
+    assert started == ["stdio"] and out == ""
+    name = setting or "REEL_LENS_CACHE"
+    assert name in err and "unresolved-folder" not in err
+    with pytest.raises(ToolError, match=rf"Configuration error: .*{name}.*absolute path") as caught:
+        call("frames_at", {"path": "clip.mp4", "seconds": [0]})
+    assert "unresolved-folder" not in str(caught.value)
+
+
 def test_ctrl_c_handler_ends_the_process_at_once(monkeypatch):
     """sys.exit would wait for the thread blocked reading the terminal; os._exit does not."""
     codes = []

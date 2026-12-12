@@ -565,6 +565,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: a line feed in a transcript line still starts a line without a time inside the fence (Whisper hardly ever writes one); U+2028, U+2029 and format characters stay, as the security review noted.
 - Not tested: CI (no run on this head), Windows and macOS, a real Whisper transcription (replaced in the stdio run).
 
+### 2026-12-12, settings when the home directory is unavailable
+
+- `config.py` reports a configuration error when a home directory cannot be resolved for the default cache or a configured path. Startup can skip cleanup and tools name the setting to fix without repeating its value. Tested with a simulated failure of home expansion.
+
 ## Releasing
 
 Only with the maintainer's explicit OK, because a version on PyPI can never be replaced.
