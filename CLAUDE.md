@@ -243,6 +243,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
 - Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
 
+### 2026-12-12, diagnostic output without a usable error stream
+
+- `log()` skips diagnostics when stderr is missing, closed or the same Python object as stdout. Passing `None` as the output file would send the message to stdout. Tests cover a missing stream, the stdout object, a closed stream, a failed flush and normal diagnostic output.
+
 ### 2026-12-08, two servers on one cache
 
 - Findings from the extension test on a Windows 11 PC, with the build from 2026-12-05 (pin 0.3.0): the settings form has all 10 fields, enforces the limits and passes the values as environment variables. `watch_video` was listed under "Write/delete tools" because 0.3.0 had no `readOnlyHint` on it; 0.4.0 has it (#21, `test_all_tools_are_read_only`), so the released extension needs no change. Claude Desktop ran two instances of the extension, and of the config-file server before it; this comes from Claude Desktop (see Decisions). One "Server transport closed unexpectedly" came from shutting Windows down.
