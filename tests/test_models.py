@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -41,7 +42,9 @@ FILES = {
     "vocabulary.txt": b"a\nb\n",
     "README.md": b"not needed",
 }
-FAST = models.FetchPolicy(window_s=0.5, min_bytes=1000, attempts=4, chunk=4096)
+# A busy runner can take over half a second to serve a normal loopback request.
+# Reserve the short socket timeout for tests that deliberately stall a download.
+FAST = models.FetchPolicy(window_s=5.0, min_bytes=1000, attempts=4, chunk=4096)
 
 
 class FakeHub:
@@ -178,7 +181,7 @@ def test_download_writes_only_the_needed_files(hub, tmp_path):
 def test_stalled_download_resumes_instead_of_hanging(hub, tmp_path, mode):
     hub.stalls_left, hub.stall_mode = 2, mode
     started = time.monotonic()
-    path = models.ensure_model(REPO, tmp_path, FAST)
+    path = models.ensure_model(REPO, tmp_path, replace(FAST, window_s=0.5))
     assert time.monotonic() - started < 15
     assert (path / "model.bin").read_bytes() == MODEL_BIN
     ranges = [r for p, r in hub.requests if p.endswith("/model.bin") and r]
@@ -302,8 +305,7 @@ def test_wait_the_budget_covers_is_taken_in_one_pause(hub, tmp_path, pauses):
 
 def test_backoff_without_hints_doubles_up_to_its_cap(hub, tmp_path, pauses):
     hub.answers["config.json"] = (503, {})
-    policy = models.FetchPolicy(window_s=0.5, min_bytes=1000, attempts=4, chunk=4096,
-                                backoff_s=1, backoff_max_s=8, max_wait_s=23)
+    policy = replace(FAST, backoff_s=1, backoff_max_s=8, max_wait_s=23)
     with pytest.raises(models.ModelDownloadError, match=r"HTTP 503\).*in a few minutes"):
         models.ensure_model(REPO, tmp_path, policy)
     assert pauses == [1, 2, 4, 8, 8]  # exactly the budget of 23 s; one more would pass it
@@ -993,6 +995,8 @@ def test_long_waits_are_told_in_hours(hub, tmp_path, pauses, seconds, when):
     hub.answers["listing"] = (429, {"Retry-After": str(seconds)})
     with pytest.raises(models.ModelDownloadError, match=f"Try again {when}"):
         models.ensure_model(REPO, tmp_path, FAST)
+    assert pauses == ([59.0] if seconds == 59 else [])
+    assert len(hub.requests) == 1 + len(pauses)
 
 
 @pytest.mark.parametrize(
@@ -1191,6 +1195,7 @@ def test_parallel_calls_download_one_model_once(hub, tmp_path, second):
     assert results == [folder, folder], results
     assert_model_intact(folder)
     assert len(hub.requests) == 5, hub.requests
+    assert len(requests_for(hub, "model.bin")) == 1
 
 
 def _in_a_thread(call):
