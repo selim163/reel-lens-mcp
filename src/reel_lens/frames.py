@@ -39,7 +39,8 @@ def probe(path: Path) -> MediaInfo:
                 if stream.duration and stream.time_base:
                     duration = max(duration, float(stream.duration * stream.time_base))
         return MediaInfo(
-            duration=round(duration, 2),
+            # frames_at clamps requests to this value. Rounding can hide the final frame.
+            duration=duration,
             has_video=bool(container.streams.video),
             has_audio=bool(container.streams.audio),
         )
