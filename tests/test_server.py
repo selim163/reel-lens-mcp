@@ -235,6 +235,14 @@ def _is_blue(image_block) -> bool:
     return blue > red
 
 
+def test_frames_at_keeps_the_last_milliseconds_of_a_fast_clip(tmp_path, cache_env):
+    # The final frame starts at 241/480 s. Rounding the duration to 0.50 s hides it.
+    path = _final_frame_clip(tmp_path / "fast.mp4", fps=480, count=242)
+    result = call("frames_at", {"path": str(path), "seconds": [0.499, 0.503, 99]})
+
+    assert [_is_blue(block) for block in images(result)] == [False, True, True]
+
+
 def test_frames_at_reaches_the_last_frame(tmp_path, cache_env):
     """Regression: times were capped 50 ms before the end, so the last frame of a 30 fps clip,
     such as a final message or slide, could never be shown."""
