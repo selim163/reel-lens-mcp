@@ -163,6 +163,32 @@ def _attempt(path: Path, timeout_s: float) -> object:
     return outcome[0]
 
 
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_unused_thread_locks_are_released(tmp_path, interrupted):
+    import gc
+    import weakref
+
+    def use(path):
+        with file_lock(path, 1, "a test"):
+            reference = weakref.ref(locks._thread_lock(path))
+            assert reference() is not None and reference().locked()
+            references.append(reference)
+            if interrupted:
+                raise InterruptedError
+
+    references = []
+    for i in range(12):
+        path = tmp_path / f"work-{i}.lock"
+        if interrupted:
+            with pytest.raises(InterruptedError):
+                use(path)
+        else:
+            use(path)
+        assert path.is_file()  # The OS lock file stays for other processes.
+    gc.collect()
+    assert all(reference() is None for reference in references)
+
+
 def test_lock_excludes_other_threads_until_released(tmp_path):
     path = tmp_path / "work.lock"
     with file_lock(path, 1, "a test"):
