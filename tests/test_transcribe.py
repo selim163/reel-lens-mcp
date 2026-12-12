@@ -415,16 +415,18 @@ def _stub_audio_packets(monkeypatch, packets):
 
     import av
 
-    class Decoder:
-        def __next__(self):
-            item = next(packets)
-            if isinstance(item, Exception):
-                raise item
-            return item
+    class Packet:
+        def __init__(self, item):
+            self.item = item
+
+        def decode(self):
+            if isinstance(self.item, Exception):
+                raise self.item
+            return [self.item]
 
     track = SimpleNamespace(start_time=0)
     streams = SimpleNamespace(video=[], audio=[track])
-    container = SimpleNamespace(streams=streams, decode=lambda stream: Decoder())
+    container = SimpleNamespace(streams=streams, demux=lambda stream: map(Packet, packets))
     monkeypatch.setattr(av, "open", lambda path: nullcontext(container))
 
 
@@ -434,6 +436,28 @@ def test_empty_audio_track_returns_empty_samples(tmp_path, monkeypatch):
     _stub_audio_packets(monkeypatch, iter(()))
     samples = tr.load_audio(tmp_path / "empty.mkv")
     assert samples.shape == (0,) and samples.dtype == np.float32
+
+
+def test_audio_after_damaged_aac_packet_stays_on_the_video_clock(tmp_path):
+    import av
+    import numpy as np
+    from conftest import make_video
+
+    path = make_video(tmp_path / "damaged.mp4", seconds=3)
+    clean = tr.load_audio(path)
+    with av.open(str(path)) as video:
+        packet = next(p for p in video.demux(audio=0) if p.pts is not None and p.pts >= tr.SAMPLE_RATE)
+        start, size, offset = packet.pts, packet.size, packet.pos
+        assert packet.time_base * tr.SAMPLE_RATE == 1 and packet.duration == 1024
+    with path.open("r+b") as output:
+        output.seek(offset)
+        output.write(bytes(size))
+
+    samples = tr.load_audio(path)
+    assert len(samples) == len(clean)
+    np.testing.assert_array_equal(samples[:start], clean[:start])
+    assert not samples[start : start + 1024].any()
+    assert np.abs(samples[2 * tr.SAMPLE_RATE :]).max() > 0.15
 
 
 def test_damaged_packet_preserves_untimed_audio_on_both_sides(tmp_path, monkeypatch):
@@ -446,7 +470,7 @@ def test_damaged_packet_preserves_untimed_audio_on_both_sides(tmp_path, monkeypa
         audio.sample_rate = 16000
         return audio
 
-    # The iterator can resume. A decoder that closes on error cannot provide later packets.
+    # The demuxer can still yield packets after a single packet fails to decode.
     packets = [frame(0.25), av.InvalidDataError(1, "bad packet"), frame(-0.5)]
     _stub_audio_packets(monkeypatch, iter(packets))
     samples = tr.load_audio(tmp_path / "damaged.mkv")

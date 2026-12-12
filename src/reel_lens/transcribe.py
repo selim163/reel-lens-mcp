@@ -252,16 +252,16 @@ def load_audio(media: Path):
             written += out.samples
 
         resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
-        frames = container.decode(container.streams.audio[0])
-        while True:
+        # A decode error closes container.decode()'s generator, losing all later
+        # speech. Decode each packet separately so the next timestamp can restore the gap.
+        for packet in container.demux(container.streams.audio[0]):
             try:
-                frame = next(frames)
-            except StopIteration:
-                break
+                frames = packet.decode()
             except av.error.InvalidDataError:
-                continue  # skip a damaged packet like faster-whisper does
-            for out in resampler.resample(frame):
-                append(out)
+                continue
+            for frame in frames:
+                for out in resampler.resample(frame):
+                    append(out)
         for out in resampler.resample(None):
             append(out)
     if not chunks:

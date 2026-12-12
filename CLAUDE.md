@@ -100,6 +100,10 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-11, audio after a damaged packet
+
+- Decode the first audio track packet by packet. In a three-second MP4 with one damaged AAC packet, the old decoder stopped at sample 16,384 of 48,000. The test checks the unchanged start, the silent gap and the tone in the final second.
+
 ### 2026-12-04, Windows acceptance
 
 - Test suite on Windows 11 with Python 3.14 (uv-managed venv): green (only the integration test is skipped without espeak-ng).
