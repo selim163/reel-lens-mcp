@@ -40,9 +40,16 @@ def probe(path: Path) -> MediaInfo:
                     duration = max(duration, float(stream.duration * stream.time_base))
         return MediaInfo(
             duration=round(duration, 2),
-            has_video=bool(container.streams.video),
+            has_video=video_stream(container) is not None,
             has_audio=bool(container.streams.audio),
         )
+
+
+def video_stream(container):
+    """First video track that belongs to the timeline, ignoring embedded cover art."""
+    from av.stream import Disposition
+
+    return next((s for s in container.streams.video if not s.disposition & Disposition.attached_pic), None)
 
 
 def auto_frame_count(duration: float) -> int:
@@ -113,7 +120,9 @@ def _new_keyframe(stream, previous_offset, buffered, offset):
     import av
 
     with av.open(stream.container.name) as probe:
-        video = probe.streams.video[0]
+        video = video_stream(probe)
+        if video is None:
+            return True
         probe.seek(offset, stream=video, backward=True, any_frame=False)
         packet = next(probe.demux(video), None)
         return packet is None or packet.pts is None or buffered.pts is None or packet.pts > buffered.pts
@@ -178,9 +187,9 @@ def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop |
 
     frames: list[Frame] = []
     with av.open(str(path)) as container:
-        if not container.streams.video:
+        stream = video_stream(container)
+        if stream is None:
             return frames
-        stream = container.streams.video[0]
         stream.thread_type = "AUTO"
         for t, frame in _frames_at(container, stream, sorted(set(seconds))):
             image = _fit(_display_image(frame), max_side, crop)
@@ -285,9 +294,9 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
 
     deadline = time.monotonic() + SCAN_SECONDS
     with av.open(str(path)) as container:
-        if not container.streams.video:
+        stream = video_stream(container)
+        if stream is None:
             return []
-        stream = container.streams.video[0]
         stream.thread_type = "AUTO"
         width, height = stream.codec_context.width or 1920, stream.codec_context.height or 1080
         scale = THUMB / max(width, height)

@@ -178,6 +178,77 @@ def test_empty_decode_distinguishes_audio_only(tmp_path, cache_env):
     assert "no video track" in texts(result)[0]
 
 
+def _with_cover_art(tmp_path, source, *, has_video=False):
+    import imageio_ffmpeg
+
+    cover = tmp_path / "cover.jpg"
+    Image.new("RGB", (96, 96), "yellow").save(cover)
+    path = tmp_path / "covered.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-i", str(source), "-i", str(cover),
+            "-map", "0", "-map", "1:v", "-c", "copy", f"-disposition:v:{int(has_video)}", "attached_pic", str(path),
+        ],
+        check=True,
+    )
+    return path
+
+
+def test_cover_art_does_not_block_audio_only_transcription(tmp_path, cache_env, monkeypatch):
+    from conftest import make_video
+    from reel_lens.transcribe import load_audio
+
+    source = make_video(tmp_path / "sound.mp4", seconds=1.5, with_video=False)
+    path = _with_cover_art(tmp_path, source)
+
+    def transcribe(media, settings, language):
+        assert len(load_audio(media)) == len(load_audio(source)) > 0
+        return Transcript("en", 0.99, "small", [Segment(0, 1, "sound reached the recogniser")])
+
+    monkeypatch.setattr(srv, "transcribe", transcribe)
+    result = call("watch_file", {"path": str(path)})
+    assert "sound reached the recogniser" in texts(result)[0]
+    assert "no video track" in texts(result)[0] and not images(result)
+
+
+def test_cover_art_is_not_a_seekable_frame(tmp_path, cache_env):
+    from conftest import make_video
+
+    source = make_video(tmp_path / "sound.mp4", seconds=1.5, with_video=False)
+    path = _with_cover_art(tmp_path, source)
+    with pytest.raises(ToolError, match="no video track"):
+        call("frames_at", {"path": str(path), "seconds": [0]})
+    assert srv.extract_frames(path, [0], 256) == []
+    assert srv.pick_scenes(path, 1.5, 2) is None
+
+
+def test_cover_art_before_video_keeps_the_real_frames(clip, tmp_path, cache_env, monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    path = _with_cover_art(tmp_path, clip, has_video=True)
+    original_open = av.open
+    expected = srv.extract_frames(clip, [0.25, 2.5], 256)
+    scenes = srv.pick_scenes(clip, 4, 2)
+    assert scenes is not None and len(scenes.times) == 2
+    assert len(expected) == 2
+    assert srv.extract_frames(path, [0.25, 2.5], 256) == expected
+
+    @contextmanager
+    def cover_first(*args, **kwargs):
+        # MP4 lists the cover last. Also check a cover before the real video track.
+        with original_open(*args, **kwargs) as media:
+            video = sorted(media.streams.video, key=lambda s: s.width)
+            assert [s.width for s in video] == [96, 180]
+            yield SimpleNamespace(streams=SimpleNamespace(video=video), seek=media.seek, decode=media.decode, demux=media.demux)
+
+    monkeypatch.setattr(av, "open", cover_first)
+    assert srv.extract_frames(path, [0.25, 2.5], 256) == expected
+    assert srv.pick_scenes(path, 4, 2) == scenes
+
+
 def test_silent_clip_notes_missing_audio(silent_clip, cache_env):
     result = call("watch_file", {"path": str(silent_clip), "frames": 1})
     assert "no audio track" in texts(result)[0]
