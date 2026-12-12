@@ -499,6 +499,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS outside CI, a real locked Chrome database or a real DPAPI failure (their texts are copied from yt-dlp's source), Claude Desktop itself.
 - Open: a profile or container for the browser setting (yt-dlp takes them as separate arguments; reel-lens passes the setting whole); the README troubleshooting line for uvx could end in `--version` like the note; `CHANGELOG.md` entry.
 
+### 2026-12-12, offline guard in a nested pytest session
+
+- The child in `tests/test_offline.py` no longer inherits `PYTEST_ADDOPTS`. A parent selection could deselect the inner teardown check, and a parent `--basetemp` could make the child refuse to start. The regression sets a filter that would exclude the swallowed-error test and still requires both inner tests and the expected teardown error.
+
 ### 2026-12-09, test review of the download safeguards and error hints
 
 - Round 1 (2d9241e): PASS. 44 of 45 deliberate weakenings were caught, 12 of 12 on the five safeguards; the one left (`except Exception` narrowed to `ImportError` when the yt-dlp version is read) changes nothing in practice. The `windowsfilenames` find holds: the four folder cases fail on 83a4f66. Removing the option changes nothing on Windows, because yt-dlp 2026.11.23 and 2026.7.4 ignore it there (`sanitize_path` does not read `force` on win32); the Windows CI jobs are green and each new Windows skip is explained. Messages checked over MCP stdio with no network in 7 cases, each also on 83a4f66 (only the bare error there).
