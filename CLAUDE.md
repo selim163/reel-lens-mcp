@@ -479,6 +479,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: `test_updater.py::test_a_check_ends_with_the_server_that_started_it` (not part of this change) failed once on Windows 3.11, eight processes still alive after 10 s, and passed on the second attempt; a repeated HTTP status such as 418 is reported as "kept stalling … too slow or keeps dropping".
 - Not tested: Windows and macOS outside CI, a real Hugging Face download, token encodings other than letter case and `%XX`.
 
+### 2026-12-12, local Hub timeouts in the model tests
+
+- Two Intel Mac CI jobs timed out talking to the local test server. One lost the rate-limit message and one resumed a file, adding a sixth request. A single 0.8 s delay reproduced both failures on Windows. Ordinary requests now have the same 5 s window as the two-process test. Deliberate stalls keep their short windows. The tests still require exactly one model download and now also check the pauses and request count for long waits.
+
 ### 2026-12-09, security review of the Whisper model lock and download messages
 
 - Round 1 (049af28): PASS with notes. Over the real server with a fake Hub on 127.0.0.1 and `HF_TOKEN` set, `main` (48f5c05) showed the token or a password from `HF_ENDPOINT` in 3 of 24 cases (a folder in the way of a listed file, `user:pw/x@host`, a space in the endpoint); the branch in none. Four processes fetching one model broke it on `main` in 3 of 3 runs and never on the branch, also when the process holding the lock was killed. Notes: a redirect to `http://[text]/x` had no test, the token was hidden only as typed, and `http://user:1234/password@host` got past the endpoint check, because there the `@` is part of the path.
