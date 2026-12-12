@@ -43,6 +43,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
 - The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
+- Stills and crops now follow the horizontal or vertical reflection stored in a video's display matrix, including when combined with a quarter turn.
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50

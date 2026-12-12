@@ -539,6 +539,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 3 (f8d891a): PASS. The test now builds a path of 12 × 50 characters and still fails if long paths are no longer cut. CI run 48193090576 is green on Linux, Windows and macOS (macOS 3.13: 1103 passed, 9 skipped; before: 1 failed).
 - Not tested: Windows and macOS outside CI, real yt-dlp error texts (simulated through a replaced download), the Claude apps themselves.
 
+### 2026-12-12, mirrored video frames
+
+- `frames._display_image` checks the display matrix for reflections and applies the matching transpose before cropping. The regression uses four coloured corners and checks the displayed top left for both mirror directions, with and without a quarter turn.
+
 ### 2026-12-08, untrusted titles, times and surrogates in the report
 
 - Found on `main` 83a4f66 and fixed in `report.py`:

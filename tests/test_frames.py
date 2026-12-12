@@ -307,6 +307,39 @@ def _write(path, pictures, fps: int = 10):
 
 
 @pytest.mark.parametrize(
+    "flip, angle, corner",
+    [("hflip", 0, "green"), ("vflip", 0, "blue"), ("hflip", 90, "yellow"), ("vflip", 90, "red")],
+)
+def test_mirrored_display_before_crop(tmp_path, flip, angle, corner):
+    import subprocess
+
+    import imageio_ffmpeg
+
+    # Four distinct corners distinguish a reflection from a half turn.
+    width, height = SIZE
+    picture = Image.new("RGB", SIZE, "red")
+    picture.paste("lime", (width // 2, 0, width, height // 2))
+    picture.paste("blue", (0, height // 2, width // 2, height))
+    picture.paste("yellow", (width // 2, height // 2, width, height))
+    source = _write(tmp_path / "source.mp4", [picture])
+    mirrored = tmp_path / "mirrored.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error",
+            "-display_rotation", str(angle), f"-display_{flip}", "-i", str(source), "-c", "copy", str(mirrored),
+        ],
+        check=True,
+    )
+
+    [frame] = extract_frames(mirrored, [0], max_side=320, crop=(0, 0, 0.5, 0.5))
+    with Image.open(io.BytesIO(frame.jpeg)) as image:
+        assert image.size == ((180, 320) if angle else (320, 180))
+        rgb = image.resize((1, 1)).getpixel((0, 0))
+        expected = {"red": (1, 0, 0), "green": (0, 1, 0), "blue": (0, 0, 1), "yellow": (1, 1, 0)}
+        assert tuple(int(channel > 128) for channel in rgb) == expected[corner]
+
+
+@pytest.mark.parametrize(
     ("angle", "size", "top_left"),
     [(90, (180, 320), "blue"), (-90, (180, 320), "red"), (180, (320, 180), "blue")],
 )
