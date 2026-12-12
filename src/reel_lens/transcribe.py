@@ -5,6 +5,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import json
+import math
 import re
 import tempfile
 import threading
@@ -13,6 +14,8 @@ import zlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
+
+from pydantic import TypeAdapter
 
 from .config import Settings
 from .log import log
@@ -123,7 +126,7 @@ class Transcript:
     language: str | None
     language_probability: float | None
     model: str
-    segments: list[Segment] = field(default_factory=list)
+    segments: list[Segment]  # An empty list means no words. A missing list means an incomplete file.
     missed: list[Missed] = field(default_factory=list)
     # Places that may hold speech without text but that the second pass did not reach (time limit,
     # RETRY_LIMIT_S or an error): the transcript may be incomplete there.
@@ -159,19 +162,22 @@ def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     return settings.cache_dir / "transcripts" / f"timeline2-{digest}-{model}-{language or 'auto'}.json"
 
 
+_cached_transcript = TypeAdapter(Transcript)
+
+
 def _load_cached(path: Path) -> Transcript | None:
+    # Dataclass constructors alone accept e.g. null text, which breaks the report later.
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return Transcript(
-            language=data["language"],
-            language_probability=data["language_probability"],
-            model=data["model"],
-            segments=[Segment(**s) for s in data["segments"]],
-            missed=[Missed(**m) for m in data.get("missed", [])],
-            unchecked=int(data.get("unchecked", 0)),
-        )
-    except (OSError, ValueError, KeyError, TypeError):
+        cached = _cached_transcript.validate_json(path.read_bytes(), strict=True, extra="forbid")
+    except (OSError, ValueError):
         return None
+    probability = cached.language_probability
+    if probability is not None and not 0 <= probability <= 1:
+        return None
+    for parts in (cached.segments, cached.missed):
+        if any(not (0 <= part.start <= part.end and math.isfinite(part.end)) for part in parts):
+            return None
+    return cached
 
 
 def _model(settings: Settings):

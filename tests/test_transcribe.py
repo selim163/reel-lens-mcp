@@ -348,7 +348,7 @@ def test_music_hallucinations_are_marked_unsure_not_dropped(tmp_path, clip, monk
     assert [s.unsure for s in cached.segments] == [False, True], "the flag survives the JSON cache"
 
 
-@pytest.mark.parametrize("damage", ["invalid-json", "missing-field", "invalid-segment"])
+@pytest.mark.parametrize("damage", ["invalid-json", "missing-field", "missing-segments", "invalid-segment"])
 def test_unreadable_cache_is_rebuilt_once(tmp_path, clip, monkeypatch, damage):
     from types import SimpleNamespace
 
@@ -358,6 +358,7 @@ def test_unreadable_cache_is_rebuilt_once(tmp_path, clip, monkeypatch, damage):
     broken = {
         "invalid-json": "{",
         "missing-field": "{}",
+        "missing-segments": json.dumps({"language": "en", "language_probability": 0.9, "model": "small"}),
         "invalid-segment": json.dumps({
             "language": "en", "language_probability": None, "model": "small", "segments": [{}],
         }),
@@ -374,6 +375,37 @@ def test_unreadable_cache_is_rebuilt_once(tmp_path, clip, monkeypatch, damage):
     assert tr.transcribe(clip, settings) == expected
     assert tr.transcribe(clip, settings) == expected
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"segments": [{"start": 0.0, "end": 1.0, "text": None}]},
+        {"segments": [{"start": "0", "end": 1.0, "text": "old"}]},
+        {"segments": [{"start": 0.0, "end": 1.0, "text": "old", "language": ["en"]}]},
+        {"missed": [{"start": 1.0, "end": None}]},
+        {"language_probability": "unknown"},
+        {"segments": {}},
+        {"language_probability": 15},
+        {"segments": [{"start": 2.0, "end": 1.0, "text": "old"}]},
+        {"missed": [{"start": 0.0, "end": float("inf")}]},
+    ],
+    ids=["null-text", "string-time", "list-language", "bad-missed-time", "bad-probability", "not-a-list",
+         "probability-range", "backwards", "infinite-end"],
+)
+def test_invalid_cached_values_are_rebuilt_once(tmp_path, clip, monkeypatch, fields):
+    settings = Settings(cache_dir=tmp_path)
+    path = tr.cache_path(settings, clip, None)
+    path.parent.mkdir()
+    data = {"language": "en", "language_probability": 1.0, "model": "small", "segments": []}
+    path.write_text(json.dumps({**data, **fields}), encoding="utf-8")
+    runs = _counted_runs(monkeypatch, [0])
+
+    recovered = tr.transcribe(clip, settings)
+    assert len(runs) == 1
+    assert recovered.segments[0].text == "run 1"
+    assert tr.transcribe(clip, settings) == recovered
+    assert len(runs) == 1
 
 
 def test_model_reuse_requires_same_model_device_and_precision(tmp_path, monkeypatch):
