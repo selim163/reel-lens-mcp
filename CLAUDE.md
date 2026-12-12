@@ -100,6 +100,10 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-12, edge crops on tiny frames
+
+- `frames._fit` keeps the first pixel of a crop inside the image even when a coordinate rounds to its width or height. Three tests check the JPEG dimensions and colour at the right edge, bottom edge and corner of a 10 by 10 clip.
+
 ### 2026-12-04, Windows acceptance
 
 - Test suite on Windows 11 with Python 3.14 (uv-managed venv): green (only the integration test is skipped without espeak-ng).
