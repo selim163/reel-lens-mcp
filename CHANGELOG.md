@@ -49,6 +49,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
 - A finished transcript is returned even if its cache file can't be written. #32
+- Missing or closed diagnostic output no longer sends log messages to the MCP channel or interrupts a tool's normal fallback.
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45
 - Two calls or two servers that fetch the same link at once no longer break each other's download ("Unable to rename file … .part"): the second waits for the first, at most 15 minutes, and then uses the finished file. Claude Desktop starts every local MCP server twice, so this happened in practice. #62
 - `watch_video` refuses live streams and streams that haven't started yet, right after reading the page. Before, the download ran until the stream ended, because a live stream has no duration and `REEL_LENS_MAX_MINUTES` never applied. Finished recordings still download. #67
