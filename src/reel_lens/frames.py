@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import struct
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -167,6 +168,20 @@ def _display_image(frame):
     # Phone recordings often store landscape pixels with a display rotation.
     # Apply quarter turns before interpreting crop coordinates in the displayed picture.
     rotation = frame.rotation % 360
+    matrix = frame.side_data.get("DISPLAYMATRIX")
+    if matrix is not None and matrix.buffer_size >= 36 and rotation % 90 == 0:
+        # A negative determinant means the two axes have opposite handedness.
+        # PyAV's angle already accounts for the direction of the first axis.
+        a, b, _, c, d = struct.unpack_from("=5i", matrix)
+        if a * d < b * c:
+            from PIL import Image
+
+            return image.transpose({
+                0: Image.Transpose.FLIP_TOP_BOTTOM,
+                90: Image.Transpose.TRANSVERSE,
+                180: Image.Transpose.FLIP_LEFT_RIGHT,
+                270: Image.Transpose.TRANSPOSE,
+            }[rotation])
     if rotation in (90, 180, 270):
         image = image.rotate(rotation, expand=True)
     return image
