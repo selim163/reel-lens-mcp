@@ -47,6 +47,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
+- `watch_file` keeps the link name for `frames_at` when a symbolic link points to a file without a supported video extension.
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
 - A finished transcript is returned even if its cache file can't be written. #32
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45

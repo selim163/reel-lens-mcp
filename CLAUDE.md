@@ -513,6 +513,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Notes: a cookie typed into `REEL_LENS_COOKIES_FROM_BROWSER` by mistake (`SID=...`) is still repeated by yt-dlp's "unsupported browser" error, as on `main`; checking the setting against the list of browsers first would keep it out. Merged with the odd-path change (AP-01), a long error text is cut at 2,000 characters before reel-lens's hints, so they drop off when a site's text is long.
 - Not tested: Windows and macOS outside CI, real browser profiles and cookies, real sites.
 
+### 2026-12-12, local video links in reports
+
+- When a video link resolves to a file with no recognized video suffix, `server.py` uses the absolute link in the report. The regression passes that path from `watch_file` to `frames_at` and checks that opening the target directly still requires a supported suffix.
+
 ### 2026-12-08, odd paths and moments no longer end or silence a call (AP-01)
 
 - Fixed in `server.py` (`watch_file`, `frames_at`; `watch_video` shares the text cleaning). Each of these gave "Error executing tool" without a reason or ended the server, and now gives a `ToolError` the model can act on, with the path as typed: `~nosuchuser/x.mp4` ("no home folder for '~nosuchuser'", `expanduser` raised `RuntimeError`), names or paths past the file system's limit (`ENAMETOOLONG`; `Path.is_file()` raises on Python 3.11 and 3.13 but returns False on 3.14, so the code asks `stat()` itself and ignores exactly the errors `is_file()` ignores), a link whose target name is no UTF-8 (the message was unencodable and the server stopped; now the file is opened under the path as typed, or a short sentence says to rename it), an unreadable folder, a folder named like a video, a link that loops or breaks between the look and the open. `frames_at` refuses NaN and infinity before the file is opened ("moment 2 is nan", counted from 1; NaN said "Could not read the video file", infinity was moved to the end without a word); negative and very large finite moments keep their old meaning (clamped).

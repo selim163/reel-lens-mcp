@@ -568,6 +568,37 @@ def test_file_links_and_quoted_paths_are_opened(form, clip, cache_env, tmp_path)
     assert str(target.resolve()) in texts(result)[0]
 
 
+@pytest.mark.parametrize("target_name", ["blob", "video.data"])
+def test_watch_file_reports_a_reusable_link(clip, tmp_path, cache_env, monkeypatch, target_name):
+    """The report must give frames_at a usable path even if only the link has a video suffix."""
+    target = tmp_path / target_name
+    target.write_bytes(clip.read_bytes())
+    link = tmp_path / "view.MP4"
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:  # Windows requires a privilege for links.
+            raise
+        link.write_bytes(target.read_bytes())
+        resolve = Path.resolve
+
+        def linked(path, *args, **kwargs):
+            return target if path.absolute() == link else resolve(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "resolve", linked)
+
+    monkeypatch.chdir(tmp_path)
+    report = call("watch_file", {"path": link.name, "frames": 1, "transcribe": False})
+    lines = texts(report)[0].splitlines()
+    [reported] = [line.removeprefix("Local file: ") for line in lines if line.startswith("Local file: ")]
+    result = call("frames_at", {"path": reported, "seconds": [0]})
+    assert len(images(result)) == 1
+    assert Path(reported).is_absolute() and Path(reported).name == link.name
+    assert Path(reported).samefile(link)
+    with pytest.raises(ToolError, match="Not a supported video file"):
+        call("frames_at", {"path": str(target), "seconds": [0]})
+
+
 def test_a_quoted_name_that_exists_is_taken_as_it_is(clip, cache_env, tmp_path, monkeypatch):
     """Quotes are only taken off when the name with them is not a file (here: one ending in .mp4')."""
     name = "'clip.mp4'"
