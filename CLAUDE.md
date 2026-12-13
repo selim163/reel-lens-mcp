@@ -167,6 +167,10 @@ Open (not blocking, from the reviews):
 - Not yet tested: the settings form and whether its values reach the server, tool calls from the chat, macOS (apps started from the Dock may not see `~/.local/bin`).
 - The README links to `releases/latest/download/reel-lens.mcpb`; it resolves since release 0.4.0.
 
+### 2026-12-12, retrying desktop plugin setup
+
+- Write the plugin files and ownership marker beside the destination before replacing the plugin. A write failure used to leave a partial directory that blocked retries. If the final rename fails, restore the previous plugin or report where the backup remains.
+
 ### 2026-12-05, release 0.4.0
 
 - Released from tag `v0.4.0` (#23): the Claude Desktop extension (#19), `reel-lens-mcp setup chatgpt` (#21) and the guide for other MCP apps (#20). `release.yml` passed every job: PyPI with attestations for wheel and sdist, the GitHub release with `reel-lens.mcpb` attached, the MCP Registry entry 0.4.0 (latest).
@@ -183,6 +187,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Checked against the Codex source and OpenAI's plugin docs (marketplace and manifest format, `.mcp.json` fields, home folder lookup, approval rule); `uvx reel-lens-mcp@latest setup chatgpt` from PyPI 0.4.0 on Linux with a cold uv cache: setup, `--remove` and `--dry-run` exit 0, nothing on stdout.
 - On 2026-12-07 an already connected Codex desktop chat on Windows called `watch_file` and `frames_at` on a new silent local clip. The returned crops showed the correct error code at 2.00 and 2.90 seconds only. See PR #35 for the calls. This did not test installation, the ChatGPT interface, raised limits, links, transcription or the Remote tab.
 - 2026-12-07: "Install in one command" in all 20 READMEs shows `uvx reel-lens-mcp@latest setup chatgpt` in its own code block, with the steps in the app (restart, Plugins → Personal, plus button) and a link to the ChatGPT section of `docs/clients.md` (#41). "Privacy and limitations" has an "Untrusted content" item that names text shown in the still frames too (#38); it replaces the paragraph above the section that named only captions and speech. Still not tested in the ChatGPT desktop app itself.
+
+### 2026-12-12, removing the desktop plugin
+
+- `setup chatgpt --remove` and its dry run match the plugin name and local source together. A custom source with the same name stays in the marketplace, even alongside the entry created by setup.
 
 ### 2026-12-05, README first impression
 
@@ -264,6 +272,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 1 (`2dbf4cd`): FAIL without blockers. `pip install uv` ran in the job that held `id-token: write` (a token there could sign any file or publish to the MCP Registry), 13 of 28 mutations survived `test_release.py` (among them `if: always()` on `pypi`, `continue-on-error` on the attest step, dropping `--existing` or `--prerelease`), and two changelog sentences were wrong.
 - Round 2 (`37f23ff`): PASS. Signing moved to job `attest`, which runs only `actions/download-artifact` and `actions/attest` on the same three artifacts the GitHub release uploads; 26 of the 28 round-1 mutations are caught (the other two change nothing reachable) and 9 of 18 new ones; zizmor 1.33.1 and actionlint report nothing new; 641 passed, 3 skipped, also from the extracted sdist; all 32 checks green.
 - Left as notes: the tests check the permissions of `prepare` and `attest` only (an extra job with `id-token: write` and `run:` passes), allow any `actions/*` action in `attest` (`actions/github-script` passes), and miss a dropped download in `attest` (`actions/attest` fails only when no pattern matches, so a file would ship unattested); `prepare` still installs uv without a hash, as the `package` and `extension` jobs of the same run already did; CVE-2026-55404 concerns three `--write-*-link` options, not only `--write-link`.
+
+### 2026-12-09, contributor setup and test timeouts
+
+- The setup guide links the uv installation instructions and checks that the terminal finds uv before the first sync. Both contributor guides suggest allowing at least five minutes when a command runner sets a timeout. A local Windows run took 337.63 seconds, so slower runs may need longer.
 
 ### 2026-12-08, CI safety net (W1-c, #61)
 
