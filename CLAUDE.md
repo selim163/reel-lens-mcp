@@ -167,6 +167,10 @@ Open (not blocking, from the reviews):
 - Not yet tested: the settings form and whether its values reach the server, tool calls from the chat, macOS (apps started from the Dock may not see `~/.local/bin`).
 - The README links to `releases/latest/download/reel-lens.mcpb`; it resolves since release 0.4.0.
 
+### 2026-12-12, retrying desktop plugin setup
+
+- Write the plugin files and ownership marker beside the destination before replacing the plugin. A write failure used to leave a partial directory that blocked retries. If the final rename fails, restore the previous plugin or report where the backup remains.
+
 ### 2026-12-05, release 0.4.0
 
 - Released from tag `v0.4.0` (#23): the Claude Desktop extension (#19), `reel-lens-mcp setup chatgpt` (#21) and the guide for other MCP apps (#20). `release.yml` passed every job: PyPI with attestations for wheel and sdist, the GitHub release with `reel-lens.mcpb` attached, the MCP Registry entry 0.4.0 (latest).
@@ -183,6 +187,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Checked against the Codex source and OpenAI's plugin docs (marketplace and manifest format, `.mcp.json` fields, home folder lookup, approval rule); `uvx reel-lens-mcp@latest setup chatgpt` from PyPI 0.4.0 on Linux with a cold uv cache: setup, `--remove` and `--dry-run` exit 0, nothing on stdout.
 - On 2026-12-07 an already connected Codex desktop chat on Windows called `watch_file` and `frames_at` on a new silent local clip. The returned crops showed the correct error code at 2.00 and 2.90 seconds only. See PR #35 for the calls. This did not test installation, the ChatGPT interface, raised limits, links, transcription or the Remote tab.
 - 2026-12-07: "Install in one command" in all 20 READMEs shows `uvx reel-lens-mcp@latest setup chatgpt` in its own code block, with the steps in the app (restart, Plugins → Personal, plus button) and a link to the ChatGPT section of `docs/clients.md` (#41). "Privacy and limitations" has an "Untrusted content" item that names text shown in the still frames too (#38); it replaces the paragraph above the section that named only captions and speech. Still not tested in the ChatGPT desktop app itself.
+
+### 2026-12-12, removing the desktop plugin
+
+- `setup chatgpt --remove` and its dry run match the plugin name and local source together. A custom source with the same name stays in the marketplace, even alongside the entry created by setup.
 
 ### 2026-12-05, README first impression
 
@@ -236,6 +244,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - #51: when a video track gives no frame at all, `frames_at` raises a clear `ToolError` and `watch_video`/`watch_file` say so in the report (or raise it when there is no caption or transcript either), instead of claiming the file has no video track. Whisper's "unsure" warning only says "Rely on the frames" when frames came back.
 - Not tested: real speech through Whisper with delayed audio (the samples Whisper gets were checked, and the CI `whisper` job passed), macOS beyond the CI start check, calls from inside the Claude apps.
 - Open: #53 (reuse the decoder for nearby `frames_at` times) is in its second review round.
+
+### 2026-12-12, language confidence in transcripts
+
+- With a language code, faster-whisper skips language detection and returns a fixed probability of 1. Omit that score when rendering fresh and cached transcripts. Keep the language the model used, which can differ from the request for an English-only model.
 
 ### 2026-12-07, sponsor button
 
@@ -486,6 +498,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 2 (d99829d): PASS. The token is hidden in any letter case and as `%XX`, and an `@` anywhere in `HF_ENDPOINT` is refused; over the real server 0 of 6 cases show the token or password, while 049af28 logged the other spellings. 12 of 12 weakenings caught, including the one left in round 1. Linux 3.11, 3.13 and 3.14: 1153 passed, 4 skipped; CI run 48202938370 green on Linux, Windows and macOS.
 - Notes: `test_updater.py::test_a_check_ends_with_the_server_that_started_it` (not part of this change) failed once on Windows 3.11, eight processes still alive after 10 s, and passed on the second attempt; a repeated HTTP status such as 418 is reported as "kept stalling … too slow or keeps dropping".
 - Not tested: Windows and macOS outside CI, a real Hugging Face download, token encodings other than letter case and `%XX`.
+
+### 2026-12-12, local Hub timeouts in the model tests
+
+- Two Intel Mac CI jobs timed out talking to the local test server. One lost the rate-limit message and one resumed a file, adding a sixth request. A single 0.8 s delay reproduced both failures on Windows. Ordinary requests now have the same 5 s window as the two-process test. Deliberate stalls keep their short windows. The tests still require exactly one model download and now also check the pauses and request count for long waits.
 
 ### 2026-12-09, security review of the Whisper model lock and download messages
 

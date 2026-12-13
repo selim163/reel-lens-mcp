@@ -165,6 +165,7 @@ def render(
     transcript_note: str | None = None,
     local_path: str | None = None,
     frames_note: str | None = None,
+    language_supplied: bool = False,
 ) -> str:
     lines = [f"Source: {source}"]
     third_party: list[str] = []  # the shown fields that the uploader wrote
@@ -197,9 +198,10 @@ def render(
     warning: str | None = None
     missed_note: str | None = None
     if transcript is not None:
-        probability = (
-            f", {transcript.language_probability:.0%} sure" if transcript.language_probability else ""
-        )
+        # With a language hint Whisper skips detection and reports a fixed probability of 1.
+        probability = ""
+        if not language_supplied and transcript.language_probability:
+            probability = f", {transcript.language_probability:.0%} sure"
         if untrusted:
             untrusted.append("")
         untrusted.append(f"Transcript (Whisper {transcript.model}, language {transcript.language}{probability}):")

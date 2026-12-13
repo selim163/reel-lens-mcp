@@ -42,7 +42,9 @@ When a version is released, its entries move from "Unreleased" into a section wi
 ### Fixed
 
 - Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
+- If writing the desktop plugin files fails, you can retry setup without moving a partial plugin out of the way. A previous installation stays in place during those writes.
 - The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27
+- When you specify a language, the transcript shows the language used without claiming Whisper detected it with 100% confidence.
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
@@ -53,6 +55,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45
 - Two calls or two servers that fetch the same link at once no longer break each other's download ("Unable to rename file … .part"): the second waits for the first, at most 15 minutes, and then uses the finished file. Claude Desktop starts every local MCP server twice, so this happened in practice. #62
 - `watch_video` refuses live streams and streams that haven't started yet, right after reading the page. Before, the download ran until the stream ended, because a live stream has no duration and `REEL_LENS_MAX_MINUTES` never applied. Finished recordings still download. #67
+- `setup chatgpt --remove` keeps marketplace entries named `reel-lens` that point to another source.
 - Ctrl+C ends a server started by hand at a terminal (exit 130); before, it waited forever. #66
 
 ### Documentation
