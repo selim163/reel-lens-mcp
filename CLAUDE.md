@@ -167,6 +167,10 @@ Open (not blocking, from the reviews):
 - Not yet tested: the settings form and whether its values reach the server, tool calls from the chat, macOS (apps started from the Dock may not see `~/.local/bin`).
 - The README links to `releases/latest/download/reel-lens.mcpb`; it resolves since release 0.4.0.
 
+### 2026-12-12, retrying desktop plugin setup
+
+- Write the plugin files and ownership marker beside the destination before replacing the plugin. A write failure used to leave a partial directory that blocked retries. If the final rename fails, restore the previous plugin or report where the backup remains.
+
 ### 2026-12-05, release 0.4.0
 
 - Released from tag `v0.4.0` (#23): the Claude Desktop extension (#19), `reel-lens-mcp setup chatgpt` (#21) and the guide for other MCP apps (#20). `release.yml` passed every job: PyPI with attestations for wheel and sdist, the GitHub release with `reel-lens.mcpb` attached, the MCP Registry entry 0.4.0 (latest).
