@@ -237,6 +237,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: real speech through Whisper with delayed audio (the samples Whisper gets were checked, and the CI `whisper` job passed), macOS beyond the CI start check, calls from inside the Claude apps.
 - Open: #53 (reuse the decoder for nearby `frames_at` times) is in its second review round.
 
+### 2026-12-12, language confidence in transcripts
+
+- With a language code, faster-whisper skips language detection and returns a fixed probability of 1. Omit that score when rendering fresh and cached transcripts. Keep the language the model used, which can differ from the request for an English-only model.
+
 ### 2026-12-07, sponsor button
 
 - The maintainer's GitHub Sponsors profile is live (https://github.com/sponsors/selim163). `.github/FUNDING.yml` (`github: selim163`, unchanged since 2026-12-04; GitHub's docs accept one name or a list) already pointed to it, but the repository page showed no Sponsor button until the maintainer turned on Settings > General > Features > Sponsorships. The REST API has no field for that setting; GraphQL has it as `hasSponsorshipsEnabled` (GraphQL changelog, 2024-02-07).
