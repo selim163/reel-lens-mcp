@@ -32,6 +32,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `watch_video` checks the download folder before it fetches anything and explains a missing, blocked or read-only folder; yt-dlp's own write errors get the same advice. #46
 - Frame labels use as many decimals as it takes to tell close frames apart, not only tenths. #37
 - Transcript lines show their end time only where it adds something: before a pause, before an overlap and on the last line. When speech runs on, the end time was the next line's start, so it appeared twice. #59
+- When a transcript is cut short, warnings about uncertain words and language markers refer only to the lines shown.
 - Shorter server instructions and tool descriptions, which every chat with reel-lens enabled receives: 4,014 instead of 4,464 characters, with the same tools, parameters and rules. #65
 - Transcripts cached by earlier versions are made once more, because the cache key changed (#45, #52).
 - `watch_file` and `frames_at` open `file://` links (also with `localhost`, a network share or `file://C:/`) and paths in single quotes. A web link gets "call watch_video with it" instead of "File not found", and an empty file says it is empty and may still be saving. #66
