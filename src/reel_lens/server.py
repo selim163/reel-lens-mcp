@@ -390,6 +390,7 @@ def _analyse(
         transcript_note=note,
         local_path=str(media_path),
         frames_note=frames_note if still_frames else None,
+        language_supplied=language is not None,
     )
     if still_frames:
         text += "\n" + FRAME_NOTICE
