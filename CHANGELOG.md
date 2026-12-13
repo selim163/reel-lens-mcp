@@ -49,6 +49,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
 - When transcription fails or most speech is uncertain, the report points to a caption only if it actually shows one.
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
+- Desktop plugin setup skips disabled servers and malformed argument lists when checking for duplicate tools.
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
@@ -58,6 +59,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `watch_video` refuses live streams and streams that haven't started yet, right after reading the page. Before, the download ran until the stream ended, because a live stream has no duration and `REEL_LENS_MAX_MINUTES` never applied. Finished recordings still download. #67
 - `setup chatgpt --remove` keeps marketplace entries named `reel-lens` that point to another source.
 - Ctrl+C ends a server started by hand at a terminal (exit 130); before, it waited forever. #66
+- If the home directory cannot be found, the server still starts and the tool explains which setting needs an absolute path.
 
 ### Documentation
 

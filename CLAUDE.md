@@ -181,6 +181,10 @@ Fixed since (merged 2026-12-07, not yet released):
 
 - `models.py` retried an HTTP 429 from Hugging Face right away, 12 times in under 2 s, then gave up (seen in the CI `whisper` job). Since #27 and #39 it waits on 408, 429 and 5xx: as long as `Retry-After` (seconds or an HTTP date) or the `RateLimit` header asks, at least 1, 2, 4 … s (own pauses at most 30 s), and at most 60 s in total per model, so download, frames and transcript fit in Claude Desktop's 180 s tool-call limit. A longer wait ends the download at once and `watch_video`/`watch_file` return the frames with a note on when to try again; 401, 403 and 404 give a clear message at once. Measured in the review over MCP stdio with a local fake hub: a 200 s rate limit gave frames and the note after 0.2 s, the longest wait was 59.5 s; the tests pass in UTC, Berlin, Tokyo and New York time.
 
+### 2026-12-12, duplicate server warning during setup
+
+- The optional check of `config.toml` skips disabled servers and requires a command and a list of string arguments for local duplicates. A malformed entry could end setup with a TypeError after the plugin had already been written.
+
 ### 2026-12-05, ChatGPT desktop app setup
 
 - `reel-lens-mcp setup chatgpt` (#21, in 0.4.0) and its guide in `docs/clients.md` (#25). 26 offline tests in `tests/test_installer.py` (fresh setup, other entries and unknown keys kept, refresh, broken or foreign files left alone, dry run, remove, links, first backup kept, hidden marketplaces, full uvx path, stdout empty, CLI hand-over, read-only tools); `tests/test_clients.py` runs every documented setup line through the real parser with `--dry-run`. 18 builder mutations and 23 + 11 review mutations: all relevant ones caught after three review rounds.
@@ -322,6 +326,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Wait hints no longer raise: `Retry-After: ²` (`'²'.isdigit()` is True, `float('²')` fails), 400 digits (infinity, then OverflowError) and 5,000 digits in a wait or in `RateLimit`'s `r=` (`int()` refuses more than 4,300). Hints are cut to seven days; long waits read "in about N hours" or "later".
 - Tests: 88 new cases in `tests/test_models.py`. 27 of them fail on `main` 358f0cb and 3 more on the first version of the fix (found by a property-based probe of the headers, 6,000 examples: 7 distinct exceptions before, none after); 14 more fail on c6c699f, the head the first review round saw (see the proxy, existing-file and echo cases above), and 5 more on 84fd526, the head of the second round (token in a listed file name, the revision, proxy credentials after a redirect, a missing file name, a one-letter token); the third round's test (a token echoed in a listed name over 255 bytes) and the reviewers' tests for the 8-character limit and the exact revision are in too. 46 deliberate code mutations by the builder: all caught, one only after a test for files without a listed hash was added; three gaps the reviewers' mutations found have tests now. Over MCP stdio with a fake Hub, `watch_file` used to report "Transcript: failed (cannot convert float infinity to integer)" and "(could not convert string to float: '²')"; now it gives the rate-limit note with frames. With `HF_TOKEN` set, the fake Hub got the token, a fake CDN on another port did not, and neither stderr nor the tool result contained it. Suite on Linux with `main` 404f0a2 merged in: 850 passed, 3 skipped, branch coverage 94.84 % (`models.py` 94.51 %) (Python 3.13); `tests/test_models.py` also with Python 3.11 and in Berlin, Tokyo and New York time.
 - Not tested: a real download with a token, how the real Hub answers a revoked or invalid token (the code drops it on 401 or 403), Windows (CI only; the proxy from the Windows settings not at all), a real proxy, downloading pinned models other than `tiny` (the CI `whisper` job downloads `tiny` and checks its four hashes). Not released. The README doesn't mention `HF_TOKEN` yet.
+
+### 2026-12-12, local Hub shutdown in the model tests
+
+- The fake Hub in `tests/test_models.py` checks for shutdown every 20 ms instead of every 500 ms. Each test still uses a fresh loopback server and closes it before teardown finishes. Request timeouts and the model downloader are unchanged.
 
 ### 2026-12-08, test review of #60
 
@@ -523,6 +531,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS outside CI, a real locked Chrome database or a real DPAPI failure (their texts are copied from yt-dlp's source), Claude Desktop itself.
 - Open: a profile or container for the browser setting (yt-dlp takes them as separate arguments; reel-lens passes the setting whole); the README troubleshooting line for uvx could end in `--version` like the note; `CHANGELOG.md` entry.
 
+### 2026-12-12, offline guard in a nested pytest session
+
+- The child in `tests/test_offline.py` no longer inherits `PYTEST_ADDOPTS`. A parent selection could deselect the inner teardown check, and a parent `--basetemp` could make the child refuse to start. The regression sets a filter that would exclude the swallowed-error test and still requires both inner tests and the expected teardown error.
+
 ### 2026-12-09, test review of the download safeguards and error hints
 
 - Round 1 (2d9241e): PASS. 44 of 45 deliberate weakenings were caught, 12 of 12 on the five safeguards; the one left (`except Exception` narrowed to `ImportError` when the yt-dlp version is read) changes nothing in practice. The `windowsfilenames` find holds: the four folder cases fail on 83a4f66. Removing the option changes nothing on Windows, because yt-dlp 2026.11.23 and 2026.7.4 ignore it there (`sanitize_path` does not read `force` on win32); the Windows CI jobs are green and each new Windows skip is explained. Messages checked over MCP stdio with no network in 7 cases, each also on 83a4f66 (only the bare error there).
@@ -592,6 +604,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 2 on 1769de6 (control characters in caption and transcript, the security review's H1): PASS. The 68 new tests fail on f1ae811; 16 deliberate weakenings (each control class kept, tab or line feed blanked, CR LF not joined, caption or either transcript line form left as is) were all caught. Over MCP stdio, a caption and transcript lines with escape sequences, bell, lone CR, NUL, DEL, U+0085, U+009B and U+009D reached the client with none of them (f1ae811: all eight); CR LF stays one line break, the report is as long as before. Full suite 1,154 passed, 4 skipped with Python 3.13 and 3.11.
 - Notes: a line feed in a transcript line still starts a line without a time inside the fence (Whisper hardly ever writes one); U+2028, U+2029 and format characters stay, as the security review noted.
 - Not tested: CI (no run on this head), Windows and macOS, a real Whisper transcription (replaced in the stdio run).
+
+### 2026-12-12, settings when the home directory is unavailable
+
+- `config.py` reports a configuration error when a home directory cannot be resolved for the default cache or a configured path. Startup can skip cleanup and tools name the setting to fix without repeating its value. Tested with a simulated failure of home expansion.
 
 ## Releasing
 
