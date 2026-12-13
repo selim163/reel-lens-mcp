@@ -199,10 +199,15 @@ def _config_duplicates(config: Path) -> list[str]:
         return []
     found = []
     for name, entry in servers.items():
-        if not isinstance(entry, dict):
+        if not isinstance(entry, dict) or entry.get("enabled") is False:
             continue
-        words = [str(entry.get("command", ""))] + [str(a) for a in entry.get("args", []) or []]
-        if name == SERVER_NAME or any(PACKAGE in word for word in words):
+        command = entry.get("command")
+        args = entry.get("args", [])
+        if not isinstance(command, str) or not command.strip():
+            continue
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            continue
+        if name == SERVER_NAME or PACKAGE in command or any(PACKAGE in arg for arg in args):
             found.append(name)
     return found
 
