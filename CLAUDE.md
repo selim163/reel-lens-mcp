@@ -177,6 +177,10 @@ Fixed since (merged 2026-12-07, not yet released):
 
 - `models.py` retried an HTTP 429 from Hugging Face right away, 12 times in under 2 s, then gave up (seen in the CI `whisper` job). Since #27 and #39 it waits on 408, 429 and 5xx: as long as `Retry-After` (seconds or an HTTP date) or the `RateLimit` header asks, at least 1, 2, 4 … s (own pauses at most 30 s), and at most 60 s in total per model, so download, frames and transcript fit in Claude Desktop's 180 s tool-call limit. A longer wait ends the download at once and `watch_video`/`watch_file` return the frames with a note on when to try again; 401, 403 and 404 give a clear message at once. Measured in the review over MCP stdio with a local fake hub: a 200 s rate limit gave frames and the note after 0.2 s, the longest wait was 59.5 s; the tests pass in UTC, Berlin, Tokyo and New York time.
 
+### 2026-12-12, duplicate server warning during setup
+
+- The optional check of `config.toml` skips disabled servers and requires a command and a list of string arguments for local duplicates. A malformed entry could end setup with a TypeError after the plugin had already been written.
+
 ### 2026-12-05, ChatGPT desktop app setup
 
 - `reel-lens-mcp setup chatgpt` (#21, in 0.4.0) and its guide in `docs/clients.md` (#25). 26 offline tests in `tests/test_installer.py` (fresh setup, other entries and unknown keys kept, refresh, broken or foreign files left alone, dry run, remove, links, first backup kept, hidden marketplaces, full uvx path, stdout empty, CLI hand-over, read-only tools); `tests/test_clients.py` runs every documented setup line through the real parser with `--dry-run`. 18 builder mutations and 23 + 11 review mutations: all relevant ones caught after three review rounds.

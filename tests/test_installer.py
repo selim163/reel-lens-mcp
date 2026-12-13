@@ -292,6 +292,30 @@ def test_warns_when_config_toml_starts_reel_lens_too(home, tmp_path, monkeypatch
     assert plugin(home).is_dir()
 
 
+@pytest.mark.parametrize(
+    "unrelated",
+    [
+        'enabled = false\ncommand = "uvx"\nargs = ["reel-lens-mcp"]',
+        'command = "other"\nargs = 7',
+        'command = "uvx"\nargs = [1, "reel-lens-mcp"]',
+        'args = ["reel-lens-mcp"]',
+    ],
+    ids=["disabled", "number", "mixed list", "no command"],
+)
+def test_setup_warns_only_about_active_duplicates(home, capsys, unrelated):
+    config = home / ".codex" / "config.toml"
+    config.parent.mkdir()
+    original = (
+        f"[mcp_servers.unrelated]\n{unrelated}\n"
+        '[mcp_servers.active]\ncommand = "uvx"\nargs = ["reel-lens-mcp"]\n'
+    )
+    config.write_text(original, encoding="utf-8")
+    assert setup() == 0
+    notes = [line for line in capsys.readouterr().err.splitlines() if "show up twice" in line]
+    assert len(notes) == 1 and "(active)" in notes[0]
+    assert config.read_text(encoding="utf-8") == original
+
+
 def test_no_duplicate_warning_without_config(home, capsys):
     assert setup() == 0
     assert "show up twice" not in capsys.readouterr().err
