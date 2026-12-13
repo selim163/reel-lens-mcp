@@ -126,6 +126,30 @@ def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
     assert len(images(result)) == 4
 
 
+@pytest.mark.parametrize("used", ["de", "en"])
+def test_requested_language_is_not_a_detection_score(clip, cache_env, monkeypatch, used):
+    from types import SimpleNamespace
+
+    from reel_lens import transcribe as tr
+
+    calls = []
+
+    def recognise(settings, audio, language):
+        calls.append(language)
+        # A supplied language skips detection. An English-only model may still use English.
+        score = 1.0 if language else 0.74
+        line = SimpleNamespace(start=0.0, end=1.0, text="test")
+        return [line], SimpleNamespace(language=used, language_probability=score)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    monkeypatch.setattr(tr, "_checked", lambda audio: False)
+    for language in (" DE ", "de", "auto"):
+        result = call("watch_file", {"path": str(clip), "frames": 1, "language": language})
+        score = ", 74% sure" if language == "auto" else ""
+        assert f"language {used}{score}):" in texts(result)[0]
+    assert calls == ["de", None]  # The second request used the cached transcript.
+
+
 def test_transcription_failure_still_returns_frames(clip, cache_env, monkeypatch):
     def broken(*_args):
         raise RuntimeError("model download blocked")

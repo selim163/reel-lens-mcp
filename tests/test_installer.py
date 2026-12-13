@@ -119,6 +119,77 @@ def test_setup_keeps_everything_else_in_the_marketplace(home):
     assert backup.read_bytes() == original
 
 
+@pytest.mark.parametrize("refresh", [False, True])
+def test_retry_after_plugin_write_failure(home, monkeypatch, refresh):
+    if refresh:
+        assert setup() == 0
+        (plugin(home) / "assets/icon.png").write_bytes(b"previous version")
+    before = all_files(home)
+    write = installer._write_atomic
+
+    def fail_config(path, data):
+        if path.name == ".mcp.json":
+            raise OSError("no space for the server configuration")
+        write(path, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(installer, "_write_atomic", fail_config)
+        assert setup() == 1
+    assert all_files(home) == before
+    assert setup() == 0
+    assert (plugin(home) / "assets/icon.png").read_bytes() == installer.plugin_files()["assets/icon.png"]
+    assert read_json(marketplace(home))["plugins"] == [installer.marketplace_entry()]
+
+
+@pytest.mark.parametrize("restore_failed", [False, True])
+def test_refresh_keeps_the_old_plugin_if_rename_fails(home, monkeypatch, capsys, restore_failed):
+    assert setup() == 0
+    folder = plugin(home)
+    (folder / "previous.txt").write_text("keep this")
+    previous = all_files(folder)
+    rename = Path.rename
+    attempts = []
+
+    def blocked(path, dest):
+        if dest == folder:
+            attempts.append(path)
+            if len(attempts) == 1 or restore_failed:
+                raise PermissionError("plugin in use")
+        return rename(path, dest)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", blocked)
+        assert setup() == 1
+    assert len(attempts) == 2
+    if restore_failed:
+        backup = attempts[-1]
+        assert all_files(backup) == previous
+        assert str(backup) in capsys.readouterr().err
+    else:
+        assert all_files(folder) == previous
+        assert setup() == 0
+        assert not (folder / "previous.txt").exists()
+
+
+def test_interrupted_refresh_never_discards_the_previous_plugin(home, monkeypatch):
+    assert setup() == 0
+    folder = plugin(home)
+    (folder / "previous.txt").write_text("keep this")
+    previous = all_files(folder)
+    rename = Path.rename
+
+    def interrupt(path, dest):
+        result = rename(path, dest)
+        if path == folder:
+            raise KeyboardInterrupt
+        return result
+
+    monkeypatch.setattr(Path, "rename", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        setup()
+    assert all_files(folder) == previous
+
+
 def test_running_setup_again_refreshes_without_duplicates(home):
     assert setup() == 0
     first = all_files(plugin(home))
@@ -227,6 +298,31 @@ def test_remove_takes_out_only_what_setup_added(home):
     assert setup("--remove") == 0
     assert read_json(marketplace(home)) == {"name": "mine", "plugins": [other]}
     assert not plugin(home).exists()
+
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_remove_keeps_other_sources_with_the_same_name(home, capsys, installed):
+    if installed:
+        assert setup() == 0
+    path = marketplace(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    others = [
+        {"name": "reel-lens", "source": {"source": "local", "path": "./plugins/custom"}},
+        {"name": "reel-lens", "source": None},
+        {"name": "other", "source": installer.marketplace_entry()["source"]},
+    ]
+    plugins = read_json(path)["plugins"] if installed else []
+    path.write_text(json.dumps({"name": "mine", "plugins": others + plugins}), encoding="utf-8")
+    before = all_files(home)
+    assert setup("--remove", "--dry-run") == 0
+    assert f"would remove the marketplace entry: {installed}" in capsys.readouterr().err
+    assert all_files(home) == before
+
+    assert setup("--remove") == 0
+    assert read_json(path) == {"name": "mine", "plugins": others}
+    assert not plugin(home).exists()
+    if not installed:
+        assert all_files(home) == before
 
 
 def test_remove_deletes_the_marketplace_setup_created(home):
