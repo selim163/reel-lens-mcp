@@ -296,7 +296,11 @@ def remove(home: Path, *, dry_run: bool = False) -> None:
     new: dict = {}
     if old is not None:
         new = json.loads(json.dumps(old))
-        kept = [p for p in new.get("plugins", []) if not (isinstance(p, dict) and p.get("name") == PLUGIN_NAME)]
+        source = marketplace_entry()["source"]
+        kept = [
+            p for p in new.get("plugins", [])
+            if not (isinstance(p, dict) and p.get("name") == PLUGIN_NAME and p.get("source") == source)
+        ]
         changed = len(kept) != len(new.get("plugins", []))
         new["plugins"] = kept
     # Left empty exactly as setup creates it: delete it, so marketplaces it hid come back.
