@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import secrets
 import sys
+from dataclasses import replace
 from decimal import Decimal
 
 from .download import VideoMeta
@@ -88,6 +89,34 @@ def _marker(segment: Segment) -> str:
     return "(unsure) " if segment.unsure else ""
 
 
+def _append_transcript(untrusted: list[str], transcript: Transcript) -> Transcript:
+    """Append the lines that fit and keep only those segments for the report's warnings."""
+    segments = transcript.segments
+    used = 0
+    shown_in_full: str | None = None  # the last line shown, with its end time
+    for index, s in enumerate(segments):
+        marker = _marker(s)
+        start, end = timestamp(s.start), timestamp(s.end)
+        spoken = _free_text(s.text)
+        full = f"[{start}–{end}] {marker}{spoken}"
+        following = segments[index + 1] if index + 1 < len(segments) else None
+        # Speech that runs on ends where the next line starts. Printing that time twice
+        # costs tokens and adds nothing; a pause or the last line keeps its end.
+        if following is not None and timestamp(following.start) == end:
+            line = f"[{start}] {marker}{spoken}"
+        else:
+            line = full
+        used += len(line)
+        if used > TRANSCRIPT_LIMIT:
+            if shown_in_full is not None:
+                untrusted[-1] = shown_in_full  # the next line is cut, so its start is not shown
+            untrusted.append(f"[…] transcript cut after {TRANSCRIPT_LIMIT} characters")
+            return replace(transcript, segments=segments[:index])
+        untrusted.append(line)
+        shown_in_full = full
+    return transcript
+
+
 def _missed_note(transcript: Transcript) -> str | None:
     """Our own words on speech the first pass left out, outside the untrusted block."""
     notes = []
@@ -134,8 +163,10 @@ def render(
     meta: VideoMeta | None = None,
     transcript: Transcript | None = None,
     transcript_note: str | None = None,
+    transcription_failed: bool = False,
     local_path: str | None = None,
     frames_note: str | None = None,
+    language_supplied: bool = False,
 ) -> str:
     lines = [f"Source: {source}"]
     third_party: list[str] = []  # the shown fields that the uploader wrote
@@ -168,13 +199,15 @@ def render(
     warning: str | None = None
     missed_note: str | None = None
     if transcript is not None:
-        probability = (
-            f", {transcript.language_probability:.0%} sure" if transcript.language_probability else ""
-        )
+        # With a language hint Whisper skips detection and reports a fixed probability of 1.
+        probability = ""
+        if not language_supplied and transcript.language_probability:
+            probability = f", {transcript.language_probability:.0%} sure"
         if untrusted:
             untrusted.append("")
         untrusted.append(f"Transcript (Whisper {transcript.model}, language {transcript.language}{probability}):")
         if transcript.segments:
+            transcript = _append_transcript(untrusted, transcript)
             # Lines a second pass found are rated by their own marks, not as a sign of music.
             first = [s for s in transcript.segments if s.language is None]
             total = sum(max(s.end - s.start, 0.0) for s in first)
@@ -185,38 +218,20 @@ def render(
                     "music and little or no speech, so those words may be invented."
                 )
                 if frames:
-                    warning += " Rely on the frames and the caption instead."
+                    available = "the frames and the caption" if caption else "the frames"
+                    warning += f" Rely on {available} instead."
             elif unsure:
                 warning = "Note: lines marked (unsure) may contain words Whisper misheard or invented."
-            used = 0
-            shown_in_full: str | None = None  # the last line shown, with its end time
-            segments = transcript.segments
-            for index, s in enumerate(segments):
-                marker = _marker(s)
-                start, end = timestamp(s.start), timestamp(s.end)
-                spoken = _free_text(s.text)
-                full = f"[{start}–{end}] {marker}{spoken}"
-                following = segments[index + 1] if index + 1 < len(segments) else None
-                # Speech that runs on ends where the next line starts. Printing that time twice
-                # costs tokens and adds nothing; a pause or the last line keeps its end.
-                if following is not None and timestamp(following.start) == end:
-                    line = f"[{start}] {marker}{spoken}"
-                else:
-                    line = full
-                used += len(line)
-                if used > TRANSCRIPT_LIMIT:
-                    if shown_in_full is not None:
-                        untrusted[-1] = shown_in_full  # the next line is cut, so its start is not shown
-                    untrusted.append(f"[…] transcript cut after {TRANSCRIPT_LIMIT} characters")
-                    break
-                untrusted.append(line)
-                shown_in_full = full
         else:
             heard = transcript.missed or transcript.unchecked
             untrusted.append("(no text)" if heard else "(no speech detected, probably music only)")
         missed_note = _missed_note(transcript)
     elif transcript_note:
         note_line = f"Transcript: {transcript_note}"
+        if transcription_failed and frames:
+            note_line += " Frames are still below."
+            if caption:
+                note_line += " The caption is above."
 
     if untrusted:
         # A fresh random fence per call: text inside the video cannot guess it and close the block early.

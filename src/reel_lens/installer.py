@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -198,10 +199,15 @@ def _config_duplicates(config: Path) -> list[str]:
         return []
     found = []
     for name, entry in servers.items():
-        if not isinstance(entry, dict):
+        if not isinstance(entry, dict) or entry.get("enabled") is False:
             continue
-        words = [str(entry.get("command", ""))] + [str(a) for a in entry.get("args", []) or []]
-        if name == SERVER_NAME or any(PACKAGE in word for word in words):
+        command = entry.get("command")
+        args = entry.get("args", [])
+        if not isinstance(command, str) or not command.strip():
+            continue
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            continue
+        if name == SERVER_NAME or PACKAGE in command or any(PACKAGE in arg for arg in args):
             found.append(name)
     return found
 
@@ -240,11 +246,35 @@ def install(home: Path, *, dry_run: bool = False) -> None:
         log("Dry run: nothing was written.")
         return
 
-    if folder.exists():
-        shutil.rmtree(folder)
-    for relative, data in files.items():
-        _write_atomic(folder / relative, data)
-    (folder / MARKER).write_text("Written by `reel-lens-mcp setup chatgpt`.\n", encoding="utf-8")
+    # A partial plugin without its marker would block every retry as a foreign folder.
+    # Finish writing on the same filesystem before replacing a working installation.
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(dir=folder.parent))
+    staged = work / PLUGIN_NAME
+    previous = work / "previous"
+    published = False
+    try:
+        for relative, data in files.items():
+            _write_atomic(staged / relative, data)
+        (staged / MARKER).write_text("Written by `reel-lens-mcp setup chatgpt`.\n", encoding="utf-8")
+        try:
+            if folder.exists():
+                if folder.is_symlink() or (any(folder.iterdir()) and not _ours(folder)):
+                    raise SetupError(f"Cannot replace {folder}. Move it away, then run this again.")
+                folder.rename(previous)
+            staged.rename(folder)
+            published = True
+        except (OSError, KeyboardInterrupt):
+            if previous.exists():
+                try:
+                    previous.rename(folder)
+                except OSError as exc:
+                    raise SetupError(f"Could not restore {folder}. Your previous plugin is at {previous}.") from exc
+            raise
+    finally:
+        # An interrupt can land between a successful rename and the next Python statement.
+        if published or not previous.exists():
+            shutil.rmtree(work, ignore_errors=True)
     _write_marketplace(marketplace, old, new)
     log("Done: reel-lens is ready to install in the ChatGPT desktop app.")
 
@@ -271,7 +301,11 @@ def remove(home: Path, *, dry_run: bool = False) -> None:
     new: dict = {}
     if old is not None:
         new = json.loads(json.dumps(old))
-        kept = [p for p in new.get("plugins", []) if not (isinstance(p, dict) and p.get("name") == PLUGIN_NAME)]
+        source = marketplace_entry()["source"]
+        kept = [
+            p for p in new.get("plugins", [])
+            if not (isinstance(p, dict) and p.get("name") == PLUGIN_NAME and p.get("source") == source)
+        ]
         changed = len(kept) != len(new.get("plugins", []))
         new["plugins"] = kept
     # Left empty exactly as setup creates it: delete it, so marketplaces it hid come back.
