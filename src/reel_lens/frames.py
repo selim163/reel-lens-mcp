@@ -58,7 +58,8 @@ def sample_times(duration: float, count: int) -> list[float]:
         raise ValueError("count must be at least 1")
     if duration <= 0:
         return [0.0]
-    return [round(duration * (i + 0.5) / count, 2) for i in range(count)]
+    # Rounding before decoding can cross a cut or collapse two samples into one.
+    return [duration * (i + 0.5) / count for i in range(count)]
 
 
 def _fit(image, max_side: int, crop: Crop | None = None):

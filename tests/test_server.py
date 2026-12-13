@@ -126,6 +126,30 @@ def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
     assert len(images(result)) == 4
 
 
+@pytest.mark.parametrize("used", ["de", "en"])
+def test_requested_language_is_not_a_detection_score(clip, cache_env, monkeypatch, used):
+    from types import SimpleNamespace
+
+    from reel_lens import transcribe as tr
+
+    calls = []
+
+    def recognise(settings, audio, language):
+        calls.append(language)
+        # A supplied language skips detection. An English-only model may still use English.
+        score = 1.0 if language else 0.74
+        line = SimpleNamespace(start=0.0, end=1.0, text="test")
+        return [line], SimpleNamespace(language=used, language_probability=score)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    monkeypatch.setattr(tr, "_checked", lambda audio: False)
+    for language in (" DE ", "de", "auto"):
+        result = call("watch_file", {"path": str(clip), "frames": 1, "language": language})
+        score = ", 74% sure" if language == "auto" else ""
+        assert f"language {used}{score}):" in texts(result)[0]
+    assert calls == ["de", None]  # The second request used the cached transcript.
+
+
 def test_transcription_failure_still_returns_frames(clip, cache_env, monkeypatch):
     def broken(*_args):
         raise RuntimeError("model download blocked")
@@ -483,6 +507,29 @@ def test_decode_error_gives_both_recovery_options(tool, clip, cache_env, monkeyp
     assert _RECOVERY in str(error.value)
 
 
+@pytest.mark.parametrize("uncertain", [False, True], ids=["failed", "unsure"])
+@pytest.mark.parametrize("local", [False, True], ids=["blank caption", "local file"])
+def test_speech_advice_only_mentions_available_content(clip, cache_env, monkeypatch, uncertain, local):
+    def speech(*args):
+        if uncertain:
+            return Transcript("en", 0.99, "small", [Segment(0, 1, "unclear", unsure=True)])
+        raise RuntimeError("speech unavailable")
+
+    monkeypatch.setattr(srv, "transcribe", speech)
+    if local:
+        result = call("watch_file", {"path": str(clip), "frames": 1})
+    else:
+        meta = srv.VideoMeta(path=clip, source="local fixture", caption=" \t\n\x07 ")
+        monkeypatch.setattr(srv, "download", lambda *args: meta)
+        result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1})
+    report = texts(result)[0]
+    assert len(images(result)) == 1
+    assert "\nCaption:" not in report
+    advice = next(line for line in report.splitlines() if line.startswith("Note:" if uncertain else "Transcript:"))
+    assert "frame" in advice.lower()
+    assert "caption" not in advice.lower()
+
+
 def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cache_env, monkeypatch):
     def unavailable(*args):
         raise RuntimeError("speech unavailable")
@@ -496,6 +543,7 @@ def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cac
     assert "Still useful" in report
     assert "Transcript: failed (speech unavailable)." in report
     assert "Frames and caption are still below" not in report
+    assert "Frames are still below" not in report
     assert "No still frames. " + _RECOVERY in report
     assert not images(result)
 
@@ -509,7 +557,9 @@ def test_failed_speech_with_frames_still_points_to_pictures(clip, cache_env, mon
     monkeypatch.setattr(srv, "download", lambda *args: meta)
     result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
     assert len(images(result)) == 1
-    assert "Transcript: failed (speech unavailable). Frames and caption are still below." in texts(result)[0]
+    report = texts(result)[0]
+    assert report.index("Caption:\nVisible context") < report.index("Transcript: failed")
+    assert "Transcript: failed (speech unavailable). Frames are still below. The caption is above." in report
 
 
 def test_uncertain_speech_points_to_available_frames(clip, cache_env, monkeypatch):
@@ -841,6 +891,36 @@ def test_start_without_arguments(at_terminal, monkeypatch, capsys, cache_env):
         assert handlers == [(srv.signal.SIGINT, srv._quit)]
     else:
         assert "waits for an MCP client" not in err and handlers == []
+
+
+@pytest.mark.parametrize("setting", [None, "REEL_LENS_CACHE", "REEL_LENS_COOKIES_FILE"])
+def test_unresolved_home_keeps_stdio_available_and_explains_the_setting(setting, monkeypatch, cache_env, capsys):
+    """Some hosts start the server without a resolvable home directory."""
+    started = []
+    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp"])
+    monkeypatch.setattr(srv, "_stdin_is_terminal", lambda: False)
+    monkeypatch.setattr(srv.server, "run", started.append)
+    if setting is None:
+        monkeypatch.delenv("REEL_LENS_CACHE")
+        monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    else:
+        monkeypatch.setenv(setting, "~/unresolved-folder")
+    expand = Path.expanduser
+
+    def no_home(path):
+        if path.parts[:1] == ("~",):
+            raise RuntimeError("no home for unresolved-folder")
+        return expand(path)
+
+    monkeypatch.setattr(Path, "expanduser", no_home)
+    srv.main()
+    out, err = capsys.readouterr()
+    assert started == ["stdio"] and out == ""
+    name = setting or "REEL_LENS_CACHE"
+    assert name in err and "unresolved-folder" not in err
+    with pytest.raises(ToolError, match=rf"Configuration error: .*{name}.*absolute path") as caught:
+        call("frames_at", {"path": "clip.mp4", "seconds": [0]})
+    assert "unresolved-folder" not in str(caught.value)
 
 
 def test_ctrl_c_handler_ends_the_process_at_once(monkeypatch):
