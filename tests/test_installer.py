@@ -229,6 +229,31 @@ def test_remove_takes_out_only_what_setup_added(home):
     assert not plugin(home).exists()
 
 
+@pytest.mark.parametrize("installed", [False, True])
+def test_remove_keeps_other_sources_with_the_same_name(home, capsys, installed):
+    if installed:
+        assert setup() == 0
+    path = marketplace(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    others = [
+        {"name": "reel-lens", "source": {"source": "local", "path": "./plugins/custom"}},
+        {"name": "reel-lens", "source": None},
+        {"name": "other", "source": installer.marketplace_entry()["source"]},
+    ]
+    plugins = read_json(path)["plugins"] if installed else []
+    path.write_text(json.dumps({"name": "mine", "plugins": others + plugins}), encoding="utf-8")
+    before = all_files(home)
+    assert setup("--remove", "--dry-run") == 0
+    assert f"would remove the marketplace entry: {installed}" in capsys.readouterr().err
+    assert all_files(home) == before
+
+    assert setup("--remove") == 0
+    assert read_json(path) == {"name": "mine", "plugins": others}
+    assert not plugin(home).exists()
+    if not installed:
+        assert all_files(home) == before
+
+
 def test_remove_deletes_the_marketplace_setup_created(home):
     assert setup() == 0
     assert setup("--remove") == 0

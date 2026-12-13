@@ -184,6 +184,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - On 2026-12-07 an already connected Codex desktop chat on Windows called `watch_file` and `frames_at` on a new silent local clip. The returned crops showed the correct error code at 2.00 and 2.90 seconds only. See PR #35 for the calls. This did not test installation, the ChatGPT interface, raised limits, links, transcription or the Remote tab.
 - 2026-12-07: "Install in one command" in all 20 READMEs shows `uvx reel-lens-mcp@latest setup chatgpt` in its own code block, with the steps in the app (restart, Plugins → Personal, plus button) and a link to the ChatGPT section of `docs/clients.md` (#41). "Privacy and limitations" has an "Untrusted content" item that names text shown in the still frames too (#38); it replaces the paragraph above the section that named only captions and speech. Still not tested in the ChatGPT desktop app itself.
 
+### 2026-12-12, removing the desktop plugin
+
+- `setup chatgpt --remove` and its dry run match the plugin name and local source together. A custom source with the same name stays in the marketplace, even alongside the entry created by setup.
+
 ### 2026-12-05, README first impression
 
 - The top of every README now leads with what people get, in this order: banner, language bar, title naming Claude and other AI assistants, a two-line slogan, the place for the demo GIF, the example dialogue, "What you can do with it" (build what a video shows, screen recording to bug report, the useful part of a reel), "Install in one command" (`claude mcp add`, the Claude Desktop extension, both needing uv, and a link to `docs/clients.md`) and "Works with" (the former "Supported sites" plus the AI apps: tested in Claude Code and Claude Desktop, about 20 more set up from vendor docs only). The rest of the README is unchanged.
