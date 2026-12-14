@@ -153,8 +153,9 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install espeak-ng for test speech
-        # espeak-ng's own x64 installer of 1.51, the version Ubuntu 24.04 has, run only when its
-        # SHA-256 matches the one in winget's manifest for it (Windows on ARM runs it emulated).
+        # espeak-ng's own x64 installer from its 1.51 release (Ubuntu 24.04's package is 1.51 too; the
+        # installed program calls itself 1.52-dev), run only when its SHA-256 matches the one in
+        # winget's manifest for it (Windows on ARM runs it emulated).
         shell: pwsh
         timeout-minutes: 10
         env:

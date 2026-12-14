@@ -471,27 +471,40 @@ def test_a_compute_type_the_computer_lacks_falls_back_to_the_fastest_it_has(tmp_
     loaded = []
 
     def load(path, *, device, compute_type):
-        loaded.append(compute_type)
+        loaded.append((device, compute_type))
         if compute_type != "auto":
             raise ValueError(INT8_REFUSED.replace("int8", compute_type))
-        return "model with auto"
+        return f"model with auto on {device}"
 
     monkeypatch.setattr(tr, "_models", {})
     monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
     monkeypatch.setattr(faster_whisper, "WhisperModel", load)
     settings = Settings(cache_dir=tmp_path, whisper_device="cpu")
-    assert tr._model(settings) == "model with auto"
-    assert tr._model(settings) == "model with auto"  # loaded once, kept under the settings asked for
-    assert loaded == ["int8", "auto"]
-    err = capsys.readouterr().err
-    assert f"{INT8_REFUSED} Using REEL_LENS_WHISPER_COMPUTE=auto" in err
-    assert capsys.readouterr().out == ""
-    # The same for any type the computer lacks, also one a user set
-    assert tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type="int16")) == "model with auto"
-    assert loaded[-2:] == ["int16", "auto"]
+    assert tr._model(settings) == "model with auto on cpu"
+    assert tr._model(settings) == "model with auto on cpu"  # loaded once, kept under the settings asked for
+    assert loaded == [("cpu", "int8"), ("cpu", "auto")]
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "[reel-lens] loading Whisper model 'small'\n"
+        f"[reel-lens] {INT8_REFUSED} Using REEL_LENS_WHISPER_COMPUTE=auto instead.\n"
+    )
+    # The same for any type the computer lacks, also one a user set, and on the device asked for
+    gpu = Settings(cache_dir=tmp_path, whisper_device="cuda", whisper_compute_type="int8_float16")
+    assert tr._model(gpu) == "model with auto on cuda"
+    assert loaded[-2:] == [("cuda", "int8_float16"), ("cuda", "auto")]
 
 
-def test_other_model_load_errors_are_not_retried(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Unsupported model binary version",
+        "Invalid compute type: int9",  # CTranslate2's answer to a typo in REEL_LENS_WHISPER_COMPUTE
+        "unsupported device tpu",  # and to one in REEL_LENS_WHISPER_DEVICE
+        "Requested device 1, but only 1 device is available",  # made up: only its start is the same
+    ],
+)
+def test_other_model_load_errors_are_not_retried(tmp_path, monkeypatch, message):
     import faster_whisper
 
     loaded = []
@@ -503,14 +516,28 @@ def test_other_model_load_errors_are_not_retried(tmp_path, monkeypatch):
     monkeypatch.setattr(tr, "_models", {})
     monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
     monkeypatch.setattr(faster_whisper, "WhisperModel", load)
-    message = "Unsupported model binary version"
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match=f"^{message}$"):
         tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu"))
     assert loaded == ["int8"]
-    message = INT8_REFUSED.replace("int8", "auto")  # 'auto' itself refused: nothing left to try
+    assert tr._models == {}
+
+
+def test_a_refused_auto_is_not_retried(tmp_path, monkeypatch):
+    """With 'auto' itself refused there is nothing left to try."""
+    import faster_whisper
+
+    loaded = []
+
+    def load(path, *, device, compute_type):
+        loaded.append(compute_type)
+        raise ValueError(INT8_REFUSED.replace("int8", compute_type))
+
+    monkeypatch.setattr(tr, "_models", {})
+    monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
+    monkeypatch.setattr(faster_whisper, "WhisperModel", load)
     with pytest.raises(ValueError, match="Requested auto"):
         tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type="auto"))
-    assert loaded == ["int8", "auto"]
+    assert loaded == ["auto"]
     assert tr._models == {}
 
 

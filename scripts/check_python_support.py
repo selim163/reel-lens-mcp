@@ -63,8 +63,8 @@ def _row(**others: str) -> dict[str, str]:
 # since 16.0, so uv builds the newest PyAV from source (needs FFmpeg's libraries and pkg-config).
 # Intel Macs: cryptography (mcp -> pyjwt[crypto]) removed x86_64 macOS in 49.0.0 and ships no such
 # wheels, so uv builds it (needs Rust and OpenSSL). Windows ARM64: ctranslate2 has win_arm64 wheels
-# since 4.9.3 (2026-12-12; before, nothing resolved there), but for 3.11 its new dependency PyYAML
-# has no win_arm64 wheels, so wheels alone don't resolve. 3.14 on macOS 13 and Intel Macs:
+# since 4.9.3 (2026-12-12; before, nothing resolved there), but for 3.11 PyYAML, which it needs
+# (4.9.2 already did), has no win_arm64 wheels, so wheels alone don't resolve. 3.14 on macOS 13 and Intel Macs:
 # onnxruntime's macOS wheels need macOS 14 and Apple silicon since 1.24. 3.15: onnxruntime has no
 # cp315 wheels.
 _UP_TO_3_13 = _row(**{"macOS 13 Apple silicon": builds("av"), "macOS Intel": builds("cryptography")})
