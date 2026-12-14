@@ -318,6 +318,13 @@ def browser_cookie_hint(lower: str, browser: str | None) -> str | None:
         )
     if "unsupported platform" in lower and browser == "safari":
         return f"Safari's cookies can only be read on a Mac. {USE_FIREFOX}"
+    denied = ("operation not permitted", "permission denied", "[errno 1]", "[errno 13]")
+    if browser == "safari" and any(reason in lower for reason in denied):
+        return (
+            "macOS blocked access to Safari's cookies. The app that starts reel-lens may need Full Disk Access "
+            "in System Settings under Privacy & Security. This gives the app broad access to your files. "
+            "If you prefer to leave that permission off, use another browser. " + USE_FIREFOX
+        )
     if "unsupported browser" in lower:
         return (
             "REEL_LENS_COOKIES_FROM_BROWSER must be exactly one of "

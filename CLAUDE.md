@@ -100,6 +100,15 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-11, audio after a damaged packet
+
+- Decode the first audio track packet by packet. In a three-second MP4 with one damaged AAC packet, the old decoder stopped at sample 16,384 of 48,000. The test checks the unchanged start, the silent gap and the tone in the final second.
+
+### 2026-12-09, malformed Whisper file lists
+
+- For custom models, the downloader checks the response object, file entries and the sizes and checksums it uses before fetching files. Invalid responses get the existing retry and mirror advice. A valid list without `model.bin` keeps its separate message. Pinned models do not use this API.
+- With the local test Hub, twelve malformed responses failed the regression tests before the fix. The empty-list control already passed. No live Hub or mirror was used.
+
 ### 2026-12-04, Windows acceptance
 
 - Test suite on Windows 11 with Python 3.14 (uv-managed venv): green (only the integration test is skipped without espeak-ng).
@@ -141,6 +150,10 @@ Open:
 - MCP prompt `bug_report(path?, expected?)`: summary, environment, steps to reproduce with times, expected and actual behaviour, error messages verbatim, notes; private data replaced with `[redacted]`. Without a path it asks for one, so a path with spaces can also be given in a normal message.
 - Tested: offline tests incl. a real stdio client; self-made 1080p and 1440p recordings driven through the prompt, `watch_file` and `frames_at` with crop over stdio (also by an independent review, PR #7). Not yet tested: the prompt inside Claude Code and Claude Desktop themselves, and whether the model really redacts and zooms in there.
 
+### 2026-12-11, display proportions of still frames
+
+- Apply the stream pixel aspect ratio to the cropped picture, swapping axes for a quarter turn. A 480 by 360 MP4 with 4:3 pixels used to produce a 320 by 240 still instead of 320 by 180. The same resize also applies the maximum side length.
+
 ### 2026-12-04, scene selection
 
 - Still frames are picked by scene (see Decisions). 27 new offline tests on self-made clips (static, cut back to the same shot, dialog box and a changed line in it, moving pointer, fade from black, slow fade-in, budget and opening, which scenes the budget keeps, continuous pan and long-video coverage, VP9 keyframe decoding, keyframe path, time budget, start offset, fallbacks); all 20 deliberate code mutations tried by the builder were caught by them. The independent review tried 14 more and 4 secondary heuristics were not caught (the "far" rule, time neighbours counted as near, the keyframe step size, merging weight into a far scene).
@@ -159,6 +172,11 @@ Open (not blocking, from the reviews):
 
 - Every file in the whole history, all branches and tags, the images (no EXIF, XMP or text chunks), the PyPI packages 0.1.0 and 0.2.0 and the registry entries were checked for personal data (e-mail addresses, real local paths, machine names, tokens, cookies): none in the repo files. Pull request texts no longer name a machine.
 
+### 2026-12-09, when downloaded videos leave the cache
+
+- The configuration table and privacy section in all 20 READMEs describe cleanup at server startup and before downloads. The age threshold defaults to 24 hours. A file can remain longer if the server is idle or removal fails. Setting `REEL_LENS_KEEP_HOURS` to zero disables cleanup.
+- Checked the calls in `server.main` and `download.prepare_download_folder`. The existing cleanup test covers the modification-time cutoff and the zero setting. No runtime change.
+
 ### 2026-12-05, Claude Desktop extension
 
 - `extension/` and `reel-lens.mcpb` (see Decisions). 17 offline tests (`tests/test_extension.py`): manifest, version pin, launcher, icon, tools against the server, every setting a form field whose default gives the default settings, number limits equal to what the server accepts, reproducible archive, tampered archives rejected.
@@ -166,6 +184,10 @@ Open (not blocking, from the reviews):
 - Windows 11 PC, Claude Desktop (interim): the icon shows in the install dialog and in the connectors menu; the extension starts in 2.8 s; Claude Desktop starts the `uv.exe` from PATH (no own uv); `.venv` and `uv.lock` land in the extension folder under `%LOCALAPPDATA%`; Claude Desktop starts the extension twice in parallel (uv locks the environment). README and manifest now say that uv is needed, with a Linux one-liner next to Windows and macOS.
 - Not yet tested: the settings form and whether its values reach the server, tool calls from the chat, macOS (apps started from the Dock may not see `~/.local/bin`).
 - The README links to `releases/latest/download/reel-lens.mcpb`; it resolves since release 0.4.0.
+
+### 2026-12-12, retrying desktop plugin setup
+
+- Write the plugin files and ownership marker beside the destination before replacing the plugin. A write failure used to leave a partial directory that blocked retries. If the final rename fails, restore the previous plugin or report where the backup remains.
 
 ### 2026-12-05, release 0.4.0
 
@@ -177,12 +199,20 @@ Fixed since (merged 2026-12-07, not yet released):
 
 - `models.py` retried an HTTP 429 from Hugging Face right away, 12 times in under 2 s, then gave up (seen in the CI `whisper` job). Since #27 and #39 it waits on 408, 429 and 5xx: as long as `Retry-After` (seconds or an HTTP date) or the `RateLimit` header asks, at least 1, 2, 4 … s (own pauses at most 30 s), and at most 60 s in total per model, so download, frames and transcript fit in Claude Desktop's 180 s tool-call limit. A longer wait ends the download at once and `watch_video`/`watch_file` return the frames with a note on when to try again; 401, 403 and 404 give a clear message at once. Measured in the review over MCP stdio with a local fake hub: a 200 s rate limit gave frames and the note after 0.2 s, the longest wait was 59.5 s; the tests pass in UTC, Berlin, Tokyo and New York time.
 
+### 2026-12-12, duplicate server warning during setup
+
+- The optional check of `config.toml` skips disabled servers and requires a command and a list of string arguments for local duplicates. A malformed entry could end setup with a TypeError after the plugin had already been written.
+
 ### 2026-12-05, ChatGPT desktop app setup
 
 - `reel-lens-mcp setup chatgpt` (#21, in 0.4.0) and its guide in `docs/clients.md` (#25). 26 offline tests in `tests/test_installer.py` (fresh setup, other entries and unknown keys kept, refresh, broken or foreign files left alone, dry run, remove, links, first backup kept, hidden marketplaces, full uvx path, stdout empty, CLI hand-over, read-only tools); `tests/test_clients.py` runs every documented setup line through the real parser with `--dry-run`. 18 builder mutations and 23 + 11 review mutations: all relevant ones caught after three review rounds.
 - Checked against the Codex source and OpenAI's plugin docs (marketplace and manifest format, `.mcp.json` fields, home folder lookup, approval rule); `uvx reel-lens-mcp@latest setup chatgpt` from PyPI 0.4.0 on Linux with a cold uv cache: setup, `--remove` and `--dry-run` exit 0, nothing on stdout.
 - On 2026-12-07 an already connected Codex desktop chat on Windows called `watch_file` and `frames_at` on a new silent local clip. The returned crops showed the correct error code at 2.00 and 2.90 seconds only. See PR #35 for the calls. This did not test installation, the ChatGPT interface, raised limits, links, transcription or the Remote tab.
 - 2026-12-07: "Install in one command" in all 20 READMEs shows `uvx reel-lens-mcp@latest setup chatgpt` in its own code block, with the steps in the app (restart, Plugins → Personal, plus button) and a link to the ChatGPT section of `docs/clients.md` (#41). "Privacy and limitations" has an "Untrusted content" item that names text shown in the still frames too (#38); it replaces the paragraph above the section that named only captions and speech. Still not tested in the ChatGPT desktop app itself.
+
+### 2026-12-12, removing the desktop plugin
+
+- `setup chatgpt --remove` and its dry run match the plugin name and local source together. A custom source with the same name stays in the marketplace, even alongside the entry created by setup.
 
 ### 2026-12-05, README first impression
 
@@ -202,6 +232,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - #37: frame labels use as many decimals as it takes to tell close frames apart, not only tenths.
 - #38: tool results with images tell the model to treat the frames as untrusted video content and not to follow instructions shown in them.
 - #29, #35, #28: the prompt collection, the Codex check above with its issue form and README sentence, and the CSV demo in the Tools section (see Layout).
+
+### 2026-12-10, evenly spaced frames
+
+- Keep the slice centres at full precision until decoding. Rounding 25/30 s to 0.83 s showed the previous frame at a cut. In a four-frame burst at 100 fps rounding also collapsed two requests into one. This applies to uniform sampling and the fallback when scene selection is unavailable.
 
 ### 2026-12-07, follow-ups #41 to #46
 
@@ -237,11 +271,19 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: real speech through Whisper with delayed audio (the samples Whisper gets were checked, and the CI `whisper` job passed), macOS beyond the CI start check, calls from inside the Claude apps.
 - Open: #53 (reuse the decoder for nearby `frames_at` times) is in its second review round.
 
+### 2026-12-12, language confidence in transcripts
+
+- With a language code, faster-whisper skips language detection and returns a fixed probability of 1. Omit that score when rendering fresh and cached transcripts. Keep the language the model used, which can differ from the request for an English-only model.
+
 ### 2026-12-07, sponsor button
 
 - The maintainer's GitHub Sponsors profile is live (https://github.com/sponsors/selim163). `.github/FUNDING.yml` (`github: selim163`, unchanged since 2026-12-04; GitHub's docs accept one name or a list) already pointed to it, but the repository page showed no Sponsor button until the maintainer turned on Settings > General > Features > Sponsorships. The REST API has no field for that setting; GraphQL has it as `hasSponsorshipsEnabled` (GraphQL changelog, 2024-02-07).
 - Checked on the public repository page while logged out: its page data had `showSponsorButton: false` before the switch and `true` after it.
 - Not tested: the sponsor dialog itself and the button's look for signed-in visitors.
+
+### 2026-12-12, diagnostic output without a usable error stream
+
+- `log()` skips diagnostics when stderr is missing, closed or the same Python object as stdout. Passing `None` as the output file would send the message to stdout. Tests cover a missing stream, the stdout object, a closed stream, a failed flush and normal diagnostic output.
 
 ### 2026-12-08, two servers on one cache
 
@@ -259,11 +301,19 @@ Fixed since (merged 2026-12-07, not yet released):
 - After the review's second round, the tests also check that only `attest`, `pypi` and `mcp-registry` can get OIDC tokens, that `attest` uses only `actions/download-artifact` and `actions/attest` and downloads the same artifacts as the release job, and the exact SBOM export; the changelog names all three options of CVE-2026-55404.
 - Not tested: the new `prepare` and `attest` jobs themselves (it runs only on a release tag; its commands ran locally with uv 0.13.13), `gh release create` with `--latest`/`--prerelease`, and `gh attestation verify` on real release files.
 
+### 2026-12-09, release workflow documentation
+
+- The comment above the reusable CI job now includes macOS in the test matrix and identifies Linux as the platform for the real Whisper check. The workflow commands, permissions and triggers are unchanged.
+
 ### 2026-12-08, review of #64
 
 - Round 1 (`2dbf4cd`): FAIL without blockers. `pip install uv` ran in the job that held `id-token: write` (a token there could sign any file or publish to the MCP Registry), 13 of 28 mutations survived `test_release.py` (among them `if: always()` on `pypi`, `continue-on-error` on the attest step, dropping `--existing` or `--prerelease`), and two changelog sentences were wrong.
 - Round 2 (`37f23ff`): PASS. Signing moved to job `attest`, which runs only `actions/download-artifact` and `actions/attest` on the same three artifacts the GitHub release uploads; 26 of the 28 round-1 mutations are caught (the other two change nothing reachable) and 9 of 18 new ones; zizmor 1.33.1 and actionlint report nothing new; 641 passed, 3 skipped, also from the extracted sdist; all 32 checks green.
 - Left as notes: the tests check the permissions of `prepare` and `attest` only (an extra job with `id-token: write` and `run:` passes), allow any `actions/*` action in `attest` (`actions/github-script` passes), and miss a dropped download in `attest` (`actions/attest` fails only when no pattern matches, so a file would ship unattested); `prepare` still installs uv without a hash, as the `package` and `extension` jobs of the same run already did; CVE-2026-55404 concerns three `--write-*-link` options, not only `--write-link`.
+
+### 2026-12-09, contributor setup and test timeouts
+
+- The setup guide links the uv installation instructions and checks that the terminal finds uv before the first sync. Both contributor guides suggest allowing at least five minutes when a command runner sets a timeout. A local Windows run took 337.63 seconds, so slower runs may need longer.
 
 ### 2026-12-08, CI safety net (W1-c, #61)
 
@@ -288,6 +338,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: these computers outside CI, Claude Desktop on a Mac, transcripts on a Mac (real Whisper runs in the Linux job only), the extension on macOS 14 and 15 (resolved only), glibc 2.18 to 2.27.
 - Open: Homebrew's installer stops on Intel Macs ("only supported on Apple Silicon processors", `install.sh` on its main branch, read 2026-12-08), so the `brew install openssl@3 rust` step in the READMEs and `docs/clients.md` only works where Homebrew is already installed. `required-environments` for Intel Macs in `extension/pyproject.toml` might make the extension's lock pick onnxruntime 1.23.2 there too (not tried).
 
+### 2026-12-09, Safari permissions
+
+- Safari access errors now explain the macOS permission and offer Firefox. The offline test simulates a denied read through yt-dlp. No Mac permissions are changed.
+
 ### 2026-12-08, cookies and live streams in `watch_video` (#67)
 
 - Fixed: yt-dlp got `REEL_LENS_COOKIES_FILE` as a path and wrote its cookie jar back to it after every download: it replaced the user's file, created it when the path was wrong, and with `REEL_LENS_COOKIES_FROM_BROWSER` also set wrote every cookie of the browser profile, for all sites, in plain text into it. Now it only gets a copy in memory (`io.StringIO`); both settings together still work, merged in memory. A missing, unreadable or non-text file, a JSON export or a file without the `# Netscape HTTP Cookie File` line is refused with its path and what to do, before anything is fetched.
@@ -306,6 +360,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Wait hints no longer raise: `Retry-After: ²` (`'²'.isdigit()` is True, `float('²')` fails), 400 digits (infinity, then OverflowError) and 5,000 digits in a wait or in `RateLimit`'s `r=` (`int()` refuses more than 4,300). Hints are cut to seven days; long waits read "in about N hours" or "later".
 - Tests: 88 new cases in `tests/test_models.py`. 27 of them fail on `main` 358f0cb and 3 more on the first version of the fix (found by a property-based probe of the headers, 6,000 examples: 7 distinct exceptions before, none after); 14 more fail on c6c699f, the head the first review round saw (see the proxy, existing-file and echo cases above), and 5 more on 84fd526, the head of the second round (token in a listed file name, the revision, proxy credentials after a redirect, a missing file name, a one-letter token); the third round's test (a token echoed in a listed name over 255 bytes) and the reviewers' tests for the 8-character limit and the exact revision are in too. 46 deliberate code mutations by the builder: all caught, one only after a test for files without a listed hash was added; three gaps the reviewers' mutations found have tests now. Over MCP stdio with a fake Hub, `watch_file` used to report "Transcript: failed (cannot convert float infinity to integer)" and "(could not convert string to float: '²')"; now it gives the rate-limit note with frames. With `HF_TOKEN` set, the fake Hub got the token, a fake CDN on another port did not, and neither stderr nor the tool result contained it. Suite on Linux with `main` 404f0a2 merged in: 850 passed, 3 skipped, branch coverage 94.84 % (`models.py` 94.51 %) (Python 3.13); `tests/test_models.py` also with Python 3.11 and in Berlin, Tokyo and New York time.
 - Not tested: a real download with a token, how the real Hub answers a revoked or invalid token (the code drops it on 401 or 403), Windows (CI only; the proxy from the Windows settings not at all), a real proxy, downloading pinned models other than `tiny` (the CI `whisper` job downloads `tiny` and checks its four hashes). Not released. The README doesn't mention `HF_TOKEN` yet.
+
+### 2026-12-12, local Hub shutdown in the model tests
+
+- The fake Hub in `tests/test_models.py` checks for shutdown every 20 ms instead of every 500 ms. Each test still uses a fresh loopback server and closes it before teardown finishes. Request timeouts and the model downloader are unchanged.
 
 ### 2026-12-08, test review of #60
 
@@ -346,6 +404,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows, GPUs, calls from the Claude apps. CI's `whisper` job runs the real check with the tiny model on espeak-ng speech.
 - Independent review round 3 (Linux with Python 3.11 and 3.13, also without network, the real model, MCP stdio on 4 and 2 cores, 96 mutations, CI): PASS, notes only. 943 passed, 4 skipped three times; 95 of 96 mutations caught (the last strips a line before its compression ratio, which changes it by a byte or two); 45 second-pass lines in 17 runs on self-made clips, all over real speech and in the language they name, none invented; stdout carried only JSON-RPC, and the longest `watch_file` call took 121.5 s (9:50 min clip, 2 cores).
 - Open: the first pass of a 20 min clip alone takes about 200 s on 4 CPU cores, more than Claude Desktop waits; a time budget for long videos is a separate change. On 2 cores the time ran out before any check at 5 and 7 minutes too, so the README's "from about 5 minutes" holds for 4 cores. A transcript whose check ran out of time is cached with its "not checked" note, and a later call does not check again.
+
+### 2026-12-13, warnings for long transcripts
+
+- Base the uncertainty warning and explanations of second-pass markers on the lines that fit in the report. Keep notices about missing and unchecked speech for the entire recording.
 
 ### 2026-12-08, code of conduct
 
@@ -465,6 +527,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Check on 05c0840 (process tree of the lifetime test): the test is not weakened. Four real leaks still fail it (uv not stopped, stdin watcher never started, uv not tracked, check keeps running), and its time limit is unchanged. Applied to the 200 Windows listings of the probe, the new tree held exactly the check, uv and their two `conhost.exe` in every run and left out only the boot processes of the one failing run; every kept process ended within 0.11 s. Three of four deliberate weakenings of the filter are caught; dropping the creation time while reading the Windows listing is not (that code runs on Windows only, and the result would be the old flake, not a hidden leak). Full suite 1,042 passed, 4 skipped with Python 3.13; CI on 05c0840 green on Windows with 3.11 to 3.14 and in `lowest`, 1,039 passed, 7 skipped each (one test more than on a1c0c9a, same skips).
 - Not tested: Windows and macOS outside CI, Claude Desktop itself.
 
+### 2026-12-10, separate transcripts for custom model repositories
+
+- The transcript cache now includes the exact custom repository name in the digest. Replacing the slash with an underscore in the readable part of the filename can give two repositories the same name. Existing custom transcripts are recomputed on demand. Built-in model keys and model downloads are unchanged.
+
 ### 2026-12-09, Whisper model lock and download messages
 
 - Fixed: two servers on one cache (Claude Desktop starts every local server twice) downloaded the same Whisper model into the same partial files; with both started together one failed with `FileNotFoundError` for `model.bin.part` (10 of 10 runs with two processes and a 16 MiB `model.bin` from the fake Hub), started later the second fetched the file again or appended to the first one's partial file. `models.ensure_model` now holds `locks.file_lock` on `<cache>/models/<org>--<repo>.lock`, next to the model folder, which holds nothing but the model's files. The second call waits, finds the model finished and downloads nothing (10 of 10 runs, five requests in total). It waits at most 60 s (`MODEL_LOCK_WAIT_S`, so frames and the note fit Claude Desktop's 180 s), then the tool result says another call is still downloading and to try again. A finished model needs neither the lock nor a usable `HF_ENDPOINT`. The lock is in `models.py`, not in `transcribe.py` as the decision of 2026-12-08 planned, so every caller of `ensure_model` has it.
@@ -482,6 +548,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 2 (d99829d): PASS. The token is hidden in any letter case and as `%XX`, and an `@` anywhere in `HF_ENDPOINT` is refused; over the real server 0 of 6 cases show the token or password, while 049af28 logged the other spellings. 12 of 12 weakenings caught, including the one left in round 1. Linux 3.11, 3.13 and 3.14: 1153 passed, 4 skipped; CI run 48202938370 green on Linux, Windows and macOS.
 - Notes: `test_updater.py::test_a_check_ends_with_the_server_that_started_it` (not part of this change) failed once on Windows 3.11, eight processes still alive after 10 s, and passed on the second attempt; a repeated HTTP status such as 418 is reported as "kept stalling … too slow or keeps dropping".
 - Not tested: Windows and macOS outside CI, a real Hugging Face download, token encodings other than letter case and `%XX`.
+
+### 2026-12-12, local Hub timeouts in the model tests
+
+- Two Intel Mac CI jobs timed out talking to the local test server. One lost the rate-limit message and one resumed a file, adding a sixth request. A single 0.8 s delay reproduced both failures on Windows. Ordinary requests now have the same 5 s window as the two-process test. Deliberate stalls keep their short windows. The tests still require exactly one model download and now also check the pauses and request count for long waits.
 
 ### 2026-12-09, security review of the Whisper model lock and download messages
 
@@ -502,6 +572,14 @@ Fixed since (merged 2026-12-07, not yet released):
 - Tests: 232 in `tests/test_download.py`; 84 of the first 197 fail on 83a4f66 (among them every new message) and 44 of the 232 fail on 2d9241e, the first version of this change (the cookie load failures, the home folder, the footer timing, the note's length). Messages checked over MCP stdio against a local page that is no video, with the unpacked extension started by `uv run --directory` and with `uvx --from <wheel>`. Python 3.13: 1166 passed, 4 skipped, branch coverage 95.22 % (main 94.94 %); Python 3.11 with the oldest allowed packages (yt-dlp 2026.7.4): 1166 passed, 4 skipped. 141 deliberate mutations of the safeguards and of the new code (96 in the first round, 45 in the second: the home folder, the cookie load path, the footer cut, the file name template, the note): all caught after the tests were completed (survivors were fixed by tests or by dropping code no test and no measurement could justify; one more only changes what the final `.strip()` already does).
 - Not tested: Windows and macOS outside CI, a real locked Chrome database or a real DPAPI failure (their texts are copied from yt-dlp's source), Claude Desktop itself.
 - Open: a profile or container for the browser setting (yt-dlp takes them as separate arguments; reel-lens passes the setting whole); the README troubleshooting line for uvx could end in `--version` like the note; `CHANGELOG.md` entry.
+
+### 2026-12-14, download test server shutdown
+
+- The four local HTTP servers in `tests/test_download.py` check for shutdown every 20 ms, matching the Hub fixture in `tests/test_models.py`. This reduces the wait after each test without changing request timeouts or assertions.
+
+### 2026-12-12, offline guard in a nested pytest session
+
+- The child in `tests/test_offline.py` no longer inherits `PYTEST_ADDOPTS`. A parent selection could deselect the inner teardown check, and a parent `--basetemp` could make the child refuse to start. The regression sets a filter that would exclude the swallowed-error test and still requires both inner tests and the expected teardown error.
 
 ### 2026-12-09, test review of the download safeguards and error hints
 
@@ -529,12 +607,20 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS (CI only; the Windows branches for `winerror` 21, 123, 206 and 1921 are tested with made-up errors), a real file name of the kind Windows refuses, calls from inside the Claude apps, the SDK limit with another client.
 - Open: `CHANGELOG.md` has no line for this change yet (the file was not in this order's list); `frames.py` still decides what "no frame" means (AP-07).
 
+### 2026-12-10, transcript cache keys for links to non-UTF-8 names
+
+- The server already kept a usable link for the report. Resolving it again for the transcript cache could still fail during UTF-8 encoding, before transcription started. Preserve surrogate values in the private digest input. Ordinary keys and the path shown to the caller stay unchanged.
+
 ### 2026-12-09, security review of the odd-path change (AP-01)
 
 - Round 1 (27527bf): the server code passed and one test blocked the merge. Over a raw MCP stdio client, 6 of 16 hostile inputs ended the server on `main` (48f5c05): a lone surrogate in a title, uploader or caption, a link to a file whose name is no UTF-8 in `watch_file` and in `frames_at`, and a lone surrogate in a site's own download error. On the branch all 16 were answered, and so was the next call. Nine deliberate weakenings of the cleaning were all caught. The blocker was the header test, which built its path with `os.fsdecode` from raw bytes; Windows decodes those strictly, so every Windows test job failed.
 - Round 2 (62283d0, then f8d891a): PASS. The header test now passes on Windows 3.11 to 3.14 and in the lowest-versions job, and it still fails without `@_safe_output` on `frames_at`. Control characters from a site's title or error text and from a typed path no longer reach the answer (9 and 3 on `main`, 0 on the branch). A 30,000-character error text, also with a lone surrogate, comes back cut at 2,000 characters; on `main` it ended the server. 21 of 21 stdio cases were answered, with no control character and no lone surrogate in any answer. 18 deliberate weakenings were all caught. The macOS path test still fails if long paths are no longer cut.
 - Notes: the skip reason of `test_a_folder_that_can_not_be_read_gets_a_tool_error` names raw-byte file names, but that test needs `geteuid` and `chmod`. Unicode format characters (bidirectional controls, U+2028, tag characters) still pass. A lone surrogate is shown as U+FFFD in the report and as `\udcfc` in messages here.
 - Not tested: Windows outside CI, macOS (its CI jobs were still queued), real yt-dlp error texts (simulated through a replaced download), the Claude apps themselves.
+
+### 2026-12-10, precise seconds in frames_at replies
+
+- Two requests at 0.833 and 0.834 seconds returned different pictures with identical labels. The seconds in parentheses now preserve the requested moment after clamping. Missing moments keep their precision too. The whole-second clock label is unchanged.
 
 ### 2026-12-09, test review of the odd-path change (AP-01)
 
@@ -555,6 +641,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Measured: `tests/test_report.py` has 139 tests (125 new); 105 of them fail on `main` 83a4f66 (37 for the first changes, 68 for the control characters in caption and transcript; the other 20 new ones pin behaviour `main` already has, such as the line separators). 48 of 48 deliberate mutations of the new code are caught. Over MCP stdio with the real server and a made-up page (the download replaced), a title with an instruction got the warning; a title with a lone surrogate gave no answer on `main` and a normal answer here, as did the next call. A typical report (title, uploader, caption, transcript) stays 1,220 characters; a report with no caption and no transcript grows by 141 characters, the one sentence (375 to 516 with `transcribe=false`). Full suite on Linux with Python 3.13: 1,154 passed, 4 skipped; `tests/test_report.py` and `tests/test_lint.py` also with Python 3.11, `tests/test_report.py` with 3.14 (the first version of this change: branch coverage 95.01 %, `report.py` 100 %).
 - Not tested: Windows and macOS outside CI. Not done: other text that reaches the model outside `render`, such as a `ToolError` message that repeats a title, a link or a path (a lone surrogate there still ends the server; `server.py` is another change's file), and Unicode format characters (tag characters U+E0000 to U+E007F, bidirectional controls), which stay in titles. The README's "Untrusted content" item and `AGENTS.md` rule 6 still name captions, speech and frames (and titles inside the fence) but not the title and uploader line; that wording is a documentation change in all 20 READMEs.
 
+### 2026-12-11, recovery advice for missing transcripts
+
+- Choose the advice after rendering the caption. A local file or a blank caption previously led to a reference to missing text. When a caption is present it precedes the failure note and the frames follow it.
+
 ### 2026-12-08, security review of the untrusted-title change
 
 - Round 1 on ddc6d85: PASS with notes. Over MCP stdio with the real server and a made-up page (the download replaced), a lone surrogate in the title, the uploader or the caption, and a `watch_file` path through a symlink to a name that is no UTF-8, ended the server on `main` (no answer to that call or the next, exit 1, "surrogates not allowed"); on this branch each gets an answer with U+FFFD and the next call works. The warning sentence appears whenever title or uploader are shown without a fenced block; yt-dlp turns text in view and like counts into nothing and fails on an upload date that is no date, so title and uploader are the only free text among the facts. Control characters and line separators in a title stay on one line. A report with no caption and no transcript grows by one sentence (324 to 465 characters), others not at all. The branch's tests fail 37 times against `main`'s code, and 16 deliberate weakenings of the new code were all caught.
@@ -568,6 +658,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Round 2 on 1769de6 (control characters in caption and transcript, the security review's H1): PASS. The 68 new tests fail on f1ae811; 16 deliberate weakenings (each control class kept, tab or line feed blanked, CR LF not joined, caption or either transcript line form left as is) were all caught. Over MCP stdio, a caption and transcript lines with escape sequences, bell, lone CR, NUL, DEL, U+0085, U+009B and U+009D reached the client with none of them (f1ae811: all eight); CR LF stays one line break, the report is as long as before. Full suite 1,154 passed, 4 skipped with Python 3.13 and 3.11.
 - Notes: a line feed in a transcript line still starts a line without a time inside the fence (Whisper hardly ever writes one); U+2028, U+2029 and format characters stay, as the security review noted.
 - Not tested: CI (no run on this head), Windows and macOS, a real Whisper transcription (replaced in the stdio run).
+
+### 2026-12-12, settings when the home directory is unavailable
+
+- `config.py` reports a configuration error when a home directory cannot be resolved for the default cache or a configured path. Startup can skip cleanup and tools name the setting to fix without repeating its value. Tested with a simulated failure of home expansion.
 
 ## Releasing
 

@@ -126,6 +126,30 @@ def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
     assert len(images(result)) == 4
 
 
+@pytest.mark.parametrize("used", ["de", "en"])
+def test_requested_language_is_not_a_detection_score(clip, cache_env, monkeypatch, used):
+    from types import SimpleNamespace
+
+    from reel_lens import transcribe as tr
+
+    calls = []
+
+    def recognise(settings, audio, language):
+        calls.append(language)
+        # A supplied language skips detection. An English-only model may still use English.
+        score = 1.0 if language else 0.74
+        line = SimpleNamespace(start=0.0, end=1.0, text="test")
+        return [line], SimpleNamespace(language=used, language_probability=score)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    monkeypatch.setattr(tr, "_checked", lambda audio: False)
+    for language in (" DE ", "de", "auto"):
+        result = call("watch_file", {"path": str(clip), "frames": 1, "language": language})
+        score = ", 74% sure" if language == "auto" else ""
+        assert f"language {used}{score}):" in texts(result)[0]
+    assert calls == ["de", None]  # The second request used the cached transcript.
+
+
 def test_transcription_failure_still_returns_frames(clip, cache_env, monkeypatch):
     def broken(*_args):
         raise RuntimeError("model download blocked")
@@ -304,6 +328,22 @@ def _is_blue(image_block) -> bool:
     picture = Image.open(io.BytesIO(base64.b64decode(image_block.data))).convert("RGB")
     red, _, blue = picture.resize((1, 1)).getpixel((0, 0))
     return blue > red
+
+
+def test_frames_at_labels_identify_both_sides_of_a_cut(tmp_path, cache_env):
+    path = _final_frame_clip(tmp_path / "cut.mp4", fps=30, count=26)
+    result = call("frames_at", {"path": str(path), "seconds": [0.833, 0.834]})
+    assert [_is_blue(block) for block in images(result)] == [False, True]
+    labels = [text for text in texts(result) if text.startswith("Frame at")]
+    assert labels == ["Frame at 0:00 (0.833 s)", "Frame at 0:00 (0.834 s)"]
+
+
+def test_frames_at_names_the_exact_missing_moment_near_a_whole_second(clip, cache_env, monkeypatch):
+    real = srv.extract_frames
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [f for f in real(*args) if f.seconds == 1.0])
+    result = call("frames_at", {"path": str(clip), "seconds": [0.999, 1.0]})
+    assert "No frame could be decoded at 0.999 s" in texts(result)[0]
+    assert "Frame at 0:01 (1.00 s)" in texts(result)
 
 
 def test_frames_at_reaches_the_last_frame(tmp_path, cache_env):
@@ -538,6 +578,29 @@ def test_decode_error_gives_both_recovery_options(tool, clip, cache_env, monkeyp
     assert _RECOVERY in str(error.value)
 
 
+@pytest.mark.parametrize("uncertain", [False, True], ids=["failed", "unsure"])
+@pytest.mark.parametrize("local", [False, True], ids=["blank caption", "local file"])
+def test_speech_advice_only_mentions_available_content(clip, cache_env, monkeypatch, uncertain, local):
+    def speech(*args):
+        if uncertain:
+            return Transcript("en", 0.99, "small", [Segment(0, 1, "unclear", unsure=True)])
+        raise RuntimeError("speech unavailable")
+
+    monkeypatch.setattr(srv, "transcribe", speech)
+    if local:
+        result = call("watch_file", {"path": str(clip), "frames": 1})
+    else:
+        meta = srv.VideoMeta(path=clip, source="local fixture", caption=" \t\n\x07 ")
+        monkeypatch.setattr(srv, "download", lambda *args: meta)
+        result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1})
+    report = texts(result)[0]
+    assert len(images(result)) == 1
+    assert "\nCaption:" not in report
+    advice = next(line for line in report.splitlines() if line.startswith("Note:" if uncertain else "Transcript:"))
+    assert "frame" in advice.lower()
+    assert "caption" not in advice.lower()
+
+
 def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cache_env, monkeypatch):
     def unavailable(*args):
         raise RuntimeError("speech unavailable")
@@ -551,6 +614,7 @@ def test_failed_speech_and_empty_frames_keep_caption_and_honest_advice(clip, cac
     assert "Still useful" in report
     assert "Transcript: failed (speech unavailable)." in report
     assert "Frames and caption are still below" not in report
+    assert "Frames are still below" not in report
     assert "No still frames. " + _RECOVERY in report
     assert not images(result)
 
@@ -564,7 +628,9 @@ def test_failed_speech_with_frames_still_points_to_pictures(clip, cache_env, mon
     monkeypatch.setattr(srv, "download", lambda *args: meta)
     result = call("watch_video", {"url": "http://127.0.0.1/clip", "frames": 1, "scenes": False})
     assert len(images(result)) == 1
-    assert "Transcript: failed (speech unavailable). Frames and caption are still below." in texts(result)[0]
+    report = texts(result)[0]
+    assert report.index("Caption:\nVisible context") < report.index("Transcript: failed")
+    assert "Transcript: failed (speech unavailable). Frames are still below. The caption is above." in report
 
 
 def test_uncertain_speech_points_to_available_frames(clip, cache_env, monkeypatch):
@@ -898,6 +964,36 @@ def test_start_without_arguments(at_terminal, monkeypatch, capsys, cache_env):
         assert "waits for an MCP client" not in err and handlers == []
 
 
+@pytest.mark.parametrize("setting", [None, "REEL_LENS_CACHE", "REEL_LENS_COOKIES_FILE"])
+def test_unresolved_home_keeps_stdio_available_and_explains_the_setting(setting, monkeypatch, cache_env, capsys):
+    """Some hosts start the server without a resolvable home directory."""
+    started = []
+    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp"])
+    monkeypatch.setattr(srv, "_stdin_is_terminal", lambda: False)
+    monkeypatch.setattr(srv.server, "run", started.append)
+    if setting is None:
+        monkeypatch.delenv("REEL_LENS_CACHE")
+        monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    else:
+        monkeypatch.setenv(setting, "~/unresolved-folder")
+    expand = Path.expanduser
+
+    def no_home(path):
+        if path.parts[:1] == ("~",):
+            raise RuntimeError("no home for unresolved-folder")
+        return expand(path)
+
+    monkeypatch.setattr(Path, "expanduser", no_home)
+    srv.main()
+    out, err = capsys.readouterr()
+    assert started == ["stdio"] and out == ""
+    name = setting or "REEL_LENS_CACHE"
+    assert name in err and "unresolved-folder" not in err
+    with pytest.raises(ToolError, match=rf"Configuration error: .*{name}.*absolute path") as caught:
+        call("frames_at", {"path": "clip.mp4", "seconds": [0]})
+    assert "unresolved-folder" not in str(caught.value)
+
+
 def test_ctrl_c_handler_ends_the_process_at_once(monkeypatch):
     """sys.exit would wait for the thread blocked reading the terminal; os._exit does not."""
     codes = []
@@ -1003,6 +1099,41 @@ def _link_to_a_non_utf8_name(clip, folder) -> Path | None:
     except OSError:
         return None
     return link
+
+
+def test_watch_file_transcribes_and_caches_through_a_link_to_a_non_utf8_name(clip, tmp_path, cache_env, monkeypatch):
+    from types import SimpleNamespace
+
+    from reel_lens import transcribe as tr
+
+    link = _link_to_a_non_utf8_name(clip, tmp_path)
+    if link is None:
+        # Where the filesystem cannot store this name, simulate only the result of resolving it.
+        link = clip
+        resolve = Path.resolve
+
+        def resolve_target(path, *args, **kwargs):
+            if path == link:
+                return path.with_name("clip-\udcfc.mp4")
+            return resolve(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "resolve", resolve_target)
+
+    calls = []
+
+    def recognise(settings, audio, language):
+        calls.append(1)
+        line = SimpleNamespace(start=0, end=1, text="recognised through the link")
+        return [line], SimpleNamespace(language="en", language_probability=None)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    monkeypatch.setattr(tr, "_checked", lambda audio: False)
+    for _ in range(2):
+        result = call("watch_file", {"path": str(link), "frames": 1, "transcribe": True})
+        assert "recognised through the link" in texts(result)[0]
+        assert str(link) in texts(result)[0]
+        assert images(result)
+    assert calls == [1]
 
 
 def _tool_arguments(tool: str, path: str) -> dict:
