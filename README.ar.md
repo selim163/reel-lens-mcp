@@ -178,7 +178,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny` و`base` و`small` و`medium` و`large-v3`. الأكبر أدق لكنه أبطأ. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | يستخدم `auto` بطاقة NVIDIA الرسومية إذا كانت مكتبات CUDA 12 مثبّتة، وإلا فالمعالج. أو اضبطه على `cpu` أو `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | دقة الحساب؛ `int8` هو الأسرع على المعالج |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلًا `firefox`، للمواقع التي تتطلب تسجيل الدخول |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلًا `firefox`، للمواقع التي تتطلب تسجيل الدخول. لقراءة ملفات تعريف الارتباط في Safari، قد يحتاج التطبيق الذي يشغّل reel-lens إلى إذن الوصول الكامل إلى القرص في macOS. |
 | `REEL_LENS_COOKIES_FILE` | – | مسار ملف `cookies.txt` بديلًا عن ذلك |
 | `REEL_LENS_KEEP_HOURS` | `24` | تُحذف الفيديوهات المنزّلة بعد هذا العدد من الساعات (`0` يُبقيها) |
 | `REEL_LENS_MAX_MINUTES` | `20` | تُرفض الفيديوهات الأطول |

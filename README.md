@@ -176,7 +176,7 @@ Set environment variables in the `env` block of your MCP config. The Claude Desk
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Bigger is more accurate but slower. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` uses an NVIDIA GPU if its CUDA 12 libraries are installed, otherwise the CPU. Or set `cpu` or `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precision; `int8` is fastest on CPU |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | e.g. `firefox`, for sites that need you to be logged in |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | e.g. `firefox`, for sites that need you to be logged in. To read Safari cookies, the app that starts reel-lens may need Full Disk Access on macOS. |
 | `REEL_LENS_COOKIES_FILE` | – | Path to a `cookies.txt` instead |
 | `REEL_LENS_KEEP_HOURS` | `24` | Downloaded videos are deleted after this many hours (`0` keeps them) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Longer videos are refused |

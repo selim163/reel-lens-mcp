@@ -178,7 +178,7 @@ Umgebungsvariablen setzt du im `env`-Block deiner MCP-Konfiguration. Die Claude-
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Größer ist genauer, aber langsamer. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` nutzt eine NVIDIA-Grafikkarte, wenn deren CUDA-12-Bibliotheken installiert sind, sonst die CPU. Oder `cpu` bzw. `cuda` setzen. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Rechengenauigkeit, `int8` ist auf der CPU am schnellsten |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | z. B. `firefox`, wenn eine Seite eine Anmeldung verlangt |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | z. B. `firefox`, wenn eine Seite eine Anmeldung verlangt. Um Safari-Cookies zu lesen, benötigt die App, die reel-lens startet, unter macOS eventuell Festplattenvollzugriff. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternativ Pfad zu einer `cookies.txt` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Heruntergeladene Videos werden nach so vielen Stunden gelöscht (`0` = behalten) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Längere Videos werden abgelehnt |

@@ -178,7 +178,7 @@ Defina as variáveis de ambiente no bloco `env` da sua configuração MCP. A ext
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Maior é mais preciso, porém mais lento. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` usa uma GPU NVIDIA se as bibliotecas CUDA 12 estiverem instaladas; senão, a CPU. Ou defina `cpu` ou `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precisão; `int8` é o mais rápido na CPU |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | por exemplo `firefox`, para sites que exigem login |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | por exemplo `firefox`, para sites que exigem login. Para ler os cookies do Safari no macOS, o app que inicia o reel-lens pode precisar de acesso total ao disco. |
 | `REEL_LENS_COOKIES_FILE` | – | Caminho para um `cookies.txt` como alternativa |
 | `REEL_LENS_KEEP_HOURS` | `24` | Vídeos baixados são apagados depois desse número de horas (`0` os mantém) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Vídeos mais longos são recusados |

@@ -182,7 +182,7 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Daha büyük modeller daha doğru sonuç verir ama daha yavaş çalışır. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` seçildiğinde CUDA 12 kütüphaneleri kuruluysa NVIDIA GPU, aksi halde CPU kullanılır. Ayrıca `cpu` veya `cuda` seçebilirsin. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Hesaplama hassasiyeti. CPU'da en hızlı seçenek `int8` |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox` |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox`. macOS’te Safari çerezlerini okuyabilmek için reel-lens’i başlatan uygulamanın Tam Disk Erişimi iznine ihtiyacı olabilir. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternatif olarak bir `cookies.txt` dosyasının yolu |
 | `REEL_LENS_KEEP_HOURS` | `24` | İndirilen videoların kaç saat sonra silineceği (`0` ile videolar saklanır) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Daha uzun videolar reddedilir |

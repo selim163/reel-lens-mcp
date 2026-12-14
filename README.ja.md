@@ -178,7 +178,7 @@ MCP 設定の `env` ブロックで環境変数を設定します。Claude Deskt
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`、`base`、`small`、`medium`、`large-v3`。大きいほど正確ですが遅くなります。 |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` は CUDA 12 ライブラリがインストールされていれば NVIDIA の GPU を、なければ CPU を使います。`cpu` または `cuda` も指定可能。 |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | 計算精度。CPU では `int8` が最速 |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例：`firefox`。ログインが必要なサイト向け |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例：`firefox`。ログインが必要なサイト向け。macOS で Safari の Cookie を読み取るには、reel-lens を起動するアプリにフルディスクアクセスの許可が必要な場合があります。 |
 | `REEL_LENS_COOKIES_FILE` | – | 代わりに `cookies.txt` へのパスを指定 |
 | `REEL_LENS_KEEP_HOURS` | `24` | ダウンロードした動画をこの時間後に削除（`0` で保持） |
 | `REEL_LENS_MAX_MINUTES` | `20` | これより長い動画は拒否 |

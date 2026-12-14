@@ -182,7 +182,7 @@ Chúng tôi thử một đoạn giọng nói tiếng Đức do máy tính tạo,
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Mô hình lớn hơn cho kết quả chính xác hơn nhưng chạy chậm hơn. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | Với `auto`, chương trình dùng GPU NVIDIA nếu đã cài các thư viện CUDA 12, nếu không sẽ dùng CPU. Bạn cũng có thể đặt `cpu` hoặc `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Độ chính xác số học. `int8` nhanh nhất trên CPU |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Ví dụ `firefox` cho các trang yêu cầu đăng nhập |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Ví dụ `firefox` cho các trang yêu cầu đăng nhập. Để đọc cookie Safari trên macOS, ứng dụng khởi chạy reel-lens có thể cần quyền truy cập toàn bộ ổ đĩa. |
 | `REEL_LENS_COOKIES_FILE` | – | Thay vào đó, bạn có thể cung cấp đường dẫn đến tệp `cookies.txt` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Số giờ lưu video đã tải trước khi xóa (`0` để giữ lại) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Từ chối video dài hơn mức này |
