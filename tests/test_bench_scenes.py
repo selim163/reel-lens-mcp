@@ -210,17 +210,23 @@ def test_a_worse_frame_choice_is_flagged(quick, monkeypatch, capsys):
     assert all(cases[name]["shown"] == 0 for name in BRIEF)
 
 
+EXTRA_MOMENT = 1.37
+
+
 def test_one_frame_that_shows_nothing_new_counts_against_every_case(quick, monkeypatch, capsys):
-    """A change that adds one frame to every clip, one second in, where no brief event is. Where it
-    shows nothing new, the case must get worse even though no hit is lost. Where it shows a state
-    the baseline missed, that is a hit: the case is worse only if another frame is now not needed
-    (the trade the docstring of bench_scenes.py describes)."""
+    """A change that adds one frame to every clip, 1.37 s in, where no brief event is (they start two
+    seconds in at the earliest). Where it shows nothing new, the case must get worse even though no
+    hit is lost. Where it shows a state the baseline missed, that is a hit: the case is worse only if
+    another frame is now not needed (the trade the docstring of bench_scenes.py describes). The moment
+    lies on no grid the selection uses (quarter seconds, keyframes, 4 to 12 evenly spaced slices of these
+    lengths), so it is never a frame that was chosen already; with PyAV 14.1 the pointer clip's choice
+    included 1.0 s, and a frame added there counted as nothing new."""
     clips, path, result, _, _ = quick
     real = bench.choose_times
 
     def one_more(media, duration, settings):
         times, by_scene = real(media, duration, settings)
-        return sorted([*times, 1.0]), by_scene
+        return sorted([*times, EXTRA_MOMENT]), by_scene
 
     monkeypatch.setattr(bench, "choose_times", one_more)
     more = path.with_name("one-more.json")
@@ -235,6 +241,8 @@ def test_one_frame_that_shows_nothing_new_counts_against_every_case(quick, monke
         assert cases[name]["extra"] == max(0, cases[name]["frames"] - max(1, cases[name]["shown"])), name
     assert (cases["drift"]["frames"], cases["drift"]["shown"], cases["drift"]["extra"]) == (2, 1, 1)
     more_extra = {name for name in BRIEF | set(STATES) if cases[name]["extra"] > result["cases"][name]["extra"]}
+    more_frames = {name for name in COST if cases[name]["frames"] > result["cases"][name]["frames"]}
+    assert more_frames == COST, "the added moment fell on a frame that was chosen already"
     assert worse == more_extra | COST
     same_hits = {name for name in BRIEF | set(STATES) if cases[name]["shown"] == result["cases"][name]["shown"]}
     assert BRIEF <= same_hits <= more_extra
