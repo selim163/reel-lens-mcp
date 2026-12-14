@@ -783,26 +783,34 @@ def keep(path: Path | None, target_dir: Path, settings: Settings) -> Path:
     return final
 
 
-def _drop_frames(exc: BaseException | None) -> None:
-    """Free the local variables of the frames an exception and its causes went through."""
-    seen = set()
+def _drop_frames(failure: BaseException) -> None:
+    """Free the frames that failure and its causes went through, so that files opened in them close.
+
+    Clearing a frame drops its local variables but not the function it ran, and yt-dlp's fragment
+    downloader keeps its open file in the closure of a progress hook. So the causes (yt-dlp's own
+    exceptions, which reel-lens replaces by its message) also lose their tracebacks; failure keeps its own.
+    """
+    seen: set[int] = set()
+    exc: BaseException | None = failure
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
         traceback.clear_frames(exc.__traceback__)
+        if exc is not failure:
+            exc.__traceback__ = None
         exc = exc.__cause__ or exc.__context__
 
 
 def remove_work_folder(folder: Path, failure: BaseException | None = None) -> None:
     """Delete the folder of one download with everything in it.
 
-    Windows cannot delete a file that is still open, and a downloader that was stopped can keep its file
-    open until its frames are gone: the exception that stopped it still holds them.
+    A downloader that was stopped keeps its file open as long as the exception that stopped it holds
+    its frames: Windows cannot delete an open file, and elsewhere a deleted one keeps its disk space
+    until it is closed. So the frames go first.
     """
-    shutil.rmtree(folder, ignore_errors=True)
-    if folder.exists() and failure is not None:
+    if failure is not None:
         _drop_frames(failure)
         gc.collect()
-        shutil.rmtree(folder, ignore_errors=True)
+    shutil.rmtree(folder, ignore_errors=True)
     if folder.exists():
         log(f"could not remove {folder.name} yet; the cache cleanup removes it later")
 

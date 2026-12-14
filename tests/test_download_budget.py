@@ -40,20 +40,24 @@ SIZE_MESSAGE = (
 )
 
 
-def make_ts_segment(path: Path, seconds: float = 1.0) -> Path:
-    """An MPEG-TS segment of noise, which compresses badly and so has some size."""
+def make_audio_segment(path: Path, seconds: float = 6.0) -> Path:
+    """An HLS segment of AAC noise (ADTS), which compresses badly and so has some size.
+
+    Not MPEG-TS: the ffmpeg 7.0.2 of imageio-ffmpeg 0.6, the oldest version reel-lens allows, crashes
+    (SIGSEGV) on every MPEG-TS input it demuxes, while it reads ADTS.
+    """
     import av
     import numpy as np
 
     rng = np.random.default_rng(1)
-    with av.open(str(path), mode="w", format="mpegts") as out:
-        stream = out.add_stream("mpeg4", rate=10)
-        stream.width, stream.height = 160, 120
-        stream.pix_fmt = "yuv420p"
-        stream.bit_rate = 4_000_000
-        for i in range(int(seconds * 10)):
-            frame = av.VideoFrame.from_ndarray(rng.integers(0, 256, (120, 160, 3), dtype=np.uint8), format="rgb24")
-            frame.pts, frame.time_base = i, Fraction(1, 10)
+    rate, size = 48000, 1024
+    with av.open(str(path), mode="w", format="adts") as out:
+        stream = out.add_stream("aac", rate=rate, layout="stereo")
+        stream.bit_rate = 320_000
+        for i in range(int(seconds * rate) // size):
+            samples = rng.uniform(-0.5, 0.5, (2, size)).astype(np.float32)
+            frame = av.AudioFrame.from_ndarray(samples, format="fltp", layout="stereo")
+            frame.sample_rate, frame.pts, frame.time_base = rate, i * size, Fraction(1, rate)
             for packet in stream.encode(frame):
                 out.mux(packet)
         for packet in stream.encode():
@@ -245,7 +249,7 @@ def on_disk(monkeypatch, tmp_path):
 def cache_files(settings: Settings) -> list[str]:
     """Everything in the cache but the lock files, which stay by design (see locks.py)."""
     return sorted(
-        str(p.relative_to(settings.cache_dir)) for p in settings.cache_dir.rglob("*") if not p.name.endswith(".lock")
+        p.relative_to(settings.cache_dir).as_posix() for p in settings.cache_dir.rglob("*") if not p.name.endswith(".lock")
     )
 
 
@@ -328,6 +332,25 @@ def test_fragmented_downloads_stop_at_the_limit(byte_site, tmp_path, on_disk, fo
     assert cache_files(settings) == ["videos"]
 
 
+def open_files_in(folder: Path) -> list[str]:
+    return [
+        target
+        for fd in os.listdir("/proc/self/fd")
+        if str(folder) in (target := os.path.realpath(f"/proc/self/fd/{fd}"))
+    ]
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self/fd"), reason="lists open files through /proc (Linux)")
+@pytest.mark.parametrize("formats", [*FRAGMENTED.values(), lambda b: fmt(f"{b}/stream/{CAP}")], ids=[*FRAGMENTED, "one file"])
+def test_a_stopped_download_leaves_no_file_open(byte_site, tmp_path, formats):
+    """yt-dlp's fragment downloader keeps its file open in the closure of a progress hook, which the
+    exception that stopped it still holds. On Windows the file could not be deleted (seen in CI), and
+    elsewhere a deleted file keeps its space while it is open."""
+    settings = small(tmp_path)
+    assert refused(offer(byte_site, "open", formats), settings) == SIZE_MESSAGE
+    assert open_files_in(settings.cache_dir) == []
+
+
 def test_video_and_audio_count_together(byte_site, tmp_path, on_disk):
     """Each is under the limit and passes max_filesize; together they are over it."""
     settings = small(tmp_path)
@@ -358,26 +381,26 @@ def test_a_dropped_connection_is_resumed(byte_site, tmp_path):
 
 
 @pytest.fixture
-def ts_segment(byte_site, tmp_path_factory):
-    path = make_ts_segment(tmp_path_factory.mktemp("ts") / "seg.ts")
-    (byte_site.root / "seg.ts").write_bytes(path.read_bytes())
+def segment(byte_site, tmp_path_factory):
+    path = make_audio_segment(tmp_path_factory.mktemp("hls") / "seg.aac")
+    (byte_site.root / "seg.aac").write_bytes(path.read_bytes())
     return path
 
 
-def test_a_stream_handed_to_ffmpeg_stops_at_the_limit(byte_site, tmp_path, on_disk, ts_segment):
+def test_a_stream_handed_to_ffmpeg_stops_at_the_limit(byte_site, tmp_path, on_disk, segment):
     """yt-dlp gives a stream its own HLS downloader cannot read to ffmpeg (here: a key method it does not
     know). ffmpeg stops writing just over the limit (-fs), and such a file is never kept."""
     byte_site.key_method = "MADE-UP"
-    count = LIMIT // ts_segment.stat().st_size + 8
+    count = LIMIT // segment.stat().st_size + 8
     settings = small(tmp_path)
-    assert refused(offer(byte_site, "ff", lambda b: fmt(f"{b}/hls/file/seg.ts/{count}.m3u8", "m3u8_native")), settings) == SIZE_MESSAGE
+    assert refused(offer(byte_site, "ff", lambda b: fmt(f"{b}/hls/file/seg.aac/{count}.m3u8", "m3u8_native")), settings) == SIZE_MESSAGE
     assert LIMIT < on_disk() <= LIMIT + BLOCK
     assert cache_files(settings) == ["videos"]
 
 
-def test_a_stream_handed_to_ffmpeg_under_the_limit_is_kept(byte_site, tmp_path, ts_segment):
+def test_a_stream_handed_to_ffmpeg_under_the_limit_is_kept(byte_site, tmp_path, segment):
     byte_site.key_method = "MADE-UP"
-    meta = dl.download(offer(byte_site, "ffok", lambda b: fmt(f"{b}/hls/file/seg.ts/2.m3u8", "m3u8_native")), small(tmp_path))
+    meta = dl.download(offer(byte_site, "ffok", lambda b: fmt(f"{b}/hls/file/seg.aac/2.m3u8", "m3u8_native")), small(tmp_path))
     assert 0 < meta.path.stat().st_size <= LIMIT
 
 
@@ -537,7 +560,7 @@ def test_a_stalled_hls_stream_ends_within_the_deadline(byte_site, tmp_path, shor
     assert cache_files(settings) == ["videos"]
 
 
-def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch, ts_segment):
+def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch, segment):
     """ffmpeg's own reads have no time limit unless told (-rw_timeout)."""
     monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.3, raising=False)
     byte_site.key_method = "MADE-UP"  # handed to ffmpeg, see above
