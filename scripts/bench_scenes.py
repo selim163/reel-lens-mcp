@@ -7,8 +7,11 @@ images the model would receive: an event counts as shown only when one of them s
 - brief events: flashes of 1, 2, 5 and 15 frames, a 5-frame colour flash of equal brightness
 - states that must all be shown: a colour change of equal brightness, a darker box, a slightly
   darker box, a dialog box whose first line gets shorter (0.35 % of the picture), a slow drift
-  from red to green
-- cost, fewer frames are better: sensor noise, a moving mouse pointer, a fade in from black
+  from red to green, and three states in a 21 s 1080p clip, which scene selection scans by its
+  keyframes only (the middle state is on one keyframe, between the moments evenly spaced frames
+  would take)
+- cost, fewer frames are better: sensor noise, a moving mouse pointer of two sizes, a fade in
+  from black
 - coverage: a continuous pan, scored by its longest stretch without a frame
 
 A brief event or a state case may also not use more frames than it has states (two for a brief
@@ -18,8 +21,8 @@ alarms.
 
 Before scoring, every clip is checked: a frame taken inside each event or state must show it,
 one taken outside must show the background, or the run stops (exit 2) instead of reporting
-misses. Not covered yet: the keyframe path of long high-resolution videos, a cut back to the
-same shot, real recordings.
+misses. Not covered yet: brief events on the keyframe path, a cut back to the same shot, real
+recordings.
 
     uv run python scripts/bench_scenes.py --clips clips --json base.json      # on the base
     uv run python scripts/bench_scenes.py --clips clips --baseline base.json  # on the change
@@ -30,7 +33,9 @@ PyAV, libavcodec, frame size): the encoder can write other bytes for the same pi
 one computer under load, so `--clips` keeps the clips and the next run reuses them. Frame counts
 are shown next to the baseline's; selection times are this computer's wall-clock times and are
 never compared. Runs offline and needs no Whisper model. The full profile took about 100 s on
-four CPU cores; `--profile quick` makes smaller and fewer clips for a quick look and the tests.
+four CPU cores when it made its clips and about 15 s when it reused them; `--profile quick`
+makes smaller and fewer clips for a quick look and the tests (the keyframe clip is 1080p in
+both).
 """
 
 from __future__ import annotations
@@ -373,11 +378,28 @@ def noise_case(name: str, profile: dict, seed: int, clips: Clips, settings) -> d
                     [(profile["short"] / 2, [(BOX, "red")])])
 
 
+# Size of the pointer as a share of the picture's width and height, and the smallest size in pixels.
+POINTERS = {
+    # 12 by 18 pixels at 1080p, an arrow at 100 % display scaling (4 by 6 at 640 by 360): between
+    # two samples 0.04 % of the thumbnail changes, within the 0.02-0.05 % that CLAUDE.md gives for
+    # a mouse pointer in self-made screen recordings
+    "pointer": ((0.00625, 0.0167), (1, 2)),
+    # 21 by 33 pixels at 1080p, about 175 % display scaling (7 by 11 at 640 by 360): 0.10 %, just
+    # above NEAR_DUPLICATE
+    "pointer_large": ((0.011, 0.03), (2, 3)),
+}
+
+
+def pointer_size(name: str, profile: dict) -> tuple[int, int]:
+    (wide, high), (least_wide, least_high) = POINTERS[name]
+    return max(least_wide, round(profile["width"] * wide)), max(least_high, round(profile["height"] * high))
+
+
 def pointer_case(name: str, profile: dict, seed: int, clips: Clips, settings) -> dict:
     """A small dark pointer crosses the picture, as a mouse pointer in a screen recording does."""
     total = profile["short"] * profile["fps"]
     width, height = profile["width"], profile["height"]
-    size = max(2, round(width * 0.011)), max(3, round(height * 0.03))  # 7 by 11 pixels at 640 by 360
+    size = pointer_size(name, profile)
 
     def make(i):
         image = picture(profile)
@@ -401,6 +423,32 @@ def fade_case(name: str, profile: dict, seed: int, clips: Clips, settings) -> di
         return np.rint(full * k).astype(np.uint8)
 
     return run_cost(name, profile, clips, settings, total, make, [(profile["short"] / 2, [(BOX, "red")])])
+
+
+KEYFRAME_CLIP = {"width": 1920, "height": 1080, "seconds": 21}  # 5 % over FULL_SCAN_PIXELS at 30 fps
+KEYFRAME_STATES = [(0.0, "red"), (12.0, "white"), (13.0, "dark")]  # (start in seconds, box colour)
+
+
+def keyframe_case(name: str, profile: dict, seed: int, clips: Clips, settings) -> dict:
+    """Three states in a clip large and long enough that scene selection decodes keyframes only
+    (one a second). The middle state lasts one second, so it is on one keyframe only: a scan
+    that skips keyframes loses it, and so do evenly spaced frames (5 in 21 s, at 2.1, 6.3, 10.5,
+    14.7 and 18.9 s), which a selection that falls back to them delivers."""
+    from reel_lens.frames import FULL_SCAN_PIXELS
+
+    large = {**profile, "width": KEYFRAME_CLIP["width"], "height": KEYFRAME_CLIP["height"]}
+    total = KEYFRAME_CLIP["seconds"] * large["fps"]
+    if total * large["width"] * large["height"] <= FULL_SCAN_PIXELS:
+        raise InvalidClip(f"{name}: the clip is too small to be scanned by its keyframes")
+    looks = {colour: video_frame(picture(large, colour)) for _, colour in KEYFRAME_STATES}
+    starts = [start for start, _ in KEYFRAME_STATES]
+    ends = [*starts[1:], KEYFRAME_CLIP["seconds"]]
+
+    def make(i):
+        return looks[next(colour for (_, colour), end in zip(KEYFRAME_STATES, ends) if i / large["fps"] < end)]
+
+    states = [((start + end) / 2, [(BOX, colour)]) for (start, colour), end in zip(KEYFRAME_STATES, ends)]
+    return run_states(name, large, clips, settings, total, make, states)
 
 
 def pan_case(name: str, profile: dict, seed: int, clips: Clips, settings) -> dict:
@@ -427,8 +475,9 @@ CASES = {
     **{name: (lambda name: lambda *a: change_case(name, *a))(name) for name in CHANGES},
     "dialog_line": lambda *a: dialog_case("dialog_line", *a),
     "drift": lambda *a: drift_case("drift", *a),
+    "keyframes": lambda *a: keyframe_case("keyframes", *a),
     "noise": lambda *a: noise_case("noise", *a),
-    "pointer": lambda *a: pointer_case("pointer", *a),
+    **{name: (lambda name: lambda *a: pointer_case(name, *a))(name) for name in POINTERS},
     "fade": lambda *a: fade_case("fade", *a),
     "pan": lambda *a: pan_case("pan", *a),
 }
