@@ -41,6 +41,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- A failed check for missed speech now leaves the first transcript available with a retry hint. The next call checks again, even if the first pass found no words.
 - When PyAV reports invalid data while decoding one audio packet (`InvalidDataError`), reel-lens now continues with later packets. The next timestamp keeps the remaining speech in sync with the video.
 - Transcripts on Windows on ARM: CTranslate2's build for it has no int8 on the CPU and refused the default `REEL_LENS_WHISPER_COMPUTE=int8` while loading the model, so every transcript failed. When the computer lacks the compute type asked for, the model loads with CTranslate2's `auto` (the fastest type it has), and the log says so.
 - If Hugging Face returns a malformed file list for a custom Whisper model, the transcript note now suggests retrying and checking the configured mirror before any model files are downloaded.

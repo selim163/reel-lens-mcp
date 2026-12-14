@@ -100,6 +100,10 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-11, failed check for missed speech
+
+- A failure before counting speech gaps used to look like a completed check with zero gaps. Keep the first pass, avoid a false music-only message and leave this result out of the cache. Offline tests simulate recovery with and without text on the first pass.
+
 ### 2026-12-11, audio after a damaged packet
 
 - Decode the first audio track packet by packet. In a three-second MP4 with one damaged AAC packet, the old decoder stopped at sample 16,384 of 48,000. The test checks the unchanged start, the silent gap and the tone in the final second.
