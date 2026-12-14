@@ -14,15 +14,16 @@ images the model would receive: an event counts as shown only when one of them s
   from black
 - coverage: a continuous pan, scored by its longest stretch without a frame
 
-A brief event or a state case may also not use more frames than it has states (two for a brief
-event: the picture and the event): frames beyond that are counted as extra (shown as "+N"), and
-more extra frames than in the baseline count as worse, so a change cannot buy hits with false
-alarms.
+A brief event or a state case may only use the frames that show something: one for the picture
+and one for the event if it is shown, or one per state shown (at least one). Frames beyond that
+are counted as extra (shown as "+N"), and more extra frames than in the baseline count as worse,
+so a change cannot buy hits with false alarms. That also makes a trade, one more hit for one more
+frame than it needs, count as worse: exit 1 then means a person has to weigh the two.
 
 Before scoring, every clip is checked: a frame taken inside each event or state must show it,
 one taken outside must show the background, or the run stops (exit 2) instead of reporting
-misses. Not covered yet: brief events on the keyframe path, a cut back to the same shot, real
-recordings.
+misses. Not covered yet: brief events on the keyframe path, a cut back to the same shot, that the
+opening frame stays when there are more scenes than frames, real recordings.
 
     uv run python scripts/bench_scenes.py --clips clips --json base.json      # on the base
     uv run python scripts/bench_scenes.py --clips clips --baseline base.json  # on the change
@@ -30,12 +31,16 @@ recordings.
 Each case has a score and a direction (higher or lower is better); `--baseline` exits 1 when a
 score got worse. A baseline only counts from the same clips and the same environment (encoder,
 PyAV, libavcodec, frame size): the encoder can write other bytes for the same pictures, even on
-one computer under load, so `--clips` keeps the clips and the next run reuses them. Frame counts
-are shown next to the baseline's; selection times are this computer's wall-clock times and are
-never compared. Runs offline and needs no Whisper model. The full profile took about 100 s on
-four CPU cores when it made its clips and about 15 s when it reused them; `--profile quick`
-makes smaller and fewer clips for a quick look and the tests (the keyframe clip is 1080p in
-both).
+one computer under load, so `--clips` keeps the clips and the next run reuses them. A clip folder
+holds the clips of one profile and seed; a run with another one writes them anew. Links in the
+folder are replaced by files, never written through. Exit 2 also when scene selection was used in
+a different number of clips than in the baseline (the scores would compare two methods), or when
+its scan ran out of time anywhere (SCAN_SECONDS; it then takes evenly spaced frames, depending on
+how busy the computer is). Frame counts are shown next to the baseline's; selection times are
+this computer's wall-clock times and are never compared. Runs offline and needs no Whisper model.
+The full profile took about 90 s on four CPU cores when it made its clips and about 10 s when it
+reused them; `--profile quick` makes smaller and fewer clips for a quick look and the tests (the
+keyframe clip is 1080p in both).
 """
 
 from __future__ import annotations
@@ -53,13 +58,17 @@ import tempfile
 import time
 from pathlib import Path
 
-FORMAT = 2  # the layout of the result
+FORMAT = 3  # the layout of the result
 
-# picture size, frames per second, length of a long clip (brief events, pan) and of a short one
-# (seconds), clips per brief event
+# picture size, frames per second, length of a long clip (brief events) and of a short one
+# (seconds), clips per brief event, and the pan's picture size and length. The pan is smaller and
+# shorter than the long clips, so that decoding it stays far from SCAN_SECONDS (3 s), past which
+# scene selection takes evenly spaced frames: its texture changes everywhere and decodes slowly.
+# At 640 by 360 and 60 s the scan's decoding took 1.0 s on four idle cores (the whole selection
+# 1.9 s, under load 2.8 s); at 320 by 180 and 30 s it takes 0.17 s.
 PROFILES = {
-    "full": {"width": 640, "height": 360, "fps": 30, "long": 60, "short": 12, "trials": 6},
-    "quick": {"width": 160, "height": 96, "fps": 30, "long": 20, "short": 8, "trials": 1},
+    "full": {"width": 640, "height": 360, "fps": 30, "long": 60, "short": 12, "trials": 6, "pan": (320, 180, 30)},
+    "quick": {"width": 160, "height": 96, "fps": 30, "long": 20, "short": 8, "trials": 1, "pan": (160, 96, 20)},
 }
 
 # Each region's mean colour in a delivered JPEG counts as the nearest of these colours.
@@ -197,12 +206,16 @@ class Clips:
         if name in self.known and path.is_file() and sha256(path) == self.known[name]:
             self.reused += 1
         else:
+            if path.is_symlink():  # write a file of our own, never through a link someone left here
+                path.unlink()
             write_clip(path, profile, frames, make)
             self.known[name] = sha256(path)
             self.made += 1
         return path, self.known[name]
 
     def save(self) -> None:
+        if self.manifest.is_symlink():
+            self.manifest.unlink()
         self.manifest.write_text(json.dumps({**self.key, "clips": self.known}, indent=2) + "\n", encoding="utf-8")
 
 
@@ -261,15 +274,18 @@ def choose_times(path: Path, duration: float, settings) -> tuple[list[float], bo
     return times, note is not None
 
 
-def select(path: Path, settings) -> tuple[float, list, bool, float]:
-    """Duration, the delivered frames, whether scene selection chose them, selection time in ms."""
-    from reel_lens.frames import probe
+def select(path: Path, settings) -> tuple[float, list, bool, float, bool]:
+    """Duration, the delivered frames, whether scene selection chose them, selection time in ms,
+    and whether its scan ran out of time (it gives up after SCAN_SECONDS and evenly spaced frames
+    are taken; nothing else makes a selection that slow and still fall back)."""
+    from reel_lens.frames import SCAN_SECONDS, probe
 
     duration = probe(path).duration
     started = time.perf_counter()
     times, by_scene = choose_times(path, duration, settings)
     elapsed = (time.perf_counter() - started) * 1000
-    return duration, deliver(path, times, settings), by_scene, elapsed
+    timed_out = not by_scene and elapsed >= SCAN_SECONDS * 1000
+    return duration, deliver(path, times, settings), by_scene, elapsed, timed_out
 
 
 # --- cases ------------------------------------------------------------------------------------
@@ -280,22 +296,25 @@ def run_brief(name: str, profile: dict, seed: int, clips: Clips, settings) -> di
     fps = profile["fps"]
     total = profile["long"] * fps
     normal, event = video_frame(picture(profile)), video_frame(picture(profile, colour))
-    shown, frames, by_scene, select_ms, hashes = 0, [], 0, [], {}
+    shown, frames, extra, by_scene, timeouts, select_ms, hashes = 0, [], [], 0, 0, [], {}
     for trial in range(profile["trials"]):
         start = event_start(seed, name, trial, total, fps, length)
         clip = f"{name}-{trial}"
         path, hashes[clip] = clips.get(clip, profile, total, lambda i: event if start <= i < start + length else normal)
         inside, outside = (start + length / 2) / fps, (start - fps / 2) / fps
         check_clip(path, clip, [(inside, [(BOX, colour)]), (outside, [(BOX, "red")])], settings)
-        _, delivered, scenes, ms = select(path, settings)
-        shown += any(shows(frame.jpeg, [(BOX, colour)]) for frame in delivered)
+        _, delivered, scenes, ms, timed_out = select(path, settings)
+        hit = any(shows(frame.jpeg, [(BOX, colour)]) for frame in delivered)
+        shown += hit
         frames.append(len(delivered))
+        extra.append(max(0, len(delivered) - 1 - hit))  # the picture, and the event if it is shown
         by_scene += scenes
+        timeouts += timed_out
         select_ms.append(ms)
     return {
         "kind": "brief", "better": "higher", "score": shown / profile["trials"], "shown": shown,
         "trials": profile["trials"], "frames": statistics.fmean(frames),
-        "extra": statistics.fmean(max(0, n - 2) for n in frames), "by_scene": by_scene,
+        "extra": statistics.fmean(extra), "by_scene": by_scene, "timeouts": timeouts,
         "select_ms": round(statistics.median(select_ms), 1), "clips": hashes,
     }
 
@@ -304,12 +323,12 @@ def run_states(name: str, profile: dict, clips: Clips, settings, total: int, mak
     """`states` is a list of (seconds where the clip shows it, look); each must be delivered."""
     path, digest = clips.get(name, profile, total, make)
     check_clip(path, name, states, settings)
-    _, delivered, scenes, ms = select(path, settings)
+    _, delivered, scenes, ms, timed_out = select(path, settings)
     shown = sum(any(shows(frame.jpeg, look) for frame in delivered) for _, look in states)
     return {
         "kind": "states", "better": "higher", "score": shown / len(states), "shown": shown,
-        "states": len(states), "frames": len(delivered), "extra": max(0, len(delivered) - len(states)),
-        "by_scene": int(scenes), "select_ms": round(ms, 1),
+        "states": len(states), "frames": len(delivered), "extra": max(0, len(delivered) - max(1, shown)),
+        "by_scene": int(scenes), "timeouts": int(timed_out), "select_ms": round(ms, 1),
         "clips": {name: digest},
     }
 
@@ -360,10 +379,10 @@ def run_cost(name: str, profile: dict, clips: Clips, settings, total: int, make,
     """Nothing new happens after the opening, so fewer frames are better."""
     path, digest = clips.get(name, profile, total, make)
     check_clip(path, name, checks, settings)
-    _, delivered, scenes, ms = select(path, settings)
+    _, delivered, scenes, ms, timed_out = select(path, settings)
     return {
         "kind": "cost", "better": "lower", "score": len(delivered), "frames": len(delivered),
-        "by_scene": int(scenes), "select_ms": round(ms, 1), "clips": {name: digest},
+        "by_scene": int(scenes), "timeouts": int(timed_out), "select_ms": round(ms, 1), "clips": {name: digest},
     }
 
 
@@ -457,16 +476,17 @@ def pan_case(name: str, profile: dict, seed: int, clips: Clips, settings) -> dic
     import numpy as np
 
     rng = np.random.default_rng(seed)
-    total = profile["long"] * profile["fps"]
-    width, height = profile["width"], profile["height"]
+    width, height, seconds = profile["pan"]
+    small = {**profile, "width": width, "height": height}
+    total = seconds * profile["fps"]
     texture = rng.integers(0, 256, (height, width + 2 * total, 3), dtype=np.uint8)
-    path, digest = clips.get(name, profile, total, lambda i: np.ascontiguousarray(texture[:, 2 * i : 2 * i + width]))
-    duration, delivered, scenes, ms = select(path, settings)
+    path, digest = clips.get(name, small, total, lambda i: np.ascontiguousarray(texture[:, 2 * i : 2 * i + width]))
+    duration, delivered, scenes, ms, timed_out = select(path, settings)
     edges = [0.0, *sorted(frame.seconds for frame in delivered), duration]
     gap = max(b - a for a, b in zip(edges, edges[1:])) / duration
     return {
         "kind": "coverage", "better": "lower", "score": round(gap, 4), "frames": len(delivered),
-        "by_scene": int(scenes), "select_ms": round(ms, 1), "clips": {name: digest},
+        "by_scene": int(scenes), "timeouts": int(timed_out), "select_ms": round(ms, 1), "clips": {name: digest},
     }
 
 
@@ -545,6 +565,21 @@ def compare(baseline: dict, result: dict) -> dict[str, str]:
         raise NotComparable(
             f"the clips of {', '.join(other_clips)} differ from the baseline's; measure both with the same --clips folder"
         )
+    slow = sorted({name for run in (baseline, result) for name, case in run["cases"].items() if case.get("timeouts")})
+    if slow:
+        raise NotComparable(
+            f"the scene scan ran out of time in {', '.join(slow)}, so evenly spaced frames were measured there; "
+            "that depends on how busy this computer is: run both again when it is idle"
+        )
+    fell_back = sorted(
+        name for name, old in baseline["cases"].items()
+        if name in result["cases"] and old.get("by_scene") != result["cases"][name].get("by_scene")
+    )
+    if fell_back:
+        raise NotComparable(
+            f"scene selection was used in a different number of clips in {', '.join(fell_back)} than in the "
+            "baseline, so the scores compare two methods; look at the frames of those cases yourself"
+        )
     worse = {}
     for name, old in baseline["cases"].items():
         new = result["cases"].get(name)
@@ -593,16 +628,13 @@ def table(result: dict, baseline: dict | None, worse: dict[str, str]) -> str:
         for name in worse:
             if name not in result["cases"]:
                 lines.append(f"{name:15} {'-':18}  WORSE")
-        fallbacks = [
-            name for name, case in result["cases"].items()
-            if name in baseline["cases"] and case["by_scene"] != baseline["cases"][name]["by_scene"]
-        ]
-        if fallbacks:
-            lines.append(f"note: scene selection was used in a different number of clips in {', '.join(fallbacks)}")
         old_frames = sum(c["frames"] for c in baseline["cases"].values())
         new_frames = sum(c["frames"] for c in result["cases"].values())
         lines.append(f"frames in all cases: {new_frames:g}, baseline {old_frames:g}")
         lines.append(f"{len(worse)} case(s) got worse" if worse else "no case got worse than the baseline")
+    slow = [name for name, case in result["cases"].items() if case.get("timeouts")]
+    if slow:
+        lines.append(f"warning: the scene scan ran out of time in {', '.join(slow)}; no baseline can be compared with this run")
     return "\n".join(lines)
 
 
@@ -625,12 +657,17 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, ValueError, AttributeError) as exc:
                 raise NotComparable(f"the baseline {args.baseline.name} can't be read: {exc}") from exc
         result = run(args.profile, args.seed, args.clips)
-        worse = compare(baseline, result) if baseline else {}
     except (InvalidClip, NotComparable) as exc:
         print(f"bench_scenes: {exc}", file=sys.stderr)
         return 2
     if args.json:
         args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    try:
+        worse = compare(baseline, result) if baseline else {}
+    except NotComparable as exc:
+        print(table(result, None, {}))
+        print(f"bench_scenes: {exc}", file=sys.stderr)
+        return 2
     print(table(result, baseline, worse))
     for name, reason in worse.items():
         print(f"  {name}: {reason}")

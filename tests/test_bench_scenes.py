@@ -68,16 +68,19 @@ def test_a_run_reports_every_case_with_its_direction(quick):
         assert case["better"] == ("lower" if case["kind"] in ("cost", "coverage") else "higher"), name
         assert case["frames"] >= 1 and case["select_ms"] >= 0, name
         assert case["clips"] and all(len(digest) == 64 for digest in case["clips"].values()), name
+        assert case["timeouts"] == 0, name
+        # every quick clip is small or on the keyframe path, so scene selection chooses in all of them
+        assert case["by_scene"] == case.get("trials", 1), name
     for name in BRIEF:
         case = result["cases"][name]
         assert case["kind"] == "brief" and case["trials"] == 1
         assert case["score"] == case["shown"] / case["trials"]
-        assert case["extra"] == max(0, case["frames"] - 2)
+        assert case["extra"] == max(0, case["frames"] - 1 - case["shown"])  # the picture, and the event if shown
     for name, states in STATES.items():
         case = result["cases"][name]
         assert case["kind"] == "states" and case["states"] == states
         assert case["score"] == case["shown"] / case["states"]
-        assert case["extra"] == max(0, case["frames"] - states)
+        assert case["extra"] == max(0, case["frames"] - max(1, case["shown"]))
     for name in COST:
         assert result["cases"][name]["score"] == result["cases"][name]["frames"]
     assert 0 < result["cases"]["pan"]["score"] <= 1
@@ -132,6 +135,9 @@ def test_clip_pictures_change_as_each_case_says(quick):
     box = bench.region_slice(frame("drift", 0).shape, bench.BOX)
     assert tuple(frame("drift", 0)[box][0, 0]) == bench.COLOURS["red"]
     assert tuple(frame("drift", -1)[box][0, 0]) == bench.COLOURS["green"]
+    red, green = np.array(bench.COLOURS["red"]), np.array(bench.COLOURS["green"])
+    middle = makers["drift"][1] // 2
+    assert np.array_equal(frame("drift", middle)[box][0, 0], np.rint(red + (green - red) * middle / (makers["drift"][1] - 1)))
 
 
 def test_the_keyframe_clip_is_scanned_by_its_keyframes_only(quick):
@@ -204,6 +210,36 @@ def test_a_worse_frame_choice_is_flagged(quick, monkeypatch, capsys):
     assert all(cases[name]["shown"] == 0 for name in BRIEF)
 
 
+def test_one_frame_that_shows_nothing_new_counts_against_every_case(quick, monkeypatch, capsys):
+    """A change that adds one frame to every clip, one second in, where no brief event is. Where it
+    shows nothing new, the case must get worse even though no hit is lost. Where it shows a state
+    the baseline missed, that is a hit: the case is worse only if another frame is now not needed
+    (the trade the docstring of bench_scenes.py describes)."""
+    clips, path, result, _, _ = quick
+    real = bench.choose_times
+
+    def one_more(media, duration, settings):
+        times, by_scene = real(media, duration, settings)
+        return sorted([*times, 1.0]), by_scene
+
+    monkeypatch.setattr(bench, "choose_times", one_more)
+    more = path.with_name("one-more.json")
+    assert bench.main(["--profile", "quick", "--clips", str(clips), "--baseline", str(path), "--json", str(more)]) == 1
+    out = capsys.readouterr().out
+    worse = {line.split()[0] for line in out.splitlines() if line.rstrip().endswith("WORSE")}
+    cases = json.loads(more.read_text(encoding="utf-8"))["cases"]
+    # Here frames and hits differ (the drift has two frames and shows one end), so the rules are tested.
+    for name in BRIEF:  # one clip each in the quick profile
+        assert cases[name]["extra"] == max(0, cases[name]["frames"] - 1 - cases[name]["shown"]), name
+    for name in STATES:
+        assert cases[name]["extra"] == max(0, cases[name]["frames"] - max(1, cases[name]["shown"])), name
+    assert (cases["drift"]["frames"], cases["drift"]["shown"], cases["drift"]["extra"]) == (2, 1, 1)
+    more_extra = {name for name in BRIEF | set(STATES) if cases[name]["extra"] > result["cases"][name]["extra"]}
+    assert worse == more_extra | COST
+    same_hits = {name for name in BRIEF | set(STATES) if cases[name]["shown"] == result["cases"][name]["shown"]}
+    assert BRIEF <= same_hits <= more_extra
+
+
 def test_every_frame_shows_every_event_but_counts_as_extra_frames(quick, monkeypatch, capsys):
     """The other end of the scale: with one moment per frame, every event and state is in the
     images, so the scores reach their best values. But that is far more frames than states, as a
@@ -272,6 +308,60 @@ def test_clips_are_reused_only_while_their_file_is_unchanged(tmp_path):
     assert (clips.made, clips.reused) == (1, 0) and bench.sha256(path) == again
     clips, _, _ = get(seed=8)
     assert (clips.made, clips.reused) == (1, 0)
+
+
+@pytest.mark.parametrize("change", ["script", "profile", "seed", "encoder"])
+def test_clips_of_another_script_profile_seed_or_encoder_are_not_reused(tmp_path, monkeypatch, change):
+    profile = {**bench.PROFILES["quick"], "fps": 10}
+    image = bench.picture(profile)
+    clips = bench.Clips(tmp_path, "quick", 7)
+    clips.get("still", profile, 3, lambda i: image)
+    clips.save()
+    assert bench.Clips(tmp_path, "quick", 7).known == clips.known
+    if change == "script":
+        monkeypatch.setattr(bench, "script", lambda: "2" * 64)
+    if change == "encoder":
+        monkeypatch.setattr(bench, "encoder", lambda: "another")
+    other = bench.Clips(tmp_path, "full" if change == "profile" else "quick", 8 if change == "seed" else 7)
+    assert other.known == {}
+
+
+def test_links_in_the_clip_folder_are_replaced_not_written_through(tmp_path):
+    """A clip folder in a shared place may hold links someone else made; the target stays as it was."""
+    profile = {**bench.PROFILES["quick"], "fps": 10}
+    image = bench.picture(profile)
+    target = tmp_path / "target"
+    target.write_bytes(b"someone else's file")
+    folder = tmp_path / "clips"
+    folder.mkdir()
+    try:
+        (folder / "still.mp4").symlink_to(target)
+        (folder / "manifest.json").symlink_to(target)
+    except OSError:  # Windows without the right to make links
+        pytest.skip("this computer does not let the tests make links")
+    clips = bench.Clips(folder, "quick", 7)
+    path, digest = clips.get("still", profile, 3, lambda i: image)
+    clips.save()
+    assert target.read_bytes() == b"someone else's file"
+    assert not path.is_symlink() and bench.sha256(path) == digest
+    assert not clips.manifest.is_symlink() and json.loads(clips.manifest.read_text(encoding="utf-8"))["clips"] == {"still": digest}
+
+
+def test_the_pan_has_its_own_size_and_length(tmp_path):
+    """The pan is smaller than the other clips of its profile, so its scan stays far from SCAN_SECONDS."""
+    import av
+
+    from reel_lens.config import Settings
+
+    profile = {**bench.PROFILES["quick"], "pan": (64, 48, 3)}
+    clips = bench.Clips(tmp_path, "quick", 7)
+    case = bench.pan_case("pan", profile, 7, clips, Settings.from_env())
+    with av.open(str(tmp_path / "pan.mp4")) as container:
+        stream = container.streams.video[0]
+        assert (stream.codec_context.width, stream.codec_context.height, stream.frames) == (64, 48, 3 * profile["fps"])
+    assert case["timeouts"] == 0 and case["by_scene"] == 1
+    width, height, seconds = bench.PROFILES["full"]["pan"]
+    assert width * height < bench.PROFILES["full"]["width"] * bench.PROFILES["full"]["height"] and seconds < 60
 
 
 def test_event_positions_follow_the_seed_and_stay_off_the_edges():
@@ -343,6 +433,41 @@ def test_results_from_other_clips_or_settings_are_not_compared():
     other["cases"]["a"]["clips"] = {"a": "f" * 64}
     with pytest.raises(bench.NotComparable, match="clips of a"):
         bench.compare(base, other)
+    other = _result(a=("higher", 0.5))
+    other["cases"]["a"]["by_scene"] = 0
+    with pytest.raises(bench.NotComparable, match="different number of clips in a"):
+        bench.compare(base, other)
+    for slow in (base, other):  # a scan that ran out of time, in either result
+        base, other = _result(a=("higher", 0.5)), _result(a=("higher", 0.5))
+        (base if slow is base else other)["cases"]["a"]["timeouts"] = 1
+        with pytest.raises(bench.NotComparable, match="ran out of time in a"):
+            bench.compare(base, other)
+
+
+def test_a_scan_that_runs_out_of_time_stops_the_comparison(quick, monkeypatch, capsys):
+    """On a busy or slow computer the scan can pass SCAN_SECONDS and selection falls back to evenly
+    spaced frames, which can score better than scene selection: such a run is no comparison."""
+    import reel_lens.frames as frames
+
+    clips, path, _, _, _ = quick
+    monkeypatch.setattr(frames, "SCAN_SECONDS", 0.0)
+    slow = path.with_name("slow.json")
+    assert bench.main(["--profile", "quick", "--clips", str(clips), "--baseline", str(path), "--json", str(slow)]) == 2
+    captured = capsys.readouterr()
+    assert "ran out of time" in captured.err and "warning: the scene scan ran out of time" in captured.out
+    cases = json.loads(slow.read_text(encoding="utf-8"))["cases"]
+    assert all(case["timeouts"] == case.get("trials", 1) and case["by_scene"] == 0 for case in cases.values())
+
+
+def test_a_selection_that_falls_back_without_running_out_of_time_stops_the_comparison(quick, monkeypatch, capsys):
+    from reel_lens.frames import auto_frame_count, sample_times
+
+    clips, path, _, _, _ = quick
+    monkeypatch.setattr(bench, "choose_times", lambda media, duration, settings: (sample_times(duration, auto_frame_count(duration)), False))
+    assert bench.main(["--profile", "quick", "--clips", str(clips), "--baseline", str(path)]) == 2
+    captured = capsys.readouterr()
+    assert "scene selection was used in a different number of clips" in captured.err
+    assert "ran out of time" not in captured.err + captured.out
 
 
 @pytest.mark.parametrize("content", [None, "{not json", '{"cases": {}}', "[]"])
