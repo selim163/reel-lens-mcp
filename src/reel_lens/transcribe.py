@@ -183,6 +183,8 @@ def _load_cached(path: Path) -> Transcript | None:
         return None
 
 
+# Without REEL_LENS_WHISPER_COMPUTE: int8, the fastest on the CPUs we measured.
+DEFAULT_COMPUTE_TYPE = "int8"
 # CTranslate2 refuses a compute type the computer can't run efficiently while the model loads.
 # Its Windows on ARM build (4.9.3) multiplies with OpenBLAS and has no int8 on the CPU
 # (OpenNMT/CTranslate2#2099), so the default int8 made every transcript fail there.
@@ -197,13 +199,17 @@ def _model(settings: Settings):
 
             path = ensure_model(settings.whisper_model, settings.cache_dir / "models")
             log(f"loading Whisper model '{settings.whisper_model}'")
+            chosen = settings.whisper_compute_type
             try:
                 model = WhisperModel(
-                    str(path), device=settings.whisper_device, compute_type=settings.whisper_compute_type
+                    str(path), device=settings.whisper_device, compute_type=chosen or DEFAULT_COMPUTE_TYPE
                 )
             except ValueError as exc:
-                if settings.whisper_compute_type == "auto" or not _TYPE_REFUSED.search(str(exc)):
+                if not _TYPE_REFUSED.search(str(exc)) or chosen == "auto":
                     raise
+                if chosen is not None:
+                    # A type the user chose is never replaced behind their back (as for the device).
+                    raise ValueError(f"{exc} Set REEL_LENS_WHISPER_COMPUTE=auto or remove the setting.") from exc
                 # 'auto': the fastest type this computer and CTranslate2 build support
                 log(f"{exc} Using REEL_LENS_WHISPER_COMPUTE=auto instead.")
                 model = WhisperModel(str(path), device=settings.whisper_device, compute_type="auto")

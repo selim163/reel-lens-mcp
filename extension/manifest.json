@@ -82,8 +82,8 @@
     "whisper_compute": {
       "type": "string",
       "title": "Whisper precision",
-      "description": "Precision for Whisper; int8 is fastest on the CPU.",
-      "default": "int8"
+      "description": "Precision for Whisper, such as int8, float32 or auto. Empty: int8, the fastest on the CPU, or where the computer lacks it (Windows on ARM) the fastest it has.",
+      "default": ""
     },
     "cookies_from_browser": {
       "type": "string",

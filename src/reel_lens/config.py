@@ -52,7 +52,9 @@ class Settings:
     cache_dir: Path
     whisper_model: str = "small"
     whisper_device: str = "auto"
-    whisper_compute_type: str = "int8"
+    # None: REEL_LENS_WHISPER_COMPUTE is not set, so int8, or the fastest type the computer has
+    # where int8 is missing (transcribe._model). A value that is set is used as it is.
+    whisper_compute_type: str | None = None
     cookies_from_browser: str | None = None
     cookies_file: Path | None = None
     max_duration_s: int = 20 * 60
@@ -68,7 +70,7 @@ class Settings:
             cache_dir=_default_cache_dir(),
             whisper_model=_optional("REEL_LENS_WHISPER_MODEL") or "small",
             whisper_device=_optional("REEL_LENS_WHISPER_DEVICE") or "auto",
-            whisper_compute_type=_optional("REEL_LENS_WHISPER_COMPUTE") or "int8",
+            whisper_compute_type=_optional("REEL_LENS_WHISPER_COMPUTE"),
             cookies_from_browser=_optional("REEL_LENS_COOKIES_FROM_BROWSER"),
             cookies_file=_expanded_path("REEL_LENS_COOKIES_FILE", cookies_file) if cookies_file else None,
             max_duration_s=_int_env("REEL_LENS_MAX_MINUTES", 20, 1, 240) * 60,
