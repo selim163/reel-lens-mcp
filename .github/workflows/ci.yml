@@ -134,7 +134,8 @@ jobs:
   whisper-windows:
     # The real transcription on Windows, x64 and natively on ARM64, where CTranslate2 and
     # onnxruntime run other kernels than on the Linux runners of `whisper` (the sentences of
-    # tests/test_missed_speech.py were measured there). Not required by main.
+    # tests/test_missed_speech.py were measured there). On ARM64 CTranslate2 has no int8, so the
+    # model loads with compute type `auto` (transcribe.py). Not required by main.
     strategy:
       fail-fast: false
       matrix:

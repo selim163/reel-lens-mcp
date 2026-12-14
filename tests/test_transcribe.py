@@ -431,6 +431,61 @@ def test_model_reuse_requires_same_model_device_and_precision(tmp_path, monkeypa
     ]
 
 
+INT8_REFUSED = "Requested int8 compute type, but the target device or backend do not support efficient int8 computation."
+
+
+def test_a_compute_type_the_computer_lacks_falls_back_to_the_fastest_it_has(tmp_path, monkeypatch, capsys):
+    """Regression (Windows on ARM, CTranslate2 4.9.3, Dec 2026): its CPU build multiplies with
+    OpenBLAS and has no int8, so the default compute type made every transcript fail while the
+    model loaded. CTranslate2's 'auto' takes the fastest type the computer has."""
+    import faster_whisper
+
+    loaded = []
+
+    def load(path, *, device, compute_type):
+        loaded.append(compute_type)
+        if compute_type != "auto":
+            raise ValueError(INT8_REFUSED.replace("int8", compute_type))
+        return "model with auto"
+
+    monkeypatch.setattr(tr, "_models", {})
+    monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
+    monkeypatch.setattr(faster_whisper, "WhisperModel", load)
+    settings = Settings(cache_dir=tmp_path, whisper_device="cpu")
+    assert tr._model(settings) == "model with auto"
+    assert tr._model(settings) == "model with auto"  # loaded once, kept under the settings asked for
+    assert loaded == ["int8", "auto"]
+    err = capsys.readouterr().err
+    assert f"{INT8_REFUSED} Using REEL_LENS_WHISPER_COMPUTE=auto" in err
+    assert capsys.readouterr().out == ""
+    # The same for any type the computer lacks, also one a user set
+    assert tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type="int16")) == "model with auto"
+    assert loaded[-2:] == ["int16", "auto"]
+
+
+def test_other_model_load_errors_are_not_retried(tmp_path, monkeypatch):
+    import faster_whisper
+
+    loaded = []
+
+    def load(path, *, device, compute_type):
+        loaded.append(compute_type)
+        raise ValueError(message)
+
+    monkeypatch.setattr(tr, "_models", {})
+    monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
+    monkeypatch.setattr(faster_whisper, "WhisperModel", load)
+    message = "Unsupported model binary version"
+    with pytest.raises(ValueError, match=message):
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu"))
+    assert loaded == ["int8"]
+    message = INT8_REFUSED.replace("int8", "auto")  # 'auto' itself refused: nothing left to try
+    with pytest.raises(ValueError, match="Requested auto"):
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type="auto"))
+    assert loaded == ["int8", "auto"]
+    assert tr._models == {}
+
+
 def _stub_audio_packets(monkeypatch, packets):
     """A track exists, but the decoder may yield nothing or signal a recoverable error."""
     from contextlib import nullcontext

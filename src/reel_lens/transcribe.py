@@ -178,6 +178,12 @@ def _load_cached(path: Path) -> Transcript | None:
         return None
 
 
+# CTranslate2 refuses a compute type the computer can't run efficiently while the model loads.
+# Its Windows on ARM build (4.9.3) multiplies with OpenBLAS and has no int8 on the CPU
+# (OpenNMT/CTranslate2#2099), so the default int8 made every transcript fail there.
+_TYPE_REFUSED = re.compile(r"Requested \S+ compute type, but the target device or backend do not support")
+
+
 def _model(settings: Settings):
     key = (settings.whisper_model, settings.whisper_device, settings.whisper_compute_type)
     with _lock:
@@ -186,11 +192,17 @@ def _model(settings: Settings):
 
             path = ensure_model(settings.whisper_model, settings.cache_dir / "models")
             log(f"loading Whisper model '{settings.whisper_model}'")
-            _models[key] = WhisperModel(
-                str(path),
-                device=settings.whisper_device,
-                compute_type=settings.whisper_compute_type,
-            )
+            try:
+                model = WhisperModel(
+                    str(path), device=settings.whisper_device, compute_type=settings.whisper_compute_type
+                )
+            except ValueError as exc:
+                if settings.whisper_compute_type == "auto" or not _TYPE_REFUSED.search(str(exc)):
+                    raise
+                # 'auto': the fastest type this computer and CTranslate2 build support
+                log(f"{exc} Using REEL_LENS_WHISPER_COMPUTE=auto instead.")
+                model = WhisperModel(str(path), device=settings.whisper_device, compute_type="auto")
+            _models[key] = model
         return _models[key]
 
 

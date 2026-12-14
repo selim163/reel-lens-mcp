@@ -41,6 +41,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- Transcripts on Windows on ARM: CTranslate2's build for it has no int8 on the CPU and refused the default `REEL_LENS_WHISPER_COMPUTE=int8` while loading the model, so every transcript failed. When the computer lacks the compute type asked for, the model loads with CTranslate2's `auto` (the fastest type it has), and the log says so.
 - If Hugging Face returns a malformed file list for a custom Whisper model, the transcript note now suggests retrying and checking the configured mirror before any model files are downloaded.
 - Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
 - If writing the desktop plugin files fails, you can retry setup without moving a partial plugin out of the way. A previous installation stays in place during those writes.
