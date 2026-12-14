@@ -100,6 +100,10 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 ## Status
 
+### 2026-12-11, audio after a damaged packet
+
+- Decode the first audio track packet by packet. In a three-second MP4 with one damaged AAC packet, the old decoder stopped at sample 16,384 of 48,000. The test checks the unchanged start, the silent gap and the tone in the final second.
+
 ### 2026-12-09, malformed Whisper file lists
 
 - For custom models, the downloader checks the response object, file entries and the sizes and checksums it uses before fetching files. Invalid responses get the existing retry and mirror advice. A valid list without `model.bin` keeps its separate message. Pinned models do not use this API.
@@ -167,6 +171,11 @@ Open (not blocking, from the reviews):
 ### 2026-12-04, privacy check
 
 - Every file in the whole history, all branches and tags, the images (no EXIF, XMP or text chunks), the PyPI packages 0.1.0 and 0.2.0 and the registry entries were checked for personal data (e-mail addresses, real local paths, machine names, tokens, cookies): none in the repo files. Pull request texts no longer name a machine.
+
+### 2026-12-09, when downloaded videos leave the cache
+
+- The configuration table and privacy section in all 20 READMEs describe cleanup at server startup and before downloads. The age threshold defaults to 24 hours. A file can remain longer if the server is idle or removal fails. Setting `REEL_LENS_KEEP_HOURS` to zero disables cleanup.
+- Checked the calls in `server.main` and `download.prepare_download_folder`. The existing cleanup test covers the modification-time cutoff and the zero setting. No runtime change.
 
 ### 2026-12-05, Claude Desktop extension
 
@@ -292,6 +301,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - After the review's second round, the tests also check that only `attest`, `pypi` and `mcp-registry` can get OIDC tokens, that `attest` uses only `actions/download-artifact` and `actions/attest` and downloads the same artifacts as the release job, and the exact SBOM export; the changelog names all three options of CVE-2026-55404.
 - Not tested: the new `prepare` and `attest` jobs themselves (it runs only on a release tag; its commands ran locally with uv 0.13.13), `gh release create` with `--latest`/`--prerelease`, and `gh attestation verify` on real release files.
 
+### 2026-12-09, release workflow documentation
+
+- The comment above the reusable CI job now includes macOS in the test matrix and identifies Linux as the platform for the real Whisper check. The workflow commands, permissions and triggers are unchanged.
+
 ### 2026-12-08, review of #64
 
 - Round 1 (`2dbf4cd`): FAIL without blockers. `pip install uv` ran in the job that held `id-token: write` (a token there could sign any file or publish to the MCP Registry), 13 of 28 mutations survived `test_release.py` (among them `if: always()` on `pypi`, `continue-on-error` on the attest step, dropping `--existing` or `--prerelease`), and two changelog sentences were wrong.
@@ -324,6 +337,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Independent review: round 1 FAIL (the legend explained "resolved" as "packages found", while the table also used it for failures), round 2 PASS. Merged as #58 with all 31 checks green. After #61, #69 changed the extension cell for Apple silicon from "should work" to "yes": CI now starts the extension on macOS 26 with the setup we expect for a Mac app started from the Dock (`check_mcpb.py --like-macos-app`, an assumed environment, not the real app).
 - Not tested: these computers outside CI, Claude Desktop on a Mac, transcripts on a Mac (real Whisper runs in the Linux job only), the extension on macOS 14 and 15 (resolved only), glibc 2.18 to 2.27.
 - Open: Homebrew's installer stops on Intel Macs ("only supported on Apple Silicon processors", `install.sh` on its main branch, read 2026-12-08), so the `brew install openssl@3 rust` step in the READMEs and `docs/clients.md` only works where Homebrew is already installed. `required-environments` for Intel Macs in `extension/pyproject.toml` might make the extension's lock pick onnxruntime 1.23.2 there too (not tried).
+
+### 2026-12-09, Safari permissions
+
+- Safari access errors now explain the macOS permission and offer Firefox. The offline test simulates a denied read through yt-dlp. No Mac permissions are changed.
 
 ### 2026-12-08, cookies and live streams in `watch_video` (#67)
 
@@ -585,6 +602,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Review round 1 (head 27527bf): the independent reviews passed the server code and found one test that failed on every Windows job: `os.fsdecode(b"\xfc…")` is strict UTF-8 there, so the header test now builds its path as `Path("/videos/M\udcfcll.mp4")` (the other byte-name tests skip on Windows: it takes no file name made of raw bytes). Also from the reviews: control characters and the error cut above, and tests for two mutations that had survived (a `resolve()` that raises `OSError`, and the quotes around a too long name). Round 2 (head 62283d0): green on Linux and Windows, but the test for a long missing path used 1,530 characters, and macOS allows 1,024 (`PATH_MAX`; Errno 63, so the server rightly said "too long" where the test expected "File not found"); it now uses about 700. The other long names and paths in the tests are over the limit on every system on purpose (names of 300 characters, a path of 6,000).
 - Not tested: Windows and macOS (CI only; the Windows branches for `winerror` 21, 123, 206 and 1921 are tested with made-up errors), a real file name of the kind Windows refuses, calls from inside the Claude apps, the SDK limit with another client.
 - Open: `CHANGELOG.md` has no line for this change yet (the file was not in this order's list); `frames.py` still decides what "no frame" means (AP-07).
+
+### 2026-12-10, transcript cache keys for links to non-UTF-8 names
+
+- The server already kept a usable link for the report. Resolving it again for the transcript cache could still fail during UTF-8 encoding, before transcription started. Preserve surrogate values in the private digest input. Ordinary keys and the path shown to the caller stay unchanged.
 
 ### 2026-12-09, security review of the odd-path change (AP-01)
 

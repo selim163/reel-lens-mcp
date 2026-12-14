@@ -41,6 +41,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- When PyAV reports invalid data while decoding one audio packet (`InvalidDataError`), reel-lens now continues with later packets. The next timestamp keeps the remaining speech in sync with the video.
 - Transcripts on Windows on ARM: CTranslate2's build for it has no int8 on the CPU and refused the default `REEL_LENS_WHISPER_COMPUTE=int8` while loading the model, so every transcript failed. When the computer lacks the compute type asked for, the model loads with CTranslate2's `auto` (the fastest type it has), and the log says so.
 - If Hugging Face returns a malformed file list for a custom Whisper model, the transcript note now suggests retrying and checking the configured mirror before any model files are downloaded.
 - Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
@@ -58,6 +59,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
 - `frames_at` keeps precise seconds in frame labels and missing-frame messages, so nearby requests on opposite sides of a cut can be told apart.
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
+- A video opened through a readable link can now be transcribed and cached even when the target filename contains bytes outside UTF-8.
 - A finished transcript is returned even if its cache file can't be written. #32
 - Missing or closed diagnostic output no longer sends log messages to the MCP channel or interrupts a tool's normal fallback.
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45
@@ -70,6 +72,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Documentation
 
+- Clarify in all 20 READMEs when downloaded videos are removed. Cleanup runs at server startup and before downloads, so files can remain on disk past the default 24 hours.
+- All 20 READMEs mention the macOS permission for reading Safari cookies. A denied read now explains Full Disk Access and offers Firefox as an alternative.
 - README in 20 languages, and Arabic text in the right direction. #22
 - Every README leads with what you get, the one-command install and the apps reel-lens works with. #26
 - Six copy-ready prompts in `docs/examples.md` (#29) and the CSV demo in the Tools section (#28).

@@ -144,7 +144,10 @@ def normalize_language(language: str | None) -> str | None:
 def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     stat = media.stat()
     # "missed" marks transcripts that went through the check for missed speech; older ones are made anew.
-    identity = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|".encode("utf-8"))
+    # A readable link can resolve to a filename with undecodable bytes. Preserve their
+    # distinct surrogate values in the hash without changing keys for ordinary paths.
+    key = f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|"
+    identity = hashlib.sha256(key.encode("utf-8", "surrogatepass"))
     # A file re-saved at the same size can keep its timestamp: some tools copy it, and FAT drives
     # count only every 2 seconds. The start and the end of a video file usually hold its index,
     # which changes with the content, so they are part of the key too (a quick read, not a full hash).
@@ -268,16 +271,16 @@ def load_audio(media: Path):
             written += out.samples
 
         resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
-        frames = container.decode(container.streams.audio[0])
-        while True:
+        # A decode error closes container.decode()'s generator, losing all later
+        # speech. Decode each packet separately so the next timestamp can restore the gap.
+        for packet in container.demux(container.streams.audio[0]):
             try:
-                frame = next(frames)
-            except StopIteration:
-                break
+                frames = packet.decode()
             except av.error.InvalidDataError:
-                continue  # skip a damaged packet like faster-whisper does
-            for out in resampler.resample(frame):
-                append(out)
+                continue
+            for frame in frames:
+                for out in resampler.resample(frame):
+                    append(out)
         for out in resampler.resample(None):
             append(out)
     if not chunks:
