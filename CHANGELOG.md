@@ -59,6 +59,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
 - `frames_at` keeps precise seconds in frame labels and missing-frame messages, so nearby requests on opposite sides of a cut can be told apart.
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
+- Embedded cover art no longer counts as a video track. A recording with only sound and a cover can be transcribed, and the cover cannot shift the transcript or replace a real video frame.
 - A video opened through a readable link can now be transcribed and cached even when the target filename contains bytes outside UTF-8.
 - A finished transcript is returned even if its cache file can't be written. #32
 - Missing or closed diagnostic output no longer sends log messages to the MCP channel or interrupts a tool's normal fallback.
