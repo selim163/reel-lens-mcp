@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from .config import Settings
+from .frames import video_stream
 from .log import log
 from .models import ensure_model
 
@@ -145,7 +146,10 @@ def normalize_language(language: str | None) -> str | None:
 def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     stat = media.stat()
     # "missed" marks transcripts that went through the check for missed speech; older ones are made anew.
-    identity = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|".encode("utf-8"))
+    # A readable link can resolve to a filename with undecodable bytes. Preserve their
+    # distinct surrogate values in the hash without changing keys for ordinary paths.
+    key = f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|"
+    identity = hashlib.sha256(key.encode("utf-8", "surrogatepass"))
     # A file re-saved at the same size can keep its timestamp: some tools copy it, and FAT drives
     # count only every 2 seconds. The start and the end of a video file usually hold its index,
     # which changes with the content, so they are part of the key too (a quick read, not a full hash).
@@ -154,6 +158,10 @@ def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
         if stat.st_size > CACHE_SAMPLE_BYTES:
             file.seek(max(stat.st_size - CACHE_SAMPLE_BYTES, CACHE_SAMPLE_BYTES))
             identity.update(file.read(CACHE_SAMPLE_BYTES))
+    # Different custom repository names can give the same filename below. Include the
+    # exact name in the digest for those models, keeping existing built-in cache keys.
+    if "/" in settings.whisper_model:
+        identity.update(b"\0model\0" + settings.whisper_model.encode("utf-8"))
     digest = identity.hexdigest()[:16]
     model = re.sub(r"[^A-Za-z0-9._-]", "_", settings.whisper_model)
     # Earlier transcripts closed gaps in the audio timeline and may contain stale timestamps.
@@ -233,7 +241,7 @@ def load_audio(media: Path):
         if not container.streams.audio:
             return np.zeros(0, dtype=np.float32)
         # Match the video clock used by frames_at. For audio-only files start at the audio origin.
-        stream = container.streams.video[0] if container.streams.video else container.streams.audio[0]
+        stream = video_stream(container) or container.streams.audio[0]
         origin = stream.start_time * stream.time_base if stream.start_time and stream.time_base else 0
         written = padded = 0
 
@@ -253,16 +261,16 @@ def load_audio(media: Path):
             written += out.samples
 
         resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
-        frames = container.decode(container.streams.audio[0])
-        while True:
+        # A decode error closes container.decode()'s generator, losing all later
+        # speech. Decode each packet separately so the next timestamp can restore the gap.
+        for packet in container.demux(container.streams.audio[0]):
             try:
-                frame = next(frames)
-            except StopIteration:
-                break
+                frames = packet.decode()
             except av.error.InvalidDataError:
-                continue  # skip a damaged packet like faster-whisper does
-            for out in resampler.resample(frame):
-                append(out)
+                continue
+            for frame in frames:
+                for out in resampler.resample(frame):
+                    append(out)
         for out in resampler.resample(None):
             append(out)
     if not chunks:

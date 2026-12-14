@@ -142,6 +142,33 @@ def test_cut_transcript_keeps_the_end_of_its_last_shown_line():
     assert lines[cut - 2].startswith("[4:47] word")
 
 
+@pytest.mark.parametrize("visible_unsure", [False, True])
+def test_cut_transcript_rates_only_visible_speech(visible_unsure):
+    from reel_lens.report import TRANSCRIPT_LIMIT
+
+    segments = [
+        Segment(0, 1, "shown", unsure=visible_unsure),
+        Segment(1, 10, "x" * TRANSCRIPT_LIMIT, unsure=not visible_unsure),
+    ]
+    transcript = Transcript("en", None, "small", segments)
+    text = render(source="s", media=MediaInfo(10, True, True), frames=[], transcript=transcript)
+    assert "shown" in text and "transcript cut after" in text
+    assert ("probably has music" in text) == visible_unsure
+    assert ("(unsure)" in text) == visible_unsure
+
+
+def test_cut_transcript_explains_only_visible_markers_but_keeps_missing_speech():
+    from reel_lens.report import TRANSCRIPT_LIMIT
+    from reel_lens.transcribe import Missed
+
+    segments = [Segment(0, 1, "shown", language="de"), Segment(1, 2, "x" * TRANSCRIPT_LIMIT, language="fr")]
+    transcript = Transcript("en", None, "small", segments, missed=[Missed(3, 5)], unchecked=1)
+    text = render(source="s", media=MediaInfo(5, True, True), frames=[], transcript=transcript)
+    assert "transcript cut after" in text and "(fr?)" not in text
+    assert "lines marked (de?) were transcribed" in text
+    assert "no text for speech at 0:03–0:05" in text and "1 place" in text
+
+
 def test_very_long_transcript_is_cut():
     from reel_lens.report import TRANSCRIPT_LIMIT
 
