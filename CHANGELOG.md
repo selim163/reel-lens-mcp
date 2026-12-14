@@ -32,6 +32,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - `watch_video` checks the download folder before it fetches anything and explains a missing, blocked or read-only folder; yt-dlp's own write errors get the same advice. #46
 - Frame labels use as many decimals as it takes to tell close frames apart, not only tenths. #37
 - Transcript lines show their end time only where it adds something: before a pause, before an overlap and on the last line. When speech runs on, the end time was the next line's start, so it appeared twice. #59
+- When a transcript is cut short, warnings about uncertain words and language markers refer only to the lines shown.
 - Shorter server instructions and tool descriptions, which every chat with reel-lens enabled receives: 4,014 instead of 4,464 characters, with the same tools, parameters and rules. #65
 - Transcripts cached by earlier versions are made once more, because the cache key changed (#45, #52).
 - `watch_file` and `frames_at` open `file://` links (also with `localhost`, a network share or `file://C:/`) and paths in single quotes. A web link gets "call watch_video with it" instead of "File not found", and an empty file says it is empty and may still be saving. #66
@@ -40,23 +41,37 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- If Hugging Face returns a malformed file list for a custom Whisper model, the transcript note now suggests retrying and checking the configured mirror before any model files are downloaded.
 - Odd wait hints from Hugging Face no longer end the transcript with a Python error: `Retry-After: ²`, hundreds or thousands of digits, or a date in the year 9999. Hints are cut to seven days, and long waits read "in about N hours" or "later". A download also stops when the server sends more than the file's size, instead of filling the disk. #60
+- If writing the desktop plugin files fails, you can retry setup without moving a partial plugin out of the way. A previous installation stays in place during those writes.
 - The Whisper model download waits when Hugging Face answers 408, 429 or 5xx (as long as `Retry-After` asks, at most 60 s per model) instead of retrying 12 times in under 2 seconds and giving up; 401, 403 and 404 give a clear message at once. When the wait would be longer, `watch_video` and `watch_file` return the frames with a note on when to try again. #27
+- When you specify a language, the transcript shows the language used without claiming Whisper detected it with 100% confidence.
 - Phone videos with a display rotation of 90, 180 or 270 degrees are turned upright before `crop` and scaling. #31, #42
+- Stills and crops from videos with non-square pixels keep their display proportions, including after a quarter turn.
 - `frames_at` and scene frames show the frame that is on screen at the requested time, not one from after a cut. #33
+- When transcription fails or most speech is uncertain, the report points to a caption only if it actually shows one.
 - `frames_at` takes times up to the end of the clip, so the last frame can be shown. #44
+- Desktop plugin setup skips disabled servers and malformed argument lists when checking for duplicate tools.
 - A crop of exactly 5 % of the width or height is accepted; the minimum stays 5 %. #50
+- Evenly spaced frames keep their sampling times through decoding. Rounding them early could miss a cut or return fewer frames in a short clip.
 - When a video track gives no frame at all, `frames_at` raises a clear error and `watch_video`/`watch_file` say so, instead of claiming the file has no video track. #51
+- `frames_at` keeps precise seconds in frame labels and missing-frame messages, so nearby requests on opposite sides of a cut can be told apart.
 - Transcripts stay on the video clock when the audio starts late or has gaps. #52
+- A video opened through a readable link can now be transcribed and cached even when the target filename contains bytes outside UTF-8.
 - A finished transcript is returned even if its cache file can't be written. #32
+- Missing or closed diagnostic output no longer sends log messages to the MCP channel or interrupts a tool's normal fallback.
 - A file re-saved at the same size gets a new transcript instead of the cached one. #45
+- Switching custom Whisper models no longer reuses another model's transcript when their names produce the same filename. Custom models transcribe each file again on first use after this change. Built-in model cache keys stay the same.
 - Two calls or two servers that fetch the same link at once no longer break each other's download ("Unable to rename file … .part"): the second waits for the first, at most 15 minutes, and then uses the finished file. Claude Desktop starts every local MCP server twice, so this happened in practice. #62
 - `watch_video` refuses live streams and streams that haven't started yet, right after reading the page. Before, the download ran until the stream ended, because a live stream has no duration and `REEL_LENS_MAX_MINUTES` never applied. Finished recordings still download. #67
+- `setup chatgpt --remove` keeps marketplace entries named `reel-lens` that point to another source.
 - Ctrl+C ends a server started by hand at a terminal (exit 130); before, it waited forever. #66
+- If the home directory cannot be found, the server still starts and the tool explains which setting needs an absolute path.
 
 ### Documentation
 
 - Clarify in all 20 READMEs when downloaded videos are removed. Cleanup runs at server startup and before downloads, so files can remain on disk past the default 24 hours.
+- All 20 READMEs mention the macOS permission for reading Safari cookies. A denied read now explains Full Disk Access and offers Firefox as an alternative.
 - README in 20 languages, and Arabic text in the right direction. #22
 - Every README leads with what you get, the one-command install and the apps reel-lens works with. #26
 - Six copy-ready prompts in `docs/examples.md` (#29) and the CSV demo in the Tools section (#28).
