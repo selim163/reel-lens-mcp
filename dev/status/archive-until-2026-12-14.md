@@ -1,6 +1,6 @@
 # Status entries until 2026-12-14
 
-The Status section of `CLAUDE.md` as it was on 2026-12-14 (`main` d2e808d), moved here unchanged except that each entry's heading is one level higher (`##` instead of `###`). The entries keep their old order, so "the entry above" still means the one above. "This file" in an entry means `CLAUDE.md`, and Layout, Rules, Tooling and Decisions are its sections. This file does not change: a correction goes into a new note in this folder that names the entry. Newer work has one note per file next to this one; see the Status section of `CLAUDE.md`.
+The Status section of `CLAUDE.md` as it was on 2026-12-14 (`main` d2e808d), moved here unchanged except that each entry's heading is one level higher (`##` instead of `###`). The entries keep their old order, so "the entry above" still means the one above. "This file" in an entry means `CLAUDE.md`, and Layout, Rules, Tooling and Decisions, also where an entry says they are "above", are its sections. Only the maintainer changes this file, for example to remove private data, and says so in a note; a correction goes into a new note in this folder that names the entry. Newer work has one note per file next to this one; see the Status section of `CLAUDE.md`.
 
 ## 2026-12-11, failed check for missed speech
 

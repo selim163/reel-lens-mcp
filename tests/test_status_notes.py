@@ -6,6 +6,7 @@ only; the entries written before 2026-12-14 sit unchanged in the archive.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import re
 from pathlib import Path
@@ -16,15 +17,16 @@ NOTES = ROOT / "dev" / "status"
 ARCHIVE = NOTES / "archive-until-2026-12-14.md"
 README = NOTES / "README.md"
 # SHA-256 of the archive (UTF-8, LF line ends) as moved from CLAUDE.md of main d2e808d
-ARCHIVE_SHA256 = "79e785dee24eef37fecf2e88bfff41eecdd2f2aa606c910cf60fc6962bd50865"
+ARCHIVE_SHA256 = "8edede817f5caa4d9164ab2fb37b560a73f951f5fc0d5650edcbed6c8e0b17bc"
 
 NAME = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 MAX_NAME = 80  # Windows paths: the folder of a worktree plus this stays far below 260
 MAX_NOTES = 900  # GitHub lists at most 1,000 entries of a folder
 # Claude Code warns from 40,000 characters (code.claude.com/docs/en/memory, read 2026-12-14);
-# after the move CLAUDE.md had 44,817, Decisions grow by 1 to 3 thousand per decision.
+# after the move (#135) CLAUDE.md had 45,227, Decisions grow by 1 to 3 thousand per decision.
 MAX_CLAUDE_MD = 50_000
-LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+# [text](target), [text](<target> "title") and reference definitions [label]: target
+LINK = re.compile(r"\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+[\"'(][^)]*)?\)|(?m:^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+))")
 PATH = re.compile(r"`(dev/status/[^`\s]+)`")
 
 
@@ -44,6 +46,10 @@ def test_notes_are_named_by_date_and_topic():
             f"dev/status/{path.name}: name a note YYYY-MM-DD-<topic>.md, lower case, words joined by '-'"
         )
         assert len(path.name) <= MAX_NAME, f"dev/status/{path.name}: at most {MAX_NAME} characters"
+        try:
+            datetime.date.fromisoformat(path.name[:10])
+        except ValueError:
+            raise AssertionError(f"dev/status/{path.name}: {path.name[:10]} is no date") from None
 
 
 def test_each_note_starts_with_its_date_and_topic():
@@ -54,10 +60,19 @@ def test_each_note_starts_with_its_date_and_topic():
         assert match.group(1) == path.name[:10], f"dev/status/{path.name}: the date in the name and heading differ"
 
 
+def _markdown_files() -> list[Path]:
+    """The notes and every Markdown file that could link to them: the root, docs/ and .github/."""
+    found = [*_notes(), README, ARCHIVE, *sorted(ROOT.glob("*.md"))]
+    for folder in ("docs", ".github"):
+        found += sorted((ROOT / folder).rglob("*.md"))
+    return found
+
+
 def test_links_and_paths_to_notes_lead_somewhere():
-    for source in [*_notes(), README, ARCHIVE, CLAUDE, ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md"]:
+    for source in _markdown_files():
         text = _text(source)
-        targets = [(source.parent / t.split("#", 1)[0]) for t in LINK.findall(text)
+        links = [a or b for a, b in LINK.findall(text)]
+        targets = [(source.parent / t.split("#", 1)[0]) for t in links
                    if not re.match(r"[a-z][a-z0-9+.-]*:|#", t)]
         if source.parent != NOTES:  # elsewhere only what points into dev/status/
             targets = [t for t in targets if NOTES in t.resolve().parents]
@@ -68,23 +83,31 @@ def test_links_and_paths_to_notes_lead_somewhere():
 
 def test_claude_md_holds_no_status_entries():
     status = _text(CLAUDE).split("\n## Status\n", 1)[1].split("\n## ", 1)[0]
-    headings = [line for line in status.splitlines() if line.startswith("#")]
-    assert not headings, (
-        f"CLAUDE.md has status entries again: {headings}. Put each into a note of its own, "
-        "dev/status/YYYY-MM-DD-<topic>.md (see the Status section)."
+    entries = [line for line in status.splitlines() if re.match(r"\s*(#|[-*+] |\d+[.)] )", line)]
+    assert not entries, (
+        f"CLAUDE.md has status entries again: {entries}. The Status section is only the rule; put each "
+        "entry into a note of its own, dev/status/YYYY-MM-DD-<topic>.md."
     )
 
 
 def test_notes_are_not_loaded_with_claude_md():
-    """Claude Code loads @path imports with the file that names them (outside code spans and fenced
-    blocks) and a folder's CLAUDE.md or AGENTS.md once it works in that folder
-    (code.claude.com/docs/en/memory, read 2026-12-14). The notes must stay out of both."""
-    for source in (CLAUDE, ROOT / "AGENTS.md"):
+    """Claude Code loads the instruction files at the start (CLAUDE.md, CLAUDE.local.md, .claude/CLAUDE.md,
+    AGENTS.md, .claude/rules/ without `paths`) with every @path they import outside code spans and fenced
+    blocks, and a folder's CLAUDE.md or AGENTS.md once it works in that folder
+    (code.claude.com/docs/en/memory, read 2026-12-14). No note may come in either way."""
+    starts = [ROOT / n for n in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/AGENTS.md")]
+    rules = ROOT / ".claude" / "rules"  # files there without `paths` load at the start
+    for source in [*starts, *(sorted(rules.rglob("*.md")) if rules.is_dir() else [])]:
+        if not source.is_file():
+            continue
         text = re.sub(r"(?s)```.*?```|`[^`\n]*`", "", _text(source))
-        imports = re.findall(r"@\.?/?dev/status\S*", text)
-        assert not imports, f"{source.name} imports {imports}; name notes in backticks instead"
+        imports = re.findall(r"@\S*?dev[/\\](?:\.[/\\])*status\S*", text, flags=re.IGNORECASE)
+        assert not imports, (
+            f"{source.relative_to(ROOT)} imports {imports}, which loads it into every session; "
+            "name notes in backticks instead"
+        )
     for path in NOTES.rglob("*"):
-        assert path.name not in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"), path
+        assert path.name.lower() not in ("claude.md", "claude.local.md", "agents.md"), path
 
 
 def test_claude_md_stays_small():
