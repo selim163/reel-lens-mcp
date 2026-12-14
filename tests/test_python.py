@@ -15,8 +15,10 @@ import importlib.util
 import json
 import re
 import sys
+import types
 from pathlib import Path
 
+import pytest
 import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
 
 from reel_lens import PYTHON
@@ -122,6 +124,37 @@ def test_downloaded_pythons_leave_out_the_minor_version_links(tmp_path):
     assert fresh.downloaded_pythons(tmp_path / "missing") == []
 
 
+def test_fresh_install_check_can_insist_on_the_python_platform():
+    """On Windows on ARM, uv takes an ARM64 Python unless asked for another; an x64 one would run
+    under emulation and pass the same check without testing ARM64."""
+    arm, x64 = "cpython-3.13.18-windows-aarch64-none", "cpython-3.13.18-windows-x86_64-none"
+    fresh.expect_pythons([arm], "windows-aarch64")
+    fresh.expect_pythons([x64], "windows-x86_64")
+    for pythons in ([], [x64], [arm, x64], ["cpython-3.13.18-linux-aarch64-gnu"]):
+        with pytest.raises(SystemExit, match="expected a windows-aarch64 Python, uv downloaded"):
+            fresh.expect_pythons(pythons, "windows-aarch64")
+    with pytest.raises(SystemExit, match="expected a windows-aarch6 Python"):  # whole parts of the name only
+        fresh.expect_pythons([arm], "windows-aarch6")
+
+
+def test_fresh_install_check_stops_on_another_python_before_it_starts(tmp_path, monkeypatch, capsys):
+    wheel = tmp_path / "reel_lens_mcp-0.4.0-py3-none-any.whl"
+    wheel.write_bytes(b"")
+    started = []
+    monkeypatch.setattr(fresh, "shutil", types.SimpleNamespace(which=lambda name: f"/bin/{name}"))
+    monkeypatch.setattr(fresh, "prepare", lambda *args: [])
+    monkeypatch.setattr(fresh, "downloaded_pythons", lambda folder: ["cpython-3.13.18-windows-x86_64-none"])
+    monkeypatch.setattr(fresh, "start", lambda *args: started.append(args) or (fresh.TOOLS, {"watch_file": 4, "frames_at": 2}))
+    monkeypatch.setattr(sys, "argv", ["check_fresh_install.py", str(wheel), "--expect-python", "windows-aarch64"])
+    with pytest.raises(SystemExit, match="expected a windows-aarch64 Python, uv downloaded cpython-3.13.18-windows-x86_64-none"):
+        fresh.main()
+    assert started == []
+    monkeypatch.setattr(fresh, "downloaded_pythons", lambda folder: ["cpython-3.13.18-windows-aarch64-none"])
+    fresh.main()
+    assert len(started) == 1
+    assert "uv downloaded cpython-3.13.18-windows-aarch64-none" in capsys.readouterr().err
+
+
 def test_ci_starts_everything_on_a_computer_without_python():
     jobs = CI["jobs"]
     matrix = jobs["fresh-install"]["strategy"]["matrix"]
@@ -129,19 +162,26 @@ def test_ci_starts_everything_on_a_computer_without_python():
     # Only Intel Macs may build a package from source, and only the one without Intel wheels.
     allowed = {entry["os"]: entry["may-build"] for entry in matrix["include"] if "may-build" in entry}
     assert allowed == {"macos-15-intel": support.SUPPORT[PYTHON]["macOS Intel"].removeprefix("builds ")}
+    # Windows on ARM natively, with the Python uv picks there; the x64 Python the docs gave before
+    # ctranslate2 4.9.3 stays checked for those who use it
+    arm = [entry for entry in matrix["include"] if entry["os"] == "windows-11-arm"]
+    assert arm == [
+        {"os": "windows-11-arm", "expect-python": "windows-aarch64"},
+        {"os": "windows-11-arm", "python-request": "cpython-3.13-windows-x86_64-none"},
+    ]
     (start,) = [s for s in jobs["extension"]["steps"] if "check_mcpb.py" in s.get("run", "")]
     assert start["env"]["UV_PYTHON_PREFERENCE"] == "only-managed"
     assert "runner.temp" in start["env"]["UV_PYTHON_INSTALL_DIR"]
 
 
 def test_pinned_python_installs_wherever_any_python_does():
-    """The pin is the Python with the widest support; Windows ARM64 needs an x64 Python, and Macs
-    before macOS 14 on Apple silicon and Intel Macs build one package from source."""
+    """The pin is the Python with the widest support; Macs before macOS 14 on Apple silicon and
+    Intel Macs build one package from source. Windows ARM64 installs from wheels since ctranslate2
+    4.9.3 (2026-12-12) shipped win_arm64 ones; before, it needed an x64 Python."""
     pinned = support.SUPPORT[PYTHON]
     for cells in support.SUPPORT.values():
         assert all(support.rank(pinned[p]) >= support.rank(cells[p]) for p in support.PLATFORMS)
     assert {p: cell for p, cell in pinned.items() if cell != support.YES} == {
-        "Windows ARM64": "no",
         "macOS 13 Apple silicon": "builds av",
         "macOS Intel": "builds cryptography",
     }
@@ -179,7 +219,7 @@ def test_support_check_reports_new_and_lost_wheels():
 
     # ... and later wherever 3.13 installs, as well as 3.13 does: time to raise the pin.
     notes = support.differences(measured_with("3.15", **support.SUPPORT[PYTHON]), PYTHON)
-    assert len(notes) == 7 and "consider raising reel_lens.PYTHON" in notes[-1]  # 6 platforms + advice
+    assert len(notes) == 8 and "consider raising reel_lens.PYTHON" in notes[-1]  # 7 platforms + advice
 
     # cryptography ships Intel Mac wheels again: news for the pinned Python.
     notes = support.differences(measured_with(PYTHON, **{"macOS Intel": "yes"}), PYTHON)
@@ -198,6 +238,6 @@ def test_support_table_marks_the_pinned_python():
     assert len(rows) == 2 + len(support.VERSIONS)
     (pinned,) = [r for r in rows if "(pinned)" in r]
     assert pinned.startswith(f"| **{PYTHON}** (pinned) |")
-    assert pinned.count("| no ") == 1  # Windows ARM64
+    assert pinned.count("| no ") == 0  # Windows ARM64 has wheels since ctranslate2 4.9.3
     assert pinned.count("| builds ") == 2  # PyAV on macOS 13, cryptography on Intel Macs
     assert support.pinned_python() == PYTHON
