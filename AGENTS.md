@@ -39,7 +39,10 @@ Don't read `uv.lock` (large and generated).
 uv sync                                   # install
 uv run --extra dev pytest -q              # all tests, offline, must pass
 uv run --extra dev pytest -q tests/test_report.py -k fence   # one test
+uv run --python 3.11 --extra dev pytest -q   # all tests with another Python
 ```
+
+`.python-version` asks uv for 3.13. To test another version, pass `--python` to every `uv run` (or set `UV_PYTHON`): a single `uv run` without it turns the environment back into 3.13 (uv reports "Creating virtual environment"), and the results are no longer those of the version you meant.
 
 If your command runner has a timeout, allow at least five minutes for the full suite.
 Some Windows runs take longer. Allow extra time for the first dependency install.

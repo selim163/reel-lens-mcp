@@ -62,6 +62,17 @@ def test_a_checkout_asks_uv_for_the_pinned_python():
     assert (ROOT / ".python-version").read_text(encoding="utf-8") == PYTHON + "\n"
 
 
+def test_agents_md_says_how_to_test_another_python():
+    """With `.python-version` in the checkout, one `uv run` without `--python` turned an environment
+    made for 3.11 back into 3.13 (uv 0.13.15; also with UV_PROJECT_ENVIRONMENT), so an assistant
+    asked to test 3.11 could report results of 3.13. The oldest supported Python is the example."""
+    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    (oldest,) = re.findall(r'^requires-python = ">=(3\.\d+)"$', pyproject, re.MULTILINE)
+    assert f"uv run --python {oldest} --extra dev pytest -q" in text
+    assert "UV_PYTHON" in text
+
+
 def test_every_readme_starts_reel_lens_with_the_pinned_python():
     """tests/test_docs.py keeps the translations' commands equal to English; this checks English and
     the inline commands in prose, which test_docs leaves to the translators."""
