@@ -153,6 +153,10 @@ def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
         if stat.st_size > CACHE_SAMPLE_BYTES:
             file.seek(max(stat.st_size - CACHE_SAMPLE_BYTES, CACHE_SAMPLE_BYTES))
             identity.update(file.read(CACHE_SAMPLE_BYTES))
+    # Different custom repository names can give the same filename below. Include the
+    # exact name in the digest for those models, keeping existing built-in cache keys.
+    if "/" in settings.whisper_model:
+        identity.update(b"\0model\0" + settings.whisper_model.encode("utf-8"))
     digest = identity.hexdigest()[:16]
     model = re.sub(r"[^A-Za-z0-9._-]", "_", settings.whisper_model)
     # Earlier transcripts closed gaps in the audio timeline and may contain stale timestamps.
