@@ -552,6 +552,10 @@ Fixed since (merged 2026-12-07, not yet released):
 - Not tested: Windows and macOS outside CI, a real locked Chrome database or a real DPAPI failure (their texts are copied from yt-dlp's source), Claude Desktop itself.
 - Open: a profile or container for the browser setting (yt-dlp takes them as separate arguments; reel-lens passes the setting whole); the README troubleshooting line for uvx could end in `--version` like the note; `CHANGELOG.md` entry.
 
+### 2026-12-14, download test server shutdown
+
+- The four local HTTP servers in `tests/test_download.py` check for shutdown every 20 ms, matching the Hub fixture in `tests/test_models.py`. This reduces the wait after each test without changing request timeouts or assertions.
+
 ### 2026-12-12, offline guard in a nested pytest session
 
 - The child in `tests/test_offline.py` no longer inherits `PYTEST_ADDOPTS`. A parent selection could deselect the inner teardown check, and a parent `--basetemp` could make the child refuse to start. The regression sets a filter that would exclude the swallowed-error test and still requires both inner tests and the expected teardown error.
