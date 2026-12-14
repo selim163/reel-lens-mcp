@@ -1,8 +1,10 @@
 """scripts/bench_scenes.py: the benchmark of how well the still frames show what happens.
 
-The benchmark is only useful if it measures what the model receives and notices when that gets
-worse. These tests run its quick profile on self-made clips, check its own clip check, and check
-that the comparison with a baseline flags a worse frame choice and nothing else.
+The benchmark is only useful if it measures what the model receives, checks its own clips and
+notices when the frame choice gets worse. These tests run its quick profile once on self-made
+clips (recording every clip check and every clip's pictures on the way), measure again on the
+same clips with the real choice, a broken one and one that delivers every frame, and check the
+comparison with a baseline on its own.
 """
 
 import importlib.util
@@ -16,95 +18,213 @@ _spec = importlib.util.spec_from_file_location("bench_scenes", ROOT / "scripts" 
 bench = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bench)
 
-CASES = {"flash1", "flash2", "flash5", "flash15", "colour_flash5", "colour_change", "luma_change", "noise", "pan"}
+BRIEF = {"flash1", "flash2", "flash5", "flash15", "colour_flash5"}
+STATES = {"colour_change": 2, "luma_change": 2, "soft_change": 2, "dialog_line": 3, "drift": 2}
+COST = {"noise", "pointer", "fade"}
+CASES = BRIEF | set(STATES) | COST | {"pan"}
 
 
 @pytest.fixture(scope="module")
 def quick(tmp_path_factory):
-    """One quick run with the real frame choice, kept as JSON for the comparison tests."""
-    path = tmp_path_factory.mktemp("bench") / "quick.json"
-    assert bench.main(["--profile", "quick", "--json", str(path)]) == 0
-    return path, json.loads(path.read_text(encoding="utf-8"))
+    """One quick run with the real frame choice. Returns the clip folder, the result file, the
+    result, every clip check as {clip: [(seconds, look)]} and every clip's frame maker."""
+    folder = tmp_path_factory.mktemp("bench")
+    checks, makers = {}, {}
+    real_check, real_write = bench.check_clip, bench.write_clip
+
+    def check(path, name, moments, settings):
+        checks[name] = list(moments)
+        return real_check(path, name, moments, settings)
+
+    def write(path, profile, frames, make):
+        makers[path.stem] = (profile, frames, make)
+        return real_write(path, profile, frames, make)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(bench, "check_clip", check)
+        patch.setattr(bench, "write_clip", write)
+        path = folder / "quick.json"
+        assert bench.main(["--profile", "quick", "--clips", str(folder / "clips"), "--json", str(path)]) == 0
+    return folder / "clips", path, json.loads(path.read_text(encoding="utf-8")), checks, makers
 
 
 def test_a_run_reports_every_case_with_its_direction(quick):
-    _, result = quick
-    assert result["benchmark"] == "scenes"
-    assert result["profile"] == "quick"
+    _, _, result, _, _ = quick
+    assert result["benchmark"] == "scenes" and result["profile"] == "quick"
     assert set(result["cases"]) == CASES
+    assert (result["clips_made"], result["clips_reused"]) == (len(CASES), 0)
     for name, case in result["cases"].items():
-        assert case["better"] in ("higher", "lower"), name
-        assert case["frames"] >= 1, name
-        assert case["select_ms"] >= 0, name
-    for name in ("flash1", "flash2", "flash5", "flash15", "colour_flash5"):
+        assert case["better"] == ("lower" if case["kind"] in ("cost", "coverage") else "higher"), name
+        assert case["frames"] >= 1 and case["select_ms"] >= 0, name
+        assert case["clips"] and all(len(digest) == 64 for digest in case["clips"].values()), name
+    for name in BRIEF:
         case = result["cases"][name]
         assert case["kind"] == "brief" and case["trials"] == 1
-        assert 0 <= case["shown"] <= case["trials"]
         assert case["score"] == case["shown"] / case["trials"]
-    for name in ("colour_change", "luma_change"):
+        assert case["extra"] == max(0, case["frames"] - 2)
+    for name, states in STATES.items():
         case = result["cases"][name]
-        assert case["kind"] == "states" and case["states"] == 2
+        assert case["kind"] == "states" and case["states"] == states
         assert case["score"] == case["shown"] / case["states"]
-    assert result["cases"]["noise"]["score"] == result["cases"]["noise"]["frames"]
+        assert case["extra"] == max(0, case["frames"] - states)
+    for name in COST:
+        assert result["cases"][name]["score"] == result["cases"][name]["frames"]
     assert 0 < result["cases"]["pan"]["score"] <= 1
     environment = result["environment"]
     assert environment["encoder"] in ("libx264", "mpeg4")
     assert environment["frame_max_side"] >= 256
+    assert len(result["script"]) == 64
 
 
-def test_the_same_code_is_no_regression_of_itself(quick, capsys):
-    path, _ = quick
-    assert bench.main(["--profile", "quick", "--baseline", str(path)]) == 0
+def test_every_clip_is_checked_inside_and_outside_its_events(quick):
+    """A frame inside each event shows it and one outside shows the red box; every state of a
+    states case and the picture of a cost case is checked. Only the pan has nothing to check."""
+    _, _, result, checks, _ = quick
+    for name in BRIEF:
+        colour = bench.BRIEF[name][0]
+        looks = [look for _, look in checks[f"{name}-0"]]
+        assert looks == [[(bench.BOX, colour)], [(bench.BOX, "red")]], name
+    for name, states in STATES.items():
+        looks = [str(look) for _, look in checks[name]]
+        assert len(looks) == len(set(looks)) == states, name
+    for name in COST:
+        assert [look for _, look in checks[name]] == [[(bench.BOX, "red")]], name
+    assert set(checks) == {clip for case in result["cases"].values() for clip in case["clips"]} - {"pan"}
+
+
+def test_clip_pictures_change_as_each_case_says(quick):
+    import numpy as np
+
+    makers = quick[4]
+
+    def frame(name, i):
+        _, frames, make = makers[name]
+        picture = make(i if i >= 0 else frames + i)
+        return picture.to_ndarray(format="rgb24") if hasattr(picture, "to_ndarray") else picture
+
+    a, b = frame("noise", 0).astype(int), frame("noise", 1).astype(int)
+    assert 4 < np.std(a - b) < 8  # two draws of noise with a standard deviation of 4
+    assert np.array_equal(frame("pan", 1)[:, :-2], frame("pan", 0)[:, 2:])
+    moved = np.any(frame("pointer", 0) != frame("pointer", 30), axis=2)
+    assert 0 < moved.mean() < 0.005
+    left = [np.flatnonzero(frame("pointer", i).max(axis=2).min(axis=0) == 0)[0] for i in (0, 30, -1)]
+    assert left[0] < left[1] < left[2]  # the pointer (black) moves to the right
+    assert frame("fade", 0).max() == 0
+    assert np.array_equal(frame("fade", -1), bench.picture(makers["fade"][0]))
+    box = bench.region_slice(frame("drift", 0).shape, bench.BOX)
+    assert tuple(frame("drift", 0)[box][0, 0]) == bench.COLOURS["red"]
+    assert tuple(frame("drift", -1)[box][0, 0]) == bench.COLOURS["green"]
+
+
+def test_each_state_is_told_apart_from_the_others(quick):
+    """A frame taken in one state of a states case shows that state's look and no other one,
+    so a frame of the old dialog text never counts for the new one."""
+    from reel_lens.config import Settings
+
+    clips, _, _, checks, _ = quick
+    settings = Settings.from_env()
+    for name in STATES:
+        moments = checks[name]
+        for seconds, own in moments:
+            (frame,) = bench.deliver(clips / f"{name}.mp4", [seconds], settings)
+            assert [bench.shows(frame.jpeg, look) for _, look in moments] == [look == own for _, look in moments], name
+
+
+def test_the_same_code_on_the_same_clips_is_no_regression_of_itself(quick, capsys):
+    clips, path, result, _, _ = quick
+    again = path.with_name("again.json")
+    assert bench.main(["--profile", "quick", "--clips", str(clips), "--baseline", str(path), "--json", str(again)]) == 0
     out = capsys.readouterr().out
+    assert f"clips made 0, reused {len(CASES)}" in out
     assert "no case got worse" in out
     for name in CASES:
         assert name in out
+    second = json.loads(again.read_text(encoding="utf-8"))
+    assert {n: c["score"] for n, c in second["cases"].items()} == {n: c["score"] for n, c in result["cases"].items()}
 
 
 def test_a_worse_frame_choice_is_flagged(quick, monkeypatch, capsys):
-    """Only the first moment, as a broken scene selection might return: the darker second half of
-    a clip and the rest of a pan are missing, so the comparison must fail. The noise clip then
-    uses fewer frames, which is better and must not count against it."""
-    path, _ = quick
+    """Only the opening moment, as a broken scene selection might return: the later states of the
+    change cases and of the dialog, and the rest of the pan, are missing, so the comparison must
+    fail. The cost cases then use fewer frames, which is better and must not count against it."""
+    clips, path, _, _, _ = quick
     monkeypatch.setattr(bench, "choose_times", lambda media, duration, settings: ([0.0], True))
     sabotaged = path.with_name("sabotaged.json")
-    assert bench.main(["--profile", "quick", "--baseline", str(path), "--json", str(sabotaged)]) == 1
+    assert bench.main(["--profile", "quick", "--clips", str(clips), "--baseline", str(path), "--json", str(sabotaged)]) == 1
     out = capsys.readouterr().out
-    assert "WORSE" in out
     worse = {line.split()[0] for line in out.splitlines() if line.rstrip().endswith("WORSE")}
-    assert {"luma_change", "pan"} <= worse
-    assert "noise" not in worse
+    assert {"luma_change", "soft_change", "dialog_line", "pan"} <= worse
+    assert not worse & COST
     # Every brief event starts two seconds or more into its clip, so the opening frame shows none.
     cases = json.loads(sabotaged.read_text(encoding="utf-8"))["cases"]
-    assert all(case["shown"] == 0 for case in cases.values() if case["kind"] == "brief")
+    assert all(cases[name]["shown"] == 0 for name in BRIEF)
 
 
-def test_every_event_counts_as_shown_when_every_frame_is_delivered(monkeypatch, tmp_path):
+def test_every_frame_shows_every_event_but_counts_as_extra_frames(quick, monkeypatch, capsys):
     """The other end of the scale: with one moment per frame, every event and state is in the
-    images, so the scores must reach their best values."""
+    images, so the scores reach their best values. But that is far more frames than states, as a
+    detector that fires on every change would deliver, so the comparison must still fail."""
+    clips, path, _, _, _ = quick
 
     def every_frame(media, duration, settings):
         fps = bench.PROFILES["quick"]["fps"]
         return [(i + 0.5) / fps for i in range(int(duration * fps))], True
 
     monkeypatch.setattr(bench, "choose_times", every_frame)
-    # Shorter clips: the scale does not depend on their length, and this keeps the test fast.
-    monkeypatch.setitem(bench.PROFILES, "quick", {**bench.PROFILES["quick"], "brief_seconds": 6, "seconds": 6})
-    result = bench.run("quick", seed=7, folder=tmp_path)
-    for name, case in result["cases"].items():
-        if case["kind"] in ("brief", "states"):
-            assert case["score"] == 1, name
-    assert result["cases"]["pan"]["score"] < 0.01
+    everything = path.with_name("every-frame.json")
+    assert bench.main(["--profile", "quick", "--clips", str(clips), "--baseline", str(path), "--json", str(everything)]) == 1
+    out = capsys.readouterr().out
+    worse = {line.split()[0] for line in out.splitlines() if line.rstrip().endswith("WORSE")}
+    assert BRIEF | set(STATES) | COST <= worse
+    assert "extra frames" in out
+    cases = json.loads(everything.read_text(encoding="utf-8"))["cases"]
+    for name in BRIEF | set(STATES):
+        assert cases[name]["score"] == 1, name
+        allowed = 2 if name in BRIEF else STATES[name]  # the picture and the event, or one per state
+        assert cases[name]["extra"] == cases[name]["frames"] - allowed > 100, name
+    assert cases["pan"]["score"] < 0.01
 
 
 def test_a_clip_that_does_not_show_its_event_stops_the_run(monkeypatch, tmp_path):
-    """The clip check decodes a frame inside and outside every event. If the generator no longer
-    draws the event, the benchmark must stop instead of reporting every event as missed."""
+    """If the generator no longer draws the event, the benchmark must stop instead of reporting
+    every event as missed."""
     real = bench.picture
-    monkeypatch.setattr(bench, "picture", lambda profile, box: real(profile, bench.RED))
+    monkeypatch.setattr(bench, "picture", lambda profile, box="red": real(profile, "red"))
     with pytest.raises(bench.InvalidClip, match="flash1"):
         bench.run("quick", seed=7, folder=tmp_path)
     assert bench.main(["--profile", "quick"]) == 2
+
+
+def test_images_are_as_large_as_watch_file_sends_them(monkeypatch, tmp_path):
+    import reel_lens.frames
+    from reel_lens.config import Settings
+
+    calls = []
+    monkeypatch.setattr(reel_lens.frames, "extract_frames", lambda path, times, max_side: calls.append(max_side) or [])
+    monkeypatch.setenv("REEL_LENS_FRAME_MAX_SIDE", "300")
+    bench.deliver(tmp_path / "clip.mp4", [1.0], Settings.from_env())
+    assert calls == [300]
+
+
+def test_clips_are_reused_only_while_their_file_is_unchanged(tmp_path):
+    profile = {**bench.PROFILES["quick"], "fps": 10}
+    image = bench.picture(profile)
+
+    def get(seed=7):
+        clips = bench.Clips(tmp_path, "quick", seed)
+        path, digest = clips.get("still", profile, 3, lambda i: image)
+        clips.save()
+        return clips, path, digest
+
+    clips, path, digest = get()
+    assert (clips.made, clips.reused) == (1, 0) and digest == bench.sha256(path)
+    clips, _, again = get()
+    assert (clips.made, clips.reused) == (0, 1) and again == digest
+    path.write_bytes(path.read_bytes() + b"\0")
+    clips, _, again = get()
+    assert (clips.made, clips.reused) == (1, 0) and bench.sha256(path) == again
+    clips, _, _ = get(seed=8)
+    assert (clips.made, clips.reused) == (1, 0)
 
 
 def test_event_positions_follow_the_seed_and_stay_off_the_edges():
@@ -116,36 +236,77 @@ def test_event_positions_follow_the_seed_and_stay_off_the_edges():
     assert len(set(starts)) > 10
 
 
-def test_the_comparison_follows_each_case_direction():
-    def result(**scores):
-        cases = {
-            name: {"kind": "x", "better": better, "score": score}
-            for name, (better, score) in scores.items()
-        }
-        return {"benchmark": "scenes", "format": bench.FORMAT, "profile": "quick", "seed": 7,
-                "environment": {"encoder": "libx264"}, "cases": cases}
+def _result(**scores):
+    cases = {
+        name: {"kind": "x", "better": better, "score": score, "frames": 1, "by_scene": 1, "clips": {name: "0" * 64}}
+        for name, (better, score) in scores.items()
+    }
+    environment = {"encoder": "libx264", "pyav": "19.0.2", "libavcodec": "63.1.102", "frame_max_side": 1024}
+    return {"benchmark": "scenes", "format": bench.FORMAT, "profile": "quick", "seed": 7, "script": "1" * 64,
+            "environment": environment, "cases": cases}
 
-    base = result(a=("higher", 0.5), b=("lower", 4), c=("higher", 1.0))
+
+def test_the_comparison_follows_each_case_direction():
+    base = _result(a=("higher", 0.5), b=("lower", 0.42), c=("higher", 1.0))
     assert bench.compare(base, base) == {}
-    same_but_slower = result(a=("higher", 0.5), b=("lower", 4), c=("higher", 1.0))
-    for case in same_but_slower["cases"].values():
-        case["select_ms"] = 10_000
-    assert bench.compare(base, same_but_slower) == {}
-    better = result(a=("higher", 1.0), b=("lower", 2), c=("higher", 1.0))
+    slower = _result(a=("higher", 0.5), b=("lower", 0.42), c=("higher", 1.0))
+    for case in slower["cases"].values():
+        case["select_ms"], case["frames"] = 10_000, 9
+    assert bench.compare(base, slower) == {}
+    better = _result(a=("higher", 1.0), b=("lower", 0.2), c=("higher", 1.0))
     assert bench.compare(base, better) == {}
-    worse = result(a=("higher", 1 / 3), b=("lower", 5), c=("higher", 1.0))
+    worse = _result(a=("higher", 1 / 3), b=("lower", 0.5), c=("higher", 1.0))
     assert set(bench.compare(base, worse)) == {"a", "b"}
-    missing = result(a=("higher", 0.5), b=("lower", 4))
+    slightly = _result(a=("higher", 0.4999), b=("lower", 0.4201), c=("higher", 1.0))
+    assert set(bench.compare(base, slightly)) == {"a", "b"}
+    missing = _result(a=("higher", 0.5), b=("lower", 0.42))
     assert set(bench.compare(base, missing)) == {"c"}
-    for key, value in (("profile", "full"), ("seed", 8), ("format", bench.FORMAT + 1)):
-        other = result(a=("higher", 0.5), b=("lower", 4), c=("higher", 1.0))
+
+
+def test_more_frames_than_states_count_against_a_case():
+    """Hits bought with false alarms: the same score with more extra frames is worse, fewer extra
+    frames or a better score with the same extra frames is not."""
+    base = _result(a=("higher", 0.5), b=("higher", 0.5))
+    base["cases"]["a"]["extra"] = base["cases"]["b"]["extra"] = 1
+    more = _result(a=("higher", 0.5), b=("higher", 1.0))
+    more["cases"]["a"]["extra"], more["cases"]["b"]["extra"] = 1.1667, 3
+    assert set(bench.compare(base, more)) == {"a", "b"}
+    fewer = _result(a=("higher", 0.5), b=("higher", 1.0))
+    fewer["cases"]["a"]["extra"], fewer["cases"]["b"]["extra"] = 0, 1
+    assert bench.compare(base, fewer) == {}
+    gone = _result(a=("higher", 0.5), b=("higher", 0.5))
+    gone["cases"]["b"]["extra"] = 1
+    assert set(bench.compare(base, gone)) == {"a"}
+
+
+def test_results_from_other_clips_or_settings_are_not_compared():
+    base = _result(a=("higher", 0.5))
+    for key, value in (("benchmark", "frames"), ("profile", "full"), ("seed", 8), ("format", bench.FORMAT + 1),
+                       ("script", "2" * 64)):
+        other = _result(a=("higher", 0.5))
         other[key] = value
         with pytest.raises(bench.NotComparable, match=key):
             bench.compare(base, other)
-    other = result(a=("higher", 0.5), b=("lower", 4), c=("higher", 1.0))
-    other["environment"]["encoder"] = "mpeg4"
-    with pytest.raises(bench.NotComparable, match="encoder"):
+    for key, value in (("encoder", "mpeg4"), ("pyav", "14.1.0"), ("libavcodec", "61.3.100"), ("frame_max_side", 512)):
+        other = _result(a=("higher", 0.5))
+        other["environment"][key] = value
+        with pytest.raises(bench.NotComparable, match=key):
+            bench.compare(base, other)
+    other = _result(a=("higher", 0.5))
+    other["cases"]["a"]["clips"] = {"a": "f" * 64}
+    with pytest.raises(bench.NotComparable, match="clips of a"):
         bench.compare(base, other)
+
+
+@pytest.mark.parametrize("content", [None, "{not json", '{"cases": {}}', "[]"])
+def test_a_baseline_that_can_not_be_read_is_no_regression(tmp_path, content, capsys):
+    """Exit 1 means "a case got worse"; a missing or broken baseline is exit 2, before any clip."""
+    path = tmp_path / "base.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    assert bench.main(["--profile", "quick", "--baseline", str(path), "--clips", str(tmp_path / "clips")]) == 2
+    assert "can't be read" in capsys.readouterr().err
+    assert not (tmp_path / "clips").exists()
 
 
 def test_moments_are_chosen_as_watch_file_chooses_them(monkeypatch, tmp_path):
