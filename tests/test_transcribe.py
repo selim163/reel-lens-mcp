@@ -23,6 +23,29 @@ def test_cache_path_is_stable_and_keyed(tmp_path, clip):
     assert first != tr.cache_path(Settings(cache_dir=tmp_path, whisper_model="medium"), clip, "de")
 
 
+def test_custom_models_with_the_same_friendly_filename_keep_separate_transcripts(tmp_path, clip, monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def recognise(settings, audio, language):
+        calls.append(settings.whisper_model)
+        return [_segment(f"take {len(calls)}")], SimpleNamespace(language="en", language_probability=None)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    monkeypatch.setattr(tr, "_checked", lambda audio: False)
+    # Both names become "example_lab_model" when the slash is replaced by an underscore.
+    first = Settings(cache_dir=tmp_path, whisper_model="example_lab/model")
+    second = Settings(cache_dir=tmp_path, whisper_model="example/lab_model")
+    one = tr.transcribe(clip, first)
+    two = tr.transcribe(clip, second)
+    assert (one.model, one.segments[0].text) == (first.whisper_model, "take 1")
+    assert (two.model, two.segments[0].text) == (second.whisper_model, "take 2")
+    assert tr.transcribe(clip, first) == one
+    assert tr.transcribe(clip, second) == two
+    assert calls == [first.whisper_model, second.whisper_model]
+
+
 def _speech_is_the_text_in_the_file(monkeypatch):
     """Fake recogniser: the "speech" is the text at the start and end of the file."""
     from types import SimpleNamespace

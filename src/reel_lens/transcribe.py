@@ -144,7 +144,10 @@ def normalize_language(language: str | None) -> str | None:
 def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     stat = media.stat()
     # "missed" marks transcripts that went through the check for missed speech; older ones are made anew.
-    identity = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|".encode("utf-8"))
+    # A readable link can resolve to a filename with undecodable bytes. Preserve their
+    # distinct surrogate values in the hash without changing keys for ordinary paths.
+    key = f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|"
+    identity = hashlib.sha256(key.encode("utf-8", "surrogatepass"))
     # A file re-saved at the same size can keep its timestamp: some tools copy it, and FAT drives
     # count only every 2 seconds. The start and the end of a video file usually hold its index,
     # which changes with the content, so they are part of the key too (a quick read, not a full hash).
@@ -153,6 +156,10 @@ def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
         if stat.st_size > CACHE_SAMPLE_BYTES:
             file.seek(max(stat.st_size - CACHE_SAMPLE_BYTES, CACHE_SAMPLE_BYTES))
             identity.update(file.read(CACHE_SAMPLE_BYTES))
+    # Different custom repository names can give the same filename below. Include the
+    # exact name in the digest for those models, keeping existing built-in cache keys.
+    if "/" in settings.whisper_model:
+        identity.update(b"\0model\0" + settings.whisper_model.encode("utf-8"))
     digest = identity.hexdigest()[:16]
     model = re.sub(r"[^A-Za-z0-9._-]", "_", settings.whisper_model)
     # Earlier transcripts closed gaps in the audio timeline and may contain stale timestamps.

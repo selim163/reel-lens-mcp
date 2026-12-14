@@ -19,8 +19,8 @@ concurrency:
 
 jobs:
   ci:
-    # All tests on Windows and Linux, real Whisper, and the package build. Its "dist" artifact
-    # is exactly what gets published.
+    # CI runs the test suite on Linux, Windows and macOS, checks real Whisper transcription
+    # on Linux and builds the package. Its "dist" artifact is exactly what gets published.
     # A local reusable workflow already runs from this same commit; the newer `$/` form isn't needed.
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
 
