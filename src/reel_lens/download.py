@@ -49,6 +49,10 @@ SOCKET_TIMEOUT_S = 10.0
 # Through the Python API yt-dlp retries nothing (its command line retries 10 times). A few retries
 # resume a dropped connection; the deadline bounds them, as each retry first asks Budget.retry_pause.
 RETRIES = 3
+# The pause before the first retry, doubled for each one after it, up to RETRY_PAUSE_MAX_S. Next to
+# PROGRESS_WINDOW_S it is short: a read that timed out once, with its retry, costs 11 s of a 30 s window.
+RETRY_PAUSE_S = 1.0
+RETRY_PAUSE_MAX_S = 4.0
 # yt-dlp writes a block before it calls the progress hook, so a download stopped at the size limit
 # can leave one block over it on the disk. Its adaptive block size grows to 4 MiB (2.0 MiB on disk for
 # a 1 MiB limit, measured with yt-dlp 2026.11.23); a fixed size bounds that. Over loopback a 40 MiB
@@ -191,7 +195,7 @@ class Budget:
 
     def retry_pause(self, n: int = 0) -> float:
         self._check()
-        return min(2.0**n, 4.0, max(0.0, self.deadline - time.monotonic()))
+        return min(RETRY_PAUSE_S * 2.0**n, RETRY_PAUSE_MAX_S, max(0.0, self.deadline - time.monotonic()))
 
     def _check(self) -> None:
         now, fetched = time.monotonic(), self.fetched()

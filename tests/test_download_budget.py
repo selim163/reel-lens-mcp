@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 from fractions import Fraction
 from pathlib import Path
 
@@ -96,6 +97,8 @@ class ByteSite:
     /trickle/<piece>/<pause>        zero bytes without Content-Length, <piece> bytes every <pause> s, no end
     /paced/<n>/<piece>/<pause>      n zero bytes with Content-Length, <piece> bytes every <pause> s
     /fading/<n>/<piece>/<pause>     n zero bytes at once, then as /trickle
+    /hiccup/<n>/<piece>/<pause>/<at>/<gap>  as /paced, but the first request waits <gap> s once after <at>
+                  bytes; a request with Range gets the rest
     /stall        headers, then nothing until the test ends
     /cut/<n>      Content-Length n, but the connection ends after 700,000 bytes; ignores Range
     /drop/<n>     Content-Length n, the first connection ends halfway; later ones answer Range
@@ -112,6 +115,8 @@ class ByteSite:
         self.lock = threading.Lock()
         self.key_method: str | None = None  # an #EXT-X-KEY METHOD for every playlist
         self.playlist_padding = 0  # bytes of comment lines before the segments of every playlist
+        self.hiccups: list[int] = []  # where each /hiccup request started (its Range), in order
+        self.late = 0.0  # the most a piece of a page with a pause came after its time, in seconds
 
     def page(self, name: str) -> str:
         return f"{self.url}/page/{name}"
@@ -148,7 +153,9 @@ def byte_site(tmp_path, monkeypatch):
                 n -= piece
                 if pause:
                     self.wfile.flush()
+                    due = time.monotonic() + pause
                     time.sleep(pause)
+                    site.late = max(site.late, time.monotonic() - due)
 
         def head(self, length: int | None = None, **headers) -> None:
             self.send_response(200)
@@ -189,6 +196,24 @@ def byte_site(tmp_path, monkeypatch):
                     size, piece, pause = rest.split("/")
                     self.head(int(size))
                     self.zeros(int(size), pause=float(pause), piece=int(piece))
+                elif kind == "hiccup":
+                    size, piece, pause, at, gap = (float(x) for x in rest.split("/"))
+                    start = int(self.headers.get("Range", "bytes=0-").removeprefix("bytes=").partition("-")[0])
+                    with site.lock:
+                        first = not site.hiccups
+                        site.hiccups.append(start)
+                    if start:
+                        self.send_response(206)
+                        self.send_header("Content-Range", f"bytes {start}-{int(size) - 1}/{int(size)}")
+                        self.send_header("Content-Length", str(int(size) - start))
+                        self.end_headers()
+                        self.zeros(int(size) - start, pause=pause, piece=int(piece))
+                    else:
+                        self.head(int(size))
+                        self.zeros(int(at), pause=pause, piece=int(piece))
+                        if first:
+                            time.sleep(gap)
+                        self.zeros(int(size - at), pause=pause, piece=int(piece))
                 elif kind == "cut":
                     self.head(int(rest))
                     self.zeros(700_000)
@@ -606,15 +631,89 @@ def test_a_trickle_under_one_block_stops_at_the_deadline(byte_site, tmp_path, sh
 
 @pytest.fixture
 def progress_rule(monkeypatch):
-    """The progress rule at a scale a test can wait for: 64 KiB per second (the real one: 256 KiB per 30 s)."""
+    """The progress rule at a scale a test can wait for: 64 KiB per second (the real one: 256 KiB per 30 s).
+
+    Every time the rule depends on shrinks with the window, the read timeout and the pauses before a retry
+    too: with the real pause of 1 s next to a window of 1 s, a single read that timed out stopped a download
+    at twice the minimum, which the real rule lets through.
+    """
+    scale = 1.0 / dl.PROGRESS_WINDOW_S
     monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", 60.0, raising=False)
-    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.3, raising=False)
+    for name, before in (("SOCKET_TIMEOUT_S", 10.0), ("RETRY_PAUSE_S", 1.0), ("RETRY_PAUSE_MAX_S", 4.0)):
+        monkeypatch.setattr(dl, name, getattr(dl, name, before) * scale, raising=False)  # before: older code
     monkeypatch.setattr(dl, "PROGRESS_WINDOW_S", 1.0, raising=False)
     monkeypatch.setattr(dl, "PROGRESS_BYTES", 64 * 1024, raising=False)
-    return 1.0 + 2 * 0.3
+    return dl.PROGRESS_WINDOW_S + 2 * dl.SOCKET_TIMEOUT_S
 
 
 SLOW_MESSAGE = "The site sent less than 64 KB in 1 second, so reel-lens stopped the download and kept nothing of it."
+# A page with a pause whose pieces come at most this late still sends more than the scaled rule asks for:
+# 16 KiB every 0.125 s are due, and at 0.2 s apart 80 KiB a second arrive.
+PACE_SLACK_S = 0.075
+
+
+def goes_through(site: ByteSite, attempt):
+    """What attempt(n) returns: a download from a page with a pause that the progress rule must let through.
+
+    The site runs in this process. When the machine is held up for a moment (in CI on macOS on Intel a
+    request to a local test site has taken over half a second), the site sends nothing either, and the
+    rule then rightly stops the download. Such a try says nothing about the rule, so it is made again,
+    at most twice. A download that is stopped although the site kept its pace fails at once, and so does
+    any other error.
+    """
+    for n in range(3):
+        site.late = 0.0
+        try:
+            return attempt(n)
+        except dl.DownloadError as exc:
+            if n == 2 or site.late <= PACE_SLACK_S or not str(exc).startswith(SLOW_MESSAGE):
+                raise
+
+
+@pytest.mark.parametrize(
+    "late, message, tries",
+    [
+        (0.0, SLOW_MESSAGE, 1),
+        (PACE_SLACK_S, SLOW_MESSAGE, 1),
+        (1.0, "Another error", 1),
+        (1.0, SLOW_MESSAGE, 3),
+    ],
+    ids=["the site kept its pace", "the site was as late as it may be", "another error", "the site is late every time"],
+)
+def test_a_stopped_download_is_tried_again_only_when_the_site_fell_behind(late, message, tries):
+    site, seen = ByteSite(Path("."), "http://127.0.0.1:1"), []
+
+    def attempt(n: int):
+        assert site.late == 0.0, "the lateness of the try before was kept"
+        seen.append(n)
+        site.late = late
+        raise dl.DownloadError(message)
+
+    with pytest.raises(dl.DownloadError, match=message):
+        goes_through(site, attempt)
+    assert seen == list(range(tries))
+
+
+def test_the_site_notices_when_a_piece_comes_late(byte_site, monkeypatch):
+    sleep = time.sleep
+    monkeypatch.setattr(time, "sleep", lambda s: sleep(s + 0.1 if s == 0.0101 else s))  # only this page's pause
+    with urllib.request.urlopen(f"{byte_site.url}/paced/32768/16384/0.0101", timeout=10) as response:
+        assert response.read() == bytes(32768)
+    assert byte_site.late >= 0.1
+
+
+def test_a_download_stopped_while_the_site_fell_behind_is_tried_again():
+    site, seen = ByteSite(Path("."), "http://127.0.0.1:1"), []
+
+    def attempt(n: int):
+        seen.append(n)
+        if n == 0:
+            site.late = PACE_SLACK_S + 0.001
+            raise dl.DownloadError(SLOW_MESSAGE)
+        return "the video"
+
+    assert goes_through(site, attempt) == "the video"
+    assert seen == [0, 1]
 
 
 def test_a_trickle_is_stopped_long_before_the_deadline(byte_site, tmp_path, progress_rule):
@@ -652,8 +751,31 @@ def test_a_download_that_slows_down_later_is_stopped(byte_site, tmp_path, progre
 def test_a_download_above_the_progress_rule_goes_through(byte_site, tmp_path, progress_rule):
     """128 KiB/s, twice the minimum, for 2 s."""
     link = offer(byte_site, "steady", lambda b: fmt(f"{b}/paced/{256 * 1024}/16384/0.125"))
-    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache"))
+    meta = goes_through(byte_site, lambda n: dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}")))
     assert meta.path.read_bytes() == bytes(256 * 1024)
+
+
+def test_one_read_that_times_out_does_not_stop_a_download_above_the_progress_rule(byte_site, tmp_path, progress_rule):
+    """A site that pauses once for longer than SOCKET_TIMEOUT_S (a busy server, a lost packet, a slow CI
+    machine) costs one read and one retry. With the real values that is 10 s and a 1 s pause in a window
+    of 30 s, so a download above the rule keeps going; the scaled rule must keep that proportion."""
+    gap = dl.SOCKET_TIMEOUT_S + 0.1
+    link = offer(byte_site, "hiccup", lambda b: fmt(f"{b}/hiccup/{256 * 1024}/16384/0.125/{96 * 1024}/{gap}"))
+
+    def attempt(n: int):
+        byte_site.hiccups.clear()
+        return dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}"))
+
+    meta = goes_through(byte_site, attempt)
+    assert meta.path.read_bytes() == bytes(256 * 1024)
+    assert len(byte_site.hiccups) >= 2 and byte_site.hiccups[1] > 0, "no read timed out and was resumed"
+
+
+def test_the_pause_before_a_retry_doubles_to_its_cap_and_ends_with_the_deadline():
+    """The real pauses, which the scaled rule above shrinks: 1 s, 2 s, 4 s, and never past the deadline."""
+    budget = dl.Budget(10**9, time.monotonic() + 600, 30.0, 1)
+    assert [budget.retry_pause(n) for n in range(4)] == [1.0, 2.0, 4.0, 4.0]
+    assert 0 < dl.Budget(10**9, time.monotonic() + 0.5, 30.0, 1).retry_pause(2) <= 0.5
 
 
 @pytest.mark.parametrize("protocol", ["m3u8_native", "m3u8"], ids=["hls", "hls an extractor gives to ffmpeg"])
@@ -697,25 +819,29 @@ def test_waiting_for_another_call_does_not_count_against_the_progress_rule(byte_
     other call may end without a file after more than a window."""
     from reel_lens.locks import file_lock
 
-    settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "after", lambda b: fmt(f"{b}/paced/{256 * 1024}/16384/0.125"))
-    (settings.cache_dir / "videos").mkdir(parents=True)
-    held, release = threading.Event(), threading.Event()
 
-    def other_call():  # holds the lock for three windows, then ends without a file
-        with file_lock(settings.cache_dir / "videos" / "ByteSite-after.mp4.lock", 5, "a test"):
-            held.set()
-            release.wait(10)
+    def attempt(n: int):
+        settings = Settings(cache_dir=tmp_path / f"cache{n}")
+        (settings.cache_dir / "videos").mkdir(parents=True)
+        held, release = threading.Event(), threading.Event()
 
-    threading.Thread(target=other_call, daemon=True).start()
-    assert held.wait(5)
-    timer = threading.Timer(3 * dl.PROGRESS_WINDOW_S, release.set)
-    timer.start()
-    try:
-        meta = dl.download(link, settings)
-    finally:
-        timer.cancel()
-        release.set()
+        def other_call():  # holds the lock for three windows, then ends without a file
+            with file_lock(settings.cache_dir / "videos" / "ByteSite-after.mp4.lock", 5, "a test"):
+                held.set()
+                release.wait(10)
+
+        threading.Thread(target=other_call, daemon=True).start()
+        assert held.wait(5)
+        timer = threading.Timer(3 * dl.PROGRESS_WINDOW_S, release.set)
+        timer.start()
+        try:
+            return dl.download(link, settings)
+        finally:
+            timer.cancel()
+            release.set()
+
+    meta = goes_through(byte_site, attempt)
     assert meta.path.read_bytes() == bytes(256 * 1024)
 
 
