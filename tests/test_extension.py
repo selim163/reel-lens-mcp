@@ -72,7 +72,11 @@ def test_bundle_pins_this_release_and_carries_no_code():
     # reel-lens itself supports.
     assert pyproject["project"]["requires-python"] == f"=={PYTHON}.*"
     assert pyproject["tool"]["uv"]["package"] is False  # nothing to build, only to install
-    package = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    root = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    # The lock uv writes on the user's computer covers every computer at once; without this list it
+    # took onnxruntime 1.32.0, which has no Intel Mac wheels (tests/test_lock.py measures the project's).
+    assert pyproject["tool"]["uv"]["required-environments"] == root["tool"]["uv"]["required-environments"]
+    package = root["project"]
     assert MANIFEST["compatibility"]["runtimes"]["python"] == package["requires-python"] == ">=3.11"
     assert sorted(p.relative_to(EXTENSION).as_posix() for p in EXTENSION.rglob("*") if p.is_file()) == [
         "manifest.json", "pyproject.toml", "server/main.py",
