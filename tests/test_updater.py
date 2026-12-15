@@ -34,7 +34,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 import reel_lens
-from reel_lens import updater
+from reel_lens import locks, updater
 from reel_lens.locks import file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1301,6 +1301,42 @@ def test_a_check_ends_with_the_server_that_started_it(world):
     world.index.holds.clear()
     assert updater.check(world.ext) == "ready"  # the next check clears the copy and works
     assert list(world.state.glob("work-*")) == []
+
+
+def test_a_check_its_server_ended_frees_its_lock_before_it_exits(tmp_path, monkeypatch):
+    """The check ends with os._exit when the server ends, which skips the unlock at the end of
+    `with file_lock(...)`. Windows frees the lock of an ended process only after a while ("the time
+    it takes ... depends upon available system resources", LockFileEx), so the next check could
+    still find check.lock taken and say "busy" (the test above, Windows CI with 3.13 and 3.14)."""
+    lock = tmp_path / "check.lock"
+    read, write = os.pipe()
+    os.close(write)  # the server's end of the stdin pipe, closed as when the server ends
+    monkeypatch.setattr(sys, "stdin", os.fdopen(read, "rb"))
+    monkeypatch.setattr(updater, "_children", set())
+    monkeypatch.setattr(updater, "_stopping", False)
+    unlock, unlocked = locks._unlock, []
+    monkeypatch.setattr(locks, "_unlock", lambda fd: (unlocked.append(fd), unlock(fd)))
+
+    def free() -> bool:
+        fd = os.open(lock, os.O_RDWR)
+        try:
+            if not locks._try_lock(fd):
+                return False
+            unlock(fd)
+            return True
+        finally:
+            os.close(fd)
+
+    exits = []
+    monkeypatch.setattr(updater.os, "_exit", lambda code: exits.append((code, free())))
+    with file_lock(lock, 0, "an update check"):
+        assert not free()
+        updater._stop_with_server()
+    assert exits == [(0, True)]
+    assert len(unlocked) == 1  # not again at the end of the with block: Windows refuses that
+    assert free()
+    with file_lock(lock, 0, "an update check"):  # the with block above ended cleanly and took
+        assert not free()  # nothing along: the lock works as before
 
 
 def test_a_check_the_server_started_finishes_while_the_server_runs(world):
