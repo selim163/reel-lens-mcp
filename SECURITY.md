@@ -15,6 +15,6 @@ Security fixes go into the newest release. Please check that the problem still o
 
 ## What to expect
 
-The aim is to confirm your report within five days. This is a target, not a guarantee. You'll hear how it goes until the problem is fixed, or why it isn't treated as a vulnerability. Fixes for real issues get priority. Reporters are credited in the advisory and the changelog unless they prefer to stay anonymous.
+The aim is to reply to your report within five days. This is a target, not a guarantee. You'll hear how it goes until the problem is fixed, or why it isn't treated as a vulnerability. Fixes for real issues get priority. Reporters are credited in the advisory and the changelog unless they prefer to stay anonymous.
 
 Research on your own computer, with your own files and accounts, is welcome. Please don't test against other people's accounts, content or devices.
