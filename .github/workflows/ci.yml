@@ -337,9 +337,10 @@ jobs:
           EXPECT_PYTHON: ${{ matrix.expect-python }}
 
   security:
-    # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: pip-audit on the
-    # Python 3.11 and 3.13 branches of uv.lock, the versions Dependabot watches. Not on release
-    # tags: a new advisory must not block a release, and the lock is not part of the package.
+    # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: uv.lock must match
+    # pyproject.toml (the release's SBOM comes from it), and pip-audit checks every version it locks,
+    # for every Python and platform (scripts/check_lock.py). The audit not on release tags: a new
+    # advisory must not block a release, and the lock is not part of the package.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -352,12 +353,14 @@ jobs:
       - run: python -m pip install zizmor==1.33.1 uv==0.13.13
       - name: Check the workflows and the Dependabot config
         run: zizmor --offline --format plain .
+      - name: Check that uv.lock matches pyproject.toml
+        run: uv lock --check
       - name: Audit the locked dependencies
         if: github.ref_type != 'tag'
         run: |
-          uv export --frozen --all-extras --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
-          for py in 3.11 3.13; do
-            uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off
+          python scripts/check_lock.py audit "$RUNNER_TEMP/audit"
+          for requirements in "$RUNNER_TEMP"/audit/locked-*.txt; do
+            uvx --python 3.13 pip-audit==2.10.1 -r "$requirements" --require-hashes --disable-pip --progress-spinner off
           done
 
   gate-tests:

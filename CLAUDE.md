@@ -46,12 +46,12 @@ Every tool the project runs, one row each; the server's own dependencies are in 
 
 | Tool | Version | Purpose | License | Network / data sent | Vetted (date, by) |
 |---|---|---|---|---|---|
-| uv | 0.13.13 in CI | `uv.lock` with hashes, `uv run`, export for pip-audit, extension check, installs in the CI test jobs (`scripts/ci_install.py`); on users' computers the uv that Claude Desktop starts also runs the extension's yt-dlp update (`reel_lens.updater`) | MIT OR Apache-2.0 | downloads from PyPI (and Python builds when missing): package names, versions, IP address, and in its User-Agent the versions of uv and Python, the OS (name, release, distribution, libc) and the CPU; the extension's update check does so every 6 hours at most | 2026-12-04, tool review; CI pin since #17 |
+| uv | 0.13.13 in CI | `uv.lock` with hashes, `uv run`, the lock's check and its updates where Dependabot can't make them (`scripts/check_lock.py`), extension check, installs in the CI test jobs (`scripts/ci_install.py`); on users' computers the uv that Claude Desktop starts also runs the extension's yt-dlp update (`reel_lens.updater`) | MIT OR Apache-2.0 | downloads from PyPI (and Python builds when missing): package names, versions, IP address, and in its User-Agent the versions of uv and Python, the OS (name, release, distribution, libc) and the CPU; the extension's update check does so every 6 hours at most | 2026-12-04, tool review; CI pin since #17 |
 | pytest | >=8, locked 9.2.0 | test runner | MIT | none (tests are offline, see Rules) | 2026-12-04, initial commit and tool review |
 | ruff | >=0.17, locked 0.17.6 | lint; rule T20 keeps `print` out of `src/` | MIT | none | 2026-12-04, review of #17 |
 | hypothesis | >=6.170, locked 6.170.27 | property-based tests (first use: the cookies.txt line check in `test_download.py`, #67) | MPL-2.0; needs sortedcontainers 2.4.0 (Apache-2.0) | none; keeps examples in `.hypothesis/` | 2026-12-07, tool review in a throwaway container and the dependency vote (see Decisions) |
 | coverage | >=7.18, locked 7.18.0 | branch coverage, `fail_under = 93`, in every CI `test` job | Apache-2.0 | none | 2026-12-07, as hypothesis |
-| pip-audit | 2.10.1 in CI (`uvx`) | known vulnerabilities in the Python 3.11 and 3.13 branches of `uv.lock` | Apache-2.0 | package names and versions to PyPI's vulnerability API | 2026-12-04, review of #17 |
+| pip-audit | 2.10.1 in CI (`uvx`) | known vulnerabilities in every version `uv.lock` holds, for every Python and platform (`scripts/check_lock.py audit`) | Apache-2.0 | package names and versions to PyPI's vulnerability API | 2026-12-04, review of #17 |
 | zizmor | 1.33.1 in CI | audits the workflows and the Dependabot config | MIT | none (`--offline`) | 2026-12-04, review of #17 |
 | hatchling | >=1.27, newest at build time | build backend | MIT | none | 2026-12-04, initial commit |
 | build | 1.6.1 in CI | builds wheel and sdist | MIT | fetches hatchling from PyPI | 2026-12-04, #5 |
