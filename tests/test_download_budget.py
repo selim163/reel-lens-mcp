@@ -723,15 +723,17 @@ def test_waiting_for_another_call_does_not_count_against_the_progress_rule(byte_
 def test_a_long_playlist_is_read_whole(byte_site, tmp_path, monkeypatch, legacy):
     """Only reads of a given size return after one receive: the HLS downloader reads its playlist with
     read() and must get all of it, with yt-dlp's urllib handler too."""
-    if legacy:
-        build_options = dl.build_options
+    build_options = dl.build_options
 
-        def with_urllib(*args, **kwargs):
-            options = build_options(*args, **kwargs)
+    def options_for_this_test(*args, **kwargs):
+        options = build_options(*args, **kwargs)
+        # The segments are zeros, which yt-dlp's m3u8 fixup cannot read where no ffprobe tells it so.
+        options["fixup"] = "never"
+        if legacy:
             options["compat_opts"] = {"prefer-legacy-http-handler"}
-            return options
+        return options
 
-        monkeypatch.setattr(dl, "build_options", with_urllib)
+    monkeypatch.setattr(dl, "build_options", options_for_this_test)
     byte_site.playlist_padding = 800_000
     link = offer(byte_site, "long", lambda b: fmt(f"{b}/hls/sized/16384/4.m3u8", "m3u8_native"))
     meta = dl.download(link, Settings(cache_dir=tmp_path / "cache"))
