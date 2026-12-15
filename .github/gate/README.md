@@ -10,7 +10,7 @@ check, and it never runs code from a pull request. Every merge stays with the ma
 
 - **Tier**, from the changed paths: an allowlist, and anything not listed is S3. A tier is only
   ever raised.
-  - S0: prose in README files, `docs/*.md`, `CHANGELOG.md` and `dev/status/*.md`, outside code
+  - S0: prose in README files, `docs/*.md`, `CHANGELOG.md` and status notes in `dev/status/`, outside code
     blocks and HTML. A line that names a setting, an environment variable or a home path,
     addresses assistants, agents or the next session, or holds a command makes it S2.
   - S1: test files whose change passes a strict AST rule. S1 never merges automatically.
