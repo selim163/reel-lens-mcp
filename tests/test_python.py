@@ -54,6 +54,14 @@ def test_registry_entry_asks_for_the_pinned_python():
     ]
 
 
+def test_a_checkout_asks_uv_for_the_pinned_python():
+    """CONTRIBUTING.md and the README's Development section run `uv sync` in a checkout. Without a
+    `.python-version` file uv took the newest Python it could download, 3.15, and stopped with
+    "onnxruntime ... can't be installed because it doesn't have a source distribution or wheel for
+    the current platform" before any test ran (uv 0.13.15, empty cache, no other Python)."""
+    assert (ROOT / ".python-version").read_text(encoding="utf-8") == PYTHON + "\n"
+
+
 def test_every_readme_starts_reel_lens_with_the_pinned_python():
     """tests/test_docs.py keeps the translations' commands equal to English; this checks English and
     the inline commands in prose, which test_docs leaves to the translators."""
