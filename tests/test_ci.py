@@ -706,3 +706,50 @@ def test_time_zone_script_runs_end_to_end(tmp_path):
     assert result.stdout == ""
     assert "Asia/Tokyo" in result.stderr and "+0900" in result.stderr
     assert env_file.read_text(encoding="utf-8") == "TZ=Asia/Tokyo\n"
+
+
+GATE = load_workflow("gate.yml")
+
+
+def test_the_gate_only_reports_from_main_with_the_rights_it_needs():
+    """gate.yml (stage 1 of the merge gate) runs on a schedule and by hand, never on pull request
+    events, so no pull request code runs with its rights. Job `decide` reads with the workflow's
+    token; only job `report` gets the gate app's key (environment `gate`, which only main may use)
+    and mints a token that can write check runs and nothing else. Both jobs stop when the
+    repository variable GATE_HALT is 1, and neither runs from another branch."""
+    assert set(GATE[True]) == {"schedule", "workflow_dispatch"}
+    assert GATE["permissions"] == {}
+    assert GATE["concurrency"] == {"group": "gate", "cancel-in-progress": False}
+    assert set(GATE["jobs"]) == {"decide", "report"}
+    decide, report = GATE["jobs"]["decide"], GATE["jobs"]["report"]
+    for job in (decide, report):
+        assert job["if"] == "vars.GATE_HALT != '1' && github.ref == 'refs/heads/main'"
+        for step in steps(job):
+            if "uses" in step:
+                assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+            assert "${{" not in step.get("run", ""), step
+    assert decide["permissions"] == dict.fromkeys(["actions", "checks", "contents", "issues", "pull-requests"], "read")
+    assert "environment" not in decide
+    assert report["needs"] == "decide"
+    assert report["permissions"] == {"contents": "read"}
+    assert report["environment"] == {"name": "gate", "deployment": False}
+    (token,) = [s for s in steps(report) if s.get("uses", "").startswith("actions/create-github-app-token@")]
+    assert token["with"] == {"client-id": "${{ vars.GATE_CLIENT_ID }}", "private-key": "${{ secrets.GATE_APP_KEY }}",
+                             "permission-checks": "write"}
+    text = (WORKFLOWS / "gate.yml").read_text(encoding="utf-8")
+    assert re.findall(r"secrets\.\w+", text) == ["secrets.GATE_APP_KEY"]
+    assert "github.token" not in yaml.safe_dump(report)
+    assert "--all --stage 1 " in runs(decide)
+    (write,) = [s for s in steps(report) if "gate.py report" in s.get("run", "")]
+    assert write["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+
+
+def test_the_gate_tests_run_in_ci():
+    """The gate's tests live next to it in .github/gate/, outside tests/, so the main suite does
+    not collect them; CI job gate-tests runs them on every pull request."""
+    assert "python -m pytest -q .github/gate/test_gate.py" in runs(CI["jobs"]["gate-tests"])
+    assert "uv run --locked --extra dev" in runs(CI["jobs"]["gate-tests"])
+    assert (ROOT / ".github" / "gate" / "test_gate.py").is_file()
+    assert "gate-tests" not in REQUIRED
