@@ -4,7 +4,8 @@ name: Python support
 # Weekly, because it follows what other projects publish on PyPI: it fails when a dependency gains
 # or loses wheels, for example once onnxruntime ships wheels for Python 3.15, so raising the pinned
 # Python (reel_lens.PYTHON) isn't forgotten. Job lock: uv.lock must not be behind in the packages
-# Dependabot can't update (scripts/check_lock.py: those locked at several versions, and yt-dlp).
+# Dependabot can't update (scripts/check_lock.py: those locked at several versions, and yt-dlp);
+# it also runs for a pull request that changes uv.lock, so an update shows that it caught up.
 # Not part of CI, so news on PyPI never blocks a merge.
 
 on:
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - pyproject.toml
+      - uv.lock
       - src/reel_lens/__init__.py
       - scripts/check_python_support.py
       - scripts/check_lock.py

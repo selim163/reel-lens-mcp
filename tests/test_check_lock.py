@@ -142,7 +142,8 @@ def fake_uv(monkeypatch):
     calls, outputs = [], []
 
     def run(command, **kwargs):
-        calls.append(command[1:])
+        assert command[:3] == ["/bin/uv", "--color", "never"]
+        calls.append(command[3:])
         assert kwargs["cwd"] == check_lock.ROOT
         return subprocess.CompletedProcess(command, 0, "", outputs.pop(0) if outputs else "")
 
@@ -166,14 +167,28 @@ FORKED = made_up_lock(
 )
 NO_LIMIT = ["--exclude-newer-package", "yt-dlp=false", "--exclude-newer-package", "yt-dlp-ejs=false"]
 LIMITS = ["--exclude-newer", "7 days", *NO_LIMIT]
+# uv's dry run as uv 0.13.7 and 0.13.13 write it: a line per package that would change, or else
+# "Lockfile changes detected" here, because the limits would go into uv.lock
+CURRENT = (
+    "Using CPython 3.13.18\n"
+    "Resolving despite existing lockfile: Global exclude-newer cutoff set: 2026-12-08T12:00:00.425394596Z\n"
+    "Resolved 70 packages in 285ms\n"
+    "Lockfile changes detected\n"
+)
 BEHIND = (
-    "Using CPython 3.13.18\nResolving despite existing lockfile: Global exclude-newer cutoff set\n"
-    "Resolved 70 packages in 141ms\n"
+    "Using CPython 3.13.18\n"
+    "Resolving despite existing lockfile: Global exclude-newer cutoff set: 2026-12-08T12:00:00.540709106Z\n"
+    "Resolved 70 packages in 306ms\n"
     "Update av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0\n"
     "Update idna v3.21 -> v3.22\n"
     "Update pillow v13.0.0 -> v13.0.0, v14.0.0\n"
     "Update yt-dlp v2026.11.23 -> v2026.12.12\n"
-    "Add newdep v1.0\nRemove olddep v2.0\nLockfile changes detected\n"
+    "Add newdep v1.0\nRemove olddep v2.0\n"
+)
+# the same kind of answer as uv 0.13.13 writes it into a pipe when FORCE_COLOR=1 is set
+COLOURED = (
+    "\x1b[2mResolved \x1b[1m70 packages\x1b[0m \x1b[2min 360ms\x1b[0m\x1b[0m\n"
+    "\x1b[1m\x1b[32mUpdate\x1b[39m\x1b[0m yt-dlp v2026.11.23 -> v2026.12.12\n"
 )
 
 
@@ -196,10 +211,66 @@ def test_names_required_with_an_extra_are_found_in_every_group_and_spelling():
 
 def test_fresh_asks_uv_for_the_whole_lock_under_the_cooldown_and_writes_nothing(fake_uv):
     calls, outputs = fake_uv
-    outputs.append("Resolved 70 packages in 128ms\nLockfile changes detected\n")
+    outputs.append(CURRENT)
     ours, report = check_lock.fresh(FORKED, PYPROJECT, NOW, update=False)
     assert calls == [["lock", "--upgrade", *LIMITS, "--dry-run"]]
     assert ours == [] and report == "uv.lock is current (releases at least 7 days old)."
+
+
+def test_uv_is_told_not_to_colour_the_lines_the_script_reads(monkeypatch):
+    """With FORCE_COLOR=1 or CLICOLOR_FORCE=1 in the environment uv 0.13.13 coloured its dry run
+    although it went into a pipe; no line matched, and `fresh` called a lock current that was nine
+    packages behind, yt-dlp among them. `--color never` wins over both variables."""
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, "", CURRENT)
+
+    monkeypatch.setattr(check_lock.shutil, "which", lambda name: "/bin/uv")
+    monkeypatch.setattr(check_lock.subprocess, "run", run)
+    check_lock.fresh(FORKED, PYPROJECT, NOW, update=False)
+    assert [command[:4] for command in commands] == [["/bin/uv", "--color", "never", "lock"]]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        COLOURED,  # changes the script can't see
+        "\x1b[2mResolved \x1b[1m70 packages\x1b[0m\n\x1b[1mLockfile changes detected\x1b[0m\n",  # coloured, no change
+        "Using CPython 3.13.18\nResolved 70 packages in 1ms\n",  # no package named, and not said that there is none
+        "Resolved 70 packages in 1ms\nNo lockfile changes were detected\n",  # other words
+        "",
+        BEHIND + "Lockfile changes detected\n",  # both
+        "Update idna v3.21 -> v3.22\nUpgrade pillow 13.0.0 -> 14.0.0\n",  # one change read, one in other words
+        "Resolved 70 packages in 1ms\nUpdated idna v3.21 -> v3.22\n",  # uv's words when it writes, not a dry run
+    ],
+)
+@pytest.mark.parametrize("update", [False, True])
+def test_an_answer_the_script_cannot_read_is_never_taken_for_current(fake_uv, answer, update):
+    """uv must name the packages it would change or say there are none. Anything else (colour codes,
+    other words in a later uv) stops the check instead of passing it, and nothing is written."""
+    calls, outputs = fake_uv
+    outputs.append(answer)
+    with pytest.raises(SystemExit, match="(?s)can't read:\n" + re.escape(answer)):
+        check_lock.fresh(FORKED, PYPROJECT, NOW, update=update)
+    assert calls == [["lock", "--upgrade", *LIMITS, "--dry-run"]]
+
+
+def test_only_a_whole_line_of_uv_names_a_change(fake_uv):
+    calls, outputs = fake_uv
+    outputs.append("warning: could not Add newdep v1.0\n" + CURRENT)
+    assert check_lock.fresh(FORKED, PYPROJECT, NOW, update=False)[0] == []
+
+
+@pytest.mark.parametrize("sentence", ["Lockfile changes detected", "No lockfile changes detected"])
+def test_both_of_uvs_sentences_for_no_changed_package_count_as_current(fake_uv, sentence):
+    """uv 0.13.13 says the first when only the lock's options would change (always so with the
+    limits `fresh` passes) and the second when uv.lock would stay byte for byte."""
+    calls, outputs = fake_uv
+    outputs.append(f"Using CPython 3.13.18\nResolved 70 packages in 1ms\n{sentence}\n")
+    assert check_lock.fresh(FORKED, PYPROJECT, NOW, update=False)[0] == []
+    assert check_lock.UNCHANGED == {"Lockfile changes detected", "No lockfile changes detected"}
 
 
 def test_fresh_tells_what_dependabot_cannot_bring_from_what_it_can(fake_uv):
@@ -238,10 +309,16 @@ def test_a_fork_that_ends_is_ours_and_one_that_shrinks_makes_no_new_fork():
 
 
 def test_fresh_update_writes_and_then_drops_the_limits_from_uv_lock(fake_uv):
+    """The report of `--update` comes from the dry run, the one answer the script checks, not from
+    uv's other words for the same changes when it writes them."""
     calls, outputs = fake_uv
-    outputs += ["Updated av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0\nAdded newdep v1.0\nRemoved olddep v2.0\n", ""]
+    outputs += [
+        "Update av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0\nAdd newdep v1.0\nRemove olddep v2.0\n",
+        "Updated av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0\nAdded newdep v1.0\nRemoved olddep v2.0\n",
+        "Resolved 70 packages in 1ms\n",
+    ]
     ours, report = check_lock.fresh(FORKED, PYPROJECT, NOW, update=True)
-    assert calls == [["lock", "--upgrade", *LIMITS], ["lock"]]
+    assert calls == [["lock", "--upgrade", *LIMITS, "--dry-run"], ["lock", "--upgrade", *LIMITS], ["lock"]]
     assert [str(change) for change in ours] == ["Update av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0"]
     assert report.splitlines() == [
         "Changed in uv.lock:",
@@ -249,8 +326,10 @@ def test_fresh_update_writes_and_then_drops_the_limits_from_uv_lock(fake_uv):
         "  Add newdep v1.0",
         "  Remove olddep v2.0",
     ]
-    outputs += ["Resolved 70 packages in 1ms\n", ""]
-    assert check_lock.fresh(FORKED, PYPROJECT, NOW, update=True) == ([], "uv.lock is current.")
+    del calls[:]
+    outputs.append(CURRENT)  # no version to change: uv still writes, it may add files of a locked version
+    assert check_lock.fresh(FORKED, PYPROJECT, NOW, update=True) == ([], "No version changed in uv.lock.")
+    assert calls == [["lock", "--upgrade", *LIMITS, "--dry-run"], ["lock", "--upgrade", *LIMITS], ["lock"]]
 
 
 def test_a_package_with_a_young_locked_file_is_frozen_where_it_is(fake_uv):
@@ -268,6 +347,7 @@ def test_a_package_with_a_young_locked_file_is_frozen_where_it_is(fake_uv):
         "av": datetime(2026, 12, 13, 9, 0, 1, tzinfo=UTC),
         "idna": datetime(2026, 12, 8, 12, 0, 1, tzinfo=UTC),
     }
+    outputs.append(CURRENT)
     ours, report = check_lock.fresh(lock, PYPROJECT, NOW, update=False)
     option = "--exclude-newer-package"
     frozen = [option, "av=2026-12-13T09:00:01Z", option, "idna=2026-12-08T12:00:01Z"]
@@ -311,9 +391,9 @@ def test_main_fails_only_for_what_dependabot_cannot_bring(fake_uv, monkeypatch, 
     outputs.append("Update idna v3.21 -> v3.22\n")
     check_lock.main(["fresh"])  # Dependabot's turn: reported, no failure
     assert "Dependabot or the next update brings these" in capsys.readouterr().out
-    outputs += ["Updated av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0\n", ""]
+    outputs += ["Update av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0\n", "Updated av v18.1.1, v19.0.2 -> v18.1.1, v19.1.0\n"]
     check_lock.main(["fresh", "--update"])  # wrote the change: nothing left to fail on
-    assert [call[-1] for call in calls] == ["--dry-run", "--dry-run", "--dry-run", "yt-dlp-ejs=false", "lock"]
+    assert [call[-1] for call in calls] == [*["--dry-run"] * 4, "yt-dlp-ejs=false", "lock"]
 
 
 def test_the_script_runs_main_when_started(tmp_path):
@@ -352,12 +432,34 @@ def test_ci_checks_the_lock_and_audits_every_locked_version():
 def test_the_weekly_workflow_checks_the_forks():
     support = workflow("python-support.yml")
     assert support[True]["schedule"] and "workflow_dispatch" in support[True]  # PyYAML reads `on` as True
-    assert "scripts/check_lock.py" in support[True]["pull_request"]["paths"]
+    # a change to the script, or an update of the lock, shows its own result
+    assert {"scripts/check_lock.py", "uv.lock", "pyproject.toml"} <= set(support[True]["pull_request"]["paths"])
     job = support["jobs"]["lock"]
     runs = [s.get("run", "") for s in job["steps"]]
     assert runs[-1] == "python scripts/check_lock.py fresh"
     assert "python -m pip install uv==0.13.13" in runs
-    for step in job["steps"]:
-        if "uses" in step:
-            assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+
+
+SWALLOWS = re.compile(r"\|\||\bset \+e\b|\bexit 0\b|; *(true|:)\s*$", re.M)  # a command that can't fail the step
+
+
+def test_the_weekly_workflow_can_neither_pass_unseen_nor_write():
+    """What would leave the weekly check green without checking, or give it more than it needs: a
+    job or step that is switched off or may fail, a token that can write or stays in the checkout,
+    a secret, an action that is not pinned."""
+    text = (ROOT / ".github" / "workflows" / "python-support.yml").read_text(encoding="utf-8")
+    support = workflow("python-support.yml")
+    assert set(support) == {"name", True, "permissions", "jobs"}  # no env, no defaults
     assert support["permissions"] == {"contents": "read"}
+    assert "secrets" not in text and "${{" not in text
+    assert set(support["jobs"]) == {"resolve", "lock"}
+    for job_id, job in support["jobs"].items():
+        # nothing else: no `if`, no continue-on-error, no permissions or env of its own
+        assert set(job) == {"runs-on", "timeout-minutes", "steps"}, job_id
+        for step in job["steps"]:
+            assert set(step) <= {"name", "uses", "with", "run"}, (job_id, step)
+            assert not SWALLOWS.search(step.get("run", "")), (job_id, step)
+            if "uses" in step:
+                assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+        (checkout,) = [s for s in job["steps"] if s.get("uses", "").startswith("actions/checkout@")]
+        assert checkout["with"] == {"persist-credentials": False}, job_id

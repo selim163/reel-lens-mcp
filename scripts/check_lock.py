@@ -13,8 +13,11 @@ packages pyproject.toml names. Three kinds of package never arrive that way:
   numpy 2.5 need Python 3.12), uv.lock keeps an older release for Python 3.11 next to it. Dependabot
   reads such a package as one version (av as 18.1.1, the one for Python 3.11) and pins one version
   for every Python: the update fails for Python 3.11, or with a version 3.11 takes it would pull
-  the newer one back down (dependabot/dependabot-core#17046, open). So .github/dependabot.yml
-  ignores every fork, and tests/test_check_lock.py keeps the two lists equal.
+  the newer one back down (dependabot/dependabot-core#17046, open). It fails since
+  `.python-version` asks for 3.13: Dependabot resolves with that Python and proposes releases
+  that need 3.12. Before, with Python 3.11, it left them out without a word (its logs of
+  2026-12-15 and 2026-12-11). So .github/dependabot.yml ignores every fork, and
+  tests/test_check_lock.py keeps the two lists equal.
 - A package whose newest release would become a fork: Dependabot's pin fails the same way.
 - A package pyproject.toml requires with an extra (`yt-dlp[default]`). Dependabot takes the
   requirement for a package of that name, finds no locked version for it and reports "No update
@@ -25,12 +28,16 @@ packages pyproject.toml names. Three kinds of package never arrive that way:
 least COOLDOWN_DAYS old, as Dependabot's cooldown does (NO_COOLDOWN excepted), and fails when one
 of the three kinds is behind. What else is behind (packages pyproject.toml doesn't name, and what
 Dependabot has not proposed yet) is listed and comes with the next `--update`. A package with a
-locked file younger than COOLDOWN_DAYS, such as a security fix that didn't wait, stays as it is:
-the limit would take it back to an older release. `--update` writes the result and then locks once
-more without the limits, because uv records them in uv.lock and `uv lock --check` fails when
-pyproject.toml doesn't set the same ones. They are not set there, because Dependabot's uv would
-then hold its security updates to them too. .github/workflows/python-support.yml runs `fresh` every
-week. Needs uv on PATH and internet.
+locked file younger than COOLDOWN_DAYS stays as it is, because the limit would take it back to an
+older release: that is how a security fix that can't wait stays in, after
+`uv lock --upgrade-package NAME` brought it. The answer is read from the lines of uv's dry run,
+so uv is told not to colour them, and an answer that neither names a changed package nor holds one
+of uv's two sentences for none, or names a change in other words, stops the script: lines it can't
+read must not count as "current". `--update` then lets uv write and locks once more without the
+limits, because uv records them in uv.lock and `uv lock --check` fails when pyproject.toml doesn't
+set the same ones. They are not set there, because Dependabot's uv would then hold its security
+updates to them too. .github/workflows/python-support.yml runs `fresh` every week and for pull
+requests that change uv.lock. Needs uv on PATH and internet.
 
 `audit` writes every locked version with its hashes and without markers into as few requirement
 files as hold each name once (pip-audit refuses a name twice). The CI job `security` runs pip-audit
@@ -56,9 +63,12 @@ LOCK = ROOT / "uv.lock"
 PYPROJECT = ROOT / "pyproject.toml"
 COOLDOWN_DAYS = 7  # cooldown default-days in .github/dependabot.yml
 NO_COOLDOWN = {"yt-dlp", "yt-dlp-ejs"}  # its cooldown exclude: sites change often
-# uv's words for a change: "Update", "Add", "Remove" with --dry-run, "Updated", "Added", "Removed" without
-CHANGE = re.compile(r"^(Update|Add|Remove)(?:e?d)? (\S+) v(.+)$", re.M)
+# uv's dry run (0.13.7 and 0.13.13) writes a line per package it would change, or else one of the
+# UNCHANGED lines: the second when only the lock's options would change, as with `fresh`'s limits
+CHANGE = re.compile(r"^(Update|Add|Remove) (\S+) v(.+)$", re.M)
+UNCHANGED = {"No lockfile changes detected", "Lockfile changes detected"}
 UPDATE = "python scripts/check_lock.py fresh --update"
+NO_VERSION = "No version changed in uv.lock."  # uv may still have added files of a locked version
 
 
 class Change(NamedTuple):
@@ -176,15 +186,26 @@ def run_uv(args: list[str]) -> str:
     uv = shutil.which("uv")
     if uv is None:
         sys.exit("check_lock: uv is not on PATH")
-    done = subprocess.run([uv, *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    # Never coloured: with FORCE_COLOR or CLICOLOR_FORCE set uv colours its lines even into a pipe,
+    # and CHANGE then finds nothing in them.
+    command = [uv, "--color", "never", *args]
+    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     output = done.stdout + done.stderr
     if done.returncode != 0:
         sys.exit(f"check_lock: `uv {' '.join(args)}` failed:\n{output}")
     return output
 
 
-def changes(output: str) -> list[Change]:
-    return [Change(*found) for found in CHANGE.findall(output)]
+def behind(args: list[str]) -> list[Change]:
+    """The packages this `uv lock` would change in uv.lock, read from its dry run."""
+    output = run_uv([*args, "--dry-run"])
+    lines = output.splitlines()
+    found = [Change(*match) for match in CHANGE.findall(output)]
+    unchanged = any(line in UNCHANGED for line in lines)
+    unread = [line for line in lines if " -> " in line and not CHANGE.fullmatch(line)]  # a change in other words
+    if unread or bool(found) == unchanged:
+        sys.exit(f"check_lock: uv must name the packages it would change or say there are none; can't read:\n{output}")
+    return found
 
 
 def only_ours(change: Change, lock: dict, pyproject: dict) -> bool:
@@ -195,14 +216,15 @@ def only_ours(change: Change, lock: dict, pyproject: dict) -> bool:
 def fresh(lock: dict, pyproject: dict, now: datetime, update: bool) -> tuple[list[Change], str]:
     """Ask uv what is behind (or take it); returns what only this script brings and a report."""
     args = lock_args(lock, now)
-    found = changes(run_uv(args if update else [*args, "--dry-run"]))
+    found = behind(args)
     if update:
+        run_uv(args)
         run_uv(["lock"])  # takes the limits out of uv.lock again, keeps the versions
     ours = [change for change in found if only_ours(change, lock, pyproject)]
     rest = [change for change in found if change not in ours]
     report = []
     if update:
-        report += ["Changed in uv.lock:", *(f"  {change}" for change in found)] if found else ["uv.lock is current."]
+        report += ["Changed in uv.lock:", *(f"  {change}" for change in found)] if found else [NO_VERSION]
     else:
         if ours:
             report += [f"Behind, and Dependabot can't bring these (run `{UPDATE}`):"]
