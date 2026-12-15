@@ -747,13 +747,21 @@ def test_file_links_with_a_host_or_a_bare_drive(cache_env):
             call("frames_at", {"path": share, "seconds": [0]})
 
 
+# On Windows "//[draft/clip.mp4" is a network path (\\[draft\clip.mp4\), so stat() asks the network
+# client, which answered "not found" in most CI runs and "The specified network name is no longer
+# available" (winerror 64) in two (2026-12-13 and 12-14, windows-latest, Python 3.11). A drive letter in
+# front reaches the same branch (urlparse refuses the unclosed bracket) without the network; the message
+# for winerror 64 itself is checked in test_a_path_the_system_refuses_to_look_at_is_explained.
+UNCLOSED_BRACKET = "C://[draft/clip.mp4" if sys.platform == "win32" else "//[draft/clip.mp4"
+
+
 @pytest.mark.parametrize(
     ("path", "message"),
     [
         ("file://[::1/x.mp4", "File not found"),
         ("file://]x/clip.mp4", "File not found"),
         ("file://\u2100/x.mp4", "File not found"),
-        ("//[draft/clip.mp4", "File not found"),
+        (UNCLOSED_BRACKET, "File not found"),
         ("https://[::1/x", "That is a link"),
     ],
 )
@@ -1244,8 +1252,12 @@ def test_a_folder_that_can_not_be_read_gets_a_tool_error(clip, tmp_path, cache_e
         (OSError(errno.ENAMETOOLONG, "File name too long"), "too long for this computer's file system"),
         (type("WinTooLong", (OSError,), {"winerror": 206})(0, "The filename is too long"), "too long"),
         (OSError(errno.EIO, "Input/output error"), "Could not open .*Input/output error"),
+        (
+            type("WinNetGone", (OSError,), {"winerror": 64})(0, "The specified network name is no longer available"),
+            "Could not open .*no longer available. Check the path and that the drive is connected",
+        ),
     ],
-    ids=["no permission", "ENAMETOOLONG", "Windows 206", "other"],
+    ids=["no permission", "ENAMETOOLONG", "Windows 206", "other", "Windows 64"],
 )
 def test_a_path_the_system_refuses_to_look_at_is_explained(tool, failure, message, clip, cache_env, monkeypatch):
     """Whatever stat() raises for a path (here made up, so it also runs as root and on every system),
