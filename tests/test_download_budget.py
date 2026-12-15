@@ -101,6 +101,7 @@ class ByteSite:
     /drop/<n>     Content-Length n, the first connection ends halfway; later ones answer Range
     /file/<name>  a file the test put there, with Content-Length
     /hls/<kind>/<count>.m3u8  an HLS playlist of <count> segments, each /<kind> (for example sized/262144)
+                  (after site.playlist_padding bytes of comment lines)
     """
 
     def __init__(self, root: Path, url: str):
@@ -110,6 +111,7 @@ class ByteSite:
         self.done = threading.Event()
         self.lock = threading.Lock()
         self.key_method: str | None = None  # an #EXT-X-KEY METHOD for every playlist
+        self.playlist_padding = 0  # bytes of comment lines before the segments of every playlist
 
     def page(self, name: str) -> str:
         return f"{self.url}/page/{name}"
@@ -215,6 +217,7 @@ def byte_site(tmp_path, monkeypatch):
                     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-MEDIA-SEQUENCE:0"]
                     if site.key_method:
                         lines.append(f'#EXT-X-KEY:METHOD={site.key_method},URI="{site.url}/sized/16"')
+                    lines += ["#" + "x" * 79] * (site.playlist_padding // 80)
                     for i in range(int(count.removesuffix(".m3u8"))):
                         lines += ["#EXTINF:1.0,", f"{site.url}/{segment}?{i}"]
                     body = ("\n".join([*lines, "#EXT-X-ENDLIST"]) + "\n").encode()
@@ -687,6 +690,52 @@ def test_waiting_for_another_call_ends_with_the_deadline(byte_site, tmp_path, sh
     assert isinstance(outcome, dl.DownloadError) and "busy with downloading this video" in str(outcome)
     assert took < short_deadline + 1
     assert byte_site.total_sent() == 0
+
+
+def test_waiting_for_another_call_does_not_count_against_the_progress_rule(byte_site, tmp_path, progress_rule):
+    """The first window starts when this call downloads, not while it waits for another call's lock: the
+    other call may end without a file after more than a window."""
+    from reel_lens.locks import file_lock
+
+    settings = Settings(cache_dir=tmp_path / "cache")
+    link = offer(byte_site, "after", lambda b: fmt(f"{b}/paced/{256 * 1024}/16384/0.125"))
+    (settings.cache_dir / "videos").mkdir(parents=True)
+    held, release = threading.Event(), threading.Event()
+
+    def other_call():  # holds the lock for three windows, then ends without a file
+        with file_lock(settings.cache_dir / "videos" / "ByteSite-after.mp4.lock", 5, "a test"):
+            held.set()
+            release.wait(10)
+
+    threading.Thread(target=other_call, daemon=True).start()
+    assert held.wait(5)
+    timer = threading.Timer(3 * dl.PROGRESS_WINDOW_S, release.set)
+    timer.start()
+    try:
+        meta = dl.download(link, settings)
+    finally:
+        timer.cancel()
+        release.set()
+    assert meta.path.read_bytes() == bytes(256 * 1024)
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["requests", "urllib"])
+def test_a_long_playlist_is_read_whole(byte_site, tmp_path, monkeypatch, legacy):
+    """Only reads of a given size return after one receive: the HLS downloader reads its playlist with
+    read() and must get all of it, with yt-dlp's urllib handler too."""
+    if legacy:
+        build_options = dl.build_options
+
+        def with_urllib(*args, **kwargs):
+            options = build_options(*args, **kwargs)
+            options["compat_opts"] = {"prefer-legacy-http-handler"}
+            return options
+
+        monkeypatch.setattr(dl, "build_options", with_urllib)
+    byte_site.playlist_padding = 800_000
+    link = offer(byte_site, "long", lambda b: fmt(f"{b}/hls/sized/16384/4.m3u8", "m3u8_native"))
+    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache"))
+    assert meta.path.stat().st_size == 4 * 16384
 
 
 def test_the_messages_name_the_limit_and_the_setting_and_nothing_the_site_sent():
