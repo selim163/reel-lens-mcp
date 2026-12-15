@@ -153,9 +153,9 @@ def byte_site(tmp_path, monkeypatch):
                 n -= piece
                 if pause:
                     self.wfile.flush()
-                    due = time.monotonic() + pause
+                    due = time.perf_counter() + pause  # not monotonic(): 15.6 ms steps on Windows before Python 3.13
                     time.sleep(pause)
-                    site.late = max(site.late, time.monotonic() - due)
+                    site.late = max(site.late, time.perf_counter() - due)
 
         def head(self, length: int | None = None, **headers) -> None:
             self.send_response(200)
@@ -695,11 +695,14 @@ def test_a_stopped_download_is_tried_again_only_when_the_site_fell_behind(late, 
 
 
 def test_the_site_notices_when_a_piece_comes_late(byte_site, monkeypatch):
+    """Twice the slack late, and asked to be over the slack: a sleep and a clock are only so exact (in CI on
+    Windows with Python 3.11 a pause 0.1 s too long once measured 0.0989 s on the clock used before)."""
     sleep = time.sleep
-    monkeypatch.setattr(time, "sleep", lambda s: sleep(s + 0.1 if s == 0.0101 else s))  # only this page's pause
+    late = 2 * PACE_SLACK_S
+    monkeypatch.setattr(time, "sleep", lambda s: sleep(s + late if s == 0.0101 else s))  # only this page's pause
     with urllib.request.urlopen(f"{byte_site.url}/paced/32768/16384/0.0101", timeout=10) as response:
         assert response.read() == bytes(32768)
-    assert byte_site.late >= 0.1
+    assert byte_site.late > PACE_SLACK_S
 
 
 def test_a_download_stopped_while_the_site_fell_behind_is_tried_again():
