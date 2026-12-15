@@ -40,12 +40,33 @@ SIZE_MESSAGE = (
 )
 
 
-def make_audio_segment(path: Path, seconds: float = 6.0) -> Path:
-    """An HLS segment of AAC noise (ADTS), which compresses badly and so has some size.
+def make_ts_segment(path: Path, seconds: float = 1.0) -> Path:
+    """An MPEG-TS segment of noise, which compresses badly and so has some size. HLS mostly sends these.
 
-    Not MPEG-TS: the ffmpeg 7.0.2 of imageio-ffmpeg 0.6, the oldest version reel-lens allows, crashes
-    (SIGSEGV) on every MPEG-TS input it demuxes, while it reads ADTS.
+    The Linux ffmpeg 7.0.2 of imageio-ffmpeg 0.6 and 0.7 crashed (SIGSEGV) on every MPEG-TS input, which
+    is why reel-lens needs 0.8.
     """
+    import av
+    import numpy as np
+
+    rng = np.random.default_rng(1)
+    with av.open(str(path), mode="w", format="mpegts") as out:
+        stream = out.add_stream("mpeg4", rate=10)
+        stream.width, stream.height = 160, 120
+        stream.pix_fmt = "yuv420p"
+        stream.bit_rate = 4_000_000
+        for i in range(int(seconds * 10)):
+            frame = av.VideoFrame.from_ndarray(rng.integers(0, 256, (120, 160, 3), dtype=np.uint8), format="rgb24")
+            frame.pts, frame.time_base = i, Fraction(1, 10)
+            for packet in stream.encode(frame):
+                out.mux(packet)
+        for packet in stream.encode():
+            out.mux(packet)
+    return path
+
+
+def make_adts_segment(path: Path, seconds: float = 6.0) -> Path:
+    """An HLS segment of AAC noise without a container (ADTS), as audio-only HLS sends it."""
     import av
     import numpy as np
 
@@ -72,6 +93,9 @@ class ByteSite:
     /sized/<n>    n zero bytes with Content-Length
     /gzip/<n>     n zero bytes gzip-compressed, Content-Encoding gzip, the compressed Content-Length
     /slow/<n>     n zero bytes without Content-Length, 16 KiB every 40 ms
+    /trickle/<piece>/<pause>        zero bytes without Content-Length, <piece> bytes every <pause> s, no end
+    /paced/<n>/<piece>/<pause>      n zero bytes with Content-Length, <piece> bytes every <pause> s
+    /fading/<n>/<piece>/<pause>     n zero bytes at once, then as /trickle
     /stall        headers, then nothing until the test ends
     /cut/<n>      Content-Length n, but the connection ends after 700,000 bytes; ignores Range
     /drop/<n>     Content-Length n, the first connection ends halfway; later ones answer Range
@@ -149,6 +173,20 @@ def byte_site(tmp_path, monkeypatch):
                 elif kind == "slow":
                     self.head()
                     self.zeros(int(rest), pause=0.04, piece=16 * 1024)
+                elif kind == "trickle":
+                    piece, pause = rest.split("/")
+                    self.head()
+                    self.zeros(CAP, pause=float(pause), piece=int(piece))
+                elif kind == "fading":
+                    first, piece, pause = rest.split("/")
+                    self.head()
+                    self.zeros(int(first))
+                    self.wfile.flush()
+                    self.zeros(CAP, pause=float(pause), piece=int(piece))
+                elif kind == "paced":
+                    size, piece, pause = rest.split("/")
+                    self.head(int(size))
+                    self.zeros(int(size), pause=float(pause), piece=int(piece))
                 elif kind == "cut":
                     self.head(int(rest))
                     self.zeros(700_000)
@@ -380,10 +418,11 @@ def test_a_dropped_connection_is_resumed(byte_site, tmp_path):
     assert byte_site.total_sent() < 300_000 + 600_000, "the second try started from the beginning"
 
 
-@pytest.fixture
-def segment(byte_site, tmp_path_factory):
-    path = make_audio_segment(tmp_path_factory.mktemp("hls") / "seg.aac")
-    (byte_site.root / "seg.aac").write_bytes(path.read_bytes())
+@pytest.fixture(params=["seg.ts", "seg.aac"], ids=["mpeg-ts", "adts"])
+def segment(request, byte_site, tmp_path_factory):
+    make = make_ts_segment if request.param.endswith(".ts") else make_adts_segment
+    path = make(tmp_path_factory.mktemp("hls") / request.param)
+    (byte_site.root / path.name).write_bytes(path.read_bytes())
     return path
 
 
@@ -393,14 +432,14 @@ def test_a_stream_handed_to_ffmpeg_stops_at_the_limit(byte_site, tmp_path, on_di
     byte_site.key_method = "MADE-UP"
     count = LIMIT // segment.stat().st_size + 8
     settings = small(tmp_path)
-    assert refused(offer(byte_site, "ff", lambda b: fmt(f"{b}/hls/file/seg.aac/{count}.m3u8", "m3u8_native")), settings) == SIZE_MESSAGE
+    assert refused(offer(byte_site, "ff", lambda b: fmt(f"{b}/hls/file/{segment.name}/{count}.m3u8", "m3u8_native")), settings) == SIZE_MESSAGE
     assert LIMIT < on_disk() <= LIMIT + BLOCK
     assert cache_files(settings) == ["videos"]
 
 
 def test_a_stream_handed_to_ffmpeg_under_the_limit_is_kept(byte_site, tmp_path, segment):
     byte_site.key_method = "MADE-UP"
-    meta = dl.download(offer(byte_site, "ffok", lambda b: fmt(f"{b}/hls/file/seg.aac/2.m3u8", "m3u8_native")), small(tmp_path))
+    meta = dl.download(offer(byte_site, "ffok", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native")), small(tmp_path))
     assert 0 < meta.path.stat().st_size <= LIMIT
 
 
@@ -540,13 +579,78 @@ def time_message(seconds: float) -> str:
 
 
 def test_a_slow_stream_stops_at_the_deadline(byte_site, tmp_path, short_deadline):
-    """Data keeps coming, so no read times out: the budget stops it after the block it is busy with."""
+    """Data keeps coming fast enough for the progress rule, so only the deadline ends it."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "slow", lambda b: fmt(f"{b}/slow/{CAP}"))
     outcome, took = in_time(lambda: dl.download(link, settings), 15)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
-    assert took < short_deadline + 2  # one block of 256 KiB takes 0.64 s at this site's pace
+    assert took < short_deadline + 1
     assert cache_files(settings) == ["videos"]
+
+
+@pytest.mark.parametrize("piece, pause", [(1024, 0.1), (1, 0.2)], ids=["10 KiB/s", "5 bytes/s"])
+def test_a_trickle_under_one_block_stops_at_the_deadline(byte_site, tmp_path, short_deadline, piece, pause):
+    """yt-dlp reads a block of 256 KiB before it calls the hooks. A site that sends less, but something
+    before every read times out, was never checked again: at 10 KiB/s a block took 26 s, and at one byte
+    every 9.9 s (the real timeout is 10 s) it would take 30 days."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    link = offer(byte_site, "trickle", lambda b: fmt(f"{b}/trickle/{piece}/{pause}"))
+    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
+    assert took < short_deadline + 1
+    assert cache_files(settings) == ["videos"]
+
+
+@pytest.fixture
+def progress_rule(monkeypatch):
+    """The progress rule at a scale a test can wait for: 64 KiB per second (the real one: 256 KiB per 30 s)."""
+    monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", 60.0, raising=False)
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.3, raising=False)
+    monkeypatch.setattr(dl, "PROGRESS_WINDOW_S", 1.0, raising=False)
+    monkeypatch.setattr(dl, "PROGRESS_BYTES", 64 * 1024, raising=False)
+    return 1.0 + 2 * 0.3
+
+
+SLOW_MESSAGE = "The site sent less than 64 KB in 1 second, so reel-lens stopped the download and kept nothing of it."
+
+
+def test_a_trickle_is_stopped_long_before_the_deadline(byte_site, tmp_path, progress_rule):
+    settings = Settings(cache_dir=tmp_path / "cache")
+    link = offer(byte_site, "drip", lambda b: fmt(f"{b}/trickle/1024/0.1"))
+    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
+    assert took < progress_rule + 1
+    assert cache_files(settings) == ["videos"]
+
+
+@pytest.mark.parametrize("protocol", ["m3u8_native", "https"], ids=["hls of hung fragments", "one hung file"])
+def test_a_hung_site_is_stopped_long_before_the_deadline(byte_site, tmp_path, progress_rule, protocol):
+    """Every read times out and is tried again, and yt-dlp skips an HLS fragment that failed all its tries
+    and goes on with the next: 40 hung fragments took about 50 s each with the real timeout."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    url = "{b}/hls/stall/40.m3u8" if protocol == "m3u8_native" else "{b}/stall"
+    link = offer(byte_site, "hung", lambda b: fmt(url.format(b=b), protocol))
+    outcome, took = in_time(lambda: dl.download(link, settings), 20)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
+    assert took < progress_rule + 1.5
+    assert cache_files(settings) == ["videos"]
+
+
+def test_a_download_that_slows_down_later_is_stopped(byte_site, tmp_path, progress_rule):
+    """Every window must bring its bytes, not only the first."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    link = offer(byte_site, "fading", lambda b: fmt(f"{b}/fading/{256 * 1024}/1024/0.1"))
+    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
+    assert took < progress_rule + 1
+    assert cache_files(settings) == ["videos"]
+
+
+def test_a_download_above_the_progress_rule_goes_through(byte_site, tmp_path, progress_rule):
+    """128 KiB/s, twice the minimum, for 2 s."""
+    link = offer(byte_site, "steady", lambda b: fmt(f"{b}/paced/{256 * 1024}/16384/0.125"))
+    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache"))
+    assert meta.path.read_bytes() == bytes(256 * 1024)
 
 
 @pytest.mark.parametrize("protocol", ["m3u8_native", "m3u8"], ids=["hls", "hls an extractor gives to ffmpeg"])
@@ -560,7 +664,7 @@ def test_a_stalled_hls_stream_ends_within_the_deadline(byte_site, tmp_path, shor
     assert cache_files(settings) == ["videos"]
 
 
-def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch, segment):
+def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch):
     """ffmpeg's own reads have no time limit unless told (-rw_timeout)."""
     monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.3, raising=False)
     byte_site.key_method = "MADE-UP"  # handed to ffmpeg, see above
@@ -587,18 +691,23 @@ def test_waiting_for_another_call_ends_with_the_deadline(byte_site, tmp_path, sh
 
 def test_the_messages_name_the_limit_and_the_setting_and_nothing_the_site_sent():
     assert dl.size_limit_message(1) == SIZE_MESSAGE
-    assert dl.time_limit_message(120).startswith("The download took longer than 2 minutes, so reel-lens stopped it")
-    assert "Claude Desktop stop waiting for an answer after 3 minutes" in dl.time_limit_message(120)
+    assert dl.time_limit_message(600) == (
+        "The download took longer than 10 minutes, so reel-lens stopped it and kept nothing of it. The site may be "
+        "slow or not answering. Try again later, or save the video yourself and use watch_file."
+    )
 
 
-def test_the_deadline_leaves_the_call_room_within_claude_desktops_three_minutes():
-    worst = dl.DOWNLOAD_DEADLINE_S + 2 * dl.SOCKET_TIMEOUT_S
-    assert worst <= 140
+def test_the_deadline_is_the_longest_call_reel_lens_sets_up_itself():
+    """An app that stops waiting does not stop the call, so the deadline bounds that work (see
+    DOWNLOAD_DEADLINE_S); the longest wait reel-lens configures is the plugin of setup chatgpt."""
+    from reel_lens import installer
+
+    assert dl.DOWNLOAD_DEADLINE_S == installer.TOOL_TIMEOUT_SEC
 
 
 def test_options_bound_blocks_retries_and_ffmpeg(tmp_path):
     settings = Settings(cache_dir=tmp_path, max_filesize_mb=3)
-    opts = dl.build_options(settings, tmp_path, dl.Budget(3 * MIB, time.monotonic() + 1))
+    opts = dl.build_options(settings, tmp_path, dl.Budget(3 * MIB, time.monotonic() + 1, 30, MIB))
     assert opts["buffersize"] == dl.BLOCK_BYTES and opts["noresizebuffer"] is True
     assert opts["external_downloader_args"]["ffmpeg_o"] == ["-fs", str(3 * MIB + 1)]
     assert opts["external_downloader_args"]["ffmpeg_i"] == ["-rw_timeout", str(int(dl.SOCKET_TIMEOUT_S * 1e6))]

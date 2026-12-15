@@ -27,14 +27,22 @@ from .log import log
 # How long a call waits while another reel-lens call downloads the same video (see download()).
 VIDEO_LOCK_WAIT_S = 15 * 60
 
-# What one call may fetch, checked by yt-dlp's own hooks (see Budget). Claude Desktop waits 180 s for
-# a tool call, and after the download come the frames and the transcript: for 51.5 s of speech the
-# small model took 7.6 to 14.4 s on x64 CI runners and 26 to 27 s on an ARM64 one. So the download
-# stops after 2 minutes. The deadline is checked after every block and before every retry; reads that
-# wait for data in between can add up to 2 * SOCKET_TIMEOUT_S (with HLS, a fragment that failed all its
-# tries is skipped without a retry, and the next fragment's first try runs before the next check), so
-# a download ends within 140 s and leaves the rest of the call 40 s.
-DOWNLOAD_DEADLINE_S = 120.0
+# How long one call may download, checked by yt-dlp's own hooks (see Budget). No server learns how long
+# its app waits (Claude Desktop 180 s, the plugin of `setup chatgpt` 600 s, others in between), and a
+# call the app gave up on keeps running: MCP SDK 2.3 runs a tool in a thread that a cancel does not stop.
+# So the deadline bounds that work instead of fitting one app. A slow download an app gave up on still
+# lands in the cache, and the app's next call waits for it and takes it from there instead of starting
+# again (with 2 minutes, a download that needs longer would never succeed). 10 minutes is the longest
+# call reel-lens sets up itself (installer.TOOL_TIMEOUT_SEC).
+DOWNLOAD_DEADLINE_S = 600.0
+# A download that brings less than PROGRESS_BYTES in PROGRESS_WINDOW_S (about 70 kbit/s) is stopped long
+# before the deadline: a site that stalls, or sends a byte now and then, which no read timeout notices.
+# The first window starts when the download does. Both rules and the size limit are checked whenever data
+# arrives (see read_as_it_arrives) and before every retry; reads that wait for data in between add at most
+# SOCKET_TIMEOUT_S, and for HLS twice that (a fragment that failed all its tries is skipped without a
+# retry, and the next fragment's first try runs before the next check).
+PROGRESS_WINDOW_S = 30.0
+PROGRESS_BYTES = 256 * 1024
 # yt-dlp's default is 20 s. A read that gets no data for this long fails and is retried (resumed where
 # it stopped), so a stalled site is noticed sooner and the deadline is overrun by less.
 SOCKET_TIMEOUT_S = 10.0
@@ -147,22 +155,30 @@ class _StderrLogger:
 class Budget:
     """The bytes and the time one download() call may use, enforced through yt-dlp's hooks.
 
-    yt-dlp calls progress() after every block it wrote (direct files and every fragment of HLS, DASH
-    and the like, after decompression) and once at the end of an ffmpeg download, and retry_pause()
-    before every retry. Both raise DownloadCancelled once the call is over its limit or its deadline.
-    The bytes are summed over every file of the call (video and audio), and bytes fetched again (a
-    retry from the start, a fragment downloaded twice) count again.
+    yt-dlp calls progress() whenever it wrote data (direct files and every fragment of HLS, DASH and
+    the like, after decompression) and once at the end of an ffmpeg download, and retry_pause() before
+    every retry. Both raise DownloadCancelled once the call is over its limit, past its deadline, or
+    brought less than window_bytes in the last window_s since start(). The bytes are summed over every
+    file of the call (video and audio), and bytes fetched again (a retry from the start, a fragment
+    downloaded twice) count again.
     """
 
-    def __init__(self, limit_bytes: int, deadline: float):
+    def __init__(self, limit_bytes: int, deadline: float, window_s: float, window_bytes: int):
         self.limit = limit_bytes
         self.deadline = deadline  # a time.monotonic() value
+        self.window_s = window_s
+        self.window_bytes = window_bytes
         self.files: dict[str, int] = {}
         self.again = 0
-        self.stopped: str | None = None  # "size" or "time" once it stopped the download
+        self.window: tuple[float, int] | None = None  # when the current window began, and the bytes then
+        self.stopped: str | None = None  # "size", "time" or "slow" once it stopped the download
 
     def fetched(self) -> int:
         return self.again + sum(self.files.values())
+
+    def start(self) -> None:
+        """The download begins (the page was read before): the first window starts now."""
+        self.window = (time.monotonic(), self.fetched())
 
     def progress(self, status: dict[str, Any]) -> None:
         got = status.get("downloaded_bytes")  # missing only for a file already there, never in a new folder
@@ -178,16 +194,45 @@ class Budget:
         return min(2.0**n, 4.0, max(0.0, self.deadline - time.monotonic()))
 
     def _check(self) -> None:
-        if self.fetched() > self.limit:
+        now, fetched = time.monotonic(), self.fetched()
+        if fetched > self.limit:
             self._stop("size")
-        if time.monotonic() > self.deadline:
+        if now > self.deadline:
             self._stop("time")
+        if self.window is not None:
+            began, base = self.window
+            if fetched - base >= self.window_bytes:
+                self.window = (now, fetched)
+            elif now - began > self.window_s:
+                self._stop("slow")
 
     def _stop(self, why: str) -> None:
         import yt_dlp.utils
 
         self.stopped = why
-        raise yt_dlp.utils.DownloadCancelled(f"reel-lens stopped the download ({why} limit)")
+        raise yt_dlp.utils.DownloadCancelled(f"reel-lens stopped the download ({why})")
+
+
+def read_as_it_arrives(response: Any) -> Any:
+    """Make response.read(n) return what one receive brings instead of waiting for n bytes.
+
+    yt-dlp's downloaders read BLOCK_BYTES at a time and call the progress hooks after each block, so a
+    site that sent less than a block, but something within every SOCKET_TIMEOUT_S, was never checked
+    again: at one byte every 9.9 s a block takes 30 days. urllib3 and http.client have read1(), which
+    returns after one receive. Without it (another HTTP library of yt-dlp) reads stay as they are.
+    """
+    fp = getattr(response, "fp", None)
+    read, read1 = getattr(fp, "read", None), getattr(fp, "read1", None)
+    if read is None or read1 is None:
+        return response
+
+    def read_some(amt: int | None = None, *args: Any, **kwargs: Any) -> bytes:
+        if amt is None or amt < 0 or args or set(kwargs) - {"decode_content"}:
+            return read(amt, *args, **kwargs)
+        return read1(amt, **kwargs)
+
+    fp.read = read_some
+    return response
 
 
 def output_template(folder: Path) -> str:
@@ -732,15 +777,25 @@ def size_limit_message(limit_mb: int) -> str:
 def time_limit_message(deadline_s: float) -> str:
     took = f"{deadline_s / 60:g} minutes" if deadline_s >= 60 else f"{deadline_s:g} seconds"
     return (
-        f"The download took longer than {took}, so reel-lens stopped it and kept nothing of it: AI apps such as "
-        "Claude Desktop stop waiting for an answer after 3 minutes. The site may be slow or not answering. Try "
-        "again later, or save the video yourself and use watch_file."
+        f"The download took longer than {took}, so reel-lens stopped it and kept nothing of it. The site may be "
+        "slow or not answering. Try again later, or save the video yourself and use watch_file."
+    )
+
+
+def slow_message(window_bytes: int, window_s: float) -> str:
+    return (
+        f"The site sent less than {window_bytes // 1024} KB in {window_s:g} second{'' if window_s == 1 else 's'}, "
+        "so reel-lens stopped the "
+        "download and kept nothing of it. The site may be slow or not answering. Try again later, or save the "
+        "video yourself and use watch_file."
     )
 
 
 def budget_message(budget: Budget, settings: Settings) -> str:
     if budget.stopped == "size":
         return size_limit_message(settings.max_filesize_mb)
+    if budget.stopped == "slow":
+        return slow_message(budget.window_bytes, budget.window_s)
     return time_limit_message(DOWNLOAD_DEADLINE_S)
 
 
@@ -820,7 +875,12 @@ def download(url: str, settings: Settings) -> VideoMeta:
     yt_dlp = import_yt_dlp()
 
     target_dir = prepare_download_folder(settings)
-    budget = Budget(settings.max_filesize_mb * 1024 * 1024, time.monotonic() + DOWNLOAD_DEADLINE_S)
+    budget = Budget(
+        settings.max_filesize_mb * 1024 * 1024,
+        time.monotonic() + DOWNLOAD_DEADLINE_S,
+        PROGRESS_WINDOW_S,
+        PROGRESS_BYTES,
+    )
     # Every call downloads into a folder of its own and moves only the finished file into the cache, so
     # nothing of a stopped or failed download stays behind: partial files, fragments, .ytdl files, or the
     # video when its audio failed.
@@ -859,6 +919,9 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
             wait_s = min(VIDEO_LOCK_WAIT_S, max(0.0, budget.deadline - time.monotonic()))
             with file_lock(target_dir / f"{final.name}.lock", wait_s, "downloading this video"):
                 if not final.is_file():
+                    urlopen = ydl.urlopen  # the downloaders read through it; the page was read before
+                    ydl.urlopen = lambda *args, **kwargs: read_as_it_arrives(urlopen(*args, **kwargs))
+                    budget.start()
                     info = ydl.process_ie_result(info, download=True)
                     final = keep(pick_filepath(info), target_dir, settings)
     except (yt_dlp.utils.DownloadCancelled, yt_dlp.utils.DownloadError) as exc:
