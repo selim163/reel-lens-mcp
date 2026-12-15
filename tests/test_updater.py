@@ -1303,7 +1303,7 @@ def test_a_check_ends_with_the_server_that_started_it(world):
     assert list(world.state.glob("work-*")) == []
 
 
-def test_a_check_its_server_ended_frees_its_lock_before_it_exits(tmp_path, monkeypatch):
+def test_a_check_its_server_ended_frees_its_lock_before_it_exits(tmp_path, monkeypatch, request):
     """The check ends with os._exit when the server ends, which skips the unlock at the end of
     `with file_lock(...)`. Windows frees the lock of an ended process only after a while ("the time
     it takes ... depends upon available system resources", LockFileEx), so the next check could
@@ -1311,7 +1311,9 @@ def test_a_check_its_server_ended_frees_its_lock_before_it_exits(tmp_path, monke
     lock = tmp_path / "check.lock"
     read, write = os.pipe()
     os.close(write)  # the server's end of the stdin pipe, closed as when the server ends
-    monkeypatch.setattr(sys, "stdin", os.fdopen(read, "rb"))
+    stdin = os.fdopen(read, "rb")
+    request.addfinalizer(stdin.close)
+    monkeypatch.setattr(sys, "stdin", stdin)
     monkeypatch.setattr(updater, "_children", set())
     monkeypatch.setattr(updater, "_stopping", False)
     unlock, unlocked = locks._unlock, []
@@ -1334,9 +1336,11 @@ def test_a_check_its_server_ended_frees_its_lock_before_it_exits(tmp_path, monke
         updater._stop_with_server()
     assert exits == [(0, True)]
     assert len(unlocked) == 1  # not again at the end of the with block: Windows refuses that
+    assert locks._held == set()  # no number left that a later release_all would unlock
     assert free()
     with file_lock(lock, 0, "an update check"):  # the with block above ended cleanly and took
         assert not free()  # nothing along: the lock works as before
+    assert len(unlocked) == 2 and locks._held == set()  # an ordinary with block still unlocks
 
 
 def test_a_check_the_server_started_finishes_while_the_server_runs(world):
