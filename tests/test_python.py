@@ -63,9 +63,10 @@ def test_a_checkout_asks_uv_for_the_pinned_python():
 
 
 def test_agents_md_says_how_to_test_another_python():
-    """With `.python-version` in the checkout, one `uv run` without `--python` turned an environment
-    made for 3.11 back into 3.13 (uv 0.13.15; also with UV_PROJECT_ENVIRONMENT), so an assistant
-    asked to test 3.11 could report results of 3.13. The oldest supported Python is the example."""
+    """With `.python-version` in the checkout, one `uv run` or `uv sync` without `--python` turned
+    an environment made for 3.11 back into 3.13 (uv 0.13.15; also with UV_PROJECT_ENVIRONMENT), so
+    an assistant asked to test 3.11 could report results of 3.13. The oldest supported Python is the
+    example."""
     text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     (oldest,) = re.findall(r'^requires-python = ">=(3\.\d+)"$', pyproject, re.MULTILINE)
