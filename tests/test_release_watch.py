@@ -635,6 +635,16 @@ def test_a_new_release_must_be_immutable_with_githubs_release_attestation():
         assert alarms(run(web)) == ["not_immutable"]
 
 
+def test_a_new_release_at_immutable_from_itself_must_be_immutable():
+    """The boundary: immutable_from names the first release that must be immutable."""
+    web = world()
+    expected = copy.deepcopy(EXPECTED)
+    expected["immutable_from"] = NEW
+    add_release(web)["immutable"] = False
+    web.release_attested.clear()
+    assert sorted(alarms(run(web, expected))) == ["not_immutable", "unknown_release_attestation"]
+
+
 def test_before_immutable_from_a_new_release_needs_no_release_attestation():
     web = world()
     expected = copy.deepcopy(EXPECTED)
@@ -1315,3 +1325,14 @@ def test_gh_gets_only_the_token_and_its_output_goes_nowhere(tmp_path, monkeypatc
     printed = capfd.readouterr()
     assert "from gh" not in printed.out + printed.err
     assert watch.Web(REPO, "t", str(tmp_path / "missing")).run_gh(["version"]) == -1
+
+
+def test_main_hands_the_real_time_to_the_check(tmp_path, monkeypatch):
+    """Every other test freezes the watch's clock, so this one makes sure main() reads the real one."""
+    monkeypatch.setattr(watch, "datetime", datetime)
+    seen = []
+    monkeypatch.setattr(watch, "Web", lambda repo, token, gh: None)
+    monkeypatch.setattr(watch, "check", lambda web, expected, now: seen.append(now) or [])
+    before = datetime.now(UTC)
+    watch.main(["check", "--repo", REPO, "--out", str(tmp_path / "findings.json")])
+    assert len(seen) == 1 and before <= seen[0] <= datetime.now(UTC)
