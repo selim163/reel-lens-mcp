@@ -59,20 +59,20 @@ def _row(**others: str) -> dict[str, str]:
     return {**dict.fromkeys(PLATFORMS, YES), **others}
 
 
-# Measured 2026-12-07 with uv 0.13.13. Windows ARM64: ctranslate2 has no win_arm64 wheels. macOS 13 on
-# Apple silicon: PyAV's arm64 wheels need macOS 14 since 16.0, so uv builds the newest PyAV from
-# source (needs FFmpeg's libraries and pkg-config). Intel Macs: cryptography (mcp -> pyjwt[crypto])
-# removed x86_64 macOS in 49.0.0 and ships no such wheels, so uv builds it (needs Rust and
-# OpenSSL). 3.14 on macOS 13 and Intel Macs: onnxruntime's macOS wheels need macOS 14 and Apple
-# silicon since 1.24. 3.15: onnxruntime has no cp315 wheels.
-_UP_TO_3_13 = _row(**{
-    "Windows ARM64": NO, "macOS 13 Apple silicon": builds("av"), "macOS Intel": builds("cryptography"),
-})
+# Measured 2026-12-14 with uv 0.13.13. macOS 13 on Apple silicon: PyAV's arm64 wheels need macOS 14
+# since 16.0, so uv builds the newest PyAV from source (needs FFmpeg's libraries and pkg-config).
+# Intel Macs: cryptography (mcp -> pyjwt[crypto]) removed x86_64 macOS in 49.0.0 and ships no such
+# wheels, so uv builds it (needs Rust and OpenSSL). Windows ARM64: ctranslate2 has win_arm64 wheels
+# since 4.9.3 (2026-12-12; before, nothing resolved there), but for 3.11 PyYAML, which it needs
+# (4.9.2 already did), has no win_arm64 wheels, so wheels alone don't resolve. 3.14 on macOS 13 and Intel Macs:
+# onnxruntime's macOS wheels need macOS 14 and Apple silicon since 1.24. 3.15: onnxruntime has no
+# cp315 wheels.
+_UP_TO_3_13 = _row(**{"macOS 13 Apple silicon": builds("av"), "macOS Intel": builds("cryptography")})
 SUPPORT: Table = {
-    "3.11": _UP_TO_3_13,
+    "3.11": {**_UP_TO_3_13, "Windows ARM64": builds()},
     "3.12": _UP_TO_3_13,
     "3.13": _UP_TO_3_13,
-    "3.14": _row(**{"Windows ARM64": NO, "macOS 13 Apple silicon": NO, "macOS Intel": NO}),
+    "3.14": _row(**{"macOS 13 Apple silicon": NO, "macOS Intel": NO}),
     "3.15": dict.fromkeys(PLATFORMS, NO),
     "3.16": dict.fromkeys(PLATFORMS, NO),
 }
