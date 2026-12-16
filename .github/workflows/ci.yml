@@ -25,7 +25,8 @@ jobs:
     # and the Claude Desktop extension install them (scripts/ci_install.py; tests/test_ci.py keeps
     # all this in place). 3.12 is what Intel Macs on macOS 12 need. main requires the four Linux
     # and Windows jobs with 3.11 and 3.13, so their names must stay "test (<os>, <python>)": no
-    # further matrix keys.
+    # further matrix keys. Windows on ARM runs natively with an ARM64 Python, which the install
+    # step checks (an x64 one would run under emulation and test nothing new).
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +36,11 @@ jobs:
           # onnxruntime has no Intel Mac wheels for Python 3.14 (scripts/check_python_support.py)
           - os: macos-15-intel
             python: "3.14"
+        include:
+          # Windows on ARM with the pinned Python: ctranslate2 has win_arm64 wheels since 4.9.3
+          # (scripts/check_python_support.py)
+          - os: windows-11-arm
+            python: "3.13"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -57,9 +63,12 @@ jobs:
       - name: Install reel-lens and the dev tools (newest versions, no source builds)
         # Intel Macs build cryptography, which has had no Intel Mac wheels since 49.0.0, as users'
         # Macs do; any other source build fails the job.
-        run: python scripts/ci_install.py ${MAY_BUILD:+--may-build "$MAY_BUILD"}
+        run: >-
+          python scripts/ci_install.py ${MAY_BUILD:+--may-build "$MAY_BUILD"}
+          ${EXPECT_PLATFORM:+--expect-platform "$EXPECT_PLATFORM"}
         env:
           MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
+          EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || '' }}
       - name: Tests with branch coverage
         run: python -m coverage run -m pytest -q
       - name: Coverage (fails below fail_under in pyproject.toml)
@@ -122,6 +131,61 @@ jobs:
           REEL_LENS_INTEGRATION: "1"
           REEL_LENS_TEST_CACHE: ${{ runner.temp }}/reel-lens-test-cache
 
+  whisper-windows:
+    # The real transcription on Windows, x64 and natively on ARM64, where CTranslate2 and
+    # onnxruntime run other kernels than on the Linux runners of `whisper` (the sentences of
+    # tests/test_missed_speech.py were measured there). On ARM64 CTranslate2 has no int8, so the
+    # model loads with compute type `auto` (transcribe.py). Not required by main.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install espeak-ng for test speech
+        # espeak-ng's own x64 installer from its 1.51 release (Ubuntu 24.04's package is 1.51 too; the
+        # installed program calls itself 1.52-dev), run only when its SHA-256 matches the one in
+        # winget's manifest for it (Windows on ARM runs it emulated).
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          ESPEAK_URL: https://github.com/espeak-ng/espeak-ng/releases/download/1.51/espeak-ng-X64.msi
+          ESPEAK_SHA256: 5368D9DAB4E1371F35B2CDC4F4053E28060D450C3328038A783BDB9D2476E3BF
+        run: |
+          $msi = Join-Path $env:RUNNER_TEMP 'espeak-ng.msi'
+          Invoke-WebRequest -Uri $env:ESPEAK_URL -OutFile $msi
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $msi).Hash
+          if ($hash -ne $env:ESPEAK_SHA256) { throw "espeak-ng installer: SHA-256 $hash, expected $env:ESPEAK_SHA256" }
+          $install = Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "msiexec exited with $($install.ExitCode)" }
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:ProgramFiles 'eSpeak NG')
+      - run: espeak-ng --version
+      - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_install.py --expect-platform "$EXPECT_PLATFORM"
+        env:
+          EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || 'win-amd64' }}
+      - name: Keep the Whisper model between runs
+        # As in `whisper`; the cache of one operating system is not restored on another.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/reel-lens-test-cache/models
+          key: whisper-tiny-${{ hashFiles('src/reel_lens/models.py') }}
+      - name: Real transcription (the tiny Whisper model)
+        run: python -m pytest -q -m integration -rs
+        env:
+          REEL_LENS_INTEGRATION: "1"
+          REEL_LENS_TEST_CACHE: ${{ runner.temp }}/reel-lens-test-cache
+
   package:
     # Builds what goes to PyPI exactly as the release does, so a broken package shows up in the
     # pull request, not on release day. The release workflow publishes the "dist" artifact.
@@ -166,12 +230,13 @@ jobs:
     # with this commit's wheel. The release workflow attaches the "mcpb" artifact to the release.
     # On macOS it starts like a Mac app from the Dock (check_mcpb.py --like-macos-app). Not on
     # Intel Macs: uv resolves the extension for every platform at once and picks onnxruntime
-    # 1.32.0, which has no Intel Mac wheels, so it can't start there (the READMEs say so).
+    # 1.32.0, which has no Intel Mac wheels, so it can't start there (the READMEs say so). On
+    # Windows on ARM natively, since ctranslate2 4.9.3 has win_arm64 wheels.
     needs: package
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-26]
+        os: [ubuntu-24.04, windows-latest, windows-11-arm, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -235,8 +300,12 @@ jobs:
           # users don't. Every other package must still come as a wheel.
           - os: macos-15-intel
             may-build: cryptography
-          # Windows on ARM: ctranslate2 has no ARM64 wheels, so the documented command can't work
-          # there. An x64 Python runs under Windows' emulation and takes the x64 wheels.
+          # Windows on ARM: ctranslate2 has win_arm64 wheels since 4.9.3, so the documented
+          # command runs natively, and the check fails unless uv took an ARM64 Python.
+          - os: windows-11-arm
+            expect-python: windows-aarch64
+          # ... and with the x64 Python the docs gave before, which runs under Windows' emulation
+          # and takes the x64 wheels.
           - os: windows-11-arm
             python-request: cpython-3.13-windows-x86_64-none
     runs-on: ${{ matrix.os }}
@@ -261,14 +330,22 @@ jobs:
           python scripts/check_fresh_install.py dist/*.whl
           ${PYTHON_REQUEST:+--python-request "$PYTHON_REQUEST"}
           ${MAY_BUILD:+--may-build "$MAY_BUILD"}
+          ${EXPECT_PYTHON:+--expect-python "$EXPECT_PYTHON"}
         env:
           PYTHON_REQUEST: ${{ matrix.python-request }}
           MAY_BUILD: ${{ matrix.may-build }}
+          EXPECT_PYTHON: ${{ matrix.expect-python }}
 
   security:
-    # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: pip-audit on the
-    # Python 3.11 and 3.13 branches of uv.lock, the versions Dependabot watches. Not on release
-    # tags: a new advisory must not block a release, and the lock is not part of the package.
+    # Workflows: zizmor, offline audits only (no GitHub API token) and with --strict-collection,
+    # because it otherwise only warns about a workflow it cannot read and leaves it out. Offline
+    # it leaves open whether a pinned commit is the release its comment names;
+    # scripts/check_action_pins.py asks each action's repository for the tag (git ls-remote, no
+    # token) and compares. Dependencies: pip-audit on the Python 3.11 and 3.13 branches of uv.lock,
+    # the versions Dependabot watches. The two checks that ask other servers don't run on release
+    # tags: the commit was checked when it came to main, and neither a new advisory nor a tag
+    # someone moved since must block a release (the pinned commits run either way, and the lock is
+    # not part of the package).
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -280,7 +357,10 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install zizmor==1.33.1 uv==0.13.13
       - name: Check the workflows and the Dependabot config
-        run: zizmor --offline --format plain .
+        run: zizmor --offline --strict-collection --format plain .
+      - name: Check that each pinned action is the release its comment names
+        if: github.ref_type != 'tag'
+        run: python scripts/check_action_pins.py
       - name: Audit the locked dependencies
         if: github.ref_type != 'tag'
         run: |
@@ -288,3 +368,18 @@ jobs:
           for py in 3.11 3.13; do
             uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off
           done
+
+  gate-tests:
+    # The merge gate's own tests (.github/gate/; gate.yml runs the gate from main only). Linux,
+    # because the gate runs git with a fixed PATH and no user configuration, as on its runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install uv==0.13.13
+      - run: uv run --locked --extra dev python -m pytest -q .github/gate/test_gate.py
