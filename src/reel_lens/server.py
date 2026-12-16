@@ -290,7 +290,9 @@ def _local_video(path: str) -> Path:
 
 
 def _seconds_text(seconds: float) -> str:
-    return f"{seconds:.2f}".rstrip("0").rstrip(".")
+    """Keep the usual two decimals unless rounding would point to a different moment."""
+    rounded = f"{seconds:.2f}"
+    return rounded if float(rounded) == seconds else str(seconds)
 
 
 def _read_error(exc: Exception) -> ToolError:
@@ -375,8 +377,6 @@ def _analyse(
         except Exception as exc:
             log(f"transcription failed: {exc!r}")
             note = f"failed ({exc})."
-            if still_frames:
-                note += " Frames and caption are still below."
 
     if info.has_video and not still_frames and meta is None and not (transcript and transcript.segments):
         raise ToolError(NO_DECODED_FRAMES)
@@ -388,8 +388,10 @@ def _analyse(
         meta=meta,
         transcript=transcript,
         transcript_note=note,
+        transcription_failed=with_transcript and info.has_audio and transcript is None,
         local_path=str(media_path),
         frames_note=frames_note if still_frames else None,
+        language_supplied=language is not None,
     )
     if still_frames:
         text += "\n" + FRAME_NOTICE
@@ -566,12 +568,12 @@ def frames_at(
     got = {frame.seconds for frame in found}
     gaps = sorted({moment for moment in wanted if moment not in got})
     if gaps:  # damaged data, or data that end before the stated duration: say so instead of leaving them out
-        listed = ", ".join(_seconds_text(moment) for moment in gaps)
+        listed = ", ".join(str(moment).removesuffix(".0") for moment in gaps)
         header += f"\nNo frame could be decoded at {listed} s; try earlier moments."
     header += "\n" + FRAME_NOTICE
     content: list[str | Image] = [header]
     for frame in found:
-        content.append(f"Frame at {timestamp(frame.seconds)} ({frame.seconds:.2f} s)")
+        content.append(f"Frame at {timestamp(frame.seconds)} ({_seconds_text(frame.seconds)} s)")
         content.append(Image(data=frame.jpeg, format="jpeg"))
     return content
 

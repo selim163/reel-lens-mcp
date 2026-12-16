@@ -7,6 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+def _expanded_path(name: str, value: str) -> Path:
+    try:
+        return Path(value).expanduser()
+    except (RuntimeError, KeyError, OSError, ValueError):
+        raise ValueError(f"Could not resolve the home directory. Set {name} to an absolute path.") from None
+
+
 def _default_cache_dir() -> Path:
     """~/.cache/reel-lens on every system.
 
@@ -17,8 +24,8 @@ def _default_cache_dir() -> Path:
     """
     override = os.environ.get("REEL_LENS_CACHE")
     if override:
-        return Path(override).expanduser()
-    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+        return _expanded_path("REEL_LENS_CACHE", override)
+    base = os.environ.get("XDG_CACHE_HOME") or _expanded_path("REEL_LENS_CACHE", "~/.cache")
     return Path(base) / "reel-lens"
 
 
@@ -45,7 +52,9 @@ class Settings:
     cache_dir: Path
     whisper_model: str = "small"
     whisper_device: str = "auto"
-    whisper_compute_type: str = "int8"
+    # None: REEL_LENS_WHISPER_COMPUTE is not set, so int8, or the fastest type the computer has
+    # where int8 is missing (transcribe._model). A value that is set is used as it is.
+    whisper_compute_type: str | None = None
     cookies_from_browser: str | None = None
     cookies_file: Path | None = None
     max_duration_s: int = 20 * 60
@@ -61,9 +70,9 @@ class Settings:
             cache_dir=_default_cache_dir(),
             whisper_model=_optional("REEL_LENS_WHISPER_MODEL") or "small",
             whisper_device=_optional("REEL_LENS_WHISPER_DEVICE") or "auto",
-            whisper_compute_type=_optional("REEL_LENS_WHISPER_COMPUTE") or "int8",
+            whisper_compute_type=_optional("REEL_LENS_WHISPER_COMPUTE"),
             cookies_from_browser=_optional("REEL_LENS_COOKIES_FROM_BROWSER"),
-            cookies_file=Path(cookies_file).expanduser() if cookies_file else None,
+            cookies_file=_expanded_path("REEL_LENS_COOKIES_FILE", cookies_file) if cookies_file else None,
             max_duration_s=_int_env("REEL_LENS_MAX_MINUTES", 20, 1, 240) * 60,
             max_filesize_mb=_int_env("REEL_LENS_MAX_FILESIZE_MB", 500, 1, 4000),
             frame_max_side=_int_env("REEL_LENS_FRAME_MAX_SIDE", 1024, 256, 2048),
