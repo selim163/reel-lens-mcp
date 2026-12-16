@@ -41,9 +41,16 @@ def probe(path: Path) -> MediaInfo:
         return MediaInfo(
             # frames_at clamps requests to this value. Rounding can hide the final frame.
             duration=duration,
-            has_video=bool(container.streams.video),
+            has_video=video_stream(container) is not None,
             has_audio=bool(container.streams.audio),
         )
+
+
+def video_stream(container):
+    """First video track that belongs to the timeline, ignoring embedded cover art."""
+    from av.stream import Disposition
+
+    return next((s for s in container.streams.video if not s.disposition & Disposition.attached_pic), None)
 
 
 def auto_frame_count(duration: float) -> int:
@@ -59,10 +66,11 @@ def sample_times(duration: float, count: int) -> list[float]:
         raise ValueError("count must be at least 1")
     if duration <= 0:
         return [0.0]
-    return [round(duration * (i + 0.5) / count, 2) for i in range(count)]
+    # Rounding before decoding can cross a cut or collapse two samples into one.
+    return [duration * (i + 0.5) / count for i in range(count)]
 
 
-def _fit(image, max_side: int, crop: Crop | None = None):
+def _fit(image, max_side: int, crop: Crop | None = None, pixel_aspect: float = 1.0):
     from PIL import Image
 
     image = image.convert("RGB")
@@ -76,13 +84,14 @@ def _fit(image, max_side: int, crop: Crop | None = None):
                 max(round(bottom * image.height), round(top * image.height) + 1),
             )
         )
-    longest = max(image.width, image.height)
-    if longest > max_side:
-        scale = max_side / longest
-        image = image.resize(
-            (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
-            Image.Resampling.LANCZOS,
-        )
+    # JPEG pixels are square. Correct the shape and apply the size limit in one resize,
+    # so even an extreme pixel aspect ratio cannot create an oversized intermediate image.
+    width = image.width * max(1.0, pixel_aspect)
+    height = image.height / min(1.0, pixel_aspect)
+    scale = min(1.0, max_side / max(width, height))
+    size = max(1, round(width * scale)), max(1, round(height * scale))
+    if size != image.size:
+        image = image.resize(size, Image.Resampling.LANCZOS)
     return image
 
 
@@ -114,7 +123,9 @@ def _new_keyframe(stream, previous_offset, buffered, offset):
     import av
 
     with av.open(stream.container.name) as probe:
-        video = probe.streams.video[0]
+        video = video_stream(probe)
+        if video is None:
+            return True
         probe.seek(offset, stream=video, backward=True, any_frame=False)
         packet = next(probe.demux(video), None)
         return packet is None or packet.pts is None or buffered.pts is None or packet.pts > buffered.pts
@@ -179,12 +190,16 @@ def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop |
 
     frames: list[Frame] = []
     with av.open(str(path)) as container:
-        if not container.streams.video:
+        stream = video_stream(container)
+        if stream is None:
             return frames
-        stream = container.streams.video[0]
         stream.thread_type = "AUTO"
+        aspect = float(stream.sample_aspect_ratio or 1)
+        if aspect <= 0:
+            aspect = 1.0
         for t, frame in _frames_at(container, stream, sorted(set(seconds))):
-            image = _fit(_display_image(frame), max_side, crop)
+            pixel_aspect = 1 / aspect if frame.rotation % 360 in (90, 270) else aspect
+            image = _fit(_display_image(frame), max_side, crop, pixel_aspect)
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=82, optimize=True)
             frames.append(Frame(seconds=t, jpeg=buffer.getvalue(), width=image.width, height=image.height))
@@ -286,9 +301,9 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
 
     deadline = time.monotonic() + SCAN_SECONDS
     with av.open(str(path)) as container:
-        if not container.streams.video:
+        stream = video_stream(container)
+        if stream is None:
             return []
-        stream = container.streams.video[0]
         stream.thread_type = "AUTO"
         width, height = stream.codec_context.width or 1920, stream.codec_context.height or 1080
         scale = THUMB / max(width, height)
