@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- An empty audio track no longer triggers a Whisper model download. The report keeps the frames and explains how to recover the audio.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
