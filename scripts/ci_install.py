@@ -1,6 +1,6 @@
 """Install reel-lens with its dev tools into the Python that runs this script, for a CI job.
 
-    python scripts/ci_install.py [--lowest | --yt-dlp-nightly] [--may-build PACKAGE]
+    python scripts/ci_install.py [--lowest | --yt-dlp-nightly] [--may-build PACKAGE] [--expect-platform PLATFORM]
 
 Runs `uv pip install --python <this Python> --editable .[dev]`, so uv resolves afresh for this
 platform, as `uvx` and the Claude Desktop extension do for users, not from uv.lock:
@@ -18,7 +18,10 @@ platforms without wheels for them (Intel Macs: cryptography). uv's --no-build is
 uv quietly picks other versions that have wheels (with --lowest on Python 3.13, numpy 2.1.0 instead
 of the floor 1.24.0), so the job would test what users don't get. `uv pip install` ignores
 UV_NO_BUILD, so the job's value of it is dropped, as is UV_PYTHON (--python names the interpreter).
-Prints the versions of the main dependencies to stderr. Needs uv on PATH and internet.
+--expect-platform fails before installing unless this Python runs on that platform, as
+sysconfig.get_platform() names it: on a Windows on ARM runner an x64 Python would run under
+emulation and take the x64 wheels, so the job would not test ARM64 (win-arm64). Prints the Python,
+its platform and the versions of the main dependencies to stderr. Needs uv on PATH and internet.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ import json
 import os
 import subprocess
 import sys
+import sysconfig
 import urllib.request
 from pathlib import Path
 
@@ -93,6 +97,11 @@ def same_version(a: str, b: str) -> bool:
     return Version(a) == Version(b)
 
 
+def python_platform() -> str:
+    """The platform this Python was built for (win-arm64, win-amd64, linux-x86_64, ...)."""
+    return sysconfig.get_platform()
+
+
 def installed(name: str) -> str:
     return importlib.metadata.version(name)
 
@@ -116,8 +125,16 @@ def main(argv: list[str] | None = None) -> None:
         "--may-build", action="append", default=[], metavar="PACKAGE",
         help="allow uv to build this package from source (repeatable); by default nothing is built",
     )
+    parser.add_argument(
+        "--expect-platform", metavar="PLATFORM",
+        help="fail unless this Python runs on this platform (sysconfig.get_platform(), such as win-arm64)",
+    )
     args = parser.parse_args(argv)
 
+    platform = python_platform()
+    print(f"ci_install: Python {sys.version.split()[0]} on {platform}", file=sys.stderr)
+    if args.expect_platform and platform != args.expect_platform:
+        fail(f"Python runs on {platform}, expected {args.expect_platform}")
     extra = [nightly_requirement()] if args.yt_dlp_nightly else []
     args_uv = command(sys.executable, lowest=args.lowest, extra=extra)
     print(f"ci_install: {' '.join(args_uv)}", file=sys.stderr)

@@ -45,7 +45,7 @@ Claude: [watch_video] يعرض الـ reel تطبيقًا لتتبّع العا�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)). لا تعمل على Windows على ARM ولا على أجهزة Mac بمعالج Intel: راجع [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
+في Claude Desktop (يلزم uv هنا أيضًا): نزّل [الإضافة](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) وانقر عليها نقرًا مزدوجًا ([التفاصيل](#البدء-السريع)). لا تعمل على أجهزة Mac بمعالج Intel: راجع [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
 
 تطبيق ChatGPT لسطح المكتب (يلزم uv هنا أيضًا): شغّل هذا الأمر، ثم أعد تشغيل التطبيق وأضف reel-lens بزر الإضافة في Plugins → Personal:
 
@@ -75,7 +75,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 تحتاج إلى [uv](https://docs.astral.sh/uv/getting-started/installation/) (في Windows: ‏`winget install astral-sh.uv`، وفي macOS: ‏`brew install uv`، وفي Linux: ‏`curl -LsSf https://astral.sh/uv/install.sh | sh`). يأتي ffmpeg مع reel-lens.
 
-على أجهزة Mac بشريحة Apple تحتاج إلى macOS 14 أو أحدث. على أجهزة Mac بمعالج Intel شغّل أولًا `xcode-select --install` و `brew install openssl@3 rust`: إذ يبني uv هناك حزمة واحدة (cryptography) من الشيفرة المصدرية، ويستغرق التشغيل الأول بضع دقائق. يحتاج Windows على ARM إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
+على أجهزة Mac بشريحة Apple تحتاج إلى macOS 14 أو أحدث. على أجهزة Mac بمعالج Intel شغّل أولًا `xcode-select --install` و `brew install openssl@3 rust`: إذ يبني uv هناك حزمة واحدة (cryptography) من الشيفرة المصدرية، ويستغرق التشغيل الأول بضع دقائق.
 
 اختياري لـ YouTube: ‏[Deno](https://deno.com) (في Windows: ‏`winget install DenoLand.Deno`، وفي macOS: ‏`brew install deno`). يستخدمه yt-dlp لحل تحديات JavaScript في YouTube. بدونه يظل YouTube يعمل، لكن بصيغ فيديو أقل، ويتوقع yt-dlp أن يزداد ذلك سوءًا. المواقع الأخرى لا تحتاج إليه.
 
@@ -85,7 +85,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين. لا تعمل الإضافة على Windows على ARM ولا على أجهزة Mac بمعالج Intel: فهي تثبّت أحدث حزم التعرّف على الكلام، ولا توجد منها نسخ مبنية لهذه الأجهزة (تبيّن ذلك من حلّ اعتماديات الحزم، ولم يُختبر على جهاز كهذا). استخدم هناك ملف الإعدادات كما هو موضّح في [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
+**تطبيق Claude Desktop كإضافة**: ثبّت uv أولًا (انظر أعلاه، إذ يشغّل Claude Desktop إضافة reel-lens به)، ثم نزّل [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) ثم انقر عليه نقرًا مزدوجًا أو اسحبه إلى نافذة Claude Desktop، أو ثبّته من ‏(Settings → Extensions → Advanced settings → Install Extension…). يعرض Claude Desktop إضافة reel-lens بأيقونتها ويطلب موافقتك قبل التثبيت، وتظهر خيارات [الإعدادات](#الإعدادات) في نموذج. تُبقي الإضافة yt-dlp محدّثًا بنفسها: كل 6 ساعات على الأكثر (وبعد ساعة إذا فشل الفحص) تسأل PyPI في الخلفية عن إصدار أحدث من yt-dlp مضى على نشره يوم واحد على الأقل، وتنتقل إليه عند التشغيل التالي لـ Claude Desktop. استخدم الإضافة أو ملف الإعدادات أدناه، لا كليهما، وإلا ظهرت كل أداة مرتين. لا تعمل الإضافة على أجهزة Mac بمعالج Intel: فهي تثبّت أحدث حزم التعرّف على الكلام، ولا توجد منها نسخ مبنية لهذه الأجهزة (تبيّن ذلك من حلّ اعتماديات الحزم، ولم يُختبر على جهاز Mac بمعالج Intel). استخدم هناك ملف الإعدادات كما هو موضّح في [الأجهزة التي يعمل عليها](docs/clients.md#which-computers-work).
 
 **تطبيق Claude Desktop مع ملف الإعدادات**: أضف ما يلي إلى `claude_desktop_config.json` ‏(Settings → Developer → Edit Config) ثم أعد تشغيل Claude Desktop:
 
@@ -178,9 +178,9 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny` و`base` و`small` و`medium` و`large-v3`. الأكبر أدق لكنه أبطأ. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | يستخدم `auto` بطاقة NVIDIA الرسومية إذا كانت مكتبات CUDA 12 مثبّتة، وإلا فالمعالج. أو اضبطه على `cpu` أو `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | دقة الحساب؛ `int8` هو الأسرع على المعالج |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلًا `firefox`، للمواقع التي تتطلب تسجيل الدخول |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلًا `firefox`، للمواقع التي تتطلب تسجيل الدخول. لقراءة ملفات تعريف الارتباط في Safari، قد يحتاج التطبيق الذي يشغّل reel-lens إلى إذن الوصول الكامل إلى القرص في macOS. |
 | `REEL_LENS_COOKIES_FILE` | – | مسار ملف `cookies.txt` بديلًا عن ذلك |
-| `REEL_LENS_KEEP_HOURS` | `24` | تُحذف الفيديوهات المنزّلة بعد هذا العدد من الساعات (`0` يُبقيها) |
+| `REEL_LENS_KEEP_HOURS` | `24` | الحد الزمني بالساعات لتنظيف التنزيلات عند بدء تشغيل الخادم وقبل كل تنزيل (`0` يُبقيها) |
 | `REEL_LENS_MAX_MINUTES` | `20` | تُرفض الفيديوهات الأطول |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | لا تُنزَّل الملفات الأكبر |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | أطول ضلع للقطات الثابتة بالبكسل |
@@ -200,7 +200,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **توقف موقع عن العمل فجأة** تتغير المواقع كثيرًا ويلحق بها yt-dlp بسرعة. مع uvx شغّل مرة واحدة `uvx --python=3.13 --refresh reel-lens-mcp` للحصول على أحدث إصدار.
 
-**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. يحتاج Windows على ARM وأجهزة Mac بمعالج Intel التي تعمل بنظام macOS 11 أو 12 إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
+**يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. تحتاج أجهزة Mac بمعالج Intel التي تعمل بنظام macOS 11 أو 12 إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
 
 **يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
 
@@ -220,14 +220,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-يجري التنزيل واستخراج اللقطات والتفريغ النصي على حاسوبك. يتلقى عميل الذكاء الاصطناعي اللقطات والنص المفرّغ والبيانات الوصفية ويرسلها إلى مزوّد الذكاء الاصطناعي الخاص به، مثل أي محتوى آخر في المحادثة. تُحذف الفيديوهات المنزّلة افتراضيًا بعد 24 ساعة، وتبقى النصوص المفرّغة في ذاكرة التخزين المؤقت لتأتي إجابات الأسئلة التالية فورًا.
+يجري التنزيل واستخراج اللقطات والتفريغ النصي على حاسوبك. يتلقى عميل الذكاء الاصطناعي اللقطات والنص المفرّغ والبيانات الوصفية ويرسلها إلى مزوّد الذكاء الاصطناعي الخاص به، مثل أي محتوى آخر في المحادثة. تبقى النصوص المفرّغة في ذاكرة التخزين المؤقت للأسئلة اللاحقة.
 
 ## الخصوصية والحدود
 
-- **يبقى على حاسوبك:** التنزيل واستخراج اللقطات والتفريغ النصي. باستثناء تنزيل الفيديو وتنزيل نموذج Whisper مرة واحدة، لا يرسل reel-lens أي شيء إلى أي مكان.
+- **يبقى على حاسوبك:** التنزيل واستخراج اللقطات والتفريغ النصي. باستثناء تنزيل الفيديو وتنزيل نموذج Whisper مرة واحدة وفحص تحديثات yt-dlp في إضافة Claude Desktop، لا يرسل reel-lens أي شيء إلى أي مكان. يسأل هذا الفحص PyPI عبر uv كل 6 ساعات على الأكثر (وبعد ساعة إذا فشل الفحص)، فيعرف PyPI بذلك عنوان IP الخاص بك وأسماء الحزم وإصداراتها، ومن ترويسة User-Agent الخاصة بـ uv إصدارَي uv وPython ونظام تشغيلك ونوع معالجك.
 - **يذهب إلى مزوّد الذكاء الاصطناعي:** يمرّر عميل الذكاء الاصطناعي اللقطات والنص المفرّغ والبيانات الوصفية ومسار الملف المحلي إلى نموذجه، مثل أي محتوى آخر في المحادثة. لا تستخدم reel-lens مع تسجيلات لن تشاركها في محادثة.
 - **محتوى غير موثوق:** قد تأتي الأوصاف والكلام المنطوق والنصوص الظاهرة في اللقطات من أشخاص آخرين. يضع reel-lens عليها علامة محتوى غير موثوق، ويطلب من الذكاء الاصطناعي أن ينقل ما تقوله دون أن ينفّذ التعليمات الواردة فيها. هذا يقلّل خطر حقن الأوامر (prompt injection)، لكنه لا يستبعده تمامًا.
-- **يبقى على القرص:** تُحذف الفيديوهات المنزّلة بعد 24 ساعة (`REEL_LENS_KEEP_HOURS`). تبقى النصوص المفرّغة ونماذج Whisper في مجلد التخزين المؤقت حتى تحذفه.
+- **يبقى على القرص:** عند بدء تشغيل الخادم وقبل كل تنزيل، يحاول reel-lens حذف الفيديوهات التي مضى على تنزيلها أكثر من 24 ساعة افتراضيًا (`REEL_LENS_KEEP_HOURS`). تبقى النصوص المفرّغة ونماذج Whisper في مجلد التخزين المؤقت حتى تحذفه.
 - **الحدود:** افتراضيًا فيديوهات حتى 20 دقيقة و500 MB. تُختار اللقطات الثابتة حيث تتغير الصورة، وتُحذف اللحظات المتطابقة تقريبًا (افتراضيًا من 4 إلى 12 لقطة كحد أقصى لكل فيديو؛ وإن فضّلت لقطات موزعة بالتساوي فاطلب ذلك). ومع ذلك قد تفوت لحظة قصيرة؛ اطلبها باستخدام `frames_at`. قد تحتوي النصوص المفرّغة على أخطاء، خاصة مع الموسيقى.
 - **تسجيل الدخول:** بعض المنشورات لا تظهر إلا بعد تسجيل الدخول. يمكن لـ reel-lens استخدام تسجيل دخولك في متصفحك إذا ضبطت ذلك (راجع [الإعدادات](#الإعدادات))، لكنه لا يتجاوز أبدًا تسجيل الدخول أو جدران الدفع.
 
