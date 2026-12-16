@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- When a shot appears twice, scene selection can use its shorter appearance to avoid leaving a large gap at the start or end, without sending both frames.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
