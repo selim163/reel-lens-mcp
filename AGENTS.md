@@ -26,20 +26,25 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/installer.py` | `reel-lens-mcp setup chatgpt`: plugin for the ChatGPT desktop app and Codex (personal marketplace, `--dry-run`, `--remove`) |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
 | `extension/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py` | Claude Desktop extension (.mcpb): manifest, pinned PyPI release, launcher; pack and check |
+| `.github/gate/`, `.github/workflows/gate.yml` | The merge gate in report mode: tiers open pull requests and writes a neutral check run. It never merges; only the maintainer changes it |
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `docs/clients.md` | Setup in other MCP apps; `tests/test_clients.py` parses every snippet and command |
 | `scripts/check_fresh_install.py`, `scripts/check_python_support.py` | Start the documented command on a computer without Python (CI job `fresh-install`); weekly check which Python versions have wheels everywhere (`python-support.yml`) |
+| `dev/status/` | Dated notes on past changes (measurements, what was not tested, open points) and an archive of older ones. Read one only when your task needs its history; before changing a file, `git grep -n <file name> -- dev/status` (bare file name) and read only the entries with a match. A pull request may add its own note (how: the Status section of `CLAUDE.md`); never edit someone else's |
 | `README.md`, `README.*.md` | User docs in 20 languages: English is the reference, 19 translations follow it; `tests/test_docs.py` checks that they match |
 
-Don't read `uv.lock` (large and generated).
+Don't read `uv.lock` (large and generated) or all of `dev/status/`.
 
 ## Commands
 
 ```bash
 uv sync                                   # install
-uv run --extra dev pytest -q              # all tests, offline, about 2–3 minutes; must pass
+uv run --extra dev pytest -q              # all tests, offline, must pass
 uv run --extra dev pytest -q tests/test_report.py -k fence   # one test
 ```
+
+If your command runner has a timeout, allow at least five minutes for the full suite.
+Some Windows runs take longer. Allow extra time for the first dependency install.
 
 Try your change in a real client (replace the path):
 

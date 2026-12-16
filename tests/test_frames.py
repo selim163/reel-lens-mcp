@@ -65,6 +65,41 @@ def test_missing_duration_keeps_later_mcp_requests(untimed_recording, cache_env)
     assert probe(untimed_recording).duration == pytest.approx(3.0)
 
 
+@pytest.mark.parametrize("with_video", [False, True])
+def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with_video):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+    from av.stream import Disposition
+
+    original_open = av.open
+
+    @contextmanager
+    def cover_first(path):
+        with original_open(path) as media:
+            track = media.streams.video[0]
+            cover = SimpleNamespace(
+                disposition=Disposition.attached_pic, duration=None, time_base=track.time_base, start_time=0,
+            )
+
+            class Streams(list):
+                audio = ()
+                video = [cover, track] if with_video else [cover]
+
+            def packets(stream):
+                assert stream is track, "cover art has no timeline"
+                return media.demux(stream)
+
+            streams = Streams(Streams.video)
+            yield SimpleNamespace(duration=None, format=media.format, streams=streams, demux=packets)
+
+    monkeypatch.setattr(av, "open", cover_first)
+    info = probe(untimed_recording)
+    assert info.has_video is with_video
+    assert info.duration == pytest.approx(3.0 if with_video else 0.0)
+
+
 def test_missing_duration_never_reports_a_partial_scan(untimed_recording, monkeypatch):
     from types import SimpleNamespace
 
@@ -84,6 +119,23 @@ def test_frames_land_on_the_right_moment(clip):
     frames = extract_frames(clip, [1.0, 3.0], max_side=1024)
     assert [f.seconds for f in frames] == [1.0, 3.0]
     assert [_dominant(f.jpeg) for f in frames] == ["red", "blue"]
+
+
+def test_uniform_samples_show_the_cut_at_the_last_slice_centre(tmp_path):
+    # At 30 fps the last of three slice centres is exactly the cut at frame 25.
+    red, blue = (Image.new("RGB", SIZE, colour) for colour in ("red", "blue"))
+    path = _write(tmp_path / "cut.mp4", [red] * 25 + [blue] * 5, fps=30)
+    times = sample_times(probe(path).duration, 3)
+    frames = extract_frames(path, times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "blue"]
+
+
+def test_uniform_samples_keep_each_frame_of_a_short_burst(tmp_path):
+    colours = ["red", "blue", "red", "blue"]
+    path = _write(tmp_path / "burst.mp4", [Image.new("RGB", SIZE, c) for c in colours], fps=100)
+    times = sample_times(probe(path).duration, 4)
+    frames = extract_frames(path, times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == colours
 
 
 def test_frame_between_updates_shows_what_is_still_on_screen(tmp_path):
@@ -382,6 +434,43 @@ def test_phone_rotation_before_crop(tmp_path, angle, size, top_left):
     assert (full.width, full.height) == size
     assert (corner.width, corner.height) == size
     assert _dominant(corner.jpeg) == top_left
+
+
+@pytest.mark.parametrize(("rotation", "size"), [(0, (320, 180)), (90, (180, 320))])
+def test_non_square_pixels_keep_display_shape_after_rotation_and_crop(tmp_path, rotation, size):
+    import subprocess
+    from fractions import Fraction
+
+    import av
+    import imageio_ffmpeg
+
+    # Stored as 4:3, displayed as 16:9. The right half becomes the top half after rotation.
+    source = tmp_path / "wide.mp4"
+    picture = Image.new("RGB", (480, 360), "red")
+    picture.paste("blue", (240, 0, 480, 360))
+    with av.open(str(source), "w") as out:
+        stream = out.add_stream("mpeg4", rate=10)
+        stream.width, stream.height = picture.size
+        stream.pix_fmt = "yuv420p"
+        stream.codec_context.sample_aspect_ratio = Fraction(4, 3)
+        out.mux(stream.encode(av.VideoFrame.from_image(picture)))
+        out.mux(stream.encode())
+
+    path = tmp_path / "display.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-display_rotation", str(rotation),
+            "-i", str(source), "-c", "copy", str(path),
+        ],
+        check=True,
+    )
+    with av.open(str(path)) as video:
+        assert video.streams.video[0].sample_aspect_ratio == Fraction(4, 3)
+    (full,) = extract_frames(path, [0], max_side=320)
+    (corner,) = extract_frames(path, [0], max_side=1024, crop=(0, 0, 0.5, 0.5))
+    assert Image.open(io.BytesIO(full.jpeg)).size == size
+    assert Image.open(io.BytesIO(corner.jpeg)).size == size
+    assert _dominant(corner.jpeg) == ("blue" if rotation else "red")
 
 
 def _scenes(path, count: int = 12):
