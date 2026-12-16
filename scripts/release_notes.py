@@ -3,7 +3,9 @@
     python scripts/release_notes.py --notes notes.md [--existing tags.txt] -- v0.5.0
 
 Writes the CHANGELOG.md section of that version to --notes and fails when there is none, so a
-release can't go out without notes. Then prints two lines for $GITHUB_OUTPUT:
+release can't go out without notes. It also fails while changelog.d/ holds entries that are not in
+CHANGELOG.md yet (scripts/changelog.py release moves them there), so no change goes out without its
+line. Then prints two lines for $GITHUB_OUTPUT:
 
     prerelease=true|false
     latest=true|false
@@ -62,13 +64,26 @@ def section(changelog: str, version: str) -> str:
     raise ValueError(f"CHANGELOG.md has no section '## [{version}]'; move the Unreleased entries there")
 
 
+def waiting_entries(folder: Path) -> list[str]:
+    """Entry files in changelog.d/ (scripts/changelog.py), which a release must have moved into CHANGELOG.md."""
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.iterdir() if p.name != "README.md" and not p.name.startswith("."))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("tag")
     parser.add_argument("--notes", type=Path, required=True)
     parser.add_argument("--existing", type=Path, help="tags of earlier releases, one per line")
     parser.add_argument("--changelog", type=Path, default=ROOT / "CHANGELOG.md")
+    parser.add_argument("--entries", type=Path, default=ROOT / "changelog.d")
     args = parser.parse_args(argv)
+    if waiting := waiting_entries(args.entries):
+        sys.exit(
+            f"release_notes: changelog.d/ still holds {len(waiting)} entries that are not in CHANGELOG.md "
+            f"({', '.join(waiting)}); run `python scripts/changelog.py release X.Y.Z` and tag that commit"
+        )
     try:
         _, pre = parse_tag(args.tag)
         notes = section(args.changelog.read_text(encoding="utf-8"), args.tag[1:])

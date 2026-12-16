@@ -1,0 +1,1 @@
+- CI builds cryptography on Intel Macs once per runner image and Python instead of in every job, and the fresh-install check runs its MCP client in the environment it installs, so it no longer builds cryptography a second time. A new user's install is still checked from empty folders.

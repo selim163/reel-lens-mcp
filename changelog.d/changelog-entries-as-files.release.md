@@ -1,0 +1,1 @@
+- Changelog lines come as files in `changelog.d/`, and `scripts/changelog.py release X.Y.Z` moves them, with any lines under Unreleased, into `CHANGELOG.md`, so pull requests that run side by side no longer collide there. The release notes step refuses a release while lines still wait in `changelog.d/`.

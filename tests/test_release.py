@@ -150,7 +150,8 @@ def test_release_notes_come_from_the_changelog(tmp_path):
     tags = tmp_path / "tags.txt"
     tags.write_text("v1.1.0\nv0.9.0\n", encoding="utf-8")
     notes = tmp_path / "out" / "notes.md"
-    args = ["--notes", str(notes), "--changelog", str(changelog), "--existing", str(tags)]
+    none = tmp_path / "changelog.d"  # entries waiting in the checkout don't belong to this changelog
+    args = ["--notes", str(notes), "--changelog", str(changelog), "--existing", str(tags), "--entries", str(none)]
     assert release_notes.main(["v1.2.0", *args]) == 0
     assert notes.read_text(encoding="utf-8") == (
         f"### Fixed\n\n- A thing. #7\n\nFull changelog: {REPO}/compare/v1.1.0...v1.2.0\n"
@@ -169,9 +170,26 @@ def test_release_notes_come_from_the_changelog(tmp_path):
 def test_release_notes_print_the_latest_choice(tmp_path, capsys):
     release_notes = load_script("release_notes")
     notes = tmp_path / "notes.md"
-    assert release_notes.main([f"v{project_field('version')}", "--notes", str(notes)]) == 0
+    none = tmp_path / "changelog.d"
+    assert release_notes.main([f"v{project_field('version')}", "--notes", str(notes), "--entries", str(none)]) == 0
     assert capsys.readouterr().out == "prerelease=false\nlatest=true\n"
     assert notes.read_text(encoding="utf-8").strip()
+
+
+def test_release_notes_refuse_while_changelog_entries_wait(tmp_path, capsys):
+    """A change whose line still sits in changelog.d/ would go out without it (scripts/changelog.py)."""
+    release_notes = load_script("release_notes")
+    entries, notes = tmp_path / "changelog.d", tmp_path / "notes.md"
+    entries.mkdir()
+    (entries / "README.md").write_text("How to write an entry.\n", encoding="utf-8")
+    (entries / ".gitkeep").write_text("", encoding="utf-8")
+    args = [f"v{project_field('version')}", "--notes", str(notes), "--entries", str(entries)]
+    assert release_notes.main(args) == 0  # the folder's own files are no entries
+    (entries / "faster-frames.changed.md").write_text("- Faster.\n", encoding="utf-8")
+    notes.unlink()
+    with pytest.raises(SystemExit, match=r"changelog.d/ still holds 1 entries .*\(faster-frames.changed.md\)"):
+        release_notes.main(args)
+    assert not notes.exists()
 
 
 @pytest.mark.parametrize(
