@@ -121,9 +121,9 @@ MESSAGES = {
     "unknown_author": (True, "The new release {version} was not created by GitHub Actions."),
     "unknown_registry": (True, "The MCP Registry entry of the new release {version} differs from server.json at its tag."),
     "unknown_verified": (False, "New release {version}: every check passed. Add it to .github/release-watch/expected.json."),
-    "unknown_unlisted": (True, "New release {version} passed every check but is still not in .github/release-watch/expected.json "
-                               "{hours} hours after it was published. If the maintainer published it, add it there; "
-                               "if not, it was published without the maintainer."),
+    "unknown_unlisted": (True, "New release {version} passed every check but is not in .github/release-watch/expected.json "
+                               "{hours} hours after it was published. If the maintainer made it, add it there; "
+                               "if not, yank it on PyPI and find out who used the account."),
     "pypi_without_release": (True, "PyPI has version {version}, which has no GitHub release."),
     "pypi_files": (True, "The files of {version} on PyPI differ from the files of its release."),
     "pypi_odd_file": (True, "PyPI has a file of reel-lens-mcp that release.yml does not make."),
@@ -222,11 +222,13 @@ class Web:
         raise ReadError(source)
 
     def _read(self, response, source: str) -> bytes:
-        """The reply in pieces, so a server that sends it slowly stops at the end of the budget."""
+        """The reply in pieces, so a server that sends it slowly stops at the end of the budget. read1
+        returns what one read of the socket brings; read(n) would wait for all n bytes, a byte at a
+        time, each well within the socket's timeout."""
         chunks = []
         while True:
             self.left(source)
-            chunk = response.read(1 << 16)
+            chunk = response.read1(1 << 16)
             if not chunk:
                 return b"".join(chunks)
             chunks.append(chunk)

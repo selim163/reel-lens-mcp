@@ -15,7 +15,10 @@ import http.client
 import importlib.util
 import io
 import json
+import socket
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 from datetime import UTC, datetime, timedelta
@@ -198,6 +201,7 @@ def add_release(web, version=NEW, commit=NEW_COMMIT, *, prerelease=False) -> dic
             web.pypi_data["files"].append({"filename": name, "hashes": {"sha256": sha}, "yanked": False})
     release = {"id": 999, "tag_name": f"v{version}", "name": f"v{version}", "body": "notes", "draft": False,
                "prerelease": prerelease, "immutable": True, "author": {"login": "github-actions[bot]"}, "assets": assets,
+               "created_at": (NOW - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),  # GitHub: the commit's date
                "published_at": (NOW - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     web.api["releases?per_page=100&page=1"].insert(0, release)
     web.api["git/matching-refs/tags"].append({"ref": f"refs/tags/v{version}", "object": {"sha": commit, "type": "commit"}})
@@ -467,9 +471,9 @@ def test_a_new_release_with_full_proof_turns_into_an_alarm_72_hours_after_it_was
         assert alarms(findings) == ["unknown_unlisted"]
         assert findings[0]["values"] == {"version": NEW, "hours": str(hours)}
     assert watch.sentence(findings[0]) == (
-        "New release 0.5.0 passed every check but is still not in .github/release-watch/expected.json 500 hours "
-        "after it was published. If the maintainer published it, add it there; if not, it was published without "
-        "the maintainer.")
+        "New release 0.5.0 passed every check but is not in .github/release-watch/expected.json 500 hours "
+        "after it was published. If the maintainer made it, add it there; if not, yank it on PyPI and find out "
+        "who used the account.")
 
 
 @pytest.mark.parametrize("published", ["missing", None, "", "yesterday", "2026-12-16T11:00:00"])
@@ -1128,14 +1132,53 @@ def test_a_reply_that_comes_slowly_stops_at_the_end_of_the_budget(monkeypatch):
     clock = Clock()
 
     class Slow(Answer):
-        def read(self, size=-1):  # one byte every 50 seconds, so no single read times out
+        def __init__(self):
+            super().__init__()
+            self.pieces = 40  # then the reply ends, so a check that never stops fails here instead of reading on
+
+        def read1(self, size=-1):  # one byte every 50 seconds, so no single read times out
             clock.now += 50
-            return b" "
+            self.pieces -= 1
+            return b" " if self.pieces >= 0 else b""
 
     monkeypatch.setattr(watch.urllib.request, "urlopen", lambda request, timeout: Slow())
     with pytest.raises(watch.OutOfTime):
         watch.Web(REPO, "t", "gh", budget=600, clock=clock).github("releases/latest", "latest")
     assert 600 <= clock.now < 650
+
+
+@pytest.mark.parametrize("framing", ["length", "chunked"])
+def test_a_real_server_that_sends_a_byte_at_a_time_is_stopped_at_the_end_of_the_budget(framing):
+    """Each byte comes long before the socket's timeout, so only the budget can stop the read."""
+    server = socket.create_server(("127.0.0.1", 0))
+    stop = threading.Event()
+    head = {"length": b"Content-Length: 100000\r\n\r\n", "chunked": b"Transfer-Encoding: chunked\r\n\r\n186a0\r\n"}
+
+    def serve():
+        connection, _ = server.accept()
+        with connection:
+            connection.recv(65536)
+            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" + head[framing])
+            while not stop.wait(0.05):
+                connection.sendall(b" ")
+
+    threading.Thread(target=serve, daemon=True).start()
+    outcome = []
+
+    def read():
+        start = time.monotonic()
+        try:
+            watch.Web(REPO, "", "gh", budget=1)._get(f"http://127.0.0.1:{server.getsockname()[1]}/x", "pypi", {})
+        except watch.OutOfTime:
+            outcome.append(time.monotonic() - start)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(10)
+    stop.set()
+    server.close()
+    reader.join(5)
+    assert outcome and outcome[0] < 3
 
 
 def test_the_pauses_between_attempts_end_with_the_budget(monkeypatch):
@@ -1158,8 +1201,10 @@ def test_the_pauses_between_attempts_end_with_the_budget(monkeypatch):
 
 def test_a_reply_cut_short_is_read_again(monkeypatch):
     class Cut(Answer):
-        def read(self, size=-1):
+        def read1(self, size=-1):
             raise http.client.IncompleteRead(b"{")
+
+        read = read1
 
     answers = [Cut(), Answer(b'{"tag_name": "v0.4.0"}')]
     monkeypatch.setattr(watch.urllib.request, "urlopen", lambda request, timeout: answers.pop(0))
