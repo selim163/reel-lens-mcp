@@ -187,7 +187,8 @@ def local_site(clip, tmp_path, monkeypatch):
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
     handler.log_message = lambda *args, **kwargs: None
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    # shutdown() waits for the next poll. The default adds up to half a second per test.
+    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
     thread.start()
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
@@ -203,6 +204,16 @@ def test_download_direct_link_end_to_end(local_site, tmp_path):
     assert meta.site == "Generic"
     again = dl.download(f"{local_site}/reel.mp4", settings)
     assert again.path == meta.path
+
+
+def test_direct_links_keep_percent_fields_in_the_cache_folder_literal(local_site, tmp_path, clip):
+    home = tmp_path / "home"
+    settings = Settings(cache_dir=home / "100%(id)s")
+    meta = dl.download(f"{local_site}/reel.mp4", settings)
+    assert meta.path.parent == settings.cache_dir / "videos"
+    assert meta.path.name.startswith("Generic.")
+    assert meta.path.read_bytes() == clip.read_bytes()
+    assert list(home.iterdir()) == [settings.cache_dir]
 
 
 def test_direct_links_follow_a_changed_video_on_the_same_page(media_site, tmp_path, clip, silent_clip):
@@ -373,7 +384,7 @@ def _serve(handler, monkeypatch) -> tuple[str, http.server.ThreadingHTTPServer]:
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     return f"http://127.0.0.1:{httpd.server_address[1]}", httpd
 
 
@@ -889,7 +900,7 @@ def media_site(tmp_path, monkeypatch):
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
     httpd = QuietServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     site = LocalMediaSite(root, f"http://127.0.0.1:{httpd.server_address[1]}")
     site.requests = requests
 
@@ -1493,6 +1504,29 @@ def test_a_missing_browser_profile_names_the_browser_and_does_not_ask_to_log_in_
     assert "cannot find the firefox profile" in explained
 
 
+@pytest.mark.parametrize("reason", ["[Errno 1] Operation not permitted", "[Errno 13] Permission denied"])
+def test_safari_access_denied_explains_the_mac_permission_and_an_alternative(reason):
+    message = f"ERROR: {reason}: 'Cookies.binarycookies'"
+    explained = dl.explain_cookie_load_error(message, browser="safari")
+    assert "Full Disk Access" in explained and "app that starts reel-lens" in explained
+    assert "REEL_LENS_COOKIES_FROM_BROWSER=firefox" in explained
+    assert "system tray" not in explained
+    assert "Full Disk Access" not in dl.explain_cookie_load_error(message, browser="firefox")
+    assert "Full Disk Access" not in dl.explain_cookie_load_error("unsupported platform", browser="safari")
+
+
+def test_safari_access_denied_reaches_the_caller_through_yt_dlp(tmp_path, monkeypatch):
+    import yt_dlp.cookies
+
+    def denied(profile, logger):
+        raise PermissionError(1, "Operation not permitted", "Cookies.binarycookies")
+
+    monkeypatch.setattr(yt_dlp.cookies, "_extract_safari_cookies", denied)
+    settings = Settings(cache_dir=tmp_path, cookies_from_browser="safari")
+    with pytest.raises(dl.DownloadError, match="Full Disk Access"):
+        dl.download("http://127.0.0.1:9/clip.mp4", settings)
+
+
 def test_safari_off_a_mac_says_so():
     explained = dl.explain_cookie_load_error("ERROR: unsupported platform: linux", browser="safari")
     assert "can only be read on a Mac" in explained and "firefox" in explained
@@ -1785,7 +1819,7 @@ def plain_page_site(tmp_path, monkeypatch):
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
     handler.func.log_message = lambda *args: None
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}/page.html"
     httpd.shutdown()
 

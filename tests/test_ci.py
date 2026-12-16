@@ -1,9 +1,10 @@
 """The CI safety net: what the workflows run, where, and with which versions.
 
 ci.yml runs on pull requests and pushes to main: the tests with branch coverage on Linux, Windows
-and macOS (Apple silicon and Intel) with Python 3.11 to 3.14, in UTC and in Berlin time, a run with
-the oldest dependency versions pyproject.toml allows, the real Whisper transcription with the model
-kept in the Actions cache, and the Claude Desktop extension on macOS too. nightly.yml runs the tests
+and macOS (Apple silicon and Intel) with Python 3.11 to 3.14 and natively on Windows on ARM, in UTC
+and in Berlin time, a run with the oldest dependency versions pyproject.toml allows, the real
+Whisper transcription with the model kept in the Actions cache on Linux and Windows (x64 and ARM64),
+and the Claude Desktop extension on macOS and Windows on ARM too. nightly.yml runs the tests
 every night with the newest versions of everything, yt-dlp's nightly build included, in Tokyo
 time. These tests keep the workflows from losing any of that unnoticed, and check the scripts they
 call (scripts/ci_install.py, scripts/ci_timezone.py) without a network.
@@ -63,23 +64,28 @@ REQUIRED = {
     "security",
 }
 INTEL_MAC = "macos-15-intel"
+ARM_WINDOWS = "windows-11-arm"
 
 
 def combinations(job: dict) -> list[dict]:
-    """The matrix entries of a job, after exclude and include, as GitHub expands them."""
+    """The matrix entries of a job, after exclude and include, as GitHub expands them: an include
+    entry extends every original combination whose original values it keeps, and only when it fits
+    none becomes a combination of its own, which later include entries never extend ("Expanding or
+    adding matrix configurations")."""
     matrix = job["strategy"]["matrix"]
     keys = [k for k in matrix if k not in ("include", "exclude")]
-    entries = [dict(zip(keys, values)) for values in itertools.product(*(matrix[k] for k in keys))]
+    entries = [dict(zip(keys, values)) for values in itertools.product(*(matrix[k] for k in keys))] if keys else []
     for rule in matrix.get("exclude", []):
         entries = [e for e in entries if any(e.get(k) != v for k, v in rule.items())]
+    added = []
     for extra in matrix.get("include", []):
         matching = [e for e in entries if all(e.get(k) == v for k, v in extra.items() if k in keys)]
         if matching:
             for e in matching:
                 e.update(extra)
         else:
-            entries.append(dict(extra))
-    return entries
+            added.append(dict(extra))
+    return entries + added
 
 
 def check_names(workflow: dict) -> set[str]:
@@ -116,6 +122,38 @@ def step_running(job: dict, text: str) -> dict:
 def cache_step(job: dict) -> dict:
     (step,) = [s for s in steps(job) if s.get("uses", "").startswith("actions/cache@")]
     return step
+
+
+def test_matrix_expansion_follows_github():
+    """GitHub's own example ("Expanding or adding matrix configurations"), plus one entry: an
+    include entry that fits no original combination becomes a combination of its own, and later
+    include entries never extend it. The helper used to merge them, which would have turned the
+    two Windows on ARM jobs of fresh-install into one."""
+    job = {"strategy": {"matrix": {
+        "fruit": ["apple", "pear"],
+        "animal": ["cat", "dog"],
+        "include": [
+            {"color": "green"},
+            {"color": "pink", "animal": "cat"},
+            {"fruit": "apple", "shape": "circle"},
+            {"fruit": "banana"},
+            {"fruit": "banana", "animal": "cat"},
+            {"fruit": "banana", "shape": "square"},
+        ],
+    }}}
+    assert combinations(job) == [
+        {"fruit": "apple", "animal": "cat", "color": "pink", "shape": "circle"},
+        {"fruit": "apple", "animal": "dog", "color": "green", "shape": "circle"},
+        {"fruit": "pear", "animal": "cat", "color": "pink"},
+        {"fruit": "pear", "animal": "dog", "color": "green"},
+        {"fruit": "banana"},
+        {"fruit": "banana", "animal": "cat"},
+        {"fruit": "banana", "shape": "square"},
+    ]
+    # A matrix of include entries only: each one is a job
+    assert combinations({"strategy": {"matrix": {"include": [{"os": "a"}, {"os": "a", "x": 1}]}}}) == [
+        {"os": "a"}, {"os": "a", "x": 1},
+    ]
 
 
 # --- ci.yml -------------------------------------------------------------------------------------
@@ -175,6 +213,7 @@ def test_failures_are_never_swallowed():
         (CI, "test", ["python -m coverage run -m pytest -q", "python -m coverage report"]),
         (CI, "lowest", ["python -m pytest -q"]),
         (CI, "whisper", ["python -m pytest -q -m integration -rs"]),
+        (CI, "whisper-windows", ["espeak-ng --version", "python -m pytest -q -m integration -rs"]),
         (NIGHTLY, "latest", ["python -m pytest -q"]),
         (NIGHTLY, "whisper-newest", ["python -m pytest -q -m integration -rs"]),
     ]
@@ -202,7 +241,7 @@ def test_no_job_or_step_is_switched_off():
 
 def test_test_steps_run_in_bash_on_every_os():
     """The steps use bash syntax ("$ZONE", ${MAY_BUILD:+...}); Windows' default shell is pwsh."""
-    for job in (CI["jobs"]["test"], NIGHTLY["jobs"]["latest"]):
+    for job in (CI["jobs"]["test"], CI["jobs"]["whisper-windows"], NIGHTLY["jobs"]["latest"]):
         assert job["defaults"]["run"]["shell"] == "bash"
 
 
@@ -219,6 +258,23 @@ def test_whisper_jobs_make_the_test_speech():
     """Without espeak-ng the real transcription test is skipped and the job stays green."""
     for job in (CI["jobs"]["whisper"], NIGHTLY["jobs"]["whisper-newest"]):
         assert "sudo apt-get install -y --no-install-recommends espeak-ng" in runs(job)
+    # Windows: espeak-ng's own installer, run only once its SHA-256 matches the pinned one, and the
+    # tests' shell must find the program before they start
+    job = CI["jobs"]["whisper-windows"]
+    (setup,) = [s for s in steps(job) if "msiexec" in s.get("run", "")]
+    assert setup["shell"] == "pwsh" and setup["timeout-minutes"] <= 10
+    assert re.fullmatch(
+        r"https://github\.com/espeak-ng/espeak-ng/releases/download/[\d.]+/espeak-ng-X64\.msi", setup["env"]["ESPEAK_URL"]
+    )
+    assert re.fullmatch(r"[0-9A-F]{64}", setup["env"]["ESPEAK_SHA256"])
+    script = setup["run"]
+    assert "Get-FileHash -Algorithm SHA256" in script
+    assert "-ne $env:ESPEAK_SHA256) { throw" in script
+    assert script.index("Get-FileHash") < script.index("msiexec")
+    assert "$install.ExitCode -ne 0) { throw" in script and "GITHUB_PATH" in script
+    order = steps(job)
+    found = step_running(job, "espeak-ng --version")
+    assert order.index(setup) < order.index(found) < order.index(step_running(job, "-m integration"))
 
 
 def test_every_job_uses_the_same_uv():
@@ -228,7 +284,9 @@ def test_every_job_uses_the_same_uv():
     assert len(pins) == 1, pins
     (pin,) = pins
     assert f"| uv | {pin} in CI |" in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    for workflow, job_id in [(CI, "test"), (CI, "lowest"), (CI, "whisper"), (NIGHTLY, "latest"), (NIGHTLY, "whisper-newest")]:
+    for workflow, job_id in [
+        (CI, "test"), (CI, "lowest"), (CI, "whisper"), (CI, "whisper-windows"), (NIGHTLY, "latest"), (NIGHTLY, "whisper-newest"),
+    ]:
         assert f"uv=={pin}" in runs(workflow["jobs"][job_id]), job_id
 
 
@@ -250,7 +308,7 @@ def test_ci_builds_nothing_from_source_except_cryptography_on_intel_macs():
         step = step_running(job, "scripts/ci_install.py")
         assert "${MAY_BUILD:+--may-build \"$MAY_BUILD\"}" in step["run"]
         assert step["env"]["MAY_BUILD"] == f"${{{{ matrix.os == '{INTEL_MAC}' && '{known}' || '' }}}}"
-    for workflow, job_id in [(CI, "lowest"), (CI, "whisper"), (NIGHTLY, "whisper-newest")]:
+    for workflow, job_id in [(CI, "lowest"), (CI, "whisper"), (CI, "whisper-windows"), (NIGHTLY, "whisper-newest")]:
         assert "--may-build" not in runs(workflow["jobs"][job_id]), job_id
     start = step_running(CI["jobs"]["extension"], "scripts/check_mcpb.py")
     assert start["env"]["UV_NO_BUILD"] == "1"
@@ -283,7 +341,7 @@ def test_lowest_versions_run_on_every_os():
 def test_whisper_keeps_the_model_in_the_actions_cache():
     """Hugging Face rate-limits shared runner addresses, so the model is fetched only on a cache
     miss, and again whenever the download code (models.py) changes."""
-    for job in (CI["jobs"]["whisper"], NIGHTLY["jobs"]["whisper-newest"]):
+    for job in (CI["jobs"]["whisper"], CI["jobs"]["whisper-windows"], NIGHTLY["jobs"]["whisper-newest"]):
         cache = cache_step(job)
         test = step_running(job, "-m integration")
         folder = test["env"]["REEL_LENS_TEST_CACHE"]
@@ -298,13 +356,37 @@ def test_whisper_keeps_the_model_in_the_actions_cache():
 
 def test_extension_starts_like_a_mac_app_on_macos():
     job = CI["jobs"]["extension"]
-    assert {"ubuntu-24.04", "windows-latest", "macos-26"} == {e["os"] for e in combinations(job)}
+    assert {"ubuntu-24.04", "windows-latest", ARM_WINDOWS, "macos-26"} == {e["os"] for e in combinations(job)}
     start = step_running(job, "scripts/check_mcpb.py")
     assert "${LIKE_APP:+--like-macos-app}" in start["run"]
     assert start["env"]["LIKE_APP"] == "${{ runner.os == 'macOS' && '1' || '' }}"
     # uv where `brew install uv` (the README's command for macOS) puts it on Apple silicon
     link = step_running(job, "/opt/homebrew/bin/uv")
     assert link["if"] == "runner.os == 'macOS'"
+
+
+def test_windows_on_arm_runs_natively():
+    """ctranslate2 4.9.3 (2026-12-12) has win_arm64 wheels, so everything installs on Windows on
+    ARM with an ARM64 Python (SUPPORT): tests, real transcription, the extension and the
+    documented command run there. An x64 Python under Windows' emulation would pass the same
+    tests, so each job checks which Python it got (setup-python and uv take the runner's own
+    architecture unless asked for another)."""
+    assert support.SUPPORT[PYTHON]["Windows ARM64"] == support.YES
+    test = CI["jobs"]["test"]
+    assert {"os": ARM_WINDOWS, "python": PYTHON} in combinations(test)
+    step = step_running(test, "scripts/ci_install.py")
+    assert '${EXPECT_PLATFORM:+--expect-platform "$EXPECT_PLATFORM"}' in step["run"]
+    assert step["env"]["EXPECT_PLATFORM"] == f"${{{{ matrix.os == '{ARM_WINDOWS}' && 'win-arm64' || '' }}}}"
+    whisper = CI["jobs"]["whisper-windows"]
+    assert [e["os"] for e in combinations(whisper)] == ["windows-latest", ARM_WINDOWS]
+    step = step_running(whisper, "scripts/ci_install.py")
+    assert step["run"] == 'python scripts/ci_install.py --expect-platform "$EXPECT_PLATFORM"'
+    assert step["env"]["EXPECT_PLATFORM"] == f"${{{{ matrix.os == '{ARM_WINDOWS}' && 'win-arm64' || 'win-amd64' }}}}"
+    fresh_install = CI["jobs"]["fresh-install"]
+    assert {"os": ARM_WINDOWS, "expect-python": "windows-aarch64"} in combinations(fresh_install)
+    step = step_running(fresh_install, "scripts/check_fresh_install.py")
+    assert '${EXPECT_PYTHON:+--expect-python "$EXPECT_PYTHON"}' in step["run"]
+    assert step["env"]["EXPECT_PYTHON"] == "${{ matrix.expect-python }}"
 
 
 # --- nightly.yml --------------------------------------------------------------------------------
@@ -473,6 +555,26 @@ def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_u
         install.main([])
 
 
+def test_install_main_checks_the_platform_before_it_installs(fake_uv, monkeypatch, capsys):
+    """setup-python on a Windows on ARM runner could just as well give an x64 Python, which runs
+    there under emulation and takes the x64 wheels: the job would pass without testing ARM64."""
+    monkeypatch.setattr(install, "python_platform", lambda: "win-amd64")
+    with pytest.raises(SystemExit, match="Python runs on win-amd64, expected win-arm64"):
+        install.main(["--expect-platform", "win-arm64"])
+    assert fake_uv.calls == []
+    monkeypatch.setattr(install, "python_platform", lambda: "win-arm64")
+    install.main(["--expect-platform", "win-arm64"])
+    install.main([])
+    assert len(fake_uv.calls) == 2
+    assert capsys.readouterr().err.count(f"ci_install: Python {sys.version.split()[0]} on win-arm64\n") == 2
+
+
+def test_install_names_the_platform_as_sysconfig_does():
+    import sysconfig
+
+    assert install.python_platform() == sysconfig.get_platform()
+
+
 def test_install_script_runs_main_when_started():
     """Started as a script, it parses its options (the two modes exclude each other) before any
     install."""
@@ -604,3 +706,50 @@ def test_time_zone_script_runs_end_to_end(tmp_path):
     assert result.stdout == ""
     assert "Asia/Tokyo" in result.stderr and "+0900" in result.stderr
     assert env_file.read_text(encoding="utf-8") == "TZ=Asia/Tokyo\n"
+
+
+GATE = load_workflow("gate.yml")
+
+
+def test_the_gate_only_reports_from_main_with_the_rights_it_needs():
+    """gate.yml (stage 1 of the merge gate) runs on a schedule and by hand, never on pull request
+    events, so no pull request code runs with its rights. Job `decide` reads with the workflow's
+    token; only job `report` gets the gate app's key (environment `gate`, which only main may use)
+    and mints a token that can write check runs and nothing else. Both jobs stop when the
+    repository variable GATE_HALT is 1, and neither runs from another branch."""
+    assert set(GATE[True]) == {"schedule", "workflow_dispatch"}
+    assert GATE["permissions"] == {}
+    assert GATE["concurrency"] == {"group": "gate", "cancel-in-progress": False}
+    assert set(GATE["jobs"]) == {"decide", "report"}
+    decide, report = GATE["jobs"]["decide"], GATE["jobs"]["report"]
+    for job in (decide, report):
+        assert job["if"] == "vars.GATE_HALT != '1' && github.ref == 'refs/heads/main'"
+        for step in steps(job):
+            if "uses" in step:
+                assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+            assert "${{" not in step.get("run", ""), step
+    assert decide["permissions"] == dict.fromkeys(["actions", "checks", "contents", "issues", "pull-requests"], "read")
+    assert "environment" not in decide
+    assert report["needs"] == "decide"
+    assert report["permissions"] == {"contents": "read"}
+    assert report["environment"] == {"name": "gate", "deployment": False}
+    (token,) = [s for s in steps(report) if s.get("uses", "").startswith("actions/create-github-app-token@")]
+    assert token["with"] == {"client-id": "${{ vars.GATE_CLIENT_ID }}", "private-key": "${{ secrets.GATE_APP_KEY }}",
+                             "permission-checks": "write"}
+    text = (WORKFLOWS / "gate.yml").read_text(encoding="utf-8")
+    assert re.findall(r"secrets\.\w+", text) == ["secrets.GATE_APP_KEY"]
+    assert "github.token" not in yaml.safe_dump(report)
+    assert "--all --stage 1 " in runs(decide)
+    (write,) = [s for s in steps(report) if "gate.py report" in s.get("run", "")]
+    assert write["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+
+
+def test_the_gate_tests_run_in_ci():
+    """The gate's tests live next to it in .github/gate/, outside tests/, so the main suite does
+    not collect them; CI job gate-tests runs them on every pull request."""
+    assert "python -m pytest -q .github/gate/test_gate.py" in runs(CI["jobs"]["gate-tests"])
+    assert "uv run --locked --extra dev" in runs(CI["jobs"]["gate-tests"])
+    assert (ROOT / ".github" / "gate" / "test_gate.py").is_file()
+    assert "gate-tests" not in REQUIRED
