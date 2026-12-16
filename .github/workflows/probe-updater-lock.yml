@@ -1,9 +1,8 @@
 name: Probe updater lock (temporary)
 
-# Temporary, removed before the pull request: test_a_check_ends_with_the_server_that_started_it was
-# red on Windows three times with `assert 'busy' == 'ready'`. In which order do a process's exit
-# code, the wait on its handle and the release of its file lock come there? Reads only; no secrets,
-# no write rights.
+# Temporary, removed before the pull request: the updater tests on Windows with an alive() that
+# waits on the process, and the new test with the old alive() (the exit code), which must fail.
+# Reads only; no secrets, no write rights.
 on:
   push:
     branches: [claude/project-thread-tcd0pb]
@@ -19,9 +18,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.13", "3.14"]
-    runs-on: windows-latest
-    timeout-minutes: 60
+        include:
+          - {os: windows-latest, python: "3.11"}
+          - {os: windows-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.14"}
+          - {os: windows-11-arm, python: "3.13"}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -34,14 +37,15 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m pip install uv==0.13.13
       - name: Install reel-lens and the dev tools (newest versions, no source builds)
-        run: python scripts/ci_install.py
-      - name: The test's steps up to the kill of the server, then the order of events without its 50 ms pause
-        run: |
-          python -m pytest -q .github/probe/lock_after_killed_server.py || echo "pytest ended with $?"
-          cat rounds.txt
-          echo "--- every round"; cat rounds.jsonl
+        run: python scripts/ci_install.py ${EXPECT_PLATFORM:+--expect-platform "$EXPECT_PLATFORM"}
         env:
-          PROBE_ROUNDS: "150"
-          PROBE_OUT: rounds.jsonl
-      - name: A process that holds a lock ends or is killed, alone and beside busy processes
-        run: python .github/probe/lock_release.py 600 locks.jsonl
+          EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || '' }}
+      - name: The updater tests
+        run: python -m pytest -q tests/test_updater.py
+      - name: The new test and the lifetime test 25 times more
+        run: |
+          for n in $(seq 25); do
+            python -m pytest -q tests/test_updater.py -k "ended_has_given_back or ends_with_the_server" | tail -n 1
+          done
+      - name: The new test with the old alive() fails, with the new one it passes
+        run: python .github/probe/with_the_old_alive.py 40
