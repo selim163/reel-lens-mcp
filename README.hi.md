@@ -45,7 +45,7 @@ reel-lens एक लोकल [MCP](https://modelcontextprotocol.io) सर्�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (इसके लिए भी uv चाहिए): [एक्सटेंशन](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें ([विवरण](#जल्दी-शुरू-करें))। ARM वाले Windows और Intel Mac पर नहीं चलता: देखें [कौन-से कंप्यूटर काम करते हैं](docs/clients.md#which-computers-work)।
+Claude Desktop (इसके लिए भी uv चाहिए): [एक्सटेंशन](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें ([विवरण](#जल्दी-शुरू-करें))। Intel Mac पर नहीं चलता: देखें [कौन-से कंप्यूटर काम करते हैं](docs/clients.md#which-computers-work)।
 
 ChatGPT डेस्कटॉप ऐप (इसके लिए भी uv चाहिए): यह कमांड चलाएँ, फिर ऐप को दोबारा शुरू करें और Plugins → Personal में प्लस बटन से reel-lens जोड़ें:
 
@@ -75,7 +75,7 @@ VS Code के लिए यहाँ कोई बटन नहीं है: �
 
 आपको [uv](https://docs.astral.sh/uv/getting-started/installation/) चाहिए (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`)। ffmpeg, reel-lens के साथ ही आता है।
 
-Apple silicon वाले Mac पर macOS 14 या उससे नया चाहिए। Intel Mac पर पहले `xcode-select --install` और `brew install openssl@3 rust` चलाएँ: वहाँ uv एक पैकेज (cryptography) को सोर्स से बनाता है, इसलिए पहली बार शुरू होने में कुछ मिनट लगते हैं। ARM वाले Windows को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
+Apple silicon वाले Mac पर macOS 14 या उससे नया चाहिए। Intel Mac पर पहले `xcode-select --install` और `brew install openssl@3 rust` चलाएँ: वहाँ uv एक पैकेज (cryptography) को सोर्स से बनाता है, इसलिए पहली बार शुरू होने में कुछ मिनट लगते हैं।
 
 YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। yt-dlp इससे YouTube की JavaScript चुनौतियाँ हल करता है। इसके बिना भी YouTube चलता है, लेकिन कम वीडियो फ़ॉर्मैट मिलते हैं, और yt-dlp के अनुसार आगे यह और बिगड़ेगा। बाकी साइटों को इसकी ज़रूरत नहीं है।
 
@@ -85,7 +85,7 @@ YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Win
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**एक्सटेंशन के रूप में Claude Desktop**: पहले uv इंस्टॉल करें (ऊपर देखें, Claude Desktop इसी से reel-lens शुरू करता है), फिर [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें या उसे Claude Desktop की विंडो में खींचकर छोड़ें (या Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop, reel-lens को उसके आइकन के साथ दिखाता है और इंस्टॉल करने से पहले पूछता है; [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) की सेटिंग्स एक फ़ॉर्म के रूप में दिखती हैं। एक्सटेंशन या नीचे दी गई कॉन्फ़िग फ़ाइल में से कोई एक ही इस्तेमाल करें, दोनों नहीं, वरना हर टूल दो बार दिखेगा। ARM वाले Windows और Intel Mac पर एक्सटेंशन काम नहीं करता: यह स्पीच रिकग्निशन के सबसे नए पैकेज इंस्टॉल करता है, जिनके इन कंप्यूटरों के लिए बने-बनाए बिल्ड नहीं हैं (पैकेज रिज़ॉल्व करके पता चला, ऐसे कंप्यूटर पर टेस्ट नहीं किया गया)। वहाँ कॉन्फ़िग फ़ाइल इस्तेमाल करें, जैसा [कौन-से कंप्यूटर काम करते हैं](docs/clients.md#which-computers-work) में बताया गया है।
+**एक्सटेंशन के रूप में Claude Desktop**: पहले uv इंस्टॉल करें (ऊपर देखें, Claude Desktop इसी से reel-lens शुरू करता है), फिर [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) डाउनलोड करें और उस पर डबल-क्लिक करें या उसे Claude Desktop की विंडो में खींचकर छोड़ें (या Settings → Extensions → Advanced settings → Install Extension…)। Claude Desktop, reel-lens को उसके आइकन के साथ दिखाता है और इंस्टॉल करने से पहले पूछता है; [कॉन्फ़िगरेशन](#कॉन्फ़िगरेशन) की सेटिंग्स एक फ़ॉर्म के रूप में दिखती हैं। एक्सटेंशन yt-dlp को खुद अप-टू-डेट रखता है: ज़्यादा से ज़्यादा हर 6 घंटे में (किसी असफल जाँच के एक घंटे बाद) यह बैकग्राउंड में PyPI से पूछता है कि क्या कोई नया yt-dlp है जिसे आए कम से कम एक दिन हो चुका है, और Claude Desktop के अगली बार शुरू होने पर उस पर चला जाता है। एक्सटेंशन या नीचे दी गई कॉन्फ़िग फ़ाइल में से कोई एक ही इस्तेमाल करें, दोनों नहीं, वरना हर टूल दो बार दिखेगा। Intel Mac पर एक्सटेंशन काम नहीं करता: यह स्पीच रिकग्निशन के सबसे नए पैकेज इंस्टॉल करता है, जिनके Intel Mac के लिए बने-बनाए बिल्ड नहीं हैं (पैकेज रिज़ॉल्व करके पता चला, Intel Mac पर टेस्ट नहीं किया गया)। वहाँ कॉन्फ़िग फ़ाइल इस्तेमाल करें, जैसा [कौन-से कंप्यूटर काम करते हैं](docs/clients.md#which-computers-work) में बताया गया है।
 
 **कॉन्फ़िग फ़ाइल के साथ Claude Desktop**: इसे `claude_desktop_config.json` (Settings → Developer → Edit Config) में जोड़ें और Claude Desktop को फिर से शुरू करें:
 
@@ -200,7 +200,7 @@ Firefox में उस साइट पर लॉग इन करें औ�
 
 **कोई साइट अचानक काम करना बंद कर दे** साइटों में अक्सर बदलाव होते हैं और yt-dlp भी जल्द ही उनके अनुसार अपडेट हो जाता है। uvx के साथ एक बार `uvx --python=3.13 --refresh reel-lens-mcp` चलाएँ, ताकि नया वर्ज़न मिल जाए।
 
-**इंस्टॉलेशन `No solution found` पर रुक जाए** uv ने बहुत नया Python चुन लिया (जैसे 3.15), और ट्रांसक्रिप्ट के लिए ज़रूरी onnxruntime के पास उसके लिए अभी कोई पैकेज नहीं है। ऊपर के कमांड की तरह reel-lens को `uvx --python=3.13 reel-lens-mcp` से शुरू करें। ARM वाले Windows और macOS 11 या 12 वाले Intel Mac को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
+**इंस्टॉलेशन `No solution found` पर रुक जाए** uv ने बहुत नया Python चुन लिया (जैसे 3.15), और ट्रांसक्रिप्ट के लिए ज़रूरी onnxruntime के पास उसके लिए अभी कोई पैकेज नहीं है। ऊपर के कमांड की तरह reel-lens को `uvx --python=3.13 reel-lens-mcp` से शुरू करें। macOS 11 या 12 वाले Intel Mac को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
 
 **yt-dlp चेतावनी दे कि JavaScript रनटाइम नहीं है (YouTube)** [Deno](https://deno.com) इंस्टॉल करें और अपना MCP क्लाइंट फिर से शुरू करें, ताकि उसे `deno` मिल जाए।
 
@@ -224,7 +224,7 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
 
 ## गोपनीयता और सीमाएँ
 
-- **आपके कंप्यूटर पर रहता है:** डाउनलोड, स्थिर फ़्रेम और ट्रांसक्रिप्ट। वीडियो डाउनलोड और Whisper मॉडल के एक बार के डाउनलोड के अलावा reel-lens कहीं कुछ नहीं भेजता।
+- **आपके कंप्यूटर पर रहता है:** डाउनलोड, स्थिर फ़्रेम और ट्रांसक्रिप्ट। वीडियो डाउनलोड, Whisper मॉडल के एक बार के डाउनलोड और Claude Desktop एक्सटेंशन की yt-dlp अपडेट जाँच के अलावा reel-lens कहीं कुछ नहीं भेजता। यह जाँच ज़्यादा से ज़्यादा हर 6 घंटे में (किसी असफल जाँच के एक घंटे बाद) uv के ज़रिए PyPI से पूछती है, जिससे PyPI को आपका IP पता, पैकेज के नाम और वर्शन, और uv के User-Agent से uv और Python के वर्शन, आपका ऑपरेटिंग सिस्टम और प्रोसेसर का प्रकार पता चलता है।
 - **आपके AI प्रदाता के पास जाता है:** आपका AI क्लाइंट फ़्रेम, ट्रांसक्रिप्ट, मेटाडेटा और लोकल फ़ाइल का पाथ अपने मॉडल को देता है, जैसे चैट की कोई भी दूसरी सामग्री। ऐसी रिकॉर्डिंग पर reel-lens इस्तेमाल न करें जिसे आप चैट में साझा नहीं करेंगे।
 - **अविश्वसनीय सामग्री:** कैप्शन, वीडियो में बोली गई बातें और स्थिर फ़्रेम में दिखने वाला टेक्स्ट दूसरे लोगों से आ सकता है। reel-lens उन्हें अविश्वसनीय सामग्री के रूप में चिह्नित करता है और AI से कहता है कि उनमें जो लिखा या कहा गया है वह बताए, पर उनमें दिए निर्देशों का पालन न करे। इससे प्रॉम्प्ट इंजेक्शन का जोखिम कम होता है, लेकिन पूरी तरह खत्म नहीं होता।
 - **डिस्क पर रहता है:** सर्वर शुरू होने पर और हर डाउनलोड से पहले reel-lens उन डाउनलोड किए गए वीडियो को हटाने की कोशिश करता है जिनकी समय सीमा बीत चुकी है (डिफ़ॉल्ट 24 घंटे, `REEL_LENS_KEEP_HOURS`)। ट्रांसक्रिप्ट और Whisper मॉडल कैश फ़ोल्डर में तब तक रहते हैं जब तक आप उसे हटा नहीं देते।

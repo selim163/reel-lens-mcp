@@ -31,9 +31,10 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `docs/clients.md` | Setup in other MCP apps; `tests/test_clients.py` parses every snippet and command |
 | `scripts/check_fresh_install.py`, `scripts/check_python_support.py` | Start the documented command on a computer without Python (CI job `fresh-install`); weekly check which Python versions have wheels everywhere (`python-support.yml`) |
+| `dev/status/` | Dated notes on past changes (measurements, what was not tested, open points) and an archive of older ones. Read one only when your task needs its history; before changing a file, `git grep -n <file name> -- dev/status` (bare file name) and read only the entries with a match. A pull request may add its own note (how: the Status section of `CLAUDE.md`); never edit someone else's |
 | `README.md`, `README.*.md` | User docs in 20 languages: English is the reference, 19 translations follow it; `tests/test_docs.py` checks that they match |
 
-Don't read `uv.lock` (large and generated).
+Don't read `uv.lock` (large and generated) or all of `dev/status/`.
 
 ## Commands
 
