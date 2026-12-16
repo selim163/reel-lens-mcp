@@ -11,10 +11,15 @@ Every site here runs on 127.0.0.1 with its own extractor, sends at most a few Mi
 waiting when the test ends.
 """
 
+import collections
+import ctypes
 import gzip
 import http.server
+import inspect
 import os
 import re
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -119,6 +124,7 @@ class ByteSite:
         self.spoke_again = False  # a /hiccup request that had gone silent ended before the test did
         self.late = 0.0  # the most a piece of a page with a pause came after its time, in seconds
         self.held_up = 0.0  # the longest this whole process stood still, in seconds (heartbeat keeps it)
+        self.stood_still = lambda: 0.0  # the same for a second process, since it was last asked (SecondProcess)
 
     def page(self, name: str) -> str:
         return f"{self.url}/page/{name}"
@@ -142,8 +148,81 @@ def heartbeat(site: ByteSite, clock=time.perf_counter, nap=time.sleep, every: fl
         site.held_up = max(site.held_up, clock() - due)
 
 
+class SecondProcess:
+    """Another process on this machine, which says how long it was kept waiting.
+
+    The heartbeat tells that this process stood still, not why: the machine may have stopped for a moment, or
+    code in this process (reel-lens's own too) kept the interpreter to itself. A second process stands still
+    only with the machine. It waits 10 ms at a time and keeps how much later than asked its longest wait
+    came back; every line it is sent is answered with that number, which then starts again at zero, and it
+    ends when its input does. The thread that measures also answers, after a wait: so a wait that came back
+    late is counted before the answer, and once.
+    """
+
+    CODE = """
+import queue, sys, threading, time
+
+asked = queue.SimpleQueue()
+
+def listen():
+    for line in sys.stdin:
+        asked.put(True)
+    asked.put(False)
+
+threading.Thread(target=listen, daemon=True).start()
+longest = 0.0
+while True:
+    due = time.perf_counter() + 0.01
+    time.sleep(0.01)
+    longest = max(longest, time.perf_counter() - due)
+    while not asked.empty():
+        if not asked.get():
+            sys.exit()
+        print(longest, flush=True)
+        longest = 0.0
+"""
+
+    def __init__(self):
+        self.process = subprocess.Popen(
+            [sys.executable, "-I", "-c", self.CODE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+        )
+
+    def stood_still(self) -> float:
+        """The longest it was kept waiting since this was last asked, in seconds."""
+        try:
+            self.process.stdin.write("\n")
+            self.process.stdin.flush()
+            return float(self.process.stdout.readline())
+        except (OSError, ValueError):
+            return 0.0  # without a second process nothing excuses a call that took too long
+
+    def stop(self, on: bool) -> None:
+        """Stop the process where it is, or let it go on: what a machine that stands still does to it."""
+        if os.name == "nt":
+            ntdll = ctypes.WinDLL("ntdll")  # what the Task Manager's "Suspend process" calls
+            act = ntdll.NtSuspendProcess if on else ntdll.NtResumeProcess
+            act.argtypes = [ctypes.c_void_p]
+            assert act(int(self.process._handle)) == 0
+        else:
+            os.kill(self.process.pid, signal.SIGSTOP if on else signal.SIGCONT)
+
+    def close(self) -> None:
+        try:
+            self.process.stdin.close()
+            self.process.wait(10)
+        except (OSError, subprocess.TimeoutExpired):
+            self.process.kill()
+
+
+@pytest.fixture(scope="session")
+def machine():
+    second = SecondProcess()
+    yield second
+    second.close()
+
+
 @pytest.fixture
-def byte_site(tmp_path, monkeypatch):
+def byte_site(tmp_path, monkeypatch, machine):
     import yt_dlp
     from yt_dlp.extractor.common import InfoExtractor
 
@@ -277,6 +356,7 @@ def byte_site(tmp_path, monkeypatch):
     httpd = QuietServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     site = ByteSite(root, f"http://127.0.0.1:{httpd.server_address[1]}")
+    site.stood_still = machine.stood_still
     threading.Thread(target=heartbeat, args=(site,), daemon=True).start()
 
     class ByteSiteIE(InfoExtractor):
@@ -345,8 +425,25 @@ def refused(link: str, settings: Settings) -> str:
     return str(err.value)
 
 
+def place(frame) -> str:
+    """Where a thread is: its innermost line and, when it came through reel-lens's download.py, the line there."""
+    inner = f"{Path(frame.f_code.co_filename).name}:{frame.f_lineno} {frame.f_code.co_name}"
+    ours = frame
+    while ours is not None and ours.f_code.co_filename != dl.__file__:
+        ours = ours.f_back
+    if ours is None or ours is frame:
+        return inner
+    return f"{inner} (download.py:{ours.f_lineno} {ours.f_code.co_name})"
+
+
 def in_time(call, limit_s: float):
-    """Run call in a thread and return its outcome and how long it took; fail if it is not done in limit_s."""
+    """Run call in a thread and return its outcome, how long it took and where it spent that time; fail if
+    it is not done in limit_s.
+
+    Where: every 10 ms the line the call is at (see place) gets the time since the last look, so a call
+    that took too long tells which line kept it. A look that came late itself (this thread did not run
+    either) only shows where the call went on, and says so.
+    """
     outcome: list = []
 
     def run():
@@ -357,11 +454,52 @@ def in_time(call, limit_s: float):
             outcome.append(exc)
         outcome.append(time.monotonic() - start)
 
+    where: collections.Counter = collections.Counter()
     thread = threading.Thread(target=run, daemon=True)
+    began = last = time.monotonic()
     thread.start()
-    thread.join(limit_s)
-    assert not thread.is_alive(), f"the call was still running after {limit_s} s"
-    return outcome[0], outcome[1]
+    while thread.is_alive() and last - began < limit_s:
+        thread.join(0.01)
+        now, frame = time.monotonic(), sys._current_frames().get(thread.ident)
+        if frame is not None:
+            where[place(frame) + (" after a standstill" if now - last > 0.01 + PACE_SLACK_S else "")] += now - last
+        last = now
+    assert not thread.is_alive(), f"the call was still running after {limit_s:g} s, {longest(where)}"
+    return outcome[0], outcome[1], where
+
+
+def longest(where: collections.Counter) -> str:
+    return "longest at " + ", ".join(f"{spot} for {seconds:.2f} s" for spot, seconds in where.most_common(4))
+
+
+def ends_in_time(site: ByteSite, call, bound: float, timed=in_time):
+    """What call() returns or raises: a download that reel-lens must end in under bound seconds.
+
+    The bound is on what reel-lens does. A machine that stands still holds reel-lens up as well, and no
+    deadline inside a process can help that. So a try that took too long is made again, at most twice, but
+    only when the machine was seen to stand still for long enough to explain it: this process (site.held_up)
+    and a second one (site.stood_still) were both kept waiting for more than PACE_SLACK_S, and without the
+    shorter of the two waits the try would have kept the bound. Every other try that took too long fails at
+    once and says what was measured and where the call spent its time: when only this process stood still
+    (code of reel-lens may have kept the interpreter to itself), and when only the call was kept waiting (by
+    a file, a lookup, ffmpeg). A call that is still running after 30 s fails as well.
+
+    Why: in CI on Windows one of these calls came back after 9.3 s instead of 1.6 s, with the right message
+    (run 49823547254), and nothing had recorded what kept it.
+    """
+    for n in range(3):
+        site.held_up = 0.0
+        site.stood_still()  # counts from here
+        outcome, took, where = timed(call, 30)
+        here, elsewhere = site.held_up, site.stood_still()
+        if took < bound:
+            return outcome
+        still = min(here, elsewhere)
+        assert n < 2 and still > PACE_SLACK_S and took - still < bound, (
+            f"try {n + 1} took {took:.2f} s, not under {bound:.2f} s, and ended as {outcome!r}. Meanwhile this "
+            f"process stood still for at most {here:.2f} s and a second one for {elsewhere:.2f} s. "
+            f"The call was {longest(where)}"
+        )
 
 
 # --- the size limit on every path ---
@@ -626,9 +764,8 @@ def test_a_slow_stream_stops_at_the_deadline(byte_site, tmp_path, short_deadline
     """Data keeps coming fast enough for the progress rule, so only the deadline ends it."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "slow", lambda b: fmt(f"{b}/slow/{CAP}"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 15)
+    outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), short_deadline + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
-    assert took < short_deadline + 1
     assert cache_files(settings) == ["videos"]
 
 
@@ -639,9 +776,8 @@ def test_a_trickle_under_one_block_stops_at_the_deadline(byte_site, tmp_path, sh
     every 9.9 s (the real timeout is 10 s) it would take 30 days."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "trickle", lambda b: fmt(f"{b}/trickle/{piece}/{pause}"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), short_deadline + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
-    assert took < short_deadline + 1
     assert cache_files(settings) == ["videos"]
 
 
@@ -807,12 +943,233 @@ def test_a_download_stopped_while_the_site_fell_behind_is_tried_again(measure):
     assert seen == [0, 1]
 
 
+def test_the_second_process_notices_when_it_is_stopped(machine):
+    """Stopped from outside for four times the slack, as a machine that stands still stops every process."""
+    machine.stood_still()
+    machine.stop(True)
+    try:
+        time.sleep(4 * PACE_SLACK_S)
+    finally:
+        machine.stop(False)
+    longest_wait = machine.stood_still()
+    assert longest_wait > 2 * PACE_SLACK_S
+    assert machine.stood_still() < longest_wait, "asking starts the count again"
+
+
+def test_a_call_says_where_it_spent_its_time(tmp_path, monkeypatch):
+    """A folder that takes long to remove stands for any call the system keeps waiting."""
+
+    def slow_removal(*args, **kwargs):
+        time.sleep(0.3)
+
+    monkeypatch.setattr(dl.shutil, "rmtree", slow_removal)
+    outcome, took, where = in_time(lambda: dl.remove_work_folder(tmp_path), 5)
+    lines, first = inspect.getsourcelines(dl.remove_work_folder)
+    theirs = first + next(n for n, line in enumerate(lines) if "rmtree(" in line)
+    spot = f"test_download_budget.py:{slow_removal.__code__.co_firstlineno + 1} slow_removal"
+    spot += f" (download.py:{theirs} remove_work_folder)"
+    assert sum(seconds for seen, seconds in where.items() if seen.startswith(spot)) > 0.2, where
+    assert took > 0.2 and outcome is None
+
+
+def test_a_call_that_does_not_end_fails_after_its_limit():
+    done = threading.Event()
+    began = time.monotonic()
+    stuck = r"still running after 0\.3 s, longest at threading\.py:\d+ wait (after a standstill )?for 0\.\d\d s"
+    with pytest.raises(AssertionError, match=stuck):
+        in_time(lambda: done.wait(30), 0.3)
+    done.set()
+    assert time.monotonic() - began < 5
+
+
+@pytest.mark.parametrize(
+    "tries, passes",
+    [
+        ([(1.6, 0.0, 0.0)], True),
+        ([(1.6, 7.5, 7.5)], True),
+        ([(3.0, 0.0, 0.0)], False),
+        ([(9.3, 0.0, 0.0)], False),
+        ([(9.3, 7.5, 0.0)], False),
+        ([(9.3, 0.0, 7.5)], False),
+        ([(9.3, 2.0, 2.0)], False),
+        ([(5.0, 2.0, 2.0)], False),
+        ([(3.05, PACE_SLACK_S, PACE_SLACK_S)], False),
+        ([(9.3, 7.5, 7.5), (1.6, 0.0, 0.0)], True),
+        ([(9.3, 7.5, 6.5), (1.6, 0.0, 0.0)], True),
+        ([(9.3, 6.2, 7.5)], False),
+        ([(9.3, 7.5, 7.5), (9.3, 0.0, 0.0)], False),
+        ([(9.3, 7.5, 7.5), (9.3, 7.5, 7.5), (1.6, 0.0, 0.0)], True),
+        ([(9.3, 7.5, 7.5), (9.3, 7.5, 7.5), (9.3, 7.5, 7.5)], False),
+    ],
+    ids=[
+        "in time",
+        "in time on a machine that stood still",
+        "as long as the bound",
+        "too long while the machine ran",
+        "too long while only this process stood still",
+        "too long while only the second process stood still",
+        "the machine stood still, but not for long enough",
+        "without the standstill it is as long as the bound",
+        "a timer is this inexact",
+        "the machine stood still once",
+        "the shorter of the two waits explains it",
+        "the shorter of the two waits does not explain it",
+        "too long again while the machine ran",
+        "the machine stood still twice",
+        "the machine stands still every time",
+    ],
+)
+def test_a_call_that_took_too_long_is_tried_again_only_when_the_machine_stood_still(tries, passes):
+    """The bound is 3 s. Each try: how long it took, how long this process stood still meanwhile and how long
+    the second one did. Before the first try both had stood still for a minute, which excuses nothing. What
+    comes back is the outcome of the try that kept the bound (here its number)."""
+    site, left, elsewhere = ByteSite(Path("."), "http://127.0.0.1:1"), list(tries), [60.0]
+    site.held_up = 60.0
+
+    def stood_still() -> float:  # as SecondProcess.stood_still: the longest wait since it was last asked
+        longest_wait, elsewhere[0] = elsewhere[0], 0.0
+        return longest_wait
+
+    def timed(call, limit_s):
+        took, here, there = left.pop(0)  # nothing left: a try too many
+        site.held_up, elsewhere[0] = max(site.held_up, here), max(elsewhere[0], there)
+        return call(), took, collections.Counter({"somewhere.py:1 waiting": took})
+
+    site.stood_still = stood_still
+    if passes:
+        assert ends_in_time(site, lambda: len(tries) - len(left), 3.0, timed=timed) == len(tries)
+    else:
+        last = rf"try {len(tries)} took \d\.\d\d s, not under 3\.00 s, and ended as {len(tries)}\."
+        with pytest.raises(AssertionError, match=last):
+            ends_in_time(site, lambda: len(tries) - len(left), 3.0, timed=timed)
+    assert not left, "a try was not made"
+
+
+def test_a_call_that_took_too_long_says_what_was_measured():
+    site = ByteSite(Path("."), "http://127.0.0.1:1")
+    site.stood_still = lambda: 0.25
+
+    def timed(call, limit_s):
+        site.held_up = 7.5
+        return call(), 9.3, collections.Counter({"somewhere.py:1 waiting": 7.75, "elsewhere.py:2 working": 1.5})
+
+    with pytest.raises(AssertionError) as failure:
+        ends_in_time(site, lambda: "the outcome", 3.0, timed=timed)
+    assert str(failure.value).startswith(
+        "try 1 took 9.30 s, not under 3.00 s, and ended as 'the outcome'. Meanwhile this process stood still for at "
+        "most 7.50 s and a second one for 0.25 s. The call was longest at somewhere.py:1 waiting for 7.75 s, "
+        "elsewhere.py:2 working for 1.50 s"
+    )
+
+
+def stand_still(second, seconds: float) -> None:
+    """Keep every thread of this process from running for a while, and second (a SecondProcess, or None) as
+    well: for Python code, what a machine that stands still does. One call into Python's own library waits
+    for a lock it can't get, and ctypes.pythonapi keeps CPython's GIL during a call."""
+    api = ctypes.pythonapi
+    api.PyThread_allocate_lock.restype = ctypes.c_void_p
+    api.PyThread_acquire_lock_timed.argtypes = [ctypes.c_void_p, ctypes.c_longlong, ctypes.c_int]
+    api.PyThread_release_lock.argtypes = api.PyThread_free_lock.argtypes = [ctypes.c_void_p]
+    lock = api.PyThread_allocate_lock()
+    assert api.PyThread_acquire_lock_timed(lock, 0, 0) == 1
+    if second:
+        second.stop(True)
+    try:
+        assert api.PyThread_acquire_lock_timed(lock, int(seconds * 1_000_000), 0) == 0
+    finally:
+        if second:
+            second.stop(False)
+        api.PyThread_release_lock(lock)
+        api.PyThread_free_lock(lock)
+
+
+needs_gil = pytest.mark.skipif(not getattr(sys, "_is_gil_enabled", lambda: True)(), reason="needs CPython's GIL")
+
+
+@needs_gil
+def test_standing_still_stops_this_process_and_the_second_one(machine):
+    site = ByteSite(Path("."), "http://127.0.0.1:1")
+    threading.Thread(target=heartbeat, args=(site,), daemon=True).start()
+    time.sleep(0.05)  # the heartbeat is in its first wait
+    for second in (None, machine):
+        site.held_up = 0.0
+        machine.stood_still()
+        stand_still(second, 4 * PACE_SLACK_S)
+        time.sleep(0.05)  # the heartbeat has seen it
+        assert site.held_up > 2 * PACE_SLACK_S
+        assert second is None or machine.stood_still() > 2 * PACE_SLACK_S
+
+
+@pytest.fixture
+def one_second_deadline(monkeypatch):
+    monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", 1.0, raising=False)
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.2, raising=False)
+    return 1.0 + 2 * 0.2 + 1  # the bound download() promises and the second the deadline tests allow on top
+
+
+@needs_gil
+@pytest.mark.parametrize(
+    "what, tries, measured",
+    [
+        ("machine", 2, None),
+        (
+            "process",
+            1,
+            r"this process stood still for at most [23]\.\d\d s and a second one for 0\.\d\d s\. "
+            r"The call was longest at \S+ \S+ \(download\.py:\d+ \w+\) after a standstill for [23]\.\d\d s",
+        ),
+        (
+            "call",
+            1,
+            r"this process stood still for at most 0\.\d\d s and a second one for 0\.\d\d s\. The call was longest "
+            r"at test_download_budget\.py:\d+ slow_removal \(download\.py:\d+ remove_work_folder\) for 2\.\d\d s",
+        ),
+    ],
+    ids=["the machine stood still", "only this process stood still", "only the call was kept waiting"],
+)
+def test_a_stop_that_came_late_is_tried_again_only_when_the_machine_stood_still(
+    byte_site, tmp_path, monkeypatch, one_second_deadline, machine, what, tries, measured
+):
+    """A stop that comes seconds late, as in CI, made here with a download that the deadline stops after 1 s
+    and a bound of 2.4 s, for one of three reasons. Nothing ran for 3 s from 0.2 s into the call, on the whole
+    machine (this process and the second one): the stop came as early as it could, and the call is made again,
+    undisturbed. Only this process stood still for those 3 s, as it would while code of reel-lens kept the
+    interpreter to itself: the call fails at once. Or only the call itself was kept waiting, 2.5 s for the
+    removal of its work folder: it fails at once and names the line."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    link = offer(byte_site, "trickle", lambda b: fmt(f"{b}/trickle/1024/0.1"))
+    removal, made, waited = dl.shutil.rmtree, [], []
+
+    def slow_removal(*args, **kwargs):
+        if not waited:
+            waited.append(True)
+            time.sleep(2.5)
+        return removal(*args, **kwargs)
+
+    def call():
+        made.append(len(made))
+        if len(made) == 1 and what != "call":
+            threading.Timer(0.2, stand_still, (machine if what == "machine" else None, 3.0)).start()
+        return dl.download(link, settings)
+
+    if what == "call":
+        monkeypatch.setattr(dl.shutil, "rmtree", slow_removal)
+    if what == "machine":
+        outcome = ends_in_time(byte_site, call, one_second_deadline)
+        assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.0))
+    else:
+        with pytest.raises(AssertionError, match=measured) as failure:
+            ends_in_time(byte_site, call, one_second_deadline)
+        assert str(failure.value).startswith("try 1 took ")
+    assert len(made) == tries
+    assert cache_files(settings) == ["videos"]
+
+
 def test_a_trickle_is_stopped_long_before_the_deadline(byte_site, tmp_path, progress_rule):
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "drip", lambda b: fmt(f"{b}/trickle/1024/0.1"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), progress_rule + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
-    assert took < progress_rule + 1
     assert cache_files(settings) == ["videos"]
 
 
@@ -823,9 +1180,8 @@ def test_a_hung_site_is_stopped_long_before_the_deadline(byte_site, tmp_path, pr
     settings = Settings(cache_dir=tmp_path / "cache")
     url = "{b}/hls/stall/40.m3u8" if protocol == "m3u8_native" else "{b}/stall"
     link = offer(byte_site, "hung", lambda b: fmt(url.format(b=b), protocol))
-    outcome, took = in_time(lambda: dl.download(link, settings), 20)
+    outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), progress_rule + 1.5)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
-    assert took < progress_rule + 1.5
     assert cache_files(settings) == ["videos"]
 
 
@@ -833,9 +1189,8 @@ def test_a_download_that_slows_down_later_is_stopped(byte_site, tmp_path, progre
     """Every window must bring its bytes, not only the first."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "fading", lambda b: fmt(f"{b}/fading/{256 * 1024}/1024/0.1"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), progress_rule + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
-    assert took < progress_rule + 1
     assert cache_files(settings) == ["videos"]
 
 
@@ -875,9 +1230,8 @@ def test_a_stalled_hls_stream_ends_within_the_deadline(byte_site, tmp_path, shor
     """Every fragment stalls; yt-dlp skips a fragment that failed and tries the next."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "stalled", lambda b: fmt(f"{b}/hls/stall/40.m3u8", protocol))
-    outcome, took = in_time(lambda: dl.download(link, settings), 20)
+    outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), short_deadline + 1.5)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
-    assert took < short_deadline + 1.5
     assert cache_files(settings) == ["videos"]
 
 
@@ -887,9 +1241,8 @@ def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch):
     byte_site.key_method = "MADE-UP"  # handed to ffmpeg, see above
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "ffstall", lambda b: fmt(f"{b}/hls/stall/2.m3u8", "m3u8_native"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 20)
+    outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), 10)
     assert isinstance(outcome, dl.DownloadError)
-    assert took < 10
     assert cache_files(settings) == ["videos"]
 
 
@@ -900,9 +1253,8 @@ def test_waiting_for_another_call_ends_with_the_deadline(byte_site, tmp_path, sh
     link = offer(byte_site, "busy", lambda b: fmt(f"{b}/sized/5000"))
     (settings.cache_dir / "videos").mkdir(parents=True)
     with file_lock(settings.cache_dir / "videos" / "ByteSite-busy.mp4.lock", 1, "a test"):
-        outcome, took = in_time(lambda: dl.download(link, settings), 15)
+        outcome = ends_in_time(byte_site, lambda: dl.download(link, settings), short_deadline + 1)
     assert isinstance(outcome, dl.DownloadError) and "busy with downloading this video" in str(outcome)
-    assert took < short_deadline + 1
     assert byte_site.total_sent() == 0
 
 
