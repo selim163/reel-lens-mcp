@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- Direct video links with the same filename now have separate cached files. Previously the second link could show the first video.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
