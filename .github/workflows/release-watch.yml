@@ -3,9 +3,13 @@ name: Release watch
 # Every six hours, scripts/release_watch.py compares what users download with
 # .github/release-watch/expected.json: the GitHub releases, their files and tags, "Latest", the
 # files on PyPI, the MCP Registry entries, the tag rulesets and the gate workflow. A release that
-# expected.json does not list yet must prove that release.yml made it from a commit on main. Any
-# difference, and anything it can't read, fails job `watch`, and GitHub mails the maintainer. It
-# only reads, never runs code from a pull request, and has no trigger by hand.
+# expected.json does not list yet must prove that release.yml made it from a commit on main. That
+# proves where its files came from, not that the maintainer wanted it, so it is a note for 72 hours
+# after it was published and an alarm from then on until it is in expected.json. Any difference,
+# and anything it can't read, fails job `watch`, and GitHub mails the maintainer. The script stops
+# after 10 minutes and counts what is left as unread, so a slow service fails the job before its
+# 20 minutes run out (users report that GitHub calls such a job cancelled, not failed). It only reads,
+# never runs code from a pull request, and has no trigger by hand.
 #
 # Job `alarm-issue` opens one issue per alarm with a fixed sentence, only when the repository
 # variable RELEASE_WATCH_ISSUES is 1; without it, it is skipped. Stop: disable this workflow.
@@ -40,7 +44,7 @@ jobs:
           python-version: "3.13"
       - name: Install gh
         run: |
-          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/gh.tar.gz" \
+          curl --fail --silent --show-error --location --max-time 60 --retry 2 --output "$RUNNER_TEMP/gh.tar.gz" \
             "https://github.com/cli/cli/releases/download/v$CLI_VERSION/gh_${CLI_VERSION}_linux_amd64.tar.gz"
           echo "$CLI_SHA256  $RUNNER_TEMP/gh.tar.gz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/gh.tar.gz" -C "$RUNNER_TEMP"

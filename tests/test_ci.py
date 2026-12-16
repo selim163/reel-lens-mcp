@@ -806,3 +806,18 @@ def test_the_release_watch_checks_its_pinned_gh_before_it_runs_it():
     assert "https://github.com/cli/cli/releases/download/v$CLI_VERSION/gh_${CLI_VERSION}_linux_amd64.tar.gz" in install["run"]
     assert '--gh "$RUNNER_TEMP/gh_${CLI_VERSION}_linux_amd64/bin/gh"' in runs(check)
     assert "| gh | 2.106.1 in `release-watch.yml` " in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_the_release_watch_stops_before_its_job_runs_out_of_time():
+    """A job that reaches timeout-minutes is reported as cancelled (users report), so neither the
+    upload nor the issue job runs and no failure mail may go out. The script's own budget, one read
+    that started just before its end, gh's download with three tries and two minutes for checkout
+    and Python fit well inside the job's limit."""
+    release_watch = load_script("release_watch")
+    check = WATCH["jobs"]["watch"]
+    install = step_running(check, "sha256sum --check --strict")
+    assert "--max-time 60 --retry 2 " in install["run"]
+    curl = 3 * 60 + 1 + 2  # three tries of 60 s, and curl's pauses of 1 and 2 s
+    worst = release_watch.BUDGET_S + release_watch.READ_TIMEOUT_S + curl + 120
+    assert worst <= check["timeout-minutes"] * 60 - 180
+    assert release_watch.GH_TIMEOUT_S < release_watch.BUDGET_S

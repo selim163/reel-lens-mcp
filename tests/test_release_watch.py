@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import http.client
 import importlib.util
 import io
 import json
@@ -75,8 +76,16 @@ class FakeWeb:
         self.posted: list[dict] = []
         self.post_works = True
         self.gh_runs = True
+        self.reads_left: int | None = None  # how many reads and gh calls fit in the budget; None: all
+
+    def tick(self, source):
+        if self.reads_left is not None:
+            if self.reads_left <= 0:
+                raise watch.OutOfTime(source)
+            self.reads_left -= 1
 
     def github(self, path, source):
+        self.tick(source)
         if path not in self.api:
             raise LookupError(source)
         value = self.api[path]
@@ -85,17 +94,20 @@ class FakeWeb:
         return copy.deepcopy(value)
 
     def pypi(self):
+        self.tick("pypi")
         if isinstance(self.pypi_data, Exception):
             raise self.pypi_data
         return copy.deepcopy(self.pypi_data)
 
     def registry(self, name):
         assert name == EXPECTED["registry_name"]
+        self.tick("registry")
         if isinstance(self.registry_entries, Exception):
             raise self.registry_entries
         return copy.deepcopy(self.registry_entries)
 
     def download(self, link, folder, name):
+        self.tick("asset")
         if link not in self.files:
             raise watch.ReadError("asset")
         path = folder / name
@@ -107,6 +119,7 @@ class FakeWeb:
         return self.post_works
 
     def run_gh(self, args):
+        self.tick("attestations")
         self.gh_calls.append(list(args))
         if not self.gh_runs:
             return -1
@@ -141,11 +154,12 @@ def world() -> FakeWeb:
         releases.append({
             "id": want["id"], "tag_name": f"v{version}", "name": f"v{version}", "body": "notes", "draft": False,
             "prerelease": False, "immutable": False, "author": {"login": "github-actions[bot]"},
+            "published_at": "2026-12-05T12:37:40Z",
             "assets": [{"name": n, "digest": f"sha256:{h}", "browser_download_url": url(version, n)}
                        for n, h in want["files"].items()],
         })
         refs.append({"ref": f"refs/tags/v{version}", "object": {"sha": want["commit"], "type": "commit"}})
-        web.api[f"compare/main...{want['commit']}"] = {"status": "behind"}
+        web.api[f"compare/heads/main...{want['commit']}"] = {"status": "behind"}
         web.api[f"contents/server.json?ref={want['commit']}"] = encoded(server(version))
         for name, sha in want["files"].items():
             if name.endswith((".whl", ".tar.gz")):
@@ -183,10 +197,11 @@ def add_release(web, version=NEW, commit=NEW_COMMIT, *, prerelease=False) -> dic
         if name in watch.pypi_names(version):
             web.pypi_data["files"].append({"filename": name, "hashes": {"sha256": sha}, "yanked": False})
     release = {"id": 999, "tag_name": f"v{version}", "name": f"v{version}", "body": "notes", "draft": False,
-               "prerelease": prerelease, "immutable": True, "author": {"login": "github-actions[bot]"}, "assets": assets}
+               "prerelease": prerelease, "immutable": True, "author": {"login": "github-actions[bot]"}, "assets": assets,
+               "published_at": (NOW - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     web.api["releases?per_page=100&page=1"].insert(0, release)
     web.api["git/matching-refs/tags"].append({"ref": f"refs/tags/v{version}", "object": {"sha": commit, "type": "commit"}})
-    web.api[f"compare/main...{commit}"] = {"status": "behind"}
+    web.api[f"compare/heads/main...{commit}"] = {"status": "behind"}
     web.api[f"contents/server.json?ref={commit}"] = encoded(server(version))
     web.release_attested.add(f"v{version}")
     web.pypi_data["versions"].append(version)
@@ -210,6 +225,10 @@ def with_ruleset(web, expected=None) -> dict:
 
 def run(web, expected=None) -> list[dict]:
     return watch.check(web, expected or EXPECTED, NOW)
+
+
+def stamp(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def codes(findings) -> list[str]:
@@ -281,12 +300,31 @@ def test_a_file_without_a_digest_counts_as_replaced():
     assert alarms(run(web)) == ["asset_changed"]
 
 
+def test_a_digest_of_another_kind_counts_as_replaced():
+    web = world()
+    asset = release_of(web, "0.4.0")["assets"][0]
+    asset["digest"] = "md5:" + asset["digest"].removeprefix("sha256:")
+    assert alarms(run(web)) == ["asset_changed"]
+
+
 def test_a_missing_or_added_file_is_an_alarm():
     web = world()
     assets = release_of(web, "0.3.0")["assets"]
     assets.pop()
     assets.append({"name": "reel-lens.mcpb", "digest": "sha256:" + "1" * 64, "browser_download_url": url("0.3.0", "x")})
-    assert sorted(alarms(run(web))) == ["asset_added", "asset_missing"]
+    findings = run(web)
+    assert sorted(alarms(findings)) == ["asset_added", "asset_missing"]
+    assert [f["values"] for f in findings if f["code"] == "asset_added"] == [{"version": "0.3.0", "file": "reel-lens.mcpb"}]
+
+
+def test_an_added_file_whose_name_release_yml_never_uses_is_not_repeated():
+    """Its name was chosen by whoever added it; GitHub would turn www.evil.example into a link."""
+    web = world()
+    release_of(web, "0.4.0")["assets"].append(
+        {"name": "www.evil.example", "digest": "sha256:" + "1" * 64, "browser_download_url": url("0.4.0", "x")})
+    findings = run(web)
+    assert alarms(findings) == ["asset_added"]
+    assert findings[0]["values"] == {"version": "0.4.0", "file": "?"}
 
 
 def test_a_replaced_release_is_an_alarm():
@@ -342,20 +380,36 @@ def test_a_tag_with_another_name_is_an_alarm():
     assert alarms(run(web)) == ["tag_unknown"]
 
 
+@pytest.mark.parametrize("tag", ["v0.4.0x", "v0.4.0.1", "v0.5.0-evil", "v0.5.0rc1x", "V0.5.0", "0.5.0"])
+def test_a_tag_that_only_starts_like_a_version_is_an_alarm(tag):
+    web = world()
+    web.api["git/matching-refs/tags"].append({"ref": f"refs/tags/{tag}", "object": {"sha": "b" * 40, "type": "commit"}})
+    assert alarms(run(web)) == ["tag_unknown"]
+
+
+@pytest.mark.parametrize("tag", ["v0.4.0x", "v0.5.0.1", "v0.5.0-evil", "v0.5.0rc1x"])
+def test_a_release_whose_tag_only_starts_like_a_version_is_an_alarm(tag):
+    web = world()
+    web.api["releases?per_page=100&page=1"].insert(
+        0, {"id": 7, "tag_name": tag, "draft": False, "prerelease": False, "author": {"login": "github-actions[bot]"},
+            "assets": []})
+    assert alarms(run(web)) == ["release_unknown_tag"]
+
+
 def test_a_new_tag_on_main_without_a_release_is_a_note():
     """release.yml makes the GitHub release after PyPI, which waits for the maintainer's approval."""
     web = world()
     web.api["git/matching-refs/tags"].append({"ref": f"refs/tags/v{NEW}", "object": {"sha": NEW_COMMIT, "type": "commit"}})
-    web.api[f"compare/main...{NEW_COMMIT}"] = {"status": "identical"}
+    web.api[f"compare/heads/main...{NEW_COMMIT}"] = {"status": "identical"}
     assert codes(run(web)) == ["tag_pending", "ruleset_none"]
 
 
 def test_a_new_tag_off_main_is_an_alarm():
     web = world()
     web.api["git/matching-refs/tags"].append({"ref": f"refs/tags/v{NEW}", "object": {"sha": NEW_COMMIT, "type": "commit"}})
-    web.api[f"compare/main...{NEW_COMMIT}"] = {"status": "diverged"}
+    web.api[f"compare/heads/main...{NEW_COMMIT}"] = {"status": "diverged"}
     assert alarms(run(web)) == ["unknown_not_on_main"]
-    web.api[f"compare/main...{NEW_COMMIT}"] = {"status": "ahead"}
+    web.api[f"compare/heads/main...{NEW_COMMIT}"] = {"status": "ahead"}
     assert alarms(run(web)) == ["unknown_not_on_main"]
 
 
@@ -400,6 +454,38 @@ def test_a_new_release_with_full_proof_is_a_note_to_add_it():
     assert codes(run(web)) == ["unknown_verified", "ruleset_none"]
 
 
+def test_a_new_release_with_full_proof_turns_into_an_alarm_72_hours_after_it_was_published():
+    """The proof shows where its files came from, not that the maintainer wanted it: any session that
+    can use the maintainer's account can approve the PyPI upload, and a green run mails nobody."""
+    web = world()
+    release = add_release(web)
+    release["published_at"] = stamp(NOW - timedelta(hours=72) + timedelta(seconds=1))
+    assert codes(run(web)) == ["unknown_verified", "ruleset_none"]
+    for hours in (72, 500):
+        release["published_at"] = stamp(NOW - timedelta(hours=hours))
+        findings = run(web)
+        assert alarms(findings) == ["unknown_unlisted"]
+        assert findings[0]["values"] == {"version": NEW, "hours": str(hours)}
+    assert watch.sentence(findings[0]) == (
+        "New release 0.5.0 passed every check but is still not in .github/release-watch/expected.json 500 hours "
+        "after it was published. If the maintainer published it, add it there; if not, it was published without "
+        "the maintainer.")
+
+
+@pytest.mark.parametrize("published", ["missing", None, "", "yesterday", "2026-12-16T11:00:00"])
+def test_a_new_release_without_a_publication_time_with_a_zone_is_an_alarm(published):
+    web = world()
+    release = add_release(web)
+    if published == "missing":
+        del release["published_at"]
+    else:
+        release["published_at"] = published
+    web.api["git/matching-refs/tags"].append({"ref": "refs/tags/odd", "object": {"sha": "b" * 40, "type": "commit"}})
+    findings = run(web)
+    assert alarms(findings) == ["read_failed", "tag_unknown"]  # and the rest of the check goes on
+    assert findings[0]["values"] == {"source": "releases"}
+
+
 def test_the_proof_asks_gh_for_release_yml_the_tag_and_its_commit():
     web = world()
     add_release(web)
@@ -408,7 +494,7 @@ def test_the_proof_asks_gh_for_release_yml_the_tag_and_its_commit():
     assert len(verifies) == 4
     for call in verifies:
         assert call[3:] == ["--repo", REPO, "--signer-workflow", WORKFLOW, "--source-ref", f"refs/tags/v{NEW}",
-                            "--source-digest", NEW_COMMIT, "--deny-self-hosted-runners"]
+                            "--source-digest", NEW_COMMIT, "--deny-self-hosted-runners", "--limit", "100"]
     assert ["release", "verify", f"v{NEW}", "--repo", REPO] in web.gh_calls
 
 
@@ -449,7 +535,7 @@ def test_when_gh_can_not_run_nothing_counts_as_proven():
 def test_a_new_release_off_main_is_an_alarm():
     web = world()
     add_release(web)
-    web.api[f"compare/main...{NEW_COMMIT}"] = {"status": "diverged"}
+    web.api[f"compare/heads/main...{NEW_COMMIT}"] = {"status": "diverged"}
     assert alarms(run(web)) == ["unknown_not_on_main"]
 
 
@@ -457,7 +543,13 @@ def test_a_new_release_not_made_by_github_actions_is_an_alarm():
     """release.yml signs its files before the PyPI approval, so a session could put signed files
     into a release of its own; it would be created by the maintainer's account."""
     web = world()
-    add_release(web)["author"] = {"login": "selim163"}
+    release = add_release(web)
+    release["author"] = {"login": "selim163"}
+    assert alarms(run(web)) == ["unknown_author"]
+    for author in ({}, None):
+        release["author"] = author
+        assert alarms(run(web)) == ["unknown_author"]
+    del release["author"]
     assert alarms(run(web)) == ["unknown_author"]
 
 
@@ -468,6 +560,22 @@ def test_a_new_release_must_have_exactly_the_four_files():
     assert alarms(run(web)) == ["unknown_files"]
     release["assets"].append({"name": "extra.exe", "digest": "sha256:" + "2" * 64, "browser_download_url": url(NEW, "extra.exe")})
     assert alarms(run(web)) == ["unknown_files"]
+
+
+def test_a_new_release_with_one_file_more_is_an_alarm():
+    """The four files release.yml makes and an install.sh beside them."""
+    web = world()
+    release = add_release(web)
+    release["assets"].append({"name": "install.sh", "digest": "sha256:" + "2" * 64,
+                              "browser_download_url": url(NEW, "install.sh")})
+    assert alarms(run(web)) == ["unknown_files"]
+
+
+def test_a_new_release_whose_tag_is_gone_is_an_alarm():
+    web = world()
+    add_release(web)
+    web.api["git/matching-refs/tags"].pop()
+    assert alarms(run(web)) == ["tag_missing"]
 
 
 def test_a_downloaded_file_must_match_the_digest_github_lists():
@@ -495,6 +603,10 @@ def test_a_new_release_must_be_immutable_with_githubs_release_attestation():
     release["immutable"] = False
     web.release_attested.clear()
     assert sorted(alarms(run(web))) == ["not_immutable", "unknown_release_attestation"]
+    web.release_attested.add(f"v{NEW}")
+    for value in ("true", 1, None):
+        release["immutable"] = value
+        assert alarms(run(web)) == ["not_immutable"]
 
 
 def test_before_immutable_from_a_new_release_needs_no_release_attestation():
@@ -539,7 +651,7 @@ def test_a_new_release_that_fails_a_check_gets_no_note_that_every_check_passed(b
     elif break_it == "pypi":
         web.pypi_data["files"] = [f for f in web.pypi_data["files"] if NEW not in f["filename"]]
     else:
-        web.api[f"compare/main...{NEW_COMMIT}"] = {"status": "diverged"}
+        web.api[f"compare/heads/main...{NEW_COMMIT}"] = {"status": "diverged"}
     assert "unknown_verified" not in codes(run(web))
 
 
@@ -592,6 +704,14 @@ def test_pypi_that_can_not_be_read_or_understood_is_an_alarm():
     web = world()
     del web.pypi_data["files"]
     assert alarms(run(web)) == ["read_failed"]
+
+
+@pytest.mark.parametrize("name", ["reel_lens_mcp-0.4.0.tar.gz.asc", "reel_lens_mcp-0.4.0-py3-none-any.whl.zip",
+                                  "reel_lens_mcp-0.4.0-cp313-cp313-win_amd64.whl"])
+def test_a_pypi_file_that_only_starts_like_a_release_file_is_an_alarm(name):
+    web = world()
+    web.pypi_data["files"].append({"filename": name, "hashes": {"sha256": "5" * 64}, "yanked": False})
+    assert alarms(run(web)) == ["pypi_odd_file"]
 
 
 # MCP Registry
@@ -731,10 +851,77 @@ def test_what_can_not_be_read_is_an_alarm(path):
     assert "read_failed" in alarms(run(web))
 
 
+@pytest.mark.parametrize("value", [[], None, "active", 7])
+def test_an_answer_of_another_shape_is_an_alarm(value):
+    web = world()
+    web.api["actions/workflows/gate.yml"] = value
+    findings = run(web)
+    assert alarms(findings) == ["read_failed"]
+    assert findings[-1]["values"] == {"source": "gate"}
+
+
+def test_a_release_list_that_holds_something_else_is_an_alarm():
+    web = world()
+    web.api["releases?per_page=100&page=1"].insert(0, "v0.5.0")
+    findings = run(web)
+    assert alarms(findings) == ["read_failed"]
+    assert findings[0]["values"] == {"source": "releases"}
+
+
+def test_a_time_that_is_no_time_is_an_alarm():
+    web = world()
+    web.api["actions/workflows/gate.yml/runs?per_page=1&event=schedule&status=completed"] = {
+        "workflow_runs": [{"created_at": "soon", "conclusion": "success"}]}
+    assert alarms(run(web)) == ["read_failed"]
+
+
+def test_pages_that_are_no_json_are_an_alarm_for_every_part(monkeypatch):
+    monkeypatch.setattr(watch.urllib.request, "urlopen", lambda request, timeout: Answer(b"<html>proxy error</html>"))
+    findings = watch.check(watch.Web(REPO, "", "gh"), EXPECTED, NOW)
+    assert findings == [watch.finding("read_failed", source=s) for s in ("pypi", "registry", "releases", "rulesets", "gate")]
+
+
+def full_run_reads() -> int:
+    web = world()
+    add_release(web)
+    web.reads_left = 10**6
+    run(web)
+    return 10**6 - web.reads_left
+
+
+@pytest.mark.parametrize("reads", range(full_run_reads()))
+def test_wherever_the_time_runs_out_the_run_fails(reads):
+    """However far the check got, what is left is unread and the run is red. A note that every check
+    of the new release passed comes only when the time ran out after that check."""
+    web = world()
+    add_release(web)
+    web.reads_left = reads
+    findings = run(web)
+    assert alarms(findings)[0] == "out_of_time"
+    assert codes(findings).count("out_of_time") == 1
+    assert "read_failed" in codes(findings)
+    if "unknown_verified" in codes(findings):
+        assert codes(findings).index("unknown_verified") < codes(findings).index("out_of_time")
+        assert len(web.gh_calls) == 5
+
+
+def test_when_the_time_runs_out_at_once_every_part_is_unread(tmp_path, monkeypatch, capsys):
+    web = world()
+    web.reads_left = 0
+    assert run(web) == [watch.finding("out_of_time")] + [
+        watch.finding("read_failed", source=s) for s in ("pypi", "registry", "releases", "rulesets", "gate")]
+    monkeypatch.setattr(watch, "Web", lambda repo, token, gh: web)
+    assert watch.main(["check", "--repo", REPO, "--out", str(tmp_path / "findings.json")]) == 1
+    assert "ALARM  The check ran out of time, so what was left was not checked." in capsys.readouterr().out
+    web.reads_left = full_run_reads()
+    add_release(web)
+    assert codes(run(web)) == ["unknown_verified", "ruleset_none"]
+
+
 def test_a_new_release_whose_origin_can_not_be_read_is_an_alarm():
     web = world()
     add_release(web)
-    web.api[f"compare/main...{NEW_COMMIT}"] = watch.ReadError("compare")
+    web.api[f"compare/heads/main...{NEW_COMMIT}"] = watch.ReadError("compare")
     assert alarms(run(web)) == ["read_failed"]
 
 
@@ -897,6 +1084,87 @@ def test_reads_retry_only_what_may_pass(monkeypatch, status, error, attempts):
     with pytest.raises(error):
         watch.Web(REPO, "t", "gh").github("releases/latest", "latest")
     assert len(calls) == attempts
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_nothing_starts_once_the_budget_is_spent(monkeypatch, tmp_path):
+    monkeypatch.setattr(watch.urllib.request, "urlopen", lambda *a, **k: pytest.fail("no request expected"))
+    monkeypatch.setattr(watch.subprocess, "run", lambda *a, **k: pytest.fail("gh must not start"))
+    clock = Clock()
+    web = watch.Web(REPO, "t", "gh", budget=100, clock=clock)
+    clock.now = 100
+    for call, source in [(lambda: web.github("releases/latest", "latest"), "latest"), (web.pypi, "pypi"),
+                         (lambda: web.registry(EXPECTED["registry_name"]), "registry"),
+                         (lambda: web.download(url(NEW, "reel-lens.mcpb"), tmp_path, "x"), "asset"),
+                         (lambda: web.run_gh(["release", "verify", "v0.5.0"]), "attestations")]:
+        with pytest.raises(watch.OutOfTime) as error:
+            call()
+        assert error.value.source == source
+
+
+def test_every_wait_ends_with_the_budget(monkeypatch):
+    clock, reads, gh = Clock(), [], []
+    monkeypatch.setattr(watch.urllib.request, "urlopen", lambda request, timeout: reads.append(timeout) or Answer(b"{}"))
+    monkeypatch.setattr(watch.subprocess, "run",
+                        lambda args, **kw: gh.append(kw["timeout"]) or watch.subprocess.CompletedProcess(args, 0))
+    web = watch.Web(REPO, "t", "gh", budget=watch.BUDGET_S, clock=clock)
+    web.github("releases/latest", "latest")
+    assert web.run_gh(["release", "verify", "v0.5.0"]) == 0
+    clock.now = watch.BUDGET_S - 30
+    web.github("releases/latest", "latest")
+    web.run_gh(["release", "verify", "v0.5.0"])
+    assert reads == [watch.READ_TIMEOUT_S, 30] and gh == [watch.GH_TIMEOUT_S, 30]
+    assert (watch.READ_TIMEOUT_S, watch.GH_TIMEOUT_S) == (60, 120)
+
+
+def test_a_reply_that_comes_slowly_stops_at_the_end_of_the_budget(monkeypatch):
+    clock = Clock()
+
+    class Slow(Answer):
+        def read(self, size=-1):  # one byte every 50 seconds, so no single read times out
+            clock.now += 50
+            return b" "
+
+    monkeypatch.setattr(watch.urllib.request, "urlopen", lambda request, timeout: Slow())
+    with pytest.raises(watch.OutOfTime):
+        watch.Web(REPO, "t", "gh", budget=600, clock=clock).github("releases/latest", "latest")
+    assert 600 <= clock.now < 650
+
+
+def test_the_pauses_between_attempts_end_with_the_budget(monkeypatch):
+    clock, sleeps = Clock(), []
+
+    def urlopen(request, timeout):
+        clock.now += timeout
+        raise TimeoutError
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock.now += seconds
+
+    monkeypatch.setattr(watch.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(watch.time, "sleep", sleep)
+    with pytest.raises(watch.OutOfTime):
+        watch.Web(REPO, "t", "gh", budget=100, clock=clock).github("releases/latest", "latest")
+    assert clock.now == 100 and sleeps == [5]
+
+
+def test_a_reply_cut_short_is_read_again(monkeypatch):
+    class Cut(Answer):
+        def read(self, size=-1):
+            raise http.client.IncompleteRead(b"{")
+
+    answers = [Cut(), Answer(b'{"tag_name": "v0.4.0"}')]
+    monkeypatch.setattr(watch.urllib.request, "urlopen", lambda request, timeout: answers.pop(0))
+    monkeypatch.setattr(watch.time, "sleep", lambda seconds: None)
+    assert watch.Web(REPO, "t", "gh").github("releases/latest", "latest") == {"tag_name": "v0.4.0"}
 
 
 def test_a_registry_that_never_ends_is_a_read_failure(monkeypatch):

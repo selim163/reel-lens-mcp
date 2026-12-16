@@ -9,16 +9,24 @@ tag rulesets and the state of the gate workflow, and compares them with
 is an alarm, so the scheduled run fails and GitHub mails the maintainer, and 0 otherwise. What it
 can't read is an alarm too.
 
-A release that expected.json does not list yet is no alarm only when it proves where it came
-from: every file signed by release.yml for exactly its tag and the tag's commit
-(`gh attestation verify`), each file the SHA-256 GitHub lists for it, that commit on main, wheel
-and sdist the same on PyPI, the release created by GitHub Actions, the registry entry the same as
-server.json at the tag, and from the version in "immutable_from" on an immutable release with
-GitHub's release attestation (`gh release verify`). release.yml creates the GitHub release only
-after PyPI, which waits for the maintainer's approval (environment pypi), and PyPI takes files
-only from release.yml in that environment, so such a release passed that approval. An uploader
-or an attestation alone proves nothing: any workflow on any branch can create a release as
-github-actions[bot], and release.yml signs its files before the approval.
+A release that expected.json does not list yet must prove where it came from: every file signed
+by release.yml for exactly its tag and the tag's commit (`gh attestation verify`), each file the
+SHA-256 GitHub lists for it, that commit on main, wheel and sdist the same on PyPI, the release
+created by GitHub Actions, the registry entry the same as server.json at the tag, and from the
+version in "immutable_from" on an immutable release with GitHub's release attestation
+(`gh release verify`). An uploader or an attestation alone proves nothing: any workflow on any
+branch can create a release as github-actions[bot], and release.yml signs its files before the
+PyPI upload waits for approval. With that proof the files came from release.yml and a commit on
+main, and GitHub and PyPI serve the same bytes. It does not prove that the maintainer wanted the
+release: that rests on settings the watch can't read (who may approve the environment pypi, how
+PyPI takes uploads), and any session that can use the maintainer's account can give that
+approval. So a release with full proof is a note for UNLISTED_HOURS after it was published, and
+from then on an alarm until it is in expected.json.
+
+The whole check has BUDGET_S seconds. A read or a gh call that would start later, or a download
+still running then, stops; what is left unchecked is an alarm, so a slow GitHub, PyPI or Sigstore
+fails the run instead of running into the job's time limit (users report that GitHub calls a job
+that ran out of time cancelled, not failed).
 
 `issues` opens one issue per alarm, assigned to the repository's owner, unless an open issue of
 GitHub Actions already has its title. The workflow runs it only when the repository variable
@@ -34,6 +42,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -55,6 +64,11 @@ REGISTRY = "https://registry.modelcontextprotocol.io/v0.1/servers/{name}/version
 USER_AGENT = "reel-lens-release-watch"
 GATE_WORKFLOW = "gate.yml"
 GATE_MAX_HOURS = 5  # scheduled every 2 hours, starts up to about 15 minutes late
+UNLISTED_HOURS = 72  # a release with full proof that expected.json does not list: a note until then
+BUDGET_S = 10 * 60  # the whole check; release-watch.yml gives the job 20 minutes
+READ_TIMEOUT_S = 60  # each connection and each read of a reply
+GH_TIMEOUT_S = 120  # each gh call (measured: 2 to 3 s)
+GH_LIMIT = "100"  # attestations gh fetches per file (its default is 30, and any workflow can add more)
 RELEASE_WORKFLOW = ".github/workflows/release.yml"
 RELEASE_AUTHOR = "github-actions[bot]"
 REPO = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
@@ -77,12 +91,13 @@ VALUE = {
     "hours": re.compile(r"[0-9]{1,6}"),
     "field": re.compile("|".join(RULESET_FIELDS)),
     "state": re.compile(r"[a-z_]{1,40}"),
-    "source": re.compile(r"releases|tags|latest|pypi|registry|rulesets|gate|compare|server\.json|asset|expected\.json"),
+    "source": re.compile(r"releases|tags|latest|pypi|registry|rulesets|gate|compare|server\.json|asset|attestations"),
 }
 
 # code: (alarm?, sentence). The sentences are all an issue says besides the link to the run.
 MESSAGES = {
     "read_failed": (True, "Could not read {source}, so what depends on it was not checked."),
+    "out_of_time": (True, "The check ran out of time, so what was left was not checked."),
     "release_missing": (True, "The release of {version} is gone."),
     "release_replaced": (True, "The release of {version} was replaced: its id is now {id}."),
     "release_flag": (True, "The pre-release mark of release {version} does not fit its version number."),
@@ -106,6 +121,9 @@ MESSAGES = {
     "unknown_author": (True, "The new release {version} was not created by GitHub Actions."),
     "unknown_registry": (True, "The MCP Registry entry of the new release {version} differs from server.json at its tag."),
     "unknown_verified": (False, "New release {version}: every check passed. Add it to .github/release-watch/expected.json."),
+    "unknown_unlisted": (True, "New release {version} passed every check but is still not in .github/release-watch/expected.json "
+                               "{hours} hours after it was published. If the maintainer published it, add it there; "
+                               "if not, it was published without the maintainer."),
     "pypi_without_release": (True, "PyPI has version {version}, which has no GitHub release."),
     "pypi_files": (True, "The files of {version} on PyPI differ from the files of its release."),
     "pypi_odd_file": (True, "PyPI has a file of reel-lens-mcp that release.yml does not make."),
@@ -158,11 +176,24 @@ class ReadError(Exception):
         self.source = source
 
 
+class OutOfTime(ReadError):
+    """BUDGET_S has passed: the read of this source did not start or did not finish."""
+
+
 class Web:
     """Reads GitHub, PyPI and the MCP Registry, opens issues, and runs gh. Tests replace it."""
 
-    def __init__(self, repo: str, token: str, gh: str):
+    def __init__(self, repo: str, token: str, gh: str, budget: float = BUDGET_S, clock=time.monotonic):
         self.repo, self.token, self.gh = repo, token, gh
+        self.clock = clock
+        self.deadline = clock() + budget
+
+    def left(self, source: str) -> float:
+        """Seconds left of the budget; none left stops the read of this source."""
+        left = self.deadline - self.clock()
+        if left <= 0:
+            raise OutOfTime(source)
+        return left
 
     def _headers(self, github: bool) -> dict:
         """The token goes to api.github.com only; without one, GitHub's public reads still work (60 an hour)."""
@@ -175,18 +206,30 @@ class Web:
 
     def _get(self, url: str, source: str, headers: dict) -> bytes:
         for attempt in range(3):
+            if attempt:
+                time.sleep(min(5 * attempt, self.left(source)))
+            timeout = min(READ_TIMEOUT_S, self.left(source))
             try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as response:
-                    return response.read()
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
+                    return self._read(response, source)
             except urllib.error.HTTPError as error:
                 if error.code == 404:
                     raise LookupError(source) from None
                 if error.code < 500 and error.code != 429:
                     raise ReadError(source) from None
-            except (urllib.error.URLError, TimeoutError, OSError):
+            except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
                 pass
-            time.sleep(5 * (attempt + 1))
         raise ReadError(source)
+
+    def _read(self, response, source: str) -> bytes:
+        """The reply in pieces, so a server that sends it slowly stops at the end of the budget."""
+        chunks = []
+        while True:
+            self.left(source)
+            chunk = response.read(1 << 16)
+            if not chunk:
+                return b"".join(chunks)
+            chunks.append(chunk)
 
     def github(self, path: str, source: str):
         return json.loads(self._get(f"{API}/repos/{self.repo}/{path}", source, self._headers(github=True)))
@@ -226,13 +269,15 @@ class Web:
             return False
 
     def run_gh(self, args: list[str]) -> int:
-        """gh's exit code (-1 when it could not run); its output goes nowhere, so nothing it read reaches the log."""
+        """gh's exit code (-1 when it could not run or took too long); its output goes nowhere, so nothing
+        it read reaches the log."""
+        timeout = min(GH_TIMEOUT_S, self.left("attestations"))
         with tempfile.TemporaryDirectory() as config:
             env = {key: value for key, value in os.environ.items() if not key.startswith("GH_")}
             env.update(GH_TOKEN=self.token, GH_CONFIG_DIR=config, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
             try:
                 return subprocess.run([self.gh, *args], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                      stderr=subprocess.DEVNULL, timeout=300, check=False).returncode
+                                      stderr=subprocess.DEVNULL, timeout=timeout, check=False).returncode
             except (OSError, subprocess.TimeoutExpired):
                 return -1
 
@@ -286,8 +331,9 @@ def tag_commits(web) -> tuple[dict[str, str], int]:
 
 
 def on_main(web, commit: str) -> bool:
-    """main contains the commit: comparing main with it, the commit is behind main or the same."""
-    return web.github(f"compare/main...{commit}", "compare")["status"] in ("behind", "identical")
+    """main contains the commit: comparing main with it, the commit is behind main or the same.
+    heads/main, because a tag named main would win over the branch."""
+    return web.github(f"compare/heads/main...{commit}", "compare")["status"] in ("behind", "identical")
 
 
 def read_pypi(web) -> dict[str, dict[str, tuple[str, bool]]] | None:
@@ -318,7 +364,7 @@ def read_registry(web, name: str) -> tuple[dict, dict, str | None]:
     return servers, statuses, latest
 
 
-def check_releases(web, expected: dict, out: list, folder: Path, pypi, registry) -> set[str]:
+def check_releases(web, expected: dict, out: list, folder: Path, pypi, registry, now: datetime) -> set[str]:
     """Releases, their files, tags and "Latest". Returns the versions that have a release."""
     releases = all_releases(web)
     tags, others = tag_commits(web)
@@ -346,8 +392,8 @@ def check_releases(web, expected: dict, out: list, folder: Path, pypi, registry)
             have = {asset["name"]: digest(asset) for asset in release["assets"]}
             for name in sorted(set(want["files"]) - set(have)):
                 out.append(finding("asset_missing", version=version, file=name))
-            for name in sorted(set(have) - set(want["files"])):
-                out.append(finding("asset_added", version=version, file=name))
+            for name in sorted(set(have) - set(want["files"])):  # a name nobody chose for us is not repeated
+                out.append(finding("asset_added", version=version, file=name if name in release_files(version) else "?"))
             for name in sorted(set(want["files"]) & set(have)):
                 if have[name] != want["files"][name]:
                     out.append(finding("asset_changed", version=version, file=name, sha256=have[name]))
@@ -358,7 +404,7 @@ def check_releases(web, expected: dict, out: list, folder: Path, pypi, registry)
         elif tags[version] != want["commit"]:
             out.append(finding("tag_moved", version=version, commit=tags[version]))
     for version in sorted(set(seen) - set(known), key=vkey):
-        check_unknown(web, expected, version, seen[version], tags.get(version), out, folder, pypi, registry)
+        check_unknown(web, expected, version, seen[version], tags.get(version), out, folder, pypi, registry, now)
     if others:
         out.append(finding("tag_unknown"))
     for version in sorted(set(tags) - set(seen) - set(known), key=vkey):
@@ -378,7 +424,7 @@ def check_releases(web, expected: dict, out: list, folder: Path, pypi, registry)
     return set(seen)
 
 
-def check_unknown(web, expected, version, release, commit, out, folder, pypi, registry) -> None:
+def check_unknown(web, expected, version, release, commit, out, folder, pypi, registry, now) -> None:
     """A release expected.json does not list: no alarm only with full proof of where it came from."""
     before = len(out)
     if commit is None:
@@ -394,6 +440,8 @@ def check_unknown(web, expected, version, release, commit, out, folder, pypi, re
     for name in sorted(set(assets) & release_files(version)):
         try:
             path = web.download(assets[name]["browser_download_url"], folder, name)
+        except OutOfTime:
+            raise
         except (ReadError, LookupError, OSError):
             out.append(finding("read_failed", source="asset"))
             continue
@@ -401,7 +449,7 @@ def check_unknown(web, expected, version, release, commit, out, folder, pypi, re
             out.append(finding("unknown_digest", version=version, file=name))
         rc = web.run_gh(["attestation", "verify", str(path), "--repo", web.repo,
                          "--signer-workflow", f"{web.repo}/{RELEASE_WORKFLOW}", "--source-ref", f"refs/tags/v{version}",
-                         "--source-digest", commit, "--deny-self-hosted-runners"])
+                         "--source-digest", commit, "--deny-self-hosted-runners", "--limit", GH_LIMIT])
         if rc != 0:
             out.append(finding("unknown_provenance", version=version, file=name))
     if vkey(version) >= vkey(expected["immutable_from"]):
@@ -417,7 +465,24 @@ def check_unknown(web, expected, version, release, commit, out, folder, pypi, re
         if registry[version] != server_json(web, commit):
             out.append(finding("unknown_registry", version=version))
     if len(out) == before:
-        out.append(finding("unknown_verified", version=version))
+        hours = hours_since(release.get("published_at"), now)
+        if hours is None:
+            out.append(finding("read_failed", source="releases"))
+        elif hours >= UNLISTED_HOURS:
+            out.append(finding("unknown_unlisted", version=version, hours=hours))
+        else:
+            out.append(finding("unknown_verified", version=version))
+
+
+def hours_since(text, now: datetime) -> int | None:
+    """Whole hours from a GitHub time to now; None when it is no time with a zone."""
+    try:
+        when = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        return None
+    return int((now - when).total_seconds() // 3600)
 
 
 def check_pypi(pypi, expected: dict, releases: set[str], out: list) -> None:
@@ -507,6 +572,10 @@ def guarded(out: list, source: str, step, *args):
     """Run one part of the check; what it can't read or understand is an alarm, and the rest goes on."""
     try:
         return step(*args)
+    except OutOfTime as error:
+        if finding("out_of_time") not in out:
+            out.append(finding("out_of_time"))
+        out.append(finding("read_failed", source=error.source))
     except ReadError as error:
         out.append(finding("read_failed", source=error.source))
     except (LookupError, TypeError, ValueError, AttributeError):
@@ -520,7 +589,7 @@ def check(web, expected: dict, now: datetime) -> list[dict]:
     registry = guarded(out, "registry", read_registry, web, expected["registry_name"])
     servers, statuses, latest = registry if registry else (None, {}, None)
     with tempfile.TemporaryDirectory() as folder:
-        releases = guarded(out, "releases", check_releases, web, expected, out, Path(folder), pypi, servers)
+        releases = guarded(out, "releases", check_releases, web, expected, out, Path(folder), pypi, servers, now)
     if releases is not None:
         if pypi is not None:
             guarded(out, "pypi", check_pypi, pypi, expected, releases, out)
