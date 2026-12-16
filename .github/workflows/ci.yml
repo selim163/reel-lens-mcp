@@ -67,8 +67,10 @@ jobs:
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
       - name: Wheels built from source in an earlier run on this image
         # Only what uv built itself (scripts/ci_install.py --keep-built), never a downloaded wheel,
-        # and only from this branch or main. The newest entry of the prefix comes back.
-        if: matrix.os == 'macos-15-intel'
+        # and only from this branch or main. The newest entry of the prefix comes back. Never in
+        # a release run (a tag): restoring doesn't check what an entry holds, and whoever could
+        # write one on main must not reach the run that publishes.
+        if: matrix.os == 'macos-15-intel' && github.ref_type != 'tag'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/uv-built
@@ -84,10 +86,10 @@ jobs:
         env:
           MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
           EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || '' }}
-          KEEP_BUILT: ${{ matrix.os == 'macos-15-intel' && format('{0}/uv-built', runner.temp) || '' }}
+          KEEP_BUILT: ${{ matrix.os == 'macos-15-intel' && github.ref_type != 'tag' && format('{0}/uv-built', runner.temp) || '' }}
       - name: Keep the wheels uv built for the next run
         # Right after the install, so a build counts even when a test fails.
-        if: matrix.os == 'macos-15-intel' && steps.install.outputs.built != ''
+        if: matrix.os == 'macos-15-intel' && github.ref_type != 'tag' && steps.install.outputs.built != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/uv-built
@@ -143,7 +145,9 @@ jobs:
       - name: Keep the Whisper model between runs
         # Hugging Face rate-limits the runners' shared addresses, so the model comes from Hugging
         # Face only when the cache is empty, and again whenever the download code (models.py)
-        # changes. No restore-keys: an older model would hide a broken download.
+        # changes. No restore-keys: an older model would hide a broken download. Not in a
+        # release run (a tag), as the wheels in `test`: there the model comes from Hugging Face.
+        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reel-lens-test-cache/models
@@ -199,6 +203,7 @@ jobs:
           EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || 'win-amd64' }}
       - name: Keep the Whisper model between runs
         # As in `whisper`; the cache of one operating system is not restored on another.
+        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reel-lens-test-cache/models

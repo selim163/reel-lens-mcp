@@ -238,11 +238,17 @@ def test_no_job_or_step_is_switched_off():
         ("ci.yml", "security", "Audit the locked dependencies", "github.ref_type != 'tag'"),
         # the wheels Intel Macs build (test_intel_macs_build_each_wheel_once_per_runner_image)
         ("ci.yml", "test", "Runner image", f"matrix.os == '{INTEL_MAC}'"),
-        ("ci.yml", "test", "Wheels built from source in an earlier run on this image", f"matrix.os == '{INTEL_MAC}'"),
+        (
+            "ci.yml", "test", "Wheels built from source in an earlier run on this image",
+            f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag'",
+        ),
         (
             "ci.yml", "test", "Keep the wheels uv built for the next run",
-            f"matrix.os == '{INTEL_MAC}' && steps.install.outputs.built != ''",
+            f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag' && steps.install.outputs.built != ''",
         ),
+        # no cache in a release run (test_a_release_run_restores_no_cache)
+        ("ci.yml", "whisper", "Keep the Whisper model between runs", "github.ref_type != 'tag'"),
+        ("ci.yml", "whisper-windows", "Keep the Whisper model between runs", "github.ref_type != 'tag'"),
     }
 
 
@@ -369,12 +375,12 @@ def test_intel_macs_build_each_wheel_once_per_runner_image():
     newest entry for its image and Python, and saves only after uv built something. A new user's
     first install is still checked from scratch: the other jobs keep no such cache."""
     job = CI["jobs"]["test"]
-    intel = f"matrix.os == '{INTEL_MAC}'"
+    intel = f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag'"  # test_a_release_run_restores_no_cache
     (image,) = [s for s in steps(job) if s.get("id") == "image"]
     (restore,) = [s for s in steps(job) if s.get("uses", "").startswith("actions/cache/restore@")]
     (save,) = [s for s in steps(job) if s.get("uses", "").startswith("actions/cache/save@")]
     setup = step_running(job, "scripts/ci_install.py")
-    assert image["if"] == restore["if"] == intel and "${ImageVersion" in image["run"]
+    assert image["if"] == f"matrix.os == '{INTEL_MAC}'" and restore["if"] == intel and "${ImageVersion" in image["run"]
     assert setup["id"] == "install" and save["if"] == f"{intel} && steps.install.outputs.built != ''"
     assert '${KEEP_BUILT:+--keep-built "$KEEP_BUILT"}' in setup["run"]
     assert setup["env"]["KEEP_BUILT"] == f"${{{{ {intel} && format('{{0}}/uv-built', runner.temp) || '' }}}}"
@@ -391,6 +397,30 @@ def test_intel_macs_build_each_wheel_once_per_runner_image():
     for workflow, job_id in [(CI, "lowest"), (CI, "fresh-install"), (CI, "extension"), (NIGHTLY, "latest")]:
         assert not [s for s in steps(workflow["jobs"][job_id]) if "actions/cache" in s.get("uses", "")], job_id
         assert "--keep-built" not in runs(workflow["jobs"][job_id]), job_id
+
+
+def test_a_release_run_restores_no_cache():
+    """release.yml runs ci.yml for the tag before it publishes, and a tag run reads `main`'s
+    caches, which every push to `main`, the nightly run and a run by hand on `main` can write.
+    Restoring an entry doesn't check what its archive holds, and files in it can land outside the
+    cached path, so code that ran once in one of those runs could run again in the run that
+    publishes, and replace the `dist` artifact there. In a tag run no job restores or saves a
+    cache: the Whisper model comes from Hugging Face (its files are checked against pinned SHA-256s)
+    and Intel Macs build cryptography again. gate.yml, which holds the gate app's key, has none."""
+    no_tag = "github.ref_type != 'tag'"
+    cached = []
+    for job_id, job in CI["jobs"].items():
+        for step in steps(job):
+            if step.get("uses", "").startswith("actions/cache"):
+                cached.append(job_id)
+                assert no_tag in step.get("if", ""), (job_id, step.get("name"))
+    assert sorted(cached) == ["test", "test", "whisper", "whisper-windows"]
+    assert no_tag in step_running(CI["jobs"]["test"], "scripts/ci_install.py")["env"]["KEEP_BUILT"]
+    release = load_workflow("release.yml")
+    assert release["jobs"]["ci"]["uses"].startswith("./.github/workflows/ci.yml")
+    for name, workflow in (("release.yml", release), ("gate.yml", load_workflow("gate.yml"))):
+        for job_id, job in workflow["jobs"].items():
+            assert not [s for s in job.get("steps", []) if "actions/cache" in s.get("uses", "")], (name, job_id)
 
 
 def test_fresh_install_needs_only_uv_in_the_runners_python():
