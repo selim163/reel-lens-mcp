@@ -44,6 +44,7 @@ NAME = re.compile(rf"[a-z0-9][a-z0-9-]*\.({'|'.join(KINDS)})\.md")
 VERSION = re.compile(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:(?:a|b|rc)[0-9]{1,9})?")
 HEADING = re.compile(r"^## \[([^\]]+)\]", re.M)
 LINK = re.compile(r"^\[Unreleased\]: (?P<base>\S+)/compare/v(?P<previous>\S+)\.\.\.HEAD$", re.M)
+LINK_DEFINITION = re.compile(r"\[[^\]]+\]: \S+\s*$")
 
 
 @dataclass
@@ -81,7 +82,10 @@ def check(folder: Path = ENTRIES) -> list[str]:
     """Every problem with the entry files, one line each."""
     problems = []
     for path in sorted(folder.iterdir()) if folder.is_dir() else []:
-        if path.name == README or path.name.startswith("."):
+        if path.name == README:
+            continue
+        if path.name.startswith("."):
+            problems.append(f"{path.name}: its name starts with a dot, so `release` would leave it out")
             continue
         try:
             read_entry(path)
@@ -102,17 +106,27 @@ def unreleased(changelog: str) -> tuple[int, int, dict[str | None, list[str]]]:
     index = names.index("Unreleased")
     start = changelog.index("\n", headings[index].end()) + 1
     end = headings[index + 1].start() if index + 1 < len(headings) else len(changelog)
-    body = changelog[start:end]
+    body = changelog[start:end].splitlines(keepends=True)
+    if index + 1 == len(headings):  # the link list at the end of the file is not part of it
+        cut = len(body)
+        for number in range(len(body) - 1, -1, -1):
+            if LINK_DEFINITION.match(body[number]):
+                cut = number
+            elif body[number].strip():
+                break
+        body = body[:cut]
+        end = start + sum(map(len, body))
     kinds: dict[str | None, list[str]] = {}
     kind: str | None = None
-    for line in body.splitlines():
+    for line in body:
         if line.startswith("### "):
             kind = line[4:].strip()
             kinds.setdefault(kind, [])
-        elif line.strip():
-            if re.match(r"^\[[^\]]+\]: \S+$", line):  # the link list at the end of the file
-                break
+        else:  # blank lines too: a line may hold a paragraph of its own
             kinds.setdefault(kind, []).append(line.rstrip())
+    for kind, lines in kinds.items():
+        text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n")
+        kinds[kind] = text.split("\n") if text else []
     return start, end, kinds
 
 

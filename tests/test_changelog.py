@@ -162,6 +162,43 @@ def test_release_refuses(text, version, message):
         changelog.release(text, [], version, DAY)
 
 
+def test_a_line_that_looks_like_a_link_definition_is_kept_with_what_follows():
+    """Found in review: the parser took `[x]: url` under Unreleased for the link list at the end of
+    the file and dropped it and every line after it, without a word."""
+    text = BEFORE.replace(
+        "- An old fix someone put here. #200\n",
+        "- An old fix someone put here. #200\n[note]: https://example.org\n- Two, after a link-like line. #202\n",
+    )
+    after = changelog.release(text, [], "1.2.0", DAY)
+    section = after.split("## [1.2.0]")[1].split("## [1.1.0]")[0]  # release notes leave link definitions out
+    for line in ("[note]: https://example.org", "- Two, after a link-like line. #202", "- A kind of its own stays."):
+        assert section.count(line) == 1, line
+    assert after.endswith(f"[1.2.0]: {REPO}/compare/v1.1.0...v1.2.0\n[1.1.0]: {REPO}/releases/tag/v1.1.0\n")
+
+
+def test_unreleased_as_the_last_section_leaves_the_link_list_at_the_end():
+    text = f"# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- One. #1\n\n[Unreleased]: {REPO}/compare/v1.0.0...HEAD\n"
+    after = changelog.release(text, [], "1.1.0", DAY)
+    assert after == (
+        "# Changelog\n\n## [Unreleased]\n\n## [1.1.0] - 2027-01-02\n\n### Fixed\n\n- One. #1\n\n"
+        f"[Unreleased]: {REPO}/compare/v1.1.0...HEAD\n[1.1.0]: {REPO}/compare/v1.0.0...v1.1.0\n"
+    )
+
+
+def test_a_line_with_a_paragraph_of_its_own_keeps_its_blank_line():
+    text = BEFORE.replace("- A kind of its own stays.\n", "- A kind of its own stays.\n\n  With a second paragraph.\n")
+    section = release_notes.section(changelog.release(text, [], "1.2.0", DAY), "1.2.0")
+    assert "- A kind of its own stays.\n\n  With a second paragraph.\n" in section
+
+
+def test_check_names_files_that_start_with_a_dot(tmp_path):
+    """release and release_notes leave them out, so a misnamed entry would be missing without a word."""
+    folder = tmp_path / "changelog.d"
+    write(folder, ".faster.release.md", "- Faster.\n")
+    (problem,) = changelog.check(folder)
+    assert problem.startswith(".faster.release.md") and "starts with a dot" in problem
+
+
 @pytest.mark.parametrize(
     ("name", "text", "message"),
     [
