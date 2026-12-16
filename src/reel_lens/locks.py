@@ -20,6 +20,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from weakref import WeakValueDictionary
 
 from .log import log
 
@@ -70,7 +71,9 @@ class LockTimeout(TimeoutError):
     """Someone else held the lock for longer than the caller wanted to wait."""
 
 
-_thread_locks: dict[str, threading.Lock] = {}
+# Holders and waiters keep a strong reference in file_lock. Once they are all
+# done, a long-running server need not remember the path or its thread lock.
+_thread_locks: WeakValueDictionary[str, threading.Lock] = WeakValueDictionary()
 _thread_locks_guard = threading.Lock()
 
 

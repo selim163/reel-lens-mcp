@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- Long-running servers release the in-memory lock for each cache path once no call holds it or waits for it.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
