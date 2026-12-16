@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the last frame reachable in high frame rate clips. Rounding the duration of a video before seeking could hide the last few milliseconds from `frames_at`.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
