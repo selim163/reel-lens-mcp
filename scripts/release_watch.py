@@ -224,12 +224,16 @@ class Web:
     def _read(self, response, source: str) -> bytes:
         """The reply in pieces, so a server that sends it slowly stops at the end of the budget. read1
         returns what one read of the socket brings; read(n) would wait for all n bytes, a byte at a
-        time, each well within the socket's timeout."""
+        time, each well within the socket's timeout. A reply with Content-Length that ends early comes
+        back from read1 as a plain end, without IncompleteRead (http.client raises it for chunked
+        replies only), so the bytes still due count here."""
         chunks = []
         while True:
             self.left(source)
             chunk = response.read1(1 << 16)
             if not chunk:
+                if getattr(response, "length", None):
+                    raise http.client.IncompleteRead(b"".join(chunks), response.length)
                 return b"".join(chunks)
             chunks.append(chunk)
 
