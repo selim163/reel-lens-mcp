@@ -16,6 +16,7 @@ import io
 import json
 import sys
 import urllib.error
+import urllib.parse
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -851,21 +852,21 @@ class Answer(io.BytesIO):
         self.close()
 
 
-def test_the_token_goes_to_the_github_api_only(monkeypatch):
+def test_the_token_goes_to_the_github_api_only(monkeypatch, tmp_path):
     seen = []
+    answers = {"api.github.com": b"{}", "pypi.org": b'{"files": [], "versions": []}', "github.com": b"bytes",
+               "registry.modelcontextprotocol.io": json.dumps({"servers": [], "metadata": {"count": 0}}).encode()}
 
     def urlopen(request, timeout):
         seen.append((request.full_url, request.get_header("Authorization")))
-        if "registry" in request.full_url:
-            return Answer(json.dumps({"servers": [], "metadata": {"count": 0}}).encode())
-        return Answer(b"{}" if "api.github.com" in request.full_url or "pypi" in request.full_url else b"bytes")
+        return Answer(answers[urllib.parse.urlsplit(request.full_url).hostname])
 
     monkeypatch.setattr(watch.urllib.request, "urlopen", urlopen)
     web = watch.Web(REPO, "made-up-token", "gh")
     web.github("releases/latest", "latest")
     web.pypi()
     web.registry(EXPECTED["registry_name"])
-    web.download(url(NEW, "reel-lens.mcpb"), Path(__import__("tempfile").mkdtemp()), "reel-lens.mcpb")
+    web.download(url(NEW, "reel-lens.mcpb"), tmp_path, "reel-lens.mcpb")
     assert seen[0] == (f"https://api.github.com/repos/{REPO}/releases/latest", "Bearer made-up-token")
     assert [auth for _, auth in seen[1:]] == [None, None, None]
     assert seen[2][0] == "https://registry.modelcontextprotocol.io/v0.1/servers/io.github.selim163%2Freel-lens-mcp/versions"
