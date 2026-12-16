@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -41,7 +42,9 @@ FILES = {
     "vocabulary.txt": b"a\nb\n",
     "README.md": b"not needed",
 }
-FAST = models.FetchPolicy(window_s=0.5, min_bytes=1000, attempts=4, chunk=4096)
+# A busy runner can take over half a second to serve a normal loopback request.
+# Reserve the short socket timeout for tests that deliberately stall a download.
+FAST = models.FetchPolicy(window_s=5.0, min_bytes=1000, attempts=4, chunk=4096)
 
 
 class FakeHub:
@@ -154,7 +157,8 @@ def hub(monkeypatch):
             self.wfile.write(body)
 
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    # shutdown() waits for the next poll. The default adds up to half a second per Hub test.
+    threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HF_ENDPOINT", f"http://127.0.0.1:{httpd.server_address[1]}")
@@ -178,7 +182,7 @@ def test_download_writes_only_the_needed_files(hub, tmp_path):
 def test_stalled_download_resumes_instead_of_hanging(hub, tmp_path, mode):
     hub.stalls_left, hub.stall_mode = 2, mode
     started = time.monotonic()
-    path = models.ensure_model(REPO, tmp_path, FAST)
+    path = models.ensure_model(REPO, tmp_path, replace(FAST, window_s=0.5))
     assert time.monotonic() - started < 15
     assert (path / "model.bin").read_bytes() == MODEL_BIN
     ranges = [r for p, r in hub.requests if p.endswith("/model.bin") and r]
@@ -302,8 +306,7 @@ def test_wait_the_budget_covers_is_taken_in_one_pause(hub, tmp_path, pauses):
 
 def test_backoff_without_hints_doubles_up_to_its_cap(hub, tmp_path, pauses):
     hub.answers["config.json"] = (503, {})
-    policy = models.FetchPolicy(window_s=0.5, min_bytes=1000, attempts=4, chunk=4096,
-                                backoff_s=1, backoff_max_s=8, max_wait_s=23)
+    policy = replace(FAST, backoff_s=1, backoff_max_s=8, max_wait_s=23)
     with pytest.raises(models.ModelDownloadError, match=r"HTTP 503\).*in a few minutes"):
         models.ensure_model(REPO, tmp_path, policy)
     assert pauses == [1, 2, 4, 8, 8]  # exactly the budget of 23 s; one more would pass it
@@ -416,7 +419,8 @@ def test_rate_limit_reaches_the_model_with_frames(hub, tmp_path, pauses, clip, c
     report = result.content[0].text
     assert "Transcript: failed (Hugging Face is limiting downloads" in report
     assert "Try again in about 4 minutes" in report
-    assert "Frames and caption are still below" in report
+    assert "Frames are still below." in report
+    assert "caption" not in report.split("Transcript: failed", 1)[1].splitlines()[0].lower()
     assert sum(1 for block in result.content if block.type == "image") == 2
 
 
@@ -783,8 +787,9 @@ def test_text_that_only_resembles_the_token_stays(monkeypatch):
 def test_hf_token_echoed_in_a_listed_file_name_stays_out_of_the_log(hub, tmp_path, monkeypatch, capfd):
     """A server that got the token can echo it in the file list of an unpinned repo, as a file name that
     matches vocabulary.*. The log line for a wrong file already in the folder and the one for a refused
-    token printed that name as it is; the module docstring and CLAUDE.md promise the value never reaches
-    a log line, also when a server echoes it."""
+    token printed that name as it is; the module docstring and the status entry "robust Whisper model
+    download (W1-a)" (dev/status/archive-until-2026-12-14.md) promise the value never reaches a log
+    line, also when a server echoes it."""
     monkeypatch.setenv("HF_TOKEN", TOKEN)
     name = f"vocabulary.{TOKEN}"
     extra = {"rfilename": name, "size": 3, "lfs": {"sha256": hashlib.sha256(b"abc").hexdigest(), "size": 3}}
@@ -798,6 +803,36 @@ def test_hf_token_echoed_in_a_listed_file_name_stays_out_of_the_log(hub, tmp_pat
         models.ensure_model(REPO, tmp_path, FAST)
     assert TOKEN not in str(caught.value)
     assert TOKEN not in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("answer", [
+    ["unexpected response"],
+    None,
+    {},
+    {"siblings": "unexpected response"},
+    {"siblings": ["unexpected response"]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": ["unexpected response"]}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "size": "unexpected response"}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": {"size": -1}}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": {"sha256": []}}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "lfs": {"sha256": "unexpected response"}}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "size": True}]},
+    {"sha": SHA, "siblings": [{"rfilename": "model.bin", "size": 10**400}]},
+], ids=["list", "null", "missing", "siblings", "entry", "lfs", "size", "negative", "hash",
+        "short-hash", "boolean", "overflow"])
+def test_malformed_listing_gives_recovery_advice_before_download(hub, tmp_path, monkeypatch, capfd, answer):
+    monkeypatch.setattr(hub, "listing", lambda: answer)
+    with pytest.raises(models.ModelDownloadError, match="no usable file list.*Try again.*HF_ENDPOINT") as caught:
+        models.ensure_model(REPO, tmp_path, FAST)
+    assert "unexpected response" not in str(caught.value) + capfd.readouterr().err
+    assert len(hub.requests) == 1
+    assert not (models.model_dir(tmp_path, REPO) / models.MARKER).exists()
+
+
+def test_valid_empty_listing_still_explains_missing_model(hub, tmp_path, monkeypatch):
+    monkeypatch.setattr(hub, "listing", lambda: {"sha": SHA, "siblings": []})
+    with pytest.raises(models.ModelDownloadError, match="no model.bin"):
+        models.ensure_model(REPO, tmp_path, FAST)
 
 
 def test_listed_revision_that_is_not_a_commit_id_is_refused(hub, tmp_path, monkeypatch, capfd):
@@ -993,6 +1028,8 @@ def test_long_waits_are_told_in_hours(hub, tmp_path, pauses, seconds, when):
     hub.answers["listing"] = (429, {"Retry-After": str(seconds)})
     with pytest.raises(models.ModelDownloadError, match=f"Try again {when}"):
         models.ensure_model(REPO, tmp_path, FAST)
+    assert pauses == ([59.0] if seconds == 59 else [])
+    assert len(hub.requests) == 1 + len(pauses)
 
 
 @pytest.mark.parametrize(
@@ -1191,6 +1228,7 @@ def test_parallel_calls_download_one_model_once(hub, tmp_path, second):
     assert results == [folder, folder], results
     assert_model_intact(folder)
     assert len(hub.requests) == 5, hub.requests
+    assert len(requests_for(hub, "model.bin")) == 1
 
 
 def _in_a_thread(call):
@@ -1234,7 +1272,8 @@ def test_waiting_for_the_model_still_gives_frames(hub, clip, cache_env, monkeypa
     assert not result.is_error
     report = result.content[0].text
     assert "Transcript: failed (Another reel-lens call is still downloading the Whisper model" in report
-    assert "Frames and caption are still below" in report
+    assert "Frames are still below." in report
+    assert "caption" not in report.split("Transcript: failed", 1)[1].splitlines()[0].lower()
     assert sum(1 for block in result.content if block.type == "image") == 2
 
 
@@ -1532,7 +1571,8 @@ def test_no_token_or_password_reaches_the_tool_result_or_the_log(hub, clip, cach
     assert not result.is_error
     texts = [block.text for block in result.content if block.type == "text"]
     assert "Transcript: failed (" in texts[0] and expected in texts[0], texts[0]
-    assert "Frames and caption are still below" in texts[0]
+    assert "Frames are still below." in texts[0]
+    assert "caption" not in texts[0].split("Transcript: failed", 1)[1].splitlines()[0].lower()
     for shown in [*texts, capfd.readouterr().err]:
         assert TOKEN not in shown and PASSWORD not in shown
     assert sum(1 for block in result.content if block.type == "image") == 2

@@ -103,12 +103,15 @@ def test_swallowed_error():
 """
 
 
-def test_guard_in_a_real_session(tmp_path):
+def test_guard_in_a_real_session(tmp_path, monkeypatch):
     """Runs the guard as pytest does: with a proxy in the environment, and with a test that
     catches the error. The proxy must be ignored, and the second test must still fail."""
+    # An outer test selection must not silently exclude the guard's teardown check.
+    monkeypatch.setenv("PYTEST_ADDOPTS", '-k "not test_swallowed_error"')
     shutil.copy(Path(__file__).with_name("conftest.py"), tmp_path / "conftest.py")
     (tmp_path / "test_inner.py").write_text(INNER_TESTS)
     env = dict(os.environ)
+    env.pop("PYTEST_ADDOPTS", None)  # The child has its own test selection and temporary directory.
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         env[name] = "http://127.0.0.1:9"  # a local proxy is allowed by the connect check itself
     env.pop("NO_PROXY", None)
