@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- Long site and browser errors no longer push retry, update or browser advice past the end of the tool reply.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security

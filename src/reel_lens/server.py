@@ -25,7 +25,7 @@ from pydantic import Field
 
 from . import __version__, bugreport
 from .config import Settings
-from .download import DownloadError, VideoMeta, cleanup_videos, download
+from .download import ERROR_LIMIT, DownloadError, VideoMeta, cleanup_videos, download
 from .frames import Crop, auto_frame_count, extract_frames, pick_scenes, probe, sample_times
 from .log import log
 from .report import NO_DECODED_FRAMES, moments, render, timestamp
@@ -40,7 +40,6 @@ FRAME_NOTICE = (
 
 
 SHOWN_LIMIT = 200
-ERROR_LIMIT = 2000  # a site's own error text can run to tens of thousands of characters
 CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # all but tab and line feed: ESC, BEL, CR, the C1 codes
 
 
