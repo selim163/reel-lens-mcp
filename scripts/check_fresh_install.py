@@ -17,7 +17,9 @@ do, so a build there would hide what users get. `--from <wheel>`
 installs this commit's code in place of the PyPI release. In that environment it loads the native
 libraries (PyAV, CTranslate2, onnxruntime) and writes a two-second clip, then starts the server,
 lists the tools and calls `watch_file` (without transcript) and `frames_at` on the clip over MCP
-stdio. It reports which Python uv downloaded. `--python-request` replaces the Python the command
+stdio, with the MCP client of that same environment (so the Python that runs this script needs
+nothing but the standard library: on Intel Macs, installing mcp there built cryptography a second
+time, about 160 s). It reports which Python uv downloaded. `--python-request` replaces the Python the command
 asks for, for platforms that need another one. `--may-build <package>` allows building that
 package from source (and no other), for platforms where no wheels exist (Intel Macs:
 cryptography); the output then shows what was built. `--expect-python <platform>` fails unless
@@ -26,12 +28,13 @@ ARM an x64 Python runs under emulation too, so the check would pass without test
 Transcription is left out: it would download a Whisper model in every job (the CI jobs `whisper`
 and `whisper-windows` cover it).
 
-Needs uv on PATH, the mcp package in the Python that runs this script, and internet.
+Needs uv on PATH and internet.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shlex
@@ -67,6 +70,36 @@ print(
     f"onnxruntime {onnxruntime.__version__}, faster-whisper {faster_whisper.__version__}",
     file=sys.stderr,
 )
+"""
+
+# Runs with the Python of the installed environment as well: reads the server command, its
+# environment and the tool calls as JSON on stdin, talks to the server over MCP stdio and prints
+# the tool names and, per call, the number of images or the error text as one JSON line.
+CLIENT = """
+import json, sys
+import anyio
+from mcp import ClientSession
+from mcp.client.stdio import StdioServerParameters, stdio_client
+
+job = json.load(sys.stdin)
+params = StdioServerParameters(command=job["command"][0], args=job["command"][1:], env=job["env"], cwd=job["cwd"])
+
+async def run():
+    with anyio.fail_after(job["timeout"]):
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            names = sorted(tool.name for tool in (await session.list_tools()).tools)
+            images = {}
+            for name, arguments in job["calls"].items():
+                result = await session.call_tool(name, arguments)
+                if result.is_error:
+                    images[name] = " ".join(getattr(c, "text", c.type) for c in result.content)
+                else:
+                    images[name] = sum(1 for c in result.content if c.type == "image")
+            return names, images
+
+names, images = anyio.run(run)
+print(json.dumps({"names": names, "images": images}))
 """
 
 
@@ -142,33 +175,29 @@ def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, 
     return built_packages(result.stderr)
 
 
-def start(command: list[str], env: dict[str, str], cwd: Path, clip: Path) -> tuple[list[str], dict[str, object]]:
-    """Tool names, and per tool call the number of images, or the error text if it failed."""
-    import anyio
-    from mcp import ClientSession
-    from mcp.client.stdio import StdioServerParameters, stdio_client
+def start(
+    python: list[str], command: list[str], env: dict[str, str], cwd: Path, clip: Path
+) -> tuple[list[str], dict[str, object]]:
+    """Tool names, and per tool call the number of images, or the error text if it failed.
 
-    params = StdioServerParameters(command=command[0], args=command[1:], env=env, cwd=str(cwd))
-    calls = {
-        "watch_file": {"path": str(clip), "transcribe": False},
-        "frames_at": {"path": str(clip), "seconds": [0.5, 1.5]},
+    `python` starts the Python of the installed environment, which runs the client (CLIENT);
+    `command` starts the server."""
+    job = {
+        "command": command, "env": env, "cwd": str(cwd), "timeout": START_TIMEOUT_S,
+        "calls": {
+            "watch_file": {"path": str(clip), "transcribe": False},
+            "frames_at": {"path": str(clip), "seconds": [0.5, 1.5]},
+        },
     }
-
-    async def run() -> tuple[list[str], dict[str, object]]:
-        with anyio.fail_after(START_TIMEOUT_S):
-            async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
-                await session.initialize()
-                names = sorted(tool.name for tool in (await session.list_tools()).tools)
-                images: dict[str, object] = {}
-                for name, arguments in calls.items():
-                    result = await session.call_tool(name, arguments)
-                    if result.is_error:
-                        images[name] = " ".join(getattr(c, "text", c.type) for c in result.content)
-                    else:
-                        images[name] = sum(1 for c in result.content if c.type == "image")
-                return names, images
-
-    return anyio.run(run)
+    result = subprocess.run(
+        [*python, "-c", CLIENT], input=json.dumps(job), env=env, cwd=cwd, timeout=START_TIMEOUT_S + 60,
+        check=False, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    )
+    lines = result.stdout.strip().splitlines()
+    if result.returncode != 0 or not lines:
+        raise RuntimeError(f"the MCP client ended with exit {result.returncode}, its message above")
+    answer = json.loads(lines[-1])
+    return answer["names"], answer["images"]
 
 
 def main() -> None:
@@ -212,7 +241,7 @@ def main() -> None:
             expect_pythons(pythons, args.expect_python)
         command = [uvx, *options, "--from", str(wheel), PACKAGE]
         try:
-            names, images = start(command, env, home, clip)
+            names, images = start([uvx, *options, "--from", str(wheel), "python"], command, env, home, clip)
         except Exception as exc:  # uv's own message is in the log above
             fail(f"`{shown}` did not start on a computer without Python: {exc!r}")
     if names != TOOLS:

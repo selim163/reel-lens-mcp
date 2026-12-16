@@ -1,6 +1,7 @@
 """Install reel-lens with its dev tools into the Python that runs this script, for a CI job.
 
     python scripts/ci_install.py [--lowest | --yt-dlp-nightly] [--may-build PACKAGE] [--expect-platform PLATFORM]
+        [--keep-built DIR]
 
 Runs `uv pip install --python <this Python> --editable .[dev]`, so uv resolves afresh for this
 platform, as `uvx` and the Claude Desktop extension do for users, not from uv.lock:
@@ -20,8 +21,13 @@ of the floor 1.24.0), so the job would test what users don't get. `uv pip instal
 UV_NO_BUILD, so the job's value of it is dropped, as is UV_PYTHON (--python names the interpreter).
 --expect-platform fails before installing unless this Python runs on that platform, as
 sysconfig.get_platform() names it: on a Windows on ARM runner an x64 Python would run under
-emulation and take the x64 wheels, so the job would not test ARM64 (win-arm64). Prints the Python,
-its platform and the versions of the main dependencies to stderr. Needs uv on PATH and internet.
+emulation and take the x64 wheels, so the job would not test ARM64 (win-arm64). --keep-built DIR
+gives uv DIR as its cache and afterwards leaves only the wheels uv built from source in it (`uv cache
+prune --ci`), for actions/cache: Intel Macs built cryptography in every job, about 160 s each,
+although the same version on the same runner image gives the same wheel. When uv built something,
+`built=<names>` goes to $GITHUB_OUTPUT, so the job saves the folder only then. The fresh-install job
+keeps no such cache: there a new user's first install builds as before. Prints the Python, its
+platform and the versions of the main dependencies to stderr. Needs uv on PATH and internet.
 """
 
 from __future__ import annotations
@@ -57,10 +63,28 @@ def command(python: str, lowest: bool = False, extra: list[str] | None = None) -
     return [*args, *(extra or [])]
 
 
-def install_env() -> dict[str, str]:
-    """The job's environment without variables that would change what uv resolves."""
+def install_env(cache: Path | None = None) -> dict[str, str]:
+    """The job's environment without variables that would change what uv resolves, with `cache`
+    as uv's cache when given."""
     hidden = ("UV_NO_BUILD", "UV_PYTHON")
-    return {k: v for k, v in os.environ.items() if k not in hidden}
+    env = {k: v for k, v in os.environ.items() if k not in hidden}
+    if cache is not None:
+        env["UV_CACHE_DIR"] = str(cache)
+    return env
+
+
+def keep_built(env: dict[str, str], built: list[str]) -> None:
+    """Leave only the wheels uv built from source in its cache, and tell the job what it built."""
+    result = subprocess.run(
+        ["uv", "cache", "prune", "--ci"], env=env, cwd=ROOT, check=False,
+        stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    )
+    sys.stderr.write(result.stderr)
+    if result.returncode != 0:
+        fail(f"uv cache prune failed (exit {result.returncode}, its message above)")
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as file:
+            file.write(f"built={','.join(built)}\n")
 
 
 def unexpected_builds(uv_output: str, may_build: list[str]) -> list[str]:
@@ -129,6 +153,10 @@ def main(argv: list[str] | None = None) -> None:
         "--expect-platform", metavar="PLATFORM",
         help="fail unless this Python runs on this platform (sysconfig.get_platform(), such as win-arm64)",
     )
+    parser.add_argument(
+        "--keep-built", type=Path, metavar="DIR",
+        help="use DIR as uv's cache and leave only the wheels uv built from source in it",
+    )
     args = parser.parse_args(argv)
 
     platform = python_platform()
@@ -138,8 +166,9 @@ def main(argv: list[str] | None = None) -> None:
     extra = [nightly_requirement()] if args.yt_dlp_nightly else []
     args_uv = command(sys.executable, lowest=args.lowest, extra=extra)
     print(f"ci_install: {' '.join(args_uv)}", file=sys.stderr)
+    env = install_env(args.keep_built)
     result = subprocess.run(
-        args_uv, env=install_env(), cwd=ROOT, check=False,
+        args_uv, env=env, cwd=ROOT, check=False,
         stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
     )
     sys.stderr.write(result.stderr)
@@ -147,7 +176,10 @@ def main(argv: list[str] | None = None) -> None:
         fail(f"uv failed (exit {result.returncode}, its message above)")
     if unexpected := unexpected_builds(result.stderr, args.may_build):
         fail(f"uv built {unexpected} from source, which users without a compiler can't do")
-    print(f"ci_install: built from source: {', '.join(built_packages(result.stderr)) or 'nothing'}", file=sys.stderr)
+    built = built_packages(result.stderr)
+    print(f"ci_install: built from source: {', '.join(built) or 'nothing'}", file=sys.stderr)
+    if args.keep_built:
+        keep_built(env, built)
     for line in versions(REPORTED):
         print(f"ci_install: {line}", file=sys.stderr)
     if extra and not same_version(installed("yt-dlp"), extra[0].split("==")[1]):

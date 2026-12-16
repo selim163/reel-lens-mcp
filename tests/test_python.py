@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -161,6 +163,34 @@ def test_fresh_install_check_stops_on_another_python_before_it_starts(tmp_path, 
     fresh.main()
     assert len(started) == 1
     assert "uv downloaded cpython-3.13.18-windows-aarch64-none" in capsys.readouterr().err
+    python, command = started[0][:2]  # the client runs in the environment the server runs in
+    assert python == [*command[:-1], "python"] and command[-1] == fresh.PACKAGE
+    assert command[:2] == ["/bin/uvx", f"--python={PYTHON}"] and command[-3:-1] == ["--from", str(wheel)]
+
+
+def test_fresh_install_client_lists_the_tools_and_gets_frames(tmp_path):
+    """The check's MCP client (CLIENT) runs with the Python of the installed environment, so the
+    Python that runs the check needs no mcp. Here the dev environment plays that environment, with
+    this checkout's server, on the clip PREPARE writes."""
+    clip = tmp_path / "clip.mp4"
+    subprocess.run([sys.executable, "-c", fresh.PREPARE, str(clip)], check=True, capture_output=True)
+    env = {**os.environ, "REEL_LENS_CACHE": str(tmp_path / "cache")}
+    names, images = fresh.start([sys.executable], [sys.executable, "-m", "reel_lens.server"], env, tmp_path, clip)
+    assert names == fresh.TOOLS
+    assert isinstance(images["watch_file"], int) and images["watch_file"] >= 1 and images["frames_at"] == 2
+    missing = str(tmp_path / "missing.mp4")
+    names, images = fresh.start(
+        [sys.executable], [sys.executable, "-m", "reel_lens.server"], env, tmp_path, Path(missing)
+    )
+    assert "File not found" in images["watch_file"] and "File not found" in images["frames_at"]
+
+
+def test_fresh_install_client_that_fails_is_an_error(tmp_path):
+    """A server that exits at once leaves the client without an answer: start() raises, and main()
+    turns that into the check's failure."""
+    env = dict(os.environ)
+    with pytest.raises(RuntimeError, match="the MCP client ended with exit"):
+        fresh.start([sys.executable], [sys.executable, "-c", "raise SystemExit(3)"], env, tmp_path, tmp_path / "x.mp4")
 
 
 def test_ci_starts_everything_on_a_computer_without_python():
