@@ -222,8 +222,8 @@ def test_failures_are_never_swallowed():
 
 
 def test_no_job_or_step_is_switched_off():
-    """`if: false` on a job or step skips it and the run stays green. Only these three may depend
-    on where they run."""
+    """`if: false` on a job or step skips it and the run stays green. Only these may depend on where
+    they run; the install and the tests themselves never do."""
     conditions = set()
     for file, workflow in (("ci.yml", CI), ("nightly.yml", NIGHTLY)):
         for job_id, job in workflow["jobs"].items():
@@ -236,6 +236,19 @@ def test_no_job_or_step_is_switched_off():
         ("ci.yml", "extension", "Put uv where `brew install uv` would", "runner.os == 'macOS'"),
         ("ci.yml", "extension", "actions/upload-artifact", "runner.os == 'Linux'"),
         ("ci.yml", "security", "Audit the locked dependencies", "github.ref_type != 'tag'"),
+        # the wheels Intel Macs build (test_intel_macs_build_each_wheel_once_per_runner_image)
+        ("ci.yml", "test", "Runner image", f"matrix.os == '{INTEL_MAC}'"),
+        (
+            "ci.yml", "test", "Wheels built from source in an earlier run on this image",
+            f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag'",
+        ),
+        (
+            "ci.yml", "test", "Keep the wheels uv built for the next run",
+            f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag' && steps.install.outputs.built != ''",
+        ),
+        # no cache in a release run (test_a_release_run_restores_no_cache)
+        ("ci.yml", "whisper", "Keep the Whisper model between runs", "github.ref_type != 'tag'"),
+        ("ci.yml", "whisper-windows", "Keep the Whisper model between runs", "github.ref_type != 'tag'"),
     }
 
 
@@ -352,6 +365,69 @@ def test_whisper_keeps_the_model_in_the_actions_cache():
         assert test["env"]["REEL_LENS_INTEGRATION"] == "1"
     source = (ROOT / "tests" / "test_integration.py").read_text(encoding="utf-8")
     assert 'os.environ.get("REEL_LENS_TEST_CACHE")' in source
+
+
+def test_intel_macs_build_each_wheel_once_per_runner_image():
+    """cryptography has no Intel Mac wheels, so each Intel test job built it, about 160 s of the
+    scarcest runners (median of the install step, 2026-12-14 to 12-16). The same version on the
+    same runner image and Python gives the same wheel, so the job keeps what uv built itself
+    (ci_install.py --keep-built: `uv cache prune --ci`, never a downloaded wheel), restores the
+    newest entry for its image and Python, and saves only after uv built something. A new user's
+    first install is still checked from scratch: the other jobs keep no such cache."""
+    job = CI["jobs"]["test"]
+    intel = f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag'"  # test_a_release_run_restores_no_cache
+    (image,) = [s for s in steps(job) if s.get("id") == "image"]
+    (restore,) = [s for s in steps(job) if s.get("uses", "").startswith("actions/cache/restore@")]
+    (save,) = [s for s in steps(job) if s.get("uses", "").startswith("actions/cache/save@")]
+    setup = step_running(job, "scripts/ci_install.py")
+    assert image["if"] == f"matrix.os == '{INTEL_MAC}'" and restore["if"] == intel and "${ImageVersion" in image["run"]
+    assert setup["id"] == "install" and save["if"] == f"{intel} && steps.install.outputs.built != ''"
+    assert '${KEEP_BUILT:+--keep-built "$KEEP_BUILT"}' in setup["run"]
+    assert setup["env"]["KEEP_BUILT"] == f"${{{{ {intel} && format('{{0}}/uv-built', runner.temp) || '' }}}}"
+    prefix = "built-${{ steps.image.outputs.version }}-py${{ matrix.python }}-"
+    assert restore["with"] == {
+        "path": "${{ runner.temp }}/uv-built",
+        "key": f"{prefix}${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}",
+        "restore-keys": prefix,
+    }
+    assert save["with"] == {"path": restore["with"]["path"], "key": restore["with"]["key"]}
+    order = steps(job)
+    tests = step_running(job, "coverage run")
+    assert order.index(image) < order.index(restore) < order.index(setup) < order.index(save) < order.index(tests)
+    for workflow, job_id in [(CI, "lowest"), (CI, "fresh-install"), (CI, "extension"), (NIGHTLY, "latest")]:
+        assert not [s for s in steps(workflow["jobs"][job_id]) if "actions/cache" in s.get("uses", "")], job_id
+        assert "--keep-built" not in runs(workflow["jobs"][job_id]), job_id
+
+
+def test_a_release_run_restores_no_cache():
+    """release.yml runs ci.yml for the tag before it publishes, and a tag run reads `main`'s
+    caches, which every push to `main`, the nightly run and a run by hand on `main` can write.
+    Restoring an entry doesn't check what its archive holds, and files in it can land outside the
+    cached path, so code that ran once in one of those runs could run again in the run that
+    publishes, and replace the `dist` artifact there. In a tag run no job restores or saves a
+    cache: the Whisper model comes from Hugging Face (its files are checked against pinned SHA-256s)
+    and Intel Macs build cryptography again. gate.yml, which holds the gate app's key, has none."""
+    no_tag = "github.ref_type != 'tag'"
+    cached = []
+    for job_id, job in CI["jobs"].items():
+        for step in steps(job):
+            if step.get("uses", "").startswith("actions/cache"):
+                cached.append(job_id)
+                assert no_tag in step.get("if", ""), (job_id, step.get("name"))
+    assert sorted(cached) == ["test", "test", "whisper", "whisper-windows"]
+    assert no_tag in step_running(CI["jobs"]["test"], "scripts/ci_install.py")["env"]["KEEP_BUILT"]
+    release = load_workflow("release.yml")
+    assert release["jobs"]["ci"]["uses"].startswith("./.github/workflows/ci.yml")
+    for name, workflow in (("release.yml", release), ("gate.yml", load_workflow("gate.yml"))):
+        for job_id, job in workflow["jobs"].items():
+            assert not [s for s in job.get("steps", []) if "actions/cache" in s.get("uses", "")], (name, job_id)
+
+
+def test_fresh_install_needs_only_uv_in_the_runners_python():
+    """The check's MCP client runs in the environment it installs (check_fresh_install.CLIENT): on
+    Intel Macs, mcp in the runner's Python built cryptography a second time, about 160 s."""
+    (setup,) = [s for s in steps(CI["jobs"]["fresh-install"]) if "pip install" in s.get("run", "")]
+    assert re.fullmatch(r"python -m pip install uv==[\d.]+", setup["run"].split("#")[0].strip())
 
 
 def test_extension_starts_like_a_mac_app_on_macos():
@@ -553,6 +629,41 @@ def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_u
     fake_uv.output, fake_uv.returncode = "error: No solution found\n", 1
     with pytest.raises(SystemExit, match="uv failed"):
         install.main([])
+
+
+def test_install_keeps_only_what_uv_built_and_says_so(fake_uv, monkeypatch, tmp_path):
+    """--keep-built: uv's cache goes to that folder, `uv cache prune --ci` leaves the wheels uv built
+    from source, and $GITHUB_OUTPUT gets `built=<names>`, empty when uv took them from the cache."""
+    monkeypatch.delenv("UV_CACHE_DIR", raising=False)
+    output, folder = tmp_path / "github_output", tmp_path / "built"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    fake_uv.output = "      Built cryptography==51.0.1\n      Built reel-lens-mcp @ file:///w/reel-lens-mcp\n"
+    install.main(["--may-build", "cryptography", "--keep-built", str(folder)])
+    (uv_install, kwargs), (prune, prune_kwargs) = fake_uv.calls
+    assert uv_install == install.command(sys.executable)
+    assert kwargs["env"]["UV_CACHE_DIR"] == prune_kwargs["env"]["UV_CACHE_DIR"] == str(folder)
+    assert prune == ["uv", "cache", "prune", "--ci"]
+    assert output.read_text(encoding="utf-8") == "built=cryptography\n"
+    fake_uv.output = "Installed 70 packages in 80ms\n"
+    install.main(["--may-build", "cryptography", "--keep-built", str(folder)])
+    assert output.read_text(encoding="utf-8") == "built=cryptography\nbuilt=\n"
+    fake_uv.calls.clear()
+    install.main([])  # without the option: uv's own cache, no prune, no output
+    ((_, plain),) = fake_uv.calls
+    assert "UV_CACHE_DIR" not in plain["env"]
+    assert output.read_text(encoding="utf-8") == "built=cryptography\nbuilt=\n"
+
+
+def test_install_fails_when_the_prune_fails(monkeypatch, tmp_path):
+    class PruneFails(FakeUv):
+        def run(self, args, **kwargs):
+            self.calls.append((args, kwargs))
+            return subprocess.CompletedProcess(args, 2 if args[:3] == ["uv", "cache", "prune"] else 0, stderr="")
+
+    monkeypatch.setattr(install, "subprocess", PruneFails())
+    monkeypatch.setattr(install, "installed", lambda name: "1.0")
+    with pytest.raises(SystemExit, match="uv cache prune failed"):
+        install.main(["--keep-built", str(tmp_path / "built")])
 
 
 def test_install_main_checks_the_platform_before_it_installs(fake_uv, monkeypatch, capsys):

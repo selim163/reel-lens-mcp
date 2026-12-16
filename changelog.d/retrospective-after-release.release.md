@@ -1,0 +1,1 @@
+- After every release a retrospective looks at CI and the release run (`dev/retrospective.md`): `scripts/ci_report.py` collects runs, job minutes and queues per runner, the critical path of a green run, failed jobs outside pull requests with their failed tests, flake candidates and the phases of the release run, and puts an earlier report's figures next to them.

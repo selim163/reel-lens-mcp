@@ -12,5 +12,6 @@
 
 - [ ] No new writes to stdout in `src/`
 - [ ] README.md and all README.*.md translations changed together (only if users notice the change)
+- [ ] A changelog line as a file in `changelog.d/` (only if users notice the change)
 - [ ] No new dependency, or the reason, license and alternative are given below
 - [ ] No cookies, tokens, personal data, local paths or third-party videos in the diff

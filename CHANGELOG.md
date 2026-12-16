@@ -2,7 +2,7 @@
 
 All notable changes to reel-lens-mcp. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with two extra kinds of entries (Documentation, Release). Versions are numbered like Python packages ([PEP 440](https://peps.python.org/pep-0440/)): 0.5.0, and 0.5.0rc1 for a pre-release. Numbers like #27 are pull requests on GitHub.
 
-When a version is released, its entries move from "Unreleased" into a section with that version and date. The GitHub release takes its notes from that section (`scripts/release_notes.py`), and `tests/test_release.py` checks that the current version has one.
+Each change brings its line as a file in `changelog.d/` (see the README there). When a version is released, `scripts/changelog.py release` moves those lines, and any under "Unreleased", into a section with that version and date. The GitHub release takes its notes from that section (`scripts/release_notes.py`), and `tests/test_release.py` checks that the current version has one.
 
 ## [Unreleased]
 
