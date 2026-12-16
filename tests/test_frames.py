@@ -26,6 +26,90 @@ def test_probe(clip, silent_clip):
     assert probe(silent_clip).has_audio is False
 
 
+@pytest.fixture
+def untimed_recording(tmp_path):
+    """Three seconds of video starting at 2 s, muxed without a duration like a live recording."""
+    from fractions import Fraction
+
+    import av
+
+    path = tmp_path / "recording.mkv"
+    with av.open(str(path), "w", options={"live": "1"}) as out:
+        stream = out.add_stream("mpeg4", rate=10)
+        stream.width = stream.height = 64
+        stream.pix_fmt = "yuv420p"
+        for i in range(30):
+            image = Image.new("RGB", (64, 64), "red" if i < 15 else "blue")
+            frame = av.VideoFrame.from_image(image)
+            frame.pts, frame.time_base = 20 + i, Fraction(1, 10)
+            out.mux(stream.encode(frame))
+        out.mux(stream.encode())
+    with av.open(str(path)) as video:
+        track = video.streams.video[0]
+        assert not video.duration and not track.duration
+        assert track.start_time * track.time_base == 2
+    return path
+
+
+def test_missing_duration_keeps_later_mcp_requests(untimed_recording, cache_env):
+    import base64
+
+    import anyio
+
+    from reel_lens.server import server
+
+    args = {"path": str(untimed_recording), "seconds": [0.2, 2.4]}
+    result = anyio.run(server.call_tool, "frames_at", args)
+    pictures = [base64.b64decode(block.data) for block in result.content if block.type == "image"]
+    assert [_dominant(image) for image in pictures] == ["red", "blue"]
+    assert probe(untimed_recording).duration == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize("with_video", [False, True])
+def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with_video):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+    from av.stream import Disposition
+
+    original_open = av.open
+
+    @contextmanager
+    def cover_first(path):
+        with original_open(path) as media:
+            track = media.streams.video[0]
+            cover = SimpleNamespace(
+                disposition=Disposition.attached_pic, duration=None, time_base=track.time_base, start_time=0,
+            )
+
+            class Streams(list):
+                audio = ()
+                video = [cover, track] if with_video else [cover]
+
+            def packets(stream):
+                assert stream is track, "cover art has no timeline"
+                return media.demux(stream)
+
+            streams = Streams(Streams.video)
+            yield SimpleNamespace(duration=None, format=media.format, streams=streams, demux=packets)
+
+    monkeypatch.setattr(av, "open", cover_first)
+    info = probe(untimed_recording)
+    assert info.has_video is with_video
+    assert info.duration == pytest.approx(3.0 if with_video else 0.0)
+
+
+def test_missing_duration_never_reports_a_partial_scan(untimed_recording, monkeypatch):
+    from types import SimpleNamespace
+
+    # Expire after the first packet. Reporting its end as the file length would clamp later requests.
+    assert probe(untimed_recording).duration == pytest.approx(3.0)
+    clock = iter([0.0, 0.0])
+    monkeypatch.setattr(frames_module, "time", SimpleNamespace(monotonic=lambda: next(clock, 60.0)))
+    assert probe(untimed_recording).duration == 0
+
+
 def _dominant(jpeg: bytes) -> str:
     r, g, b = Image.open(io.BytesIO(jpeg)).convert("RGB").resize((1, 1)).getpixel((0, 0))
     return "red" if r > b else "blue"

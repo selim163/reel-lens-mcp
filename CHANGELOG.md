@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- For saved WebM and MKV videos without a listed duration, reel-lens can recover the video length from packet times so later frame requests work.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
