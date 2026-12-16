@@ -6,6 +6,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Security
 
 - `REEL_LENS_MAX_FILESIZE_MB` now holds for every download, and for video and audio together. Before, only a `Content-Length` header was checked, so a stream without one, a gzip response, HLS, DASH and downloads through ffmpeg went past the limit, and video and audio were checked one at a time. Now a download stops as soon as what it has written (all fragments, after decompression) is over the limit, and nothing of it is kept; where yt-dlp hands a stream to ffmpeg (rare), ffmpeg stops at the limit and the file is refused. A download that brings less than 256 KB in 30 seconds is stopped, and so is any download after 10 minutes, except on that ffmpeg path, which only stops a read that gets nothing for 10 seconds; reading the video's page itself is not bounded yet. The partial files of a stopped or failed download are removed from the cache. A `%` in the cache folder no longer sends downloads elsewhere, and a cache folder whose path yt-dlp would change by expanding an environment variable (`$NAME`) is refused. #136
@@ -90,6 +92,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Documentation
 
+- Windows on ARM and the privacy line in every README: the x64 Python and the sentence that the extension can't install there are gone (both stopped being true with #132), and the line on what reel-lens sends names the extension's update check, which asks PyPI through uv at most every 6 hours. #147
 - An "Install in Cursor" button in every README, and one sentence on why VS Code gets none (its install link drops the time limit Copilot needs per call). #74
 - Clarify in all 20 READMEs when downloaded videos are removed. Cleanup runs at server startup and before downloads, so files can remain on disk past the default 24 hours.
 - All 20 READMEs mention the macOS permission for reading Safari cookies. A denied read now explains Full Disk Access and offers Firefox as an alternative.
@@ -147,7 +150,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 - First release: `watch_video`, `watch_file` and `frames_at`, published to PyPI and the official MCP Registry. #5
 
-[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.1.0...v0.2.0
