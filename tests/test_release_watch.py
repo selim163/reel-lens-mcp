@@ -36,7 +36,7 @@ REPO = "selim163/reel-lens-mcp"
 EXPECTED = json.loads(watch.EXPECTED.read_text(encoding="utf-8"))
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 WORKFLOW = f"{REPO}/.github/workflows/release.yml"
-NEW = "0.5.0"
+NEW = "0.6.0"
 NEW_COMMIT = "a" * 40
 RULESET = {
     "id": 4242,
@@ -49,6 +49,21 @@ RULESET = {
     "current_user_can_bypass": "never",
 }
 FOREIGN = "@everyone [click](https://evil.example) ` $(id)"
+
+
+class Frozen(datetime):
+    """The watch's clock in every test. main() asks datetime.now(UTC), and the made-up world is dated
+    around NOW: with the real clock, the gate's last run in world() was more than five hours old from
+    2026-12-16 16:00 UTC on, and a test of main() found the gate stalled."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz) if tz is not None else NOW.replace(tzinfo=None)
+
+
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch):
+    monkeypatch.setattr(watch, "datetime", Frozen)
 
 
 def server(version: str) -> dict:
@@ -156,8 +171,8 @@ def world() -> FakeWeb:
     for version, want in EXPECTED["releases"].items():
         releases.append({
             "id": want["id"], "tag_name": f"v{version}", "name": f"v{version}", "body": "notes", "draft": False,
-            "prerelease": False, "immutable": False, "author": {"login": "github-actions[bot]"},
-            "published_at": "2026-12-05T12:37:40Z",
+            "prerelease": False, "immutable": watch.vkey(version) >= watch.vkey(EXPECTED["immutable_from"]),
+            "author": {"login": "github-actions[bot]"}, "published_at": "2026-12-05T12:37:40Z",
             "assets": [{"name": n, "digest": f"sha256:{h}", "browser_download_url": url(version, n)}
                        for n, h in want["files"].items()],
         })
@@ -246,11 +261,12 @@ def alarms(findings) -> list[str]:
 # The expected file itself
 
 
-def test_expected_lists_the_four_releases_as_measured():
-    """Measured on 2026-12-16 through the GitHub API and PyPI: four releases, wheel and sdist each,
-    the extension since 0.4.0, every file the same on PyPI, tags pointing to the commits below."""
+def test_expected_lists_the_five_releases_as_measured():
+    """Measured on 2026-12-16 through the GitHub API and PyPI: five releases, wheel and sdist each,
+    the extension since 0.4.0, the SBOM since 0.5.0, every wheel and sdist the same on PyPI, tags
+    pointing to the commits below."""
     releases = EXPECTED["releases"]
-    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0"]
+    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0"]
     for version, want in releases.items():
         assert watch.VALUE["commit"].fullmatch(want["commit"])
         assert watch.pypi_names(version) <= set(want["files"]) <= watch.release_files(version)
@@ -258,13 +274,19 @@ def test_expected_lists_the_four_releases_as_measured():
     assert "reel-lens.mcpb" in releases["0.4.0"]["files"]
     assert releases["0.4.0"]["commit"] == "71cd81b123ad80500426afc111b16178a4fff8bd"
     assert releases["0.4.0"]["files"]["reel-lens.mcpb"] == "2c318ce26b5f316858203f60957883f651cb68eef831cb4971d3a6d1cae7980d"
+    assert set(releases["0.5.0"]["files"]) == watch.release_files("0.5.0")
+    assert releases["0.5.0"]["id"] == 485262542
+    assert releases["0.5.0"]["commit"] == "df8640f506f452314e5887af1d3c3a47ae790172"
+    assert releases["0.5.0"]["files"]["reel_lens_mcp-0.5.0-py3-none-any.whl"] == (
+        "607fd411344f5aaadae43855fe7400a8db8c617b7b399fd06f10385f6d520487")
 
 
-def test_expected_names_this_repositorys_registry_entry_and_the_next_release_as_immutable():
+def test_expected_names_this_repositorys_registry_entry_and_0_5_0_as_the_first_immutable_release():
+    """Release immutability was on before 0.5.0 was tagged, and GitHub marks 0.5.0 immutable
+    (measured 2026-12-16), so every release from 0.5.0 on must be."""
     assert EXPECTED["registry_name"] == json.loads((ROOT / "server.json").read_text(encoding="utf-8"))["name"]
-    highest = max(EXPECTED["releases"], key=watch.vkey)
-    assert watch.vkey(EXPECTED["immutable_from"]) > watch.vkey(highest)
     assert EXPECTED["immutable_from"] == "0.5.0"
+    assert EXPECTED["immutable_from"] in EXPECTED["releases"]
     assert EXPECTED["tag_rulesets"] is None  # until the tag ruleset exists; then its id and fields
 
 
@@ -471,7 +493,7 @@ def test_a_new_release_with_full_proof_turns_into_an_alarm_72_hours_after_it_was
         assert alarms(findings) == ["unknown_unlisted"]
         assert findings[0]["values"] == {"version": NEW, "hours": str(hours)}
     assert watch.sentence(findings[0]) == (
-        "New release 0.5.0 passed every check but is not in .github/release-watch/expected.json 500 hours "
+        f"New release {NEW} passed every check but is not in .github/release-watch/expected.json 500 hours "
         "after it was published. If the maintainer made it, add it there; if not, yank it on PyPI and find out "
         "who used the account.")
 
@@ -615,9 +637,11 @@ def test_a_new_release_must_be_immutable_with_githubs_release_attestation():
 
 def test_before_immutable_from_a_new_release_needs_no_release_attestation():
     web = world()
-    add_release(web, "0.4.1", "b" * 40)["immutable"] = False
+    expected = copy.deepcopy(EXPECTED)
+    expected["immutable_from"] = "0.7.0"
+    add_release(web)["immutable"] = False
     web.release_attested.clear()
-    assert codes(run(web)) == ["unknown_verified", "ruleset_none"]
+    assert codes(run(web, expected)) == ["unknown_verified", "ruleset_none"]
     assert not [c for c in web.gh_calls if c[0] == "release"]
 
 
@@ -661,9 +685,9 @@ def test_a_new_release_that_fails_a_check_gets_no_note_that_every_check_passed(b
 
 def test_a_new_pre_release_with_full_proof_is_a_note_and_does_not_move_latest():
     web = world()
-    add_release(web, "0.5.0rc1", prerelease=True)
+    add_release(web, "0.6.0rc1", prerelease=True)
     assert codes(run(web)) == ["unknown_verified", "ruleset_none"]
-    release_of(web, "0.5.0rc1")["prerelease"] = False
+    release_of(web, "0.6.0rc1")["prerelease"] = False
     assert "release_flag" in alarms(run(web))
 
 
