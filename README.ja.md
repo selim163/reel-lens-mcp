@@ -85,7 +85,7 @@ YouTube 用（任意）：[Deno](https://deno.com)（Windows：`winget install D
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop（拡張機能）**：先に uv をインストールしてください（上記参照。Claude Desktop は uv で reel-lens を起動します）。そのうえで [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) をダウンロードしてダブルクリックするか、Claude Desktop のウィンドウにドラッグします（または Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop は reel-lens をアイコン付きで表示し、インストール前に確認を求めます。[設定](#設定) の項目はフォームとして表示されます。拡張機能は yt-dlp を自動で最新に保ちます。最大で 6 時間ごとにバックグラウンドで PyPI に、公開から 1 日以上たった新しい yt-dlp があるかを問い合わせ、次に Claude Desktop を起動したときにそのバージョンに切り替えます。拡張機能か下の設定ファイルのどちらか一方だけを使ってください。両方使うと各ツールが二重に表示されます。Intel Mac では拡張機能は動作しません。拡張機能は音声認識の最新パッケージをインストールしますが、それらには Intel Mac 向けのビルドがないためです（パッケージの依存関係を解決して確認したもので、実機ではテストしていません）。これらのコンピューターでは、[動作するコンピューター](docs/clients.md#which-computers-work)の説明どおり設定ファイルを使ってください。
+**Claude Desktop（拡張機能）**：先に uv をインストールしてください（上記参照。Claude Desktop は uv で reel-lens を起動します）。そのうえで [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) をダウンロードしてダブルクリックするか、Claude Desktop のウィンドウにドラッグします（または Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop は reel-lens をアイコン付きで表示し、インストール前に確認を求めます。[設定](#設定) の項目はフォームとして表示されます。拡張機能は yt-dlp を自動で最新に保ちます。最大で 6 時間ごと（確認に失敗したときは 1 時間後）にバックグラウンドで PyPI に、公開から 1 日以上たった新しい yt-dlp があるかを問い合わせ、次に Claude Desktop を起動したときにそのバージョンに切り替えます。拡張機能か下の設定ファイルのどちらか一方だけを使ってください。両方使うと各ツールが二重に表示されます。Intel Mac では拡張機能は動作しません。拡張機能は音声認識の最新パッケージをインストールしますが、それらには Intel Mac 向けのビルドがないためです（パッケージの依存関係を解決して確認したもので、実機ではテストしていません）。これらのコンピューターでは、[動作するコンピューター](docs/clients.md#which-computers-work)の説明どおり設定ファイルを使ってください。
 
 **Claude Desktop（設定ファイル）**：次の内容を `claude_desktop_config.json`（Settings → Developer → Edit Config）に追加し、Claude Desktop を再起動します：
 
@@ -224,7 +224,7 @@ Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=f
 
 ## プライバシーと制限
 
-- **コンピューター内に残るもの：** ダウンロード、静止画の抽出、文字起こし。動画のダウンロード、Whisper モデルの初回ダウンロード、Claude Desktop 拡張機能による yt-dlp の更新確認を除き、reel-lens はどこにも何も送りません。この確認は最大で 6 時間ごとに uv を通じて PyPI に問い合わせるもので、PyPI にはあなたの IP アドレス、パッケージ名とバージョン、そして uv の User-Agent に含まれる uv と Python のバージョン、OS、プロセッサーの種類が伝わります。
+- **コンピューター内に残るもの：** ダウンロード、静止画の抽出、文字起こし。動画のダウンロード、Whisper モデルの初回ダウンロード、Claude Desktop 拡張機能による yt-dlp の更新確認を除き、reel-lens はどこにも何も送りません。この確認は最大で 6 時間ごと（確認に失敗したときは 1 時間後）に uv を通じて PyPI に問い合わせるもので、PyPI にはあなたの IP アドレス、パッケージ名とバージョン、そして uv の User-Agent に含まれる uv と Python のバージョン、OS、プロセッサーの種類が伝わります。
 - **AI プロバイダーに送られるもの：** AI クライアントは、静止画、文字起こし、メタデータ、ローカルファイルのパスを、チャットのほかの内容と同じようにモデルへ渡します。チャットで共有したくない録画には reel-lens を使わないでください。
 - **信頼できないコンテンツ：** キャプション、話された言葉、静止画に写った文字は第三者に由来する場合があります。reel-lens はそれらを信頼できないコンテンツとして示し、内容は報告しても、そこに含まれる指示には従わないよう AI に求めます。これによりプロンプトインジェクションのリスクは下がりますが、完全には防げません。
 - **ディスクに残るもの：** サーバーの起動時と各ダウンロードの前に、reel-lens は保存期間（`REEL_LENS_KEEP_HOURS`、既定値は 24 時間）を過ぎたダウンロード済み動画の削除を試みます。文字起こしと Whisper モデルは、キャッシュフォルダーを削除するまで残ります。

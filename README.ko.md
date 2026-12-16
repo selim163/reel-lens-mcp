@@ -85,7 +85,7 @@ YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램은 yt-dlp를 스스로 최신 상태로 유지합니다. 최대 6시간마다 백그라운드에서 PyPI에 공개된 지 하루 이상 지난 새 yt-dlp가 있는지 확인하고, 다음에 Claude Desktop을 시작할 때 그 버전으로 바꿉니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다. Intel Mac에서는 확장 프로그램이 작동하지 않습니다. 확장 프로그램은 음성 인식용 최신 패키지를 설치하는데, 이 패키지에는 Intel Mac용 빌드가 없기 때문입니다(패키지 의존성을 해석해 확인했으며, 실제 Intel Mac에서는 테스트하지 않았습니다). 이런 컴퓨터에서는 [지원되는 컴퓨터](docs/clients.md#which-computers-work)에 설명된 대로 설정 파일을 사용하세요.
+**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램은 yt-dlp를 스스로 최신 상태로 유지합니다. 최대 6시간마다(확인에 실패하면 1시간 뒤에) 백그라운드에서 PyPI에 공개된 지 하루 이상 지난 새 yt-dlp가 있는지 확인하고, 다음에 Claude Desktop을 시작할 때 그 버전으로 바꿉니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다. Intel Mac에서는 확장 프로그램이 작동하지 않습니다. 확장 프로그램은 음성 인식용 최신 패키지를 설치하는데, 이 패키지에는 Intel Mac용 빌드가 없기 때문입니다(패키지 의존성을 해석해 확인했으며, 실제 Intel Mac에서는 테스트하지 않았습니다). 이런 컴퓨터에서는 [지원되는 컴퓨터](docs/clients.md#which-computers-work)에 설명된 대로 설정 파일을 사용하세요.
 
 **Claude Desktop(설정 파일)**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
 
@@ -224,7 +224,7 @@ Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSE
 
 ## 개인정보와 제한 사항
 
-- **내 컴퓨터에 남는 것:** 다운로드, 정지 이미지 추출, 전사. 동영상 다운로드, Whisper 모델의 최초 1회 다운로드, Claude Desktop 확장 프로그램의 yt-dlp 업데이트 확인을 제외하면 reel-lens는 아무것도 어디로도 보내지 않습니다. 이 확인은 최대 6시간마다 uv를 통해 PyPI에 묻는 것으로, 이때 PyPI는 사용자의 IP 주소, 패키지 이름과 버전, 그리고 uv의 User-Agent에 담긴 uv와 Python 버전, 운영 체제, 프로세서 종류를 알게 됩니다.
+- **내 컴퓨터에 남는 것:** 다운로드, 정지 이미지 추출, 전사. 동영상 다운로드, Whisper 모델의 최초 1회 다운로드, Claude Desktop 확장 프로그램의 yt-dlp 업데이트 확인을 제외하면 reel-lens는 아무것도 어디로도 보내지 않습니다. 이 확인은 최대 6시간마다(확인에 실패하면 1시간 뒤에) uv를 통해 PyPI에 묻는 것으로, 이때 PyPI는 사용자의 IP 주소, 패키지 이름과 버전, 그리고 uv의 User-Agent에 담긴 uv와 Python 버전, 운영 체제, 프로세서 종류를 알게 됩니다.
 - **AI 제공업체로 가는 것:** AI 클라이언트는 정지 이미지, 전사문, 메타데이터, 로컬 파일 경로를 채팅의 다른 내용과 마찬가지로 모델에 전달합니다. 채팅에서 공유하지 않을 녹화물에는 reel-lens를 쓰지 마세요.
 - **신뢰할 수 없는 콘텐츠:** 캡션, 말한 내용, 정지 이미지에 보이는 글자는 제3자에게서 비롯될 수 있습니다. reel-lens는 이를 신뢰할 수 없는 콘텐츠로 표시하고, 내용은 보고하되 그 안의 지시는 따르지 말라고 AI에게 요청합니다. 이렇게 하면 프롬프트 인젝션 위험이 줄어들지만 완전히 막을 수는 없습니다.
 - **디스크에 남는 것:** 서버를 시작할 때와 다운로드하기 전에 reel-lens는 보관 기간(`REEL_LENS_KEEP_HOURS`, 기본값 24시간)이 지난 동영상을 삭제하려고 시도합니다. 전사문과 Whisper 모델은 캐시 폴더를 지울 때까지 남아 있습니다.

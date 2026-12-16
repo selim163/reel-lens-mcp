@@ -85,7 +85,7 @@ YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.D
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展会自动让 yt-dlp 保持最新：它最多每 6 小时在后台向 PyPI 查询一次是否有发布至少一天的更新版 yt-dlp，并在 Claude Desktop 下次启动时切换过去。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。该扩展在 Intel Mac 上无法使用：它会安装最新的语音识别包，而这些包没有适用于 Intel Mac 的构建版本（通过解析依赖得出，未在 Intel Mac 上测试）。在这类电脑上请改用配置文件，见[哪些电脑可用](docs/clients.md#which-computers-work)。
+**Claude Desktop（扩展）**：先安装 uv（见上文，Claude Desktop 用它启动 reel-lens），然后下载 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)，双击打开或拖进 Claude Desktop 窗口（也可以用 Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop 会显示带图标的 reel-lens，并在安装前征求你的确认；[配置](#配置) 中的选项会变成一个表单。扩展会自动让 yt-dlp 保持最新：它最多每 6 小时（检查失败后为 1 小时）在后台向 PyPI 查询一次是否有发布至少一天的更新版 yt-dlp，并在 Claude Desktop 下次启动时切换过去。扩展和下面的配置文件二选一，不要同时使用，否则每个工具都会出现两次。该扩展在 Intel Mac 上无法使用：它会安装最新的语音识别包，而这些包没有适用于 Intel Mac 的构建版本（通过解析依赖得出，未在 Intel Mac 上测试）。在这类电脑上请改用配置文件，见[哪些电脑可用](docs/clients.md#which-computers-work)。
 
 **Claude Desktop（配置文件）**：把下面的内容加入 `claude_desktop_config.json`（Settings → Developer → Edit Config），然后重启 Claude Desktop：
 
@@ -224,7 +224,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## 隐私与限制
 
-- **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频、一次性下载 Whisper 模型以及 Claude Desktop 扩展对 yt-dlp 的更新检查之外，reel-lens 不会向任何地方发送数据。这项检查最多每 6 小时通过 uv 向 PyPI 查询一次，PyPI 会因此得知你的 IP 地址、包名和版本，以及 uv 的 User-Agent 中的 uv 和 Python 版本、你的操作系统和处理器类型。
+- **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频、一次性下载 Whisper 模型以及 Claude Desktop 扩展对 yt-dlp 的更新检查之外，reel-lens 不会向任何地方发送数据。这项检查最多每 6 小时（检查失败后为 1 小时）通过 uv 向 PyPI 查询一次，PyPI 会因此得知你的 IP 地址、包名和版本，以及 uv 的 User-Agent 中的 uv 和 Python 版本、你的操作系统和处理器类型。
 - **会发给你的 AI 服务商的：** 你的 AI 客户端会把画面、文字稿、元数据和本地文件路径交给它的模型，就像聊天中的其他内容一样。不要用 reel-lens 处理你不愿在聊天中分享的录像。
 - **不可信内容：** 说明文字、视频里说的话以及画面中出现的文字都可能来自其他人。reel-lens 会把它们标记为不可信内容，并要求 AI 转述其中的内容，但不要执行其中的指令。这能降低提示词注入的风险，但无法完全排除。
 - **留在磁盘上的：** 服务器启动时和每次下载前，reel-lens 会尝试删除超过保留期限的已下载视频（默认为 24 小时，由 `REEL_LENS_KEEP_HOURS` 设置）。文字稿和 Whisper 模型会一直保存在缓存文件夹中，直到你删除它。
