@@ -374,6 +374,17 @@ def test_s1_bypasses_are_s2(repo, files):
     assert tier == "S2", reasons
 
 
+@pytest.mark.parametrize("path", ["tests/test_ci.py", "tests/test_action_pins.py", "tests/test_release.py"])
+def test_a_guard_test_is_s2_for_a_change_that_is_s1_in_another_test(repo, path):
+    """Guard tests hold the workflows and their scripts in place. The rule that lets an ordinary
+    test change through as S1 looks at the form of the change, not at what the test protects."""
+    old, new = "LIMIT = 2.0\n", 'LIMIT = 2.0\nCASES = ("a", "b")\n'
+    assert tier_of(repo, report_with(old, new))[0] == "S1"
+    commit(repo, {path: TEST_REPORT}, msg="the guard test exists")
+    tier, reasons = tier_of(repo, {path: TEST_REPORT.replace(old, new, 1)})
+    assert tier == "S2", reasons
+
+
 def test_a3_with_its_network_test_is_s2_for_each_part(repo):
     files = report_with("\n\ndef test_render", "\n\nimport pytest\n\n\n@pytest.fixture\ndef offline():\n    yield\n"
                                                "\n\ndef test_render")

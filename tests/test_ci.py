@@ -261,11 +261,21 @@ def test_security_job_compares_action_pins_with_their_tags():
     workflows, and in a job that holds no secret and no write right."""
     job = CI["jobs"]["security"]
     lines = [s.get("run", "") for s in steps(job)]
-    assert lines.index("python scripts/check_action_pins.py") > lines.index("zizmor --offline --format plain .")
+    assert lines.index("python scripts/check_action_pins.py") > lines.index("zizmor --offline --strict-collection --format plain .")
     assert steps(job)[0]["uses"].startswith("actions/checkout@") and steps(job)[0]["with"] == {"persist-credentials": False}
     assert step_running(job, "check_action_pins.py").keys() == {"name", "if", "run"}
     assert CI["permissions"] == {"contents": "read"} and "permissions" not in job and "environment" not in job
-    assert "secrets." not in str(job)
+    # no secret and no token of the run: the job runs a script and tools from the pull request
+    assert "env" not in job and all("env" not in step for step in steps(job))
+    assert not re.search(r"secrets\.|github\.token|GITHUB_TOKEN|GH_TOKEN", yaml.safe_dump(job))
+
+
+def test_zizmor_fails_on_a_workflow_it_cannot_read():
+    """By default zizmor only warns about a workflow that does not fit GitHub's schema, leaves it
+    out and still exits 0 when the others are clean (measured with 1.33.1). Such a file would go
+    unaudited; with --strict-collection it fails the job."""
+    (command,) = [s["run"] for s in steps(CI["jobs"]["security"]) if s.get("run", "").startswith("zizmor ")]
+    assert command.split() == ["zizmor", "--offline", "--strict-collection", "--format", "plain", "."]
 
 
 def test_whisper_jobs_make_the_test_speech():
