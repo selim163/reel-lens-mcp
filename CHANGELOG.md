@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Changed
+
+- If yt-dlp could not decrypt some browser cookies and the site asks for a login, the error now suggests Firefox or a file export without claiming that the required cookies were sent.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
