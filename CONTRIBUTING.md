@@ -17,12 +17,20 @@ For D, please open an issue first and wait until a maintainer agrees on the plan
 
 ## Setup
 
+Install Git and [uv](https://docs.astral.sh/uv/getting-started/installation/) first.
+Run `uv --version` in the terminal you will use for the project. If the command is
+missing after installation, open a new terminal and try again.
+
 ```bash
 git clone https://github.com/<you>/reel-lens-mcp
 cd reel-lens-mcp
 uv sync
 uv run --extra dev pytest -q
 ```
+
+If your terminal or editor imposes a timeout, allow at least five minutes for the
+full suite and more on slower machines. The first run may also need time to install
+the development dependencies.
 
 To try your local copy in Claude Code:
 
@@ -139,5 +147,6 @@ You are the author of what you submit. Read the whole diff before you open a pul
 1. Fork, create a branch, make your change.
 2. `uv run --extra dev pytest -q` must pass.
 3. Fill in the pull request template: what changed and how you tested it (ideally with the site and a short example of the output).
+4. A note in `dev/status/` (how to write one: the Status section of `CLAUDE.md`) is welcome for measurements or open points worth keeping, but not required; a maintainer adds one when needed. Never edit someone else's note.
 
 CI runs the test suite on Linux, Windows and macOS with Python 3.11–3.14 (Intel Macs through 3.13), and a real Whisper transcription on Linux. A nightly workflow tests the newest dependency versions. `main` only changes through pull requests with green CI.

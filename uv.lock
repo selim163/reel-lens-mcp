@@ -1750,7 +1750,7 @@ wheels = [
 
 [[package]]
 name = "reel-lens-mcp"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "av", version = "18.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -1779,7 +1779,7 @@ requires-dist = [
     { name = "coverage", marker = "extra == 'dev'", specifier = ">=7.18" },
     { name = "faster-whisper", specifier = ">=1.1,<2" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.170" },
-    { name = "imageio-ffmpeg", specifier = ">=0.6" },
+    { name = "imageio-ffmpeg", specifier = ">=0.8" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "numpy", specifier = ">=1.24" },
     { name = "pillow", specifier = ">=10" },

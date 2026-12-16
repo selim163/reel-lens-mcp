@@ -45,7 +45,7 @@ Bilgisayarında [uv](https://docs.astral.sh/uv/getting-started/installation/) ku
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). ARM üzerindeki Windows'ta ve Intel işlemcili Mac'lerde çalışmaz: [hangi bilgisayarların çalıştığına](docs/clients.md#which-computers-work) bak.
+Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). Intel işlemcili Mac'lerde çalışmaz: [hangi bilgisayarların çalıştığına](docs/clients.md#which-computers-work) bak.
 
 ChatGPT masaüstü uygulaması (bunun için de uv gerekir): bu komutu çalıştır, ardından uygulamayı yeniden başlat ve reel-lens'i Plugins → Personal altında artı düğmesiyle ekle:
 
@@ -77,7 +77,7 @@ Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) kurulu olmalı (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg, reel-lens ile birlikte gelir.
 
-Apple silicon işlemcili bir Mac'te macOS 14 veya daha yenisi gerekir. Intel işlemcili bir Mac'te önce `xcode-select --install` ve `brew install openssl@3 rust` komutlarını çalıştır: uv orada bir paketi (cryptography) kaynak koddan derler, bu da ilk başlatmada birkaç dakika sürer. ARM üzerindeki Windows farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
+Apple silicon işlemcili bir Mac'te macOS 14 veya daha yenisi gerekir. Intel işlemcili bir Mac'te önce `xcode-select --install` ve `brew install openssl@3 rust` komutlarını çalıştır: uv orada bir paketi (cryptography) kaynak koddan derler, bu da ilk başlatmada birkaç dakika sürer.
 
 YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp, YouTube'un JavaScript sınamalarını çözmek için Deno'yu kullanır. Deno olmadan da YouTube çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu seçeneklerin daha da azalmasını bekliyor. Diğer siteler için Deno gerekmez.
 
@@ -87,7 +87,7 @@ YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Wind
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür. Eklenti, ARM üzerindeki Windows'ta ve Intel işlemcili Mac'lerde çalışmaz: konuşma tanıma için en yeni paketleri kurar, bu paketlerin ise bu bilgisayarlar için derlenmiş sürümü yoktur (paket bağımlılıkları çözümlenerek bulundu, böyle bir bilgisayarda test edilmedi). Bu bilgisayarlarda yapılandırma dosyasını kullan; ayrıntılar [hangi bilgisayarların çalıştığı](docs/clients.md#which-computers-work) bölümünde.
+**Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti yt-dlp'yi kendiliğinden güncel tutar: en fazla 6 saatte bir (başarısız bir denetimden bir saat sonra) arka planda PyPI'ye, yayımlanalı en az bir gün olmuş daha yeni bir yt-dlp olup olmadığını sorar ve Claude Desktop'un bir sonraki açılışında o sürüme geçer. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür. Eklenti, Intel işlemcili Mac'lerde çalışmaz: konuşma tanıma için en yeni paketleri kurar, bu paketlerin ise bu bilgisayarlar için derlenmiş sürümü yoktur (paket bağımlılıkları çözümlenerek bulundu, Intel işlemcili bir Mac'te test edilmedi). Bu bilgisayarlarda yapılandırma dosyasını kullan; ayrıntılar [hangi bilgisayarların çalıştığı](docs/clients.md#which-computers-work) bölümünde.
 
 **Yapılandırma dosyasıyla Claude Desktop** — Aşağıdaki yapılandırmayı `claude_desktop_config.json` dosyasına ekle (Settings → Developer → Edit Config) ve Claude Desktop'ı yeniden başlat.
 
@@ -182,9 +182,9 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Daha büyük modeller daha doğru sonuç verir ama daha yavaş çalışır. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` seçildiğinde CUDA 12 kütüphaneleri kuruluysa NVIDIA GPU, aksi halde CPU kullanılır. Ayrıca `cpu` veya `cuda` seçebilirsin. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Hesaplama hassasiyeti. CPU'da en hızlı seçenek `int8` |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox` |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox`. macOS’te Safari çerezlerini okuyabilmek için reel-lens’i başlatan uygulamanın Tam Disk Erişimi iznine ihtiyacı olabilir. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternatif olarak bir `cookies.txt` dosyasının yolu |
-| `REEL_LENS_KEEP_HOURS` | `24` | İndirilen videoların kaç saat sonra silineceği (`0` ile videolar saklanır) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Başlangıçta ve her indirmeden önce yapılan temizlik için saat cinsinden dosya yaşı sınırı (`0` ile videolar saklanır) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Daha uzun videolar reddedilir |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Daha büyük dosyalar indirilmez |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Karelerin en uzun kenarının piksel cinsinden uzunluğu |
@@ -206,7 +206,7 @@ Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarın
 
 **Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --python=3.13 --refresh reel-lens-mcp` komutunu bir kez çalıştır.
 
-**Kurulum `No solution found` hatasıyla duruyor.** uv çok yeni bir Python seçti (örneğin 3.15) ve konuşma dökümü için gereken onnxruntime'ın bu sürüm için henüz paketi yok. Yukarıdaki komutlarda olduğu gibi reel-lens'i `uvx --python=3.13 reel-lens-mcp` ile başlat. ARM üzerindeki Windows ile macOS 11 veya 12 kullanan Intel Mac'ler farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
+**Kurulum `No solution found` hatasıyla duruyor.** uv çok yeni bir Python seçti (örneğin 3.15) ve konuşma dökümü için gereken onnxruntime'ın bu sürüm için henüz paketi yok. Yukarıdaki komutlarda olduğu gibi reel-lens'i `uvx --python=3.13 reel-lens-mcp` ile başlat. macOS 11 veya 12 kullanan Intel Mac'ler farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
 
 **yt-dlp, JavaScript çalışma ortamının eksik olduğu uyarısını veriyor (YouTube).** [Deno](https://deno.com) kur ve MCP istemcinin `deno` komutunu bulabilmesi için istemciyi yeniden başlat.
 
@@ -226,14 +226,14 @@ link ──► yt-dlp ──► video in local cache ──┬─► PyAV ──
                                      MCP (stdio) ◄─┘──► Claude
 ```
 
-Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bilgisayarında yapılır. Yapay zekâ istemcin kareleri, dökümü ve üst verileri alır ve diğer sohbet içerikleri gibi yapay zekâ sağlayıcısına gönderir. Varsayılan olarak indirilen videolar 24 saat sonra silinir. Dökümler önbellekte tutulduğu için devam sorularına hemen yanıt alırsın.
+Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bilgisayarında yapılır. Yapay zekâ istemcin kareleri, dökümü ve üst verileri alır ve diğer sohbet içerikleri gibi yapay zekâ sağlayıcısına gönderir. Dökümler sonraki sorular için önbellekte tutulur.
 
 ## Gizlilik ve sınırlamalar
 
-- **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek ve Whisper modelini bir kez almak dışında reel-lens hiçbir yere veri göndermez.
+- **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek, Whisper modelini bir kez almak ve Claude Desktop eklentisinin yt-dlp güncelleme denetimi dışında reel-lens hiçbir yere veri göndermez. Bu denetim en fazla 6 saatte bir (başarısız bir denetimden bir saat sonra) uv üzerinden PyPI'ye sorar; PyPI böylece IP adresini, paket adlarını ve sürümlerini, uv'nin User-Agent bilgisinden de uv ve Python sürümlerini, işletim sistemini ve işlemci türünü öğrenir.
 - **Yapay zekâ sağlayıcına giden bilgiler:** İstemcin kareleri, dökümü, üst verileri ve yerel dosya yolunu diğer sohbet içerikleri gibi modele iletir. Sohbette paylaşmayacağın kayıtlar için reel-lens kullanma.
 - **Güvenilmeyen içerik:** Gönderi açıklamaları, videoda söylenenler ve karelerde görünen yazılar başkalarından gelebilir. reel-lens bunları güvenilmeyen içerik olarak işaretler ve yapay zekâdan ne dediklerini aktarmasını ama içlerindeki talimatları uygulamamasını ister. Bu, istem enjeksiyonu riskini azaltır ancak tamamen ortadan kaldırmaz.
-- **Diskte kalanlar:** İndirilen videolar 24 saat sonra silinir (`REEL_LENS_KEEP_HOURS`). Dökümler ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır.
+- **Diskte kalanlar:** Sunucu başlarken ve her indirmeden önce reel-lens, indirilmesinin üzerinden varsayılan olarak 24 saatten fazla süre geçen videoları silmeye çalışır (`REEL_LENS_KEEP_HOURS`). Dökümler ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır.
 - **Sınırlar:** Varsayılan olarak videolar en fazla 20 dakika ve 500 MB olabilir. Görüntünün değiştiği anlardan kareler seçilir, neredeyse aynı olanlar atlanır. Varsayılan üst sınır videoya göre 4 ile 12 kare arasında değişir. İstersen eşit aralıklarla kare alınmasını isteyebilirsin. Kısa bir an gözden kaçarsa `frames_at` ile o anı iste. Özellikle müzik varken dökümde hatalar olabilir.
 - **Oturum açma:** Bazı gönderileri yalnızca oturum açtıktan sonra görebilirsin. Gerekli ayarları yaparsan reel-lens tarayıcıdaki kendi oturumunu kullanabilir (bkz. [Yapılandırma](#configuration)). Oturum açma veya ödeme zorunluluğunu hiçbir zaman aşmaz.
 

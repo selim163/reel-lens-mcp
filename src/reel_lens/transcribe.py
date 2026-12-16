@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 from .config import Settings
+from .frames import video_stream
 from .log import log
 from .models import ensure_model
 
@@ -127,7 +128,8 @@ class Transcript:
     missed: list[Missed] = field(default_factory=list)
     # Places that may hold speech without text but that the second pass did not reach (time limit,
     # RETRY_LIMIT_S or an error): the transcript may be incomplete there.
-    unchecked: int = 0
+    # None means the check itself failed before it could count the places.
+    unchecked: int | None = 0
 
 
 def normalize_language(language: str | None) -> str | None:
@@ -144,7 +146,10 @@ def normalize_language(language: str | None) -> str | None:
 def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     stat = media.stat()
     # "missed" marks transcripts that went through the check for missed speech; older ones are made anew.
-    identity = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|".encode("utf-8"))
+    # A readable link can resolve to a filename with undecodable bytes. Preserve their
+    # distinct surrogate values in the hash without changing keys for ordinary paths.
+    key = f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|missed|"
+    identity = hashlib.sha256(key.encode("utf-8", "surrogatepass"))
     # A file re-saved at the same size can keep its timestamp: some tools copy it, and FAT drives
     # count only every 2 seconds. The start and the end of a video file usually hold its index,
     # which changes with the content, so they are part of the key too (a quick read, not a full hash).
@@ -153,6 +158,10 @@ def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
         if stat.st_size > CACHE_SAMPLE_BYTES:
             file.seek(max(stat.st_size - CACHE_SAMPLE_BYTES, CACHE_SAMPLE_BYTES))
             identity.update(file.read(CACHE_SAMPLE_BYTES))
+    # Different custom repository names can give the same filename below. Include the
+    # exact name in the digest for those models, keeping existing built-in cache keys.
+    if "/" in settings.whisper_model:
+        identity.update(b"\0model\0" + settings.whisper_model.encode("utf-8"))
     digest = identity.hexdigest()[:16]
     model = re.sub(r"[^A-Za-z0-9._-]", "_", settings.whisper_model)
     # Earlier transcripts closed gaps in the audio timeline and may contain stale timestamps.
@@ -174,6 +183,14 @@ def _load_cached(path: Path) -> Transcript | None:
         return None
 
 
+# Without REEL_LENS_WHISPER_COMPUTE: int8, the fastest on the CPUs we measured.
+DEFAULT_COMPUTE_TYPE = "int8"
+# CTranslate2 refuses a compute type the computer can't run efficiently while the model loads.
+# Its Windows on ARM build (4.9.3) multiplies with OpenBLAS and has no int8 on the CPU
+# (OpenNMT/CTranslate2#2099), so the default int8 made every transcript fail there.
+_TYPE_REFUSED = re.compile(r"Requested \S+ compute type, but the target device or backend do not support")
+
+
 def _model(settings: Settings):
     key = (settings.whisper_model, settings.whisper_device, settings.whisper_compute_type)
     with _lock:
@@ -182,11 +199,21 @@ def _model(settings: Settings):
 
             path = ensure_model(settings.whisper_model, settings.cache_dir / "models")
             log(f"loading Whisper model '{settings.whisper_model}'")
-            _models[key] = WhisperModel(
-                str(path),
-                device=settings.whisper_device,
-                compute_type=settings.whisper_compute_type,
-            )
+            chosen = settings.whisper_compute_type
+            try:
+                model = WhisperModel(
+                    str(path), device=settings.whisper_device, compute_type=chosen or DEFAULT_COMPUTE_TYPE
+                )
+            except ValueError as exc:
+                if not _TYPE_REFUSED.search(str(exc)) or chosen == "auto":
+                    raise
+                if chosen is not None:
+                    # A type the user chose is never replaced behind their back (as for the device).
+                    raise ValueError(f"{exc} Set REEL_LENS_WHISPER_COMPUTE=auto or remove the setting.") from exc
+                # 'auto': the fastest type this computer and CTranslate2 build support
+                log(f"{exc} Using REEL_LENS_WHISPER_COMPUTE=auto instead.")
+                model = WhisperModel(str(path), device=settings.whisper_device, compute_type="auto")
+            _models[key] = model
         return _models[key]
 
 
@@ -232,7 +259,7 @@ def load_audio(media: Path):
         if not container.streams.audio:
             return np.zeros(0, dtype=np.float32)
         # Match the video clock used by frames_at. For audio-only files start at the audio origin.
-        stream = container.streams.video[0] if container.streams.video else container.streams.audio[0]
+        stream = video_stream(container) or container.streams.audio[0]
         origin = stream.start_time * stream.time_base if stream.start_time and stream.time_base else 0
         written = padded = 0
 
@@ -252,16 +279,16 @@ def load_audio(media: Path):
             written += out.samples
 
         resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
-        frames = container.decode(container.streams.audio[0])
-        while True:
+        # A decode error closes container.decode()'s generator, losing all later
+        # speech. Decode each packet separately so the next timestamp can restore the gap.
+        for packet in container.demux(container.streams.audio[0]):
             try:
-                frame = next(frames)
-            except StopIteration:
-                break
+                frames = packet.decode()
             except av.error.InvalidDataError:
-                continue  # skip a damaged packet like faster-whisper does
-            for out in resampler.resample(frame):
-                append(out)
+                continue
+            for frame in frames:
+                for out in resampler.resample(frame):
+                    append(out)
         for out in resampler.resample(None):
             append(out)
     if not chunks:
@@ -492,14 +519,15 @@ def _in_time(deadline: float) -> None:
 def _second_pass(settings: Settings, audio, first, language: str | None, deadline: float):
     """Transcribe speech the first pass (`first`, Whisper segments) left out again, in the language
     Whisper hears in it, until `deadline` (a _clock() time). Returns the new segments, the parts that
-    still have no text, and how many parts were not checked. Unchecked parts are not listed: word
+    still have no text, and how many parts were not checked (None if the check itself failed).
+    Unchecked parts are not listed: word
     alignment can bunch a sentence's words at its start (seen in a self-made 21 min clip), so such a
     part may have its text after all."""
     try:
         windows, rest = _windows(missed_parts(_speech(audio), _spans(first)))
     except Exception as exc:  # the check must never cost the transcript itself
         log(f"check for missed speech skipped: {exc!r}")
-        return [], [], 0
+        return [], [], None
     unchecked = len(rest)
     if rest:
         log(f"{len(rest)} parts of possibly missed speech left unchecked (limit {RETRY_LIMIT_S:.0f} s)")
@@ -543,7 +571,7 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
     if cached_file.is_file():
         cached = _load_cached(cached_file)
         # One with unchecked places (written before they were kept out of the cache) is made again.
-        if cached is not None and not cached.unchecked:
+        if cached is not None and cached.unchecked == 0:
             return cached
 
     started = _clock()
@@ -595,6 +623,8 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
         missed=missed,
         unchecked=unchecked,
     )
+    if unchecked is None:
+        return transcript  # No reliable count. Let the next call try the check again.
     if unchecked:
         # The check for missed speech did not get everywhere, mostly because the time ran out: on the
         # first call the model is loaded or even downloaded within the same 90 s. Cached, this transcript

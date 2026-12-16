@@ -1,0 +1,87 @@
+name: Gate
+
+# The merge gate in report mode (stage 1): every two hours and by hand it reads every open pull
+# request against main and writes one neutral check run, `reel-lens-gate-shadow`, on its head,
+# with the tier and what a merge would still need (.github/gate/README.md). It never merges,
+# approves, comments, labels, runs code from a pull request or writes a required check.
+#
+# Job `decide` only reads, with the workflow's own token. Job `report` gets the key of the
+# reel-lens-gate app from the environment `gate`, which only main may use, and mints a token
+# that can write check runs and nothing else. Stop: repository variable GATE_HALT=1 (both jobs
+# skip), disable this workflow, or suspend the app's installation.
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gate
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    if: vars.GATE_HALT != '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read # ci.yml runs and their jobs on each head
+      checks: read # which app wrote each job's check run, review check runs
+      contents: read # checkout, and which pull requests share a head commit
+      issues: read # comments and base changes (pull request timeline events)
+      pull-requests: read # open pull requests, their commits, reviews and review comments
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Decide for every open pull request against main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python -I .github/gate/gate.py --github "$REPO" --all --stage 1 --out "$RUNNER_TEMP/decisions.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: decisions
+          path: ${{ runner.temp }}/decisions.json
+          if-no-files-found: error
+          retention-days: 30
+
+  report:
+    needs: decide
+    if: vars.GATE_HALT != '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: gate
+      deployment: false
+    permissions:
+      contents: read # checkout of main for the gate's code; check runs are written with the app's token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: decisions
+          path: ${{ runner.temp }}/decisions
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.GATE_CLIENT_ID }}
+          private-key: ${{ secrets.GATE_APP_KEY }}
+          permission-checks: write
+      - name: Write the neutral check runs
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python -I .github/gate/gate.py report "$RUNNER_TEMP/decisions/decisions.json" --github "$REPO" --app-slug "$APP_SLUG" --run-url "$RUN_URL"
