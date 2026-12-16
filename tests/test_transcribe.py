@@ -23,6 +23,29 @@ def test_cache_path_is_stable_and_keyed(tmp_path, clip):
     assert first != tr.cache_path(Settings(cache_dir=tmp_path, whisper_model="medium"), clip, "de")
 
 
+def test_custom_models_with_the_same_friendly_filename_keep_separate_transcripts(tmp_path, clip, monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def recognise(settings, audio, language):
+        calls.append(settings.whisper_model)
+        return [_segment(f"take {len(calls)}")], SimpleNamespace(language="en", language_probability=None)
+
+    monkeypatch.setattr(tr, "_run", recognise)
+    monkeypatch.setattr(tr, "_checked", lambda audio: False)
+    # Both names become "example_lab_model" when the slash is replaced by an underscore.
+    first = Settings(cache_dir=tmp_path, whisper_model="example_lab/model")
+    second = Settings(cache_dir=tmp_path, whisper_model="example/lab_model")
+    one = tr.transcribe(clip, first)
+    two = tr.transcribe(clip, second)
+    assert (one.model, one.segments[0].text) == (first.whisper_model, "take 1")
+    assert (two.model, two.segments[0].text) == (second.whisper_model, "take 2")
+    assert tr.transcribe(clip, first) == one
+    assert tr.transcribe(clip, second) == two
+    assert calls == [first.whisper_model, second.whisper_model]
+
+
 def _speech_is_the_text_in_the_file(monkeypatch):
     """Fake recogniser: the "speech" is the text at the start and end of the file."""
     from types import SimpleNamespace
@@ -35,6 +58,8 @@ def _speech_is_the_text_in_the_file(monkeypatch):
         return [SimpleNamespace(start=0, end=1, text=" ".join(audio))], info
 
     monkeypatch.setattr(tr, "load_audio", words)
+    # This fixture passes words, not samples. Simulate a successful speech check too.
+    monkeypatch.setattr(tr, "_speech", lambda audio: [(0.0, 1.0)])
     monkeypatch.setattr(tr, "_run", run)
 
 
@@ -235,6 +260,32 @@ def test_audio_timeline_keeps_delayed_start_and_gap(tmp_path, rate):
     assert audio[12800] > 0.2
 
 
+def test_cover_art_does_not_set_the_audio_clock(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from fractions import Fraction
+    from types import SimpleNamespace
+
+    import av
+    import numpy as np
+    from av.stream import Disposition
+    from conftest import make_video
+
+    audio = make_video(tmp_path / "sound.mp4", seconds=1.5, with_video=False)
+    expected = tr.load_audio(audio)
+    original_open = av.open
+    # Give the cover a different origin from the audio, independent of muxer defaults.
+    cover = SimpleNamespace(disposition=Disposition.attached_pic, start_time=-1, time_base=Fraction(1, 1))
+
+    @contextmanager
+    def with_cover(*args, **kwargs):
+        with original_open(*args, **kwargs) as media:
+            streams = SimpleNamespace(video=[cover], audio=media.streams.audio)
+            yield SimpleNamespace(streams=streams, decode=media.decode, demux=media.demux)
+
+    monkeypatch.setattr(av, "open", with_cover)
+    np.testing.assert_array_equal(tr.load_audio(audio), expected)
+
+
 def test_audio_timeline_ignores_millisecond_rounding(tmp_path):
     path = _timed_audio_clip(tmp_path / "jitter.mkv", 16000, [0, 101, 200, 301])
     assert len(tr.load_audio(path)) == 6400
@@ -408,6 +459,114 @@ def test_model_reuse_requires_same_model_device_and_precision(tmp_path, monkeypa
     ]
 
 
+INT8_REFUSED = "Requested int8 compute type, but the target device or backend do not support efficient int8 computation."
+
+
+def _loader(monkeypatch, refuse):
+    """faster_whisper.WhisperModel replaced: refuse(compute_type) gives the error to raise, or None."""
+    import faster_whisper
+
+    loaded = []
+
+    def load(path, *, device, compute_type):
+        loaded.append((device, compute_type))
+        error = refuse(compute_type)
+        if error is not None:
+            raise error
+        return f"model with {compute_type} on {device}"
+
+    monkeypatch.setattr(tr, "_models", {})
+    monkeypatch.setattr(tr, "ensure_model", lambda name, root: root / name)
+    monkeypatch.setattr(faster_whisper, "WhisperModel", load)
+    return loaded
+
+
+def _no_int8(compute_type):
+    return None if compute_type == "auto" else ValueError(INT8_REFUSED.replace("int8", compute_type))
+
+
+def test_without_a_compute_type_one_the_computer_lacks_falls_back_to_the_fastest_it_has(
+    tmp_path, monkeypatch, capsys
+):
+    """Regression (Windows on ARM, CTranslate2 4.9.3, Dec 2026): its CPU build multiplies with
+    OpenBLAS and has no int8, so the default compute type made every transcript fail while the
+    model loaded. CTranslate2's 'auto' takes the fastest type the computer has."""
+    loaded = _loader(monkeypatch, _no_int8)
+    settings = Settings(cache_dir=tmp_path, whisper_device="cpu")
+    assert settings.whisper_compute_type is None
+    assert tr._model(settings) == "model with auto on cpu"
+    assert tr._model(settings) == "model with auto on cpu"  # loaded once, kept under the settings asked for
+    assert loaded == [("cpu", "int8"), ("cpu", "auto")]
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "[reel-lens] loading Whisper model 'small'\n"
+        f"[reel-lens] {INT8_REFUSED} Using REEL_LENS_WHISPER_COMPUTE=auto instead.\n"
+    )
+    # On the device asked for
+    assert tr._model(Settings(cache_dir=tmp_path, whisper_device="cuda")) == "model with auto on cuda"
+    assert loaded[-2:] == [("cuda", "int8"), ("cuda", "auto")]
+
+
+@pytest.mark.parametrize("chosen", ["int8", "float16"])
+def test_a_compute_type_the_user_set_is_never_replaced(tmp_path, monkeypatch, capsys, chosen):
+    """As with REEL_LENS_WHISPER_DEVICE, only the default falls back. A refused setting stays an
+    error, with what to do."""
+    loaded = _loader(monkeypatch, _no_int8)
+    refused = INT8_REFUSED.replace("int8", chosen)
+    with pytest.raises(ValueError) as caught:
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type=chosen))
+    assert str(caught.value) == f"{refused} Set REEL_LENS_WHISPER_COMPUTE=auto or remove the setting."
+    assert loaded == [("cpu", chosen)]
+    assert tr._models == {}
+    assert capsys.readouterr().out == ""
+
+
+def test_only_an_empty_or_missing_compute_type_counts_as_not_set(monkeypatch):
+    monkeypatch.delenv("REEL_LENS_WHISPER_COMPUTE", raising=False)
+    assert Settings.from_env().whisper_compute_type is None
+    monkeypatch.setenv("REEL_LENS_WHISPER_COMPUTE", " ")
+    assert Settings.from_env().whisper_compute_type is None
+    monkeypatch.setenv("REEL_LENS_WHISPER_COMPUTE", "int8")
+    assert Settings.from_env().whisper_compute_type == "int8"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("Unsupported model binary version"),
+        ValueError("Invalid compute type: int9"),  # CTranslate2's answer to a typo in REEL_LENS_WHISPER_COMPUTE
+        ValueError("unsupported device tpu"),  # and to one in REEL_LENS_WHISPER_DEVICE
+        ValueError("Requested device 1, but only 1 device is available"),  # made up: only its start is the same
+        RuntimeError(INT8_REFUSED),  # the refusal's text, but not CTranslate2's kind of error for it
+    ],
+)
+def test_other_model_load_errors_are_not_retried(tmp_path, monkeypatch, error):
+    loaded = _loader(monkeypatch, lambda compute_type: error)
+    with pytest.raises(type(error)) as caught:
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu"))
+    assert caught.value is error
+    assert loaded == [("cpu", "int8")]
+    assert tr._models == {}
+
+
+def test_a_refused_auto_is_not_retried(tmp_path, monkeypatch):
+    """With 'auto' itself refused there is nothing left to try."""
+    def refuse_all(compute_type):
+        return ValueError(INT8_REFUSED.replace("int8", compute_type))
+
+    loaded = _loader(monkeypatch, refuse_all)
+    with pytest.raises(ValueError) as caught:
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu", whisper_compute_type="auto"))
+    assert str(caught.value) == INT8_REFUSED.replace("int8", "auto")
+    assert loaded == [("cpu", "auto")]
+    # Without a setting: int8 refused, then 'auto' refused too, and that error comes back
+    with pytest.raises(ValueError, match="^Requested auto compute type"):
+        tr._model(Settings(cache_dir=tmp_path, whisper_device="cpu"))
+    assert loaded[1:] == [("cpu", "int8"), ("cpu", "auto")]
+    assert tr._models == {}
+
+
 def _stub_audio_packets(monkeypatch, packets):
     """A track exists, but the decoder may yield nothing or signal a recoverable error."""
     from contextlib import nullcontext
@@ -415,16 +574,18 @@ def _stub_audio_packets(monkeypatch, packets):
 
     import av
 
-    class Decoder:
-        def __next__(self):
-            item = next(packets)
-            if isinstance(item, Exception):
-                raise item
-            return item
+    class Packet:
+        def __init__(self, item):
+            self.item = item
+
+        def decode(self):
+            if isinstance(self.item, Exception):
+                raise self.item
+            return [self.item]
 
     track = SimpleNamespace(start_time=0)
     streams = SimpleNamespace(video=[], audio=[track])
-    container = SimpleNamespace(streams=streams, decode=lambda stream: Decoder())
+    container = SimpleNamespace(streams=streams, demux=lambda stream: map(Packet, packets))
     monkeypatch.setattr(av, "open", lambda path: nullcontext(container))
 
 
@@ -434,6 +595,28 @@ def test_empty_audio_track_returns_empty_samples(tmp_path, monkeypatch):
     _stub_audio_packets(monkeypatch, iter(()))
     samples = tr.load_audio(tmp_path / "empty.mkv")
     assert samples.shape == (0,) and samples.dtype == np.float32
+
+
+def test_audio_after_damaged_aac_packet_stays_on_the_video_clock(tmp_path):
+    import av
+    import numpy as np
+    from conftest import make_video
+
+    path = make_video(tmp_path / "damaged.mp4", seconds=3)
+    clean = tr.load_audio(path)
+    with av.open(str(path)) as video:
+        packet = next(p for p in video.demux(audio=0) if p.pts is not None and p.pts >= tr.SAMPLE_RATE)
+        start, size, offset = packet.pts, packet.size, packet.pos
+        assert packet.time_base * tr.SAMPLE_RATE == 1 and packet.duration == 1024
+    with path.open("r+b") as output:
+        output.seek(offset)
+        output.write(bytes(size))
+
+    samples = tr.load_audio(path)
+    assert len(samples) == len(clean)
+    np.testing.assert_array_equal(samples[:start], clean[:start])
+    assert not samples[start : start + 1024].any()
+    assert np.abs(samples[2 * tr.SAMPLE_RATE :]).max() > 0.15
 
 
 def test_damaged_packet_preserves_untimed_audio_on_both_sides(tmp_path, monkeypatch):
@@ -446,7 +629,7 @@ def test_damaged_packet_preserves_untimed_audio_on_both_sides(tmp_path, monkeypa
         audio.sample_rate = 16000
         return audio
 
-    # The iterator can resume. A decoder that closes on error cannot provide later packets.
+    # The demuxer can still yield packets after a single packet fails to decode.
     packets = [frame(0.25), av.InvalidDataError(1, "bad packet"), frame(-0.5)]
     _stub_audio_packets(monkeypatch, iter(packets))
     samples = tr.load_audio(tmp_path / "damaged.mkv")

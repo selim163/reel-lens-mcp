@@ -45,7 +45,7 @@ reel-lens はローカルで動く [MCP](https://modelcontextprotocol.io) サー
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop（こちらも uv が必要）：[拡張機能](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)をダウンロードしてダブルクリックします（[詳しくはこちら](#クイックスタート)）。Windows on ARM と Intel Mac では使えません。[動作するコンピューター](docs/clients.md#which-computers-work)を参照してください。
+Claude Desktop（こちらも uv が必要）：[拡張機能](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)をダウンロードしてダブルクリックします（[詳しくはこちら](#クイックスタート)）。Intel Mac では使えません。[動作するコンピューター](docs/clients.md#which-computers-work)を参照してください。
 
 ChatGPT デスクトップアプリ（こちらも uv が必要）：次のコマンドを実行してからアプリを再起動し、Plugins → Personal のプラスボタンで reel-lens を追加します。
 
@@ -75,7 +75,7 @@ Cursor（こちらも uv が必要）：ボタンをクリックし、Cursor で
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) が必要です（Windows：`winget install astral-sh.uv`、macOS：`brew install uv`、Linux：`curl -LsSf https://astral.sh/uv/install.sh | sh`）。ffmpeg は reel-lens に同梱されています。
 
-Apple シリコン搭載の Mac では macOS 14 以降が必要です。Intel Mac では先に `xcode-select --install` と `brew install openssl@3 rust` を実行してください。uv が 1 つのパッケージ (cryptography) をソースからビルドするため、初回起動に数分かかります。Windows on ARM では別の Python が必要です。[セットアップガイド](docs/clients.md#before-you-start)を参照してください。
+Apple シリコン搭載の Mac では macOS 14 以降が必要です。Intel Mac では先に `xcode-select --install` と `brew install openssl@3 rust` を実行してください。uv が 1 つのパッケージ (cryptography) をソースからビルドするため、初回起動に数分かかります。
 
 YouTube 用（任意）：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`、macOS：`brew install deno`）。yt-dlp は YouTube の JavaScript チャレンジを解くのに Deno を使います。なくても YouTube は使えますが、選べる動画形式が少なくなり、yt-dlp によると今後さらに悪化する見込みです。ほかのサイトには不要です。
 
@@ -85,7 +85,7 @@ YouTube 用（任意）：[Deno](https://deno.com)（Windows：`winget install D
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop（拡張機能）**：先に uv をインストールしてください（上記参照。Claude Desktop は uv で reel-lens を起動します）。そのうえで [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) をダウンロードしてダブルクリックするか、Claude Desktop のウィンドウにドラッグします（または Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop は reel-lens をアイコン付きで表示し、インストール前に確認を求めます。[設定](#設定) の項目はフォームとして表示されます。拡張機能か下の設定ファイルのどちらか一方だけを使ってください。両方使うと各ツールが二重に表示されます。Windows on ARM と Intel Mac では拡張機能は動作しません。拡張機能は音声認識の最新パッケージをインストールしますが、それらにはこれらのコンピューター向けのビルドがないためです（パッケージの依存関係を解決して確認したもので、実機ではテストしていません）。これらのコンピューターでは、[動作するコンピューター](docs/clients.md#which-computers-work)の説明どおり設定ファイルを使ってください。
+**Claude Desktop（拡張機能）**：先に uv をインストールしてください（上記参照。Claude Desktop は uv で reel-lens を起動します）。そのうえで [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) をダウンロードしてダブルクリックするか、Claude Desktop のウィンドウにドラッグします（または Settings → Extensions → Advanced settings → Install Extension…）。Claude Desktop は reel-lens をアイコン付きで表示し、インストール前に確認を求めます。[設定](#設定) の項目はフォームとして表示されます。拡張機能は yt-dlp を自動で最新に保ちます。最大で 6 時間ごと（確認に失敗したときは 1 時間後）にバックグラウンドで PyPI に、公開から 1 日以上たった新しい yt-dlp があるかを問い合わせ、次に Claude Desktop を起動したときにそのバージョンに切り替えます。拡張機能か下の設定ファイルのどちらか一方だけを使ってください。両方使うと各ツールが二重に表示されます。Intel Mac では拡張機能は動作しません。拡張機能は音声認識の最新パッケージをインストールしますが、それらには Intel Mac 向けのビルドがないためです（パッケージの依存関係を解決して確認したもので、実機ではテストしていません）。これらのコンピューターでは、[動作するコンピューター](docs/clients.md#which-computers-work)の説明どおり設定ファイルを使ってください。
 
 **Claude Desktop（設定ファイル）**：次の内容を `claude_desktop_config.json`（Settings → Developer → Edit Config）に追加し、Claude Desktop を再起動します：
 
@@ -178,9 +178,9 @@ MCP 設定の `env` ブロックで環境変数を設定します。Claude Deskt
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`、`base`、`small`、`medium`、`large-v3`。大きいほど正確ですが遅くなります。 |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` は CUDA 12 ライブラリがインストールされていれば NVIDIA の GPU を、なければ CPU を使います。`cpu` または `cuda` も指定可能。 |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | 計算精度。CPU では `int8` が最速 |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例：`firefox`。ログインが必要なサイト向け |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例：`firefox`。ログインが必要なサイト向け。macOS で Safari の Cookie を読み取るには、reel-lens を起動するアプリにフルディスクアクセスの許可が必要な場合があります。 |
 | `REEL_LENS_COOKIES_FILE` | – | 代わりに `cookies.txt` へのパスを指定 |
-| `REEL_LENS_KEEP_HOURS` | `24` | ダウンロードした動画をこの時間後に削除（`0` で保持） |
+| `REEL_LENS_KEEP_HOURS` | `24` | サーバー起動時とダウンロード前に古い動画を削除する際の基準時間（時間単位）（`0` で保持） |
 | `REEL_LENS_MAX_MINUTES` | `20` | これより長い動画は拒否 |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | これより大きいファイルはダウンロードしない |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | 静止画の長辺のピクセル数 |
@@ -200,7 +200,7 @@ Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=f
 
 **あるサイトが急に使えなくなった** サイトはよく変わりますが、yt-dlp はすぐに追随します。uvx の場合は `uvx --python=3.13 --refresh reel-lens-mcp` を一度実行すると最新版になります。
 
-**インストールが `No solution found` で止まる** uv が新しすぎる Python（例: 3.15）を選びましたが、文字起こしに必要な onnxruntime にはまだそのバージョン向けのパッケージがありません。上のコマンドと同じく `uvx --python=3.13 reel-lens-mcp` で reel-lens を起動してください。Windows on ARM と、macOS 11 または 12 の Intel Mac では別の Python が必要です。[セットアップガイド](docs/clients.md#before-you-start)を参照してください。
+**インストールが `No solution found` で止まる** uv が新しすぎる Python（例: 3.15）を選びましたが、文字起こしに必要な onnxruntime にはまだそのバージョン向けのパッケージがありません。上のコマンドと同じく `uvx --python=3.13 reel-lens-mcp` で reel-lens を起動してください。macOS 11 または 12 の Intel Mac では別の Python が必要です。[セットアップガイド](docs/clients.md#before-you-start)を参照してください。
 
 **yt-dlp が JavaScript ランタイムがないと警告する（YouTube）** [Deno](https://deno.com) をインストールし、`deno` が見つかるよう MCP クライアントを再起動してください。
 
@@ -220,14 +220,14 @@ Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=f
                                            MCP (stdio) ◄─┘──► Claude
 ```
 
-ダウンロード、静止画の抽出、文字起こしはあなたのコンピューターで行われます。AI クライアントは静止画、文字起こし、メタデータを受け取り、チャットのほかの内容と同じように、それらを AI プロバイダーに送ります。ダウンロードした動画はデフォルトで 24 時間後に削除され、文字起こしはキャッシュされるので、続けての質問にもすぐ答えられます。
+ダウンロード、静止画の抽出、文字起こしはあなたのコンピューターで行われます。AI クライアントは静止画、文字起こし、メタデータを受け取り、チャットのほかの内容と同じように、それらを AI プロバイダーに送ります。文字起こしは後の質問に備えてキャッシュに保存されます。
 
 ## プライバシーと制限
 
-- **コンピューター内に残るもの：** ダウンロード、静止画の抽出、文字起こし。動画のダウンロードと Whisper モデルの初回ダウンロードを除き、reel-lens はどこにも何も送りません。
+- **コンピューター内に残るもの：** ダウンロード、静止画の抽出、文字起こし。動画のダウンロード、Whisper モデルの初回ダウンロード、Claude Desktop 拡張機能による yt-dlp の更新確認を除き、reel-lens はどこにも何も送りません。この確認は最大で 6 時間ごと（確認に失敗したときは 1 時間後）に uv を通じて PyPI に問い合わせるもので、PyPI にはあなたの IP アドレス、パッケージ名とバージョン、そして uv の User-Agent に含まれる uv と Python のバージョン、OS、プロセッサーの種類が伝わります。
 - **AI プロバイダーに送られるもの：** AI クライアントは、静止画、文字起こし、メタデータ、ローカルファイルのパスを、チャットのほかの内容と同じようにモデルへ渡します。チャットで共有したくない録画には reel-lens を使わないでください。
 - **信頼できないコンテンツ：** キャプション、話された言葉、静止画に写った文字は第三者に由来する場合があります。reel-lens はそれらを信頼できないコンテンツとして示し、内容は報告しても、そこに含まれる指示には従わないよう AI に求めます。これによりプロンプトインジェクションのリスクは下がりますが、完全には防げません。
-- **ディスクに残るもの：** ダウンロードした動画は 24 時間後に削除されます（`REEL_LENS_KEEP_HOURS`）。文字起こしと Whisper モデルは、キャッシュフォルダーを削除するまで残ります。
+- **ディスクに残るもの：** サーバーの起動時と各ダウンロードの前に、reel-lens は保存期間（`REEL_LENS_KEEP_HOURS`、既定値は 24 時間）を過ぎたダウンロード済み動画の削除を試みます。文字起こしと Whisper モデルは、キャッシュフォルダーを削除するまで残ります。
 - **制限：** デフォルトでは 20 分・500 MB までの動画が対象です。静止画は画面が変わったところで選ばれ、ほぼ同じ場面は省かれます（デフォルトで 1 本あたり最大 4〜12 枚。等間隔の静止画がよければ、そう頼んでください）。それでも短い瞬間は写らないことがあります。その場合は `frames_at` で指定してください。文字起こしには、特に音楽が流れている部分で誤りが含まれることがあります。
 - **ログイン：** ログインしないと見られない投稿もあります。設定すれば reel-lens はブラウザーでのあなた自身のログインを使えます（[設定](#設定)を参照）が、ログインやペイウォールを回避することは決してありません。
 
