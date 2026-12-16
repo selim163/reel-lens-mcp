@@ -1,6 +1,7 @@
 """Start reel-lens with the command from docs/clients.md on a computer without a Python of its own.
 
     python scripts/check_fresh_install.py dist/<wheel> [--python-request <request>] [--may-build <pkg>]
+        [--expect-python <platform>]
 
 uv chooses the Python for `uvx` itself. On a computer without one, it downloads the newest Python
 it knows. Since Python 3.15 came out, that broke every new installation: onnxruntime, which
@@ -19,8 +20,11 @@ lists the tools and calls `watch_file` (without transcript) and `frames_at` on t
 stdio. It reports which Python uv downloaded. `--python-request` replaces the Python the command
 asks for, for platforms that need another one. `--may-build <package>` allows building that
 package from source (and no other), for platforms where no wheels exist (Intel Macs:
-cryptography); the output then shows what was built. Transcription is left out: it would download a
-Whisper model in every job (the CI job `whisper` covers it).
+cryptography); the output then shows what was built. `--expect-python <platform>` fails unless
+every Python uv downloaded is a build for that platform, such as `windows-aarch64`: on Windows on
+ARM an x64 Python runs under emulation too, so the check would pass without testing ARM64.
+Transcription is left out: it would download a Whisper model in every job (the CI jobs `whisper`
+and `whisper-windows` cover it).
 
 Needs uv on PATH, the mcp package in the Python that runs this script, and internet.
 """
@@ -117,6 +121,12 @@ def downloaded_pythons(folder: Path) -> list[str]:
     )
 
 
+def expect_pythons(pythons: list[str], platform: str) -> None:
+    """Fail unless uv downloaded a Python and each one is a build for `platform`."""
+    if not pythons or any(f"-{platform}-" not in name for name in pythons):
+        fail(f"expected a {platform} Python, uv downloaded {', '.join(pythons) or 'none'}")
+
+
 def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, str], cwd: Path) -> list[str]:
     """Install the environment, load its native libraries and write the test clip.
 
@@ -169,6 +179,10 @@ def main() -> None:
         "--may-build", action="append", default=[], metavar="PACKAGE",
         help="allow uv to build this package from source (repeatable); by default nothing is built",
     )
+    parser.add_argument(
+        "--expect-python", metavar="PLATFORM",
+        help="fail unless uv downloads a Python for this platform (such as windows-aarch64)",
+    )
     args = parser.parse_args()
 
     tokens = documented_command()
@@ -194,6 +208,8 @@ def main() -> None:
             fail(f"uv built {unexpected} from source, which users without a compiler can't do")
         pythons = downloaded_pythons(home / "python")
         print(f"check_fresh_install: uv downloaded {', '.join(pythons) or 'no Python'}", file=sys.stderr)
+        if args.expect_python:
+            expect_pythons(pythons, args.expect_python)
         command = [uvx, *options, "--from", str(wheel), PACKAGE]
         try:
             names, images = start(command, env, home, clip)
