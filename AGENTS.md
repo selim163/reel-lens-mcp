@@ -31,6 +31,7 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `docs/clients.md` | Setup in other MCP apps; `tests/test_clients.py` parses every snippet and command |
 | `scripts/check_fresh_install.py`, `scripts/check_python_support.py` | Start the documented command on a computer without Python (CI job `fresh-install`); weekly check which Python versions have wheels everywhere (`python-support.yml`) |
 | `dev/status/` | Dated notes on past changes (measurements, what was not tested, open points) and an archive of older ones. Read one only when your task needs its history; before changing a file, `git grep -n <file name> -- dev/status` (bare file name) and read only the entries with a match. A pull request may add its own note (how: the Status section of `CLAUDE.md`); never edit someone else's |
+| `dev/retrospective.md`, `scripts/ci_report.py` | After each release: figures on CI and the release run, what to check, a note in `dev/status/` |
 | `CHANGELOG.md`, `changelog.d/` | Every user-visible change; a new change adds its line as a file `changelog.d/<topic>.<kind>.md` (`changelog.d/README.md`), not under Unreleased, so parallel pull requests don't collide |
 | `README.md`, `README.*.md` | User docs in 20 languages: English is the reference, 19 translations follow it; `tests/test_docs.py` checks that they match |
 

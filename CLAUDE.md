@@ -116,6 +116,8 @@ Only with the maintainer's explicit OK, because a version on PyPI can never be r
 2. Tag the merged commit on `main` as `vX.Y.Z` and push the tag.
 3. `release.yml` runs all of CI (tests, Whisper, package build and checks, the extension). Job `prepare` then takes the notes from `CHANGELOG.md`, decides whether the release becomes "Latest" (only the highest final version; the README links to `releases/latest/download/reel-lens.mcpb`) and exports a CycloneDX SBOM of `uv.lock`; job `attest` signs build provenance for wheel, sdist, `.mcpb` and SBOM. If any of that fails, nothing is published. Then it uploads the `dist` files to PyPI, creates the GitHub release with those notes, `reel-lens.mcpb` and the SBOM, and publishes `server.json` to the MCP Registry. `release.yml` has no other trigger than the tag, because every job after `attest` publishes.
 
+4. Afterwards, look back at CI and the release as `dev/retrospective.md` says (figures from `scripts/ci_report.py`).
+
 If a step fails after the PyPI upload, re-run only the failed job. If the package itself is broken, release the next patch version.
 
 Dependabot doesn't follow `MCP_PUBLISHER_VERSION` in `release.yml`; update it by hand (the cosign check uses the same tag).
