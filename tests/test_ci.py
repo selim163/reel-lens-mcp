@@ -222,7 +222,7 @@ def test_failures_are_never_swallowed():
 
 
 def test_no_job_or_step_is_switched_off():
-    """`if: false` on a job or step skips it and the run stays green. Only these three may depend
+    """`if: false` on a job or step skips it and the run stays green. Only these four may depend
     on where they run."""
     conditions = set()
     for file, workflow in (("ci.yml", CI), ("nightly.yml", NIGHTLY)):
@@ -236,6 +236,7 @@ def test_no_job_or_step_is_switched_off():
         ("ci.yml", "extension", "Put uv where `brew install uv` would", "runner.os == 'macOS'"),
         ("ci.yml", "extension", "actions/upload-artifact", "runner.os == 'Linux'"),
         ("ci.yml", "security", "Audit the locked dependencies", "github.ref_type != 'tag'"),
+        ("ci.yml", "security", "Check that each pinned action is the release its comment names", "github.ref_type != 'tag'"),
     }
 
 
@@ -252,6 +253,19 @@ def test_actions_are_pinned_by_commit():
             for step in job.get("steps", []):
                 if "uses" in step:
                     assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), (job_id, step["uses"])
+
+
+def test_security_job_compares_action_pins_with_their_tags():
+    """zizmor runs offline and compares no pin with its tag (tests/test_action_pins.py has the
+    script's own tests). The step runs the checked-out script, after zizmor has looked at the
+    workflows, and in a job that holds no secret and no write right."""
+    job = CI["jobs"]["security"]
+    lines = [s.get("run", "") for s in steps(job)]
+    assert lines.index("python scripts/check_action_pins.py") > lines.index("zizmor --offline --format plain .")
+    assert steps(job)[0]["uses"].startswith("actions/checkout@") and steps(job)[0]["with"] == {"persist-credentials": False}
+    assert step_running(job, "check_action_pins.py").keys() == {"name", "if", "run"}
+    assert CI["permissions"] == {"contents": "read"} and "permissions" not in job and "environment" not in job
+    assert "secrets." not in str(job)
 
 
 def test_whisper_jobs_make_the_test_speech():
