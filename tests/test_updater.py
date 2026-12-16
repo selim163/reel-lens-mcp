@@ -35,7 +35,7 @@ from hypothesis import strategies as st
 
 import reel_lens
 from reel_lens import updater
-from reel_lens.locks import file_lock
+from reel_lens.locks import _try_lock, _unlock, file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = (ROOT / "extension" / "server" / "main.py").read_text(encoding="utf-8")
@@ -1218,8 +1218,23 @@ def process_tree(pid: int) -> list[int]:
     return descendants(processes(), pid)
 
 
+def listed(rows: list[tuple[int, int, int]], pid: int) -> str:
+    """What a listing says about pid, for the message of a wait that gave up."""
+    own = [f"started {created}" for child, _, created in rows if child == pid]
+    children = [(child, created) for child, parent, created in rows if parent == pid]
+    return f"{len(rows)} processes listed, {pid} {own[0] if own else 'not'} among them, listed under it: {children}"
+
+
 def alive(pid: int) -> bool:
-    """True while the process runs (a zombie that waits for its parent to reap it has ended)."""
+    """True while the process runs (a zombie that waits for its parent to reap it has ended).
+
+    On Windows a process runs until a wait on it returns. Its exit code is there earlier, while the system
+    still closes its files, and for that long its file locks hold. Measured on the CI runners (2026-12-16,
+    Windows Server 2025): the lock of a process that ended or was killed came free 0.3 to 0.5 ms after its
+    exit code (median, 4 ms at most), 61 to 97 ms after it beside eight busy processes (329 ms at most), and
+    that of an update check with uv under it 1.7 ms after it (13.6 ms at most). A wait never returned before
+    the lock was free (5,100 rounds).
+    """
     if os.name == "nt":
         import ctypes
         from ctypes import wintypes
@@ -1227,15 +1242,57 @@ def alive(pid: int) -> bool:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.restype = wintypes.HANDLE
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
         if not handle:
             return False
-        code = wintypes.DWORD()
-        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-        kernel32.CloseHandle(handle)
-        return bool(ok) and code.value == 259  # STILL_ACTIVE
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) != 0  # WAIT_OBJECT_0: it has ended
+        finally:
+            kernel32.CloseHandle(handle)
     stat = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
     return bool(stat) and not stat.startswith("Z")
+
+
+# Holds a file lock as reel_lens.locks does until it is killed.
+LOCK_HOLDER = """import os, sys, time
+from reel_lens.locks import _try_lock
+
+assert _try_lock(os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o644))
+sys.stdout.write("locked\\n")
+sys.stdout.flush()
+time.sleep(600)
+"""
+
+
+def test_a_process_that_ended_has_given_back_its_file_lock(tmp_path):
+    """What alive() calls ended holds no lock any more. The lifetime test below relies on that: once every
+    process of a killed check has ended, the next check must get the check's lock at its first try. On Windows
+    alive() looked at the exit code, which is there before the lock is free (see alive), so that test was
+    red in 3 of about 1,100 Windows jobs with `assert 'busy' == 'ready'`; asked without a pause between the
+    looks, as here, the exit code came first in every one of 4,800 rounds."""
+    for n in range(5):
+        path = tmp_path / f"{n}.lock"
+        holder = subprocess.Popen([sys.executable, "-I", "-c", LOCK_HOLDER, str(path)], stdout=subprocess.PIPE)
+        try:
+            assert holder.stdout.readline().strip() == b"locked"
+            fd = os.open(path, os.O_RDWR)
+            try:
+                assert not _try_lock(fd), "the holder has the lock"
+                holder.kill()
+                deadline = time.monotonic() + WAIT_S
+                while alive(holder.pid):
+                    assert time.monotonic() < deadline, "the killed holder still runs"
+                assert _try_lock(fd), f"round {n + 1}: the holder has ended, and its lock still holds"
+                _unlock(fd)
+            finally:
+                os.close(fd)
+        finally:
+            holder.kill()
+            holder.wait()
+            holder.stdout.close()
 
 
 def test_the_process_tree_leaves_out_processes_older_than_their_listed_parent():
@@ -1285,7 +1342,14 @@ def test_a_check_ends_with_the_server_that_started_it(world):
 
         until(lambda: world.index.held("/simple/yt-dlp/") and pidfile.exists(), "uv to ask the index", detail=seen)
         check = int(pidfile.read_text())
-        until(lambda: len(process_tree(check)) > 1, "uv to run under the check", detail=seen)
+        rows: list[tuple[int, int, int]] = []
+
+        def uv_runs() -> bool:
+            rows[:] = processes()
+            return len(descendants(rows, check)) > 1
+
+        # One run in CI (2026-12-10) gave up here while the check ran; what it had listed is not known.
+        until(uv_runs, "uv to run under the check", detail=lambda: f"({listed(rows, check)}) {seen()}")
         tree = process_tree(check)
         assert all(alive(pid) for pid in tree), log.read_text(encoding="utf-8")
         server.kill()  # not its children
