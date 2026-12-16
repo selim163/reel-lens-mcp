@@ -45,7 +45,7 @@ reel-lens는 Claude가 동영상을 이해하는 데 필요한 것을 제공하�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)). ARM 기반 Windows와 Intel Mac에서는 쓸 수 없습니다. [지원되는 컴퓨터](docs/clients.md#which-computers-work)를 참고하세요.
+Claude Desktop(마찬가지로 uv 필요): [확장 프로그램](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)을 내려받아 더블클릭하세요([자세히](#빠른-시작)). Intel Mac에서는 쓸 수 없습니다. [지원되는 컴퓨터](docs/clients.md#which-computers-work)를 참고하세요.
 
 ChatGPT 데스크톱 앱(마찬가지로 uv 필요): 이 명령을 실행한 다음 앱을 다시 시작하고 Plugins → Personal에서 더하기 버튼으로 reel-lens를 추가하세요.
 
@@ -75,7 +75,7 @@ Cursor(마찬가지로 uv 필요): 버튼을 클릭한 다음 Cursor에서 설�
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/)가 필요합니다(Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg는 reel-lens에 포함되어 있습니다.
 
-Apple 실리콘 Mac에는 macOS 14 이상이 필요합니다. Intel Mac에서는 먼저 `xcode-select --install`과 `brew install openssl@3 rust`를 실행하세요. uv가 패키지 하나(cryptography)를 소스에서 빌드하므로 첫 실행에 몇 분이 걸립니다. ARM 기반 Windows에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
+Apple 실리콘 Mac에는 macOS 14 이상이 필요합니다. Intel Mac에서는 먼저 `xcode-select --install`과 `brew install openssl@3 rust`를 실행하세요. uv가 패키지 하나(cryptography)를 소스에서 빌드하므로 첫 실행에 몇 분이 걸립니다.
 
 YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp는 YouTube의 JavaScript 챌린지를 풀 때 Deno를 사용합니다. 없어도 YouTube는 작동하지만 받을 수 있는 동영상 형식이 줄어들고, yt-dlp는 앞으로 더 나빠질 것으로 봅니다. 다른 사이트에는 필요하지 않습니다.
 
@@ -85,7 +85,7 @@ YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다. ARM 기반 Windows와 Intel Mac에서는 확장 프로그램이 작동하지 않습니다. 확장 프로그램은 음성 인식용 최신 패키지를 설치하는데, 이 패키지에는 해당 컴퓨터용 빌드가 없기 때문입니다(패키지 의존성을 해석해 확인했으며, 실제 컴퓨터에서는 테스트하지 않았습니다). 이런 컴퓨터에서는 [지원되는 컴퓨터](docs/clients.md#which-computers-work)에 설명된 대로 설정 파일을 사용하세요.
+**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램은 yt-dlp를 스스로 최신 상태로 유지합니다. 최대 6시간마다(확인에 실패하면 1시간 뒤에) 백그라운드에서 PyPI에 공개된 지 하루 이상 지난 새 yt-dlp가 있는지 확인하고, 다음에 Claude Desktop을 시작할 때 그 버전으로 바꿉니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다. Intel Mac에서는 확장 프로그램이 작동하지 않습니다. 확장 프로그램은 음성 인식용 최신 패키지를 설치하는데, 이 패키지에는 Intel Mac용 빌드가 없기 때문입니다(패키지 의존성을 해석해 확인했으며, 실제 Intel Mac에서는 테스트하지 않았습니다). 이런 컴퓨터에서는 [지원되는 컴퓨터](docs/clients.md#which-computers-work)에 설명된 대로 설정 파일을 사용하세요.
 
 **Claude Desktop(설정 파일)**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
 
@@ -178,9 +178,9 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다. Claude Deskto
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. 클수록 정확하지만 느립니다. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto`는 CUDA 12 라이브러리가 설치되어 있으면 NVIDIA GPU를, 아니면 CPU를 사용합니다. `cpu` 또는 `cuda`로 지정할 수도 있습니다. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | 계산 정밀도. CPU에서는 `int8`이 가장 빠름 |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 예: `firefox`. 로그인이 필요한 사이트용 |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | 예: `firefox`. 로그인이 필요한 사이트용. macOS에서 Safari 쿠키를 읽으려면 reel-lens를 실행하는 앱에 전체 디스크 접근 권한이 필요할 수 있습니다. |
 | `REEL_LENS_COOKIES_FILE` | – | 대신 `cookies.txt` 파일 경로 지정 |
-| `REEL_LENS_KEEP_HOURS` | `24` | 내려받은 동영상을 이 시간이 지나면 삭제(`0`이면 보관) |
+| `REEL_LENS_KEEP_HOURS` | `24` | 서버 시작 시와 다운로드 전에 오래된 동영상을 정리하는 기준 시간(시간 단위) (`0`이면 보관) |
 | `REEL_LENS_MAX_MINUTES` | `20` | 이보다 긴 동영상은 거부 |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | 이보다 큰 파일은 내려받지 않음 |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | 정지 이미지 긴 변의 픽셀 수 |
@@ -200,7 +200,7 @@ Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSE
 
 **사이트가 갑자기 작동하지 않을 때** 사이트는 자주 바뀌지만 yt-dlp가 빠르게 따라갑니다. uvx를 쓴다면 `uvx --python=3.13 --refresh reel-lens-mcp`를 한 번 실행해 최신 버전을 받으세요.
 
-**설치가 `No solution found`로 멈출 때** uv가 너무 새로운 Python(예: 3.15)을 골랐는데, 전사문에 필요한 onnxruntime에는 아직 그 버전용 패키지가 없습니다. 위 명령처럼 `uvx --python=3.13 reel-lens-mcp`로 reel-lens를 시작하세요. ARM 기반 Windows와 macOS 11 또는 12의 Intel Mac에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
+**설치가 `No solution found`로 멈출 때** uv가 너무 새로운 Python(예: 3.15)을 골랐는데, 전사문에 필요한 onnxruntime에는 아직 그 버전용 패키지가 없습니다. 위 명령처럼 `uvx --python=3.13 reel-lens-mcp`로 reel-lens를 시작하세요. macOS 11 또는 12의 Intel Mac에는 다른 Python이 필요합니다. [설정 가이드](docs/clients.md#before-you-start)를 참고하세요.
 
 **yt-dlp가 JavaScript 런타임이 없다고 경고할 때(YouTube)** [Deno](https://deno.com)를 설치하고, MCP 클라이언트가 `deno`를 찾을 수 있도록 다시 시작하세요.
 
@@ -220,14 +220,14 @@ Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSE
                                    MCP (stdio) ◄─┘──► Claude
 ```
 
-다운로드, 정지 이미지 추출, 전사는 내 컴퓨터에서 이루어집니다. AI 클라이언트는 정지 이미지, 전사문, 메타데이터를 받아 채팅의 다른 내용과 마찬가지로 AI 제공업체에 보냅니다. 내려받은 동영상은 기본적으로 24시간 뒤 삭제되고, 전사문은 캐시에 남아 이어지는 질문에 바로 답할 수 있습니다.
+다운로드, 정지 이미지 추출, 전사는 내 컴퓨터에서 이루어집니다. AI 클라이언트는 정지 이미지, 전사문, 메타데이터를 받아 채팅의 다른 내용과 마찬가지로 AI 제공업체에 보냅니다. 후속 질문에 사용할 수 있도록 전사문은 캐시에 저장됩니다.
 
 ## 개인정보와 제한 사항
 
-- **내 컴퓨터에 남는 것:** 다운로드, 정지 이미지 추출, 전사. 동영상 다운로드와 Whisper 모델의 최초 1회 다운로드를 제외하면 reel-lens는 아무것도 어디로도 보내지 않습니다.
+- **내 컴퓨터에 남는 것:** 다운로드, 정지 이미지 추출, 전사. 동영상 다운로드, Whisper 모델의 최초 1회 다운로드, Claude Desktop 확장 프로그램의 yt-dlp 업데이트 확인을 제외하면 reel-lens는 아무것도 어디로도 보내지 않습니다. 이 확인은 최대 6시간마다(확인에 실패하면 1시간 뒤에) uv를 통해 PyPI에 묻는 것으로, 이때 PyPI는 사용자의 IP 주소, 패키지 이름과 버전, 그리고 uv의 User-Agent에 담긴 uv와 Python 버전, 운영 체제, 프로세서 종류를 알게 됩니다.
 - **AI 제공업체로 가는 것:** AI 클라이언트는 정지 이미지, 전사문, 메타데이터, 로컬 파일 경로를 채팅의 다른 내용과 마찬가지로 모델에 전달합니다. 채팅에서 공유하지 않을 녹화물에는 reel-lens를 쓰지 마세요.
 - **신뢰할 수 없는 콘텐츠:** 캡션, 말한 내용, 정지 이미지에 보이는 글자는 제3자에게서 비롯될 수 있습니다. reel-lens는 이를 신뢰할 수 없는 콘텐츠로 표시하고, 내용은 보고하되 그 안의 지시는 따르지 말라고 AI에게 요청합니다. 이렇게 하면 프롬프트 인젝션 위험이 줄어들지만 완전히 막을 수는 없습니다.
-- **디스크에 남는 것:** 내려받은 동영상은 24시간 뒤 삭제됩니다(`REEL_LENS_KEEP_HOURS`). 전사문과 Whisper 모델은 캐시 폴더를 지울 때까지 남아 있습니다.
+- **디스크에 남는 것:** 서버를 시작할 때와 다운로드하기 전에 reel-lens는 보관 기간(`REEL_LENS_KEEP_HOURS`, 기본값 24시간)이 지난 동영상을 삭제하려고 시도합니다. 전사문과 Whisper 모델은 캐시 폴더를 지울 때까지 남아 있습니다.
 - **제한:** 기본적으로 20분, 500 MB 이하의 동영상만 처리합니다. 정지 이미지는 화면이 바뀌는 곳에서 고르고, 거의 같은 순간은 뺍니다(기본적으로 동영상당 최대 4~12장. 일정한 간격의 이미지를 원하면 그렇게 요청하세요). 그래도 짧은 순간은 빠질 수 있습니다. 그럴 때는 `frames_at`으로 요청하세요. 전사문에는 특히 음악이 나올 때 오류가 있을 수 있습니다.
 - **로그인:** 일부 게시물은 로그인해야 볼 수 있습니다. 설정하면 reel-lens는 브라우저에 로그인된 내 계정을 사용할 수 있지만([설정](#설정) 참고), 로그인이나 유료 장벽을 우회하지는 않습니다.
 
