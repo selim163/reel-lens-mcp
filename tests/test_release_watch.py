@@ -1181,44 +1181,56 @@ def test_a_real_server_that_sends_a_byte_at_a_time_is_stopped_at_the_end_of_the_
     assert outcome and outcome[0] < 3
 
 
-@pytest.mark.parametrize("framing", ["length", "chunked", "complete"])
-def test_a_file_the_server_cuts_short_is_fetched_again_and_then_a_read_failure(framing, tmp_path, monkeypatch):
-    """A cut file must not reach the digest check, where it would read as a changed file."""
+@pytest.mark.parametrize("what", ["file", "page"])
+@pytest.mark.parametrize("framing", ["length", "chunked", "headers only", "complete"])
+def test_a_reply_the_server_cuts_short_is_fetched_again_and_then_a_read_failure(framing, what, tmp_path, monkeypatch):
+    """A cut file must not reach the digest check, where it would read as a changed file, and a cut
+    page is fetched again like any other reply that broke off."""
+    body = b"x" * 1000 if what == "file" else b'{"files": [], "versions": []}'.ljust(1000)
+    reply = {"length": b"Content-Length: 1000\r\n\r\n" + body[:500],
+             "chunked": b"Transfer-Encoding: chunked\r\n\r\n3e8\r\n" + body[:500],
+             "headers only": b"Content-Length: 1000\r\n\r\n",
+             "complete": b"Content-Length: 1000\r\n\r\n" + body}[framing]
     server = socket.create_server(("127.0.0.1", 0))
-    requests = []
-    reply = {"length": b"Content-Length: 1000\r\n\r\n" + b"x" * 500,
-             "chunked": b"Transfer-Encoding: chunked\r\n\r\n3e8\r\n" + b"x" * 500,
-             "complete": b"Content-Length: 1000\r\n\r\n" + b"x" * 1000}[framing]
+    server.settimeout(0.05)
+    stop, requests = threading.Event(), []
 
     def serve():
-        while True:
+        while not stop.is_set():
             try:
                 connection, _ = server.accept()
-            except OSError:
-                return
+            except TimeoutError:
+                continue
             with connection:
+                connection.settimeout(5)
                 connection.recv(65536)
                 requests.append(1)
                 connection.sendall(b"HTTP/1.1 200 OK\r\n" + reply)
 
-    threading.Thread(target=serve, daemon=True).start()
+    serving = threading.Thread(target=serve, daemon=True)
+    serving.start()
     real_urlopen = watch.urllib.request.urlopen
-    local = f"http://127.0.0.1:{server.getsockname()[1]}/file"
+    local = f"http://127.0.0.1:{server.getsockname()[1]}/x"
     monkeypatch.setattr(watch.urllib.request, "urlopen",
                         lambda request, timeout: real_urlopen(watch.urllib.request.Request(local), timeout=timeout))
     monkeypatch.setattr(watch.time, "sleep", lambda seconds: None)
     web = watch.Web(REPO, "", "gh", budget=30)
+    fetch = {"file": lambda: web.download(url(NEW, "reel-lens.mcpb"), tmp_path, "x").read_bytes(),
+             "page": web.pypi}[what]
     try:
         if framing == "complete":
-            assert web.download(url(NEW, "reel-lens.mcpb"), tmp_path, "x").read_bytes() == b"x" * 1000
+            assert fetch() == (body if what == "file" else {"files": [], "versions": []})
             assert len(requests) == 1
         else:
             with pytest.raises(watch.ReadError) as error:
-                web.download(url(NEW, "reel-lens.mcpb"), tmp_path, "x")
-            assert error.value.source == "asset" and len(requests) == 3
+                fetch()
+            assert error.value.source == {"file": "asset", "page": "pypi"}[what] and len(requests) == 3
             assert not (tmp_path / "x").exists()
     finally:
+        stop.set()
+        serving.join(5)
         server.close()
+    assert not serving.is_alive()
 
 
 def test_the_pauses_between_attempts_end_with_the_budget(monkeypatch):
