@@ -753,3 +753,56 @@ def test_the_gate_tests_run_in_ci():
     assert "uv run --locked --extra dev" in runs(CI["jobs"]["gate-tests"])
     assert (ROOT / ".github" / "gate" / "test_gate.py").is_file()
     assert "gate-tests" not in REQUIRED
+
+
+WATCH = load_workflow("release-watch.yml")
+
+
+def test_the_release_watch_only_reads_on_a_schedule_from_main():
+    """release-watch.yml runs scripts/release_watch.py every six hours (no trigger by hand, none on
+    pull requests), with read rights only; an alarm fails job `watch`, so GitHub mails the
+    maintainer. Job `alarm-issue` may open issues, and runs only after a failed `watch` when the
+    repository variable RELEASE_WATCH_ISSUES is 1, which nobody but the maintainer sets."""
+    assert WATCH[True] == {"schedule": [{"cron": "47 */6 * * *"}]}
+    assert WATCH[True]["schedule"][0]["cron"].split()[0] != GATE[True]["schedule"][0]["cron"].split()[0]
+    assert WATCH["permissions"] == {}
+    assert WATCH["concurrency"] == {"group": "release-watch", "cancel-in-progress": False}
+    assert set(WATCH["jobs"]) == {"watch", "alarm-issue"}
+    check, issue = WATCH["jobs"]["watch"], WATCH["jobs"]["alarm-issue"]
+    assert check["if"] == "github.ref == 'refs/heads/main'"
+    assert check["permissions"] == {"actions": "read", "attestations": "read", "contents": "read"}
+    assert issue["needs"] == "watch"
+    assert issue["if"] == "failure() && vars.RELEASE_WATCH_ISSUES == '1' && github.ref == 'refs/heads/main'"
+    assert issue["permissions"] == {"contents": "read", "issues": "write"}
+    text = (WORKFLOWS / "release-watch.yml").read_text(encoding="utf-8")
+    assert "secrets." not in text and "environment" not in text and "continue-on-error" not in text
+    gate_pins = {s["uses"] for job in GATE["jobs"].values() for s in steps(job) if "uses" in s}
+    for job in (check, issue):
+        for step in steps(job):
+            assert "if" not in step or (step["if"] == "failure()" and step["uses"].startswith("actions/upload-artifact@"))
+            if "uses" in step:
+                assert step["uses"] in gate_pins, step["uses"]  # the same reviewed pins as the gate
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+            assert "${{" not in step.get("run", ""), step
+            assert not re.search(r"\|\||\bset \+e\b|\bexit 0\b|; *(true|:)\s*$", step.get("run", ""), re.M), step
+    assert "python -I scripts/release_watch.py check --repo \"$REPO\"" in runs(check)
+    assert "python -I scripts/release_watch.py issues " in runs(issue)
+    assert "--run-id \"$RUN_ID\"" in runs(issue)
+
+
+def test_the_release_watch_checks_its_pinned_gh_before_it_runs_it():
+    """gh does the two verify commands; it comes from cli/cli's release by version and SHA-256,
+    and the archive is unpacked only after the hash matched."""
+    check = WATCH["jobs"]["watch"]
+    assert check["env"]["CLI_VERSION"] == "2.106.1"
+    assert re.fullmatch(r"[0-9a-f]{64}", check["env"]["CLI_SHA256"])
+    install = step_running(check, "sha256sum --check --strict")
+    lines = install["run"].splitlines()
+    (fetch,) = [i for i, line in enumerate(lines) if line.startswith("curl ")]
+    (verify,) = [i for i, line in enumerate(lines) if "sha256sum --check --strict" in line]
+    (unpack,) = [i for i, line in enumerate(lines) if line.startswith("tar ")]
+    assert fetch < verify < unpack
+    assert "https://github.com/cli/cli/releases/download/v$CLI_VERSION/gh_${CLI_VERSION}_linux_amd64.tar.gz" in install["run"]
+    assert '--gh "$RUNNER_TEMP/gh_${CLI_VERSION}_linux_amd64/bin/gh"' in runs(check)
+    assert "| gh | 2.106.1 in `release-watch.yml` " in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
