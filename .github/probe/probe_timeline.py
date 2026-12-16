@@ -177,6 +177,22 @@ def pytest_configure(config) -> None:
     for name in ("__init__", "extract_info", "process_ie_result", "close", "urlopen"):
         setattr(ydl, name, around(f"ydl.{name}", getattr(ydl, name)))
 
+    import http.client
+    import socket
+    import ssl
+
+    import yt_dlp.networking._helper as helper
+    import yt_dlp.networking._requests as by_requests
+
+    socket.socket.connect = around("connect", socket.socket.connect)
+    socket.getaddrinfo = around("getaddrinfo", socket.getaddrinfo)
+    ssl.SSLContext.load_verify_locations = around("load_verify_locations", ssl.SSLContext.load_verify_locations)
+    helper.make_ssl_context = around("make_ssl_context", helper.make_ssl_context)
+    http.client.HTTPConnection.getresponse = around("getresponse", http.client.HTTPConnection.getresponse)
+    http.client.HTTPConnection.endheaders = around("endheaders", http.client.HTTPConnection.endheaders)
+    by_requests.RequestsRH._create_instance = around("session", by_requests.RequestsRH._create_instance)
+    by_requests.RequestsRH._send = around("rh.send", by_requests.RequestsRH._send)
+
     plain_wrap = dl.read_as_it_arrives
 
     def read_as_it_arrives(response):
@@ -231,3 +247,14 @@ def pytest_terminal_summary(terminalreporter) -> None:
     say(f"probe: {len(records)} download() calls, {len(stalls)} hold-ups over 0.2 s, {len(collections)} collections over 0.1 s")
     say(f"probe: hold-ups (end, seconds): {stalls}")
     say(f"probe: collections (start, seconds, generation): {collections}")
+
+
+@__import__("pytest").hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items) -> None:
+    """PROBE_REPEAT=<n>:<word>,<word>: after everything else, run the tests whose name has one of the words n times more."""
+    wanted = os.environ.get("PROBE_REPEAT", "")
+    if not wanted:
+        return
+    times, _, words = wanted.partition(":")
+    again = [item for item in items if any(word in item.name for word in words.split(","))]
+    items.extend(again * int(times))

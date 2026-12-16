@@ -52,6 +52,16 @@ for record in records:
         print("   ", record["most"], record["counts"])
         print("   ", " | ".join(f"{name} {at}" for name, at in record["events"]))
 
+sample = next((r for r in records if "trickle_under_one_block" in r["test"]), None)
+if sample:
+    print("\na usual call:", sample["test"].split("::")[-1], "total", sample["total"], sample["most"], sample["counts"])
+    print("   ", " | ".join(f"{name} {at}" for name, at in sample["events"]))
+late = [r for r in records if "deadline" in r["test"] and r["total"] > 2.6 and "another_call" not in r["test"]]
+print(f"\n{len(late)} calls of the deadline tests took over 2.6 s")
+for record in late:
+    print(record["test"].split("::")[-1], "at", record["at"], "total", record["total"], record["most"], record["counts"])
+    print("   ", " | ".join(f"{name} {at}" for name, at in record["events"]))
+
 stacks = path + ".stacks.txt"
 try:
     text = open(stacks, encoding="utf-8", errors="replace").read()

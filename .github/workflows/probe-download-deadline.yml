@@ -41,18 +41,13 @@ jobs:
           ZONE: ${{ matrix.python == '3.11' && 'UTC' || 'Europe/Berlin' }}
       - name: Install reel-lens and the dev tools (newest versions, no source builds)
         run: python scripts/ci_install.py
-      - name: The whole suite as CI runs it, with a timeline of every download() call
+      - name: What one request to a local test site costs
+        run: python .github/probe/bench.py
+      - name: The whole suite as CI runs it, then the deadline tests 50 times more in the same process
         run: |
-          python .github/probe/watch.py > watch-suite.log &
-          PROBE_OUT=suite.jsonl python -m coverage run -m pytest -q -p probe_timeline || echo "pytest ended with $?"
-          echo "--- outside the test process"; cat watch-suite.log
+          python .github/probe/watch.py > watch.log &
+          PROBE_OUT=suite.jsonl python -m coverage run -m pytest -q -p probe_timeline | tail -n 40 || echo "pytest ended with $?"
+          echo "--- outside the test process"; cat watch.log
           python .github/probe/analyse.py suite.jsonl 0.5
-      - name: The download tests again and again
-        run: |
-          python .github/probe/watch.py > watch-loops.log &
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            PROBE_OUT=loops.jsonl python -m coverage run -m pytest -q -p probe_timeline tests/test_download_budget.py \
-              | tail -n 25 || echo "pytest ended with $?"
-          done
-          echo "--- outside the test process"; cat watch-loops.log
-          python .github/probe/analyse.py loops.jsonl 0.5
+        env:
+          PROBE_REPEAT: "50:stops_at_the_deadline,ends_within_the_deadline,ends_with_the_deadline"
