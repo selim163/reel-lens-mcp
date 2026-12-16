@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- `watch_file` keeps the link name for `frames_at` when a symbolic link points to a file without a supported video extension.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security

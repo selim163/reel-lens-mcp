@@ -274,11 +274,13 @@ def _local_video(path: str) -> Path:
             f"The file is empty (0 bytes): {_shown(candidate)}. If a recording or download is still being "
             "saved, wait until it is finished and try again."
         )
-    if not _utf8_safe(resolved):
-        # A link to a file whose own name is no UTF-8: the name can't go into an answer, the link can.
+    if not _utf8_safe(resolved) or resolved.suffix.lower() not in VIDEO_SUFFIXES:
+        # Keep the link when the target name cannot be sent or frames_at would reject it.
         try:
             link = candidate.absolute()
-        except OSError:
+        except OSError as exc:
+            if _utf8_safe(resolved):
+                raise _cannot_open(candidate, exc) from exc
             link = resolved
         if _utf8_safe(link):
             return link
