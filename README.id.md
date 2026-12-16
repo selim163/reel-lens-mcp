@@ -45,7 +45,7 @@ Jika [uv](https://docs.astral.sh/uv/getting-started/installation/) sudah ada di 
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)). Tidak untuk Windows di ARM atau Mac Intel: lihat [komputer mana yang didukung](docs/clients.md#which-computers-work).
+Claude Desktop (juga butuh uv): unduh [ekstensinya](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) lalu klik dua kali ([detail](#quick-start)). Tidak untuk Mac Intel: lihat [komputer mana yang didukung](docs/clients.md#which-computers-work).
 
 Aplikasi desktop ChatGPT (juga butuh uv): jalankan perintah ini, mulai ulang aplikasinya, lalu tambahkan reel-lens dengan tombol plus di Plugins → Personal:
 
@@ -77,7 +77,7 @@ Berkas video lokal juga bisa digunakan (mp4, mov, m4v, mkv, webm, avi, 3gp).
 
 Anda memerlukan [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). reel-lens sudah menyertakan ffmpeg.
 
-Di Mac dengan Apple silicon, Anda memerlukan macOS 14 atau lebih baru. Di Mac Intel, jalankan dulu `xcode-select --install` dan `brew install openssl@3 rust`: uv membangun satu paket (cryptography) dari kode sumber di sana, yang memakan waktu beberapa menit saat pertama kali dijalankan. Windows di ARM membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
+Di Mac dengan Apple silicon, Anda memerlukan macOS 14 atau lebih baru. Di Mac Intel, jalankan dulu `xcode-select --install` dan `brew install openssl@3 rust`: uv membangun satu paket (cryptography) dari kode sumber di sana, yang memakan waktu beberapa menit saat pertama kali dijalankan.
 
 Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp menggunakannya untuk menyelesaikan tantangan JavaScript dari YouTube. Tanpa Deno, YouTube masih berfungsi, tetapi pilihan format video lebih sedikit dan tim yt-dlp memperkirakan pilihan ini akan makin terbatas. Situs lain tidak memerlukannya.
 
@@ -87,7 +87,7 @@ Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winge
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop sebagai ekstensi** — pasang uv lebih dulu (lihat di atas, Claude Desktop menjalankan reel-lens dengannya), lalu unduh [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb), lalu klik dua kali atau seret ke jendela Claude Desktop (atau Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop menampilkan reel-lens beserta ikonnya dan meminta persetujuan sebelum memasangnya; pengaturan di bagian [Konfigurasi](#configuration) muncul sebagai formulir. Pakai ekstensi atau file konfigurasi di bawah, jangan keduanya, karena setiap alat akan muncul dua kali. Ekstensi ini tidak berjalan di Windows di ARM atau di Mac Intel: ekstensi memasang paket pengenalan suara terbaru, yang tidak punya versi siap pakai untuk komputer tersebut (diketahui dari resolusi paket, belum diuji di komputer seperti itu). Di komputer tersebut, pakai file konfigurasi seperti dijelaskan di [komputer mana yang didukung](docs/clients.md#which-computers-work).
+**Claude Desktop sebagai ekstensi** — pasang uv lebih dulu (lihat di atas, Claude Desktop menjalankan reel-lens dengannya), lalu unduh [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb), lalu klik dua kali atau seret ke jendela Claude Desktop (atau Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop menampilkan reel-lens beserta ikonnya dan meminta persetujuan sebelum memasangnya; pengaturan di bagian [Konfigurasi](#configuration) muncul sebagai formulir. Ekstensi ini menjaga yt-dlp tetap baru dengan sendirinya: paling sering setiap 6 jam, ekstensi menanyakan ke PyPI di latar belakang apakah ada yt-dlp yang lebih baru dan sudah terbit minimal satu hari, lalu beralih ke versi itu saat Claude Desktop dijalankan berikutnya. Pakai ekstensi atau file konfigurasi di bawah, jangan keduanya, karena setiap alat akan muncul dua kali. Ekstensi ini tidak berjalan di Mac Intel: ekstensi memasang paket pengenalan suara terbaru, yang tidak punya versi siap pakai untuk Mac Intel (diketahui dari resolusi paket, belum diuji di Mac Intel). Di komputer tersebut, pakai file konfigurasi seperti dijelaskan di [komputer mana yang didukung](docs/clients.md#which-computers-work).
 
 **Claude Desktop dengan file konfigurasi** — tambahkan konfigurasi berikut ke `claude_desktop_config.json` (Settings → Developer → Edit Config), lalu mulai ulang Claude Desktop.
 
@@ -206,7 +206,7 @@ Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=fire
 
 **Situs tiba-tiba tidak berfungsi.** Situs sering berubah dan yt-dlp biasanya cepat menyesuaikan diri. Jika menggunakan uvx, jalankan `uvx --python=3.13 --refresh reel-lens-mcp` sekali untuk mendapatkan versi terbaru.
 
-**Instalasi berhenti dengan `No solution found`.** uv memilih Python yang terlalu baru (misalnya 3.15), dan onnxruntime, yang dibutuhkan untuk transkrip, belum punya paket untuk versi itu. Jalankan reel-lens dengan `uvx --python=3.13 reel-lens-mcp`, seperti pada perintah di atas. Windows di ARM dan Mac Intel dengan macOS 11 atau 12 membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
+**Instalasi berhenti dengan `No solution found`.** uv memilih Python yang terlalu baru (misalnya 3.15), dan onnxruntime, yang dibutuhkan untuk transkrip, belum punya paket untuk versi itu. Jalankan reel-lens dengan `uvx --python=3.13 reel-lens-mcp`, seperti pada perintah di atas. Mac Intel dengan macOS 11 atau 12 membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
 
 **yt-dlp memperingatkan bahwa runtime JavaScript tidak ditemukan (YouTube).** Pasang [Deno](https://deno.com), lalu mulai ulang klien MCP agar dapat menemukan `deno`.
 
@@ -230,7 +230,7 @@ Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda. Klie
 
 ## Privasi dan batasan
 
-- **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video dan mengunduh model Whisper satu kali, reel-lens tidak mengirim data ke mana pun.
+- **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video, mengunduh model Whisper satu kali, dan pemeriksaan pembaruan yt-dlp oleh ekstensi Claude Desktop, reel-lens tidak mengirim data ke mana pun. Pemeriksaan itu bertanya ke PyPI melalui uv paling sering setiap 6 jam, sehingga PyPI mengetahui alamat IP Anda, nama dan versi paket, serta, dari User-Agent uv, versi uv dan Python, sistem operasi, dan jenis prosesor Anda.
 - **Ke penyedia AI:** klien AI meneruskan gambar, transkrip, metadata, dan jalur berkas lokal ke modelnya seperti isi percakapan lain. Jangan gunakan reel-lens untuk rekaman yang tidak ingin Anda bagikan dalam percakapan.
 - **Konten tidak tepercaya:** deskripsi, ucapan dalam video, dan teks yang tampak pada gambar bisa berasal dari orang lain. reel-lens menandainya sebagai konten yang tidak tepercaya dan meminta AI menyampaikan isinya tanpa menjalankan instruksi di dalamnya. Ini mengurangi risiko injeksi prompt, tetapi tidak menghilangkannya.
 - **Di disk:** Saat server dimulai dan sebelum setiap unduhan, reel-lens mencoba menghapus video yang usianya melebihi batas penyimpanan (default 24 jam, `REEL_LENS_KEEP_HOURS`). Transkrip dan model Whisper tetap berada di folder cache sampai Anda menghapusnya.

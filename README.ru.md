@@ -45,7 +45,7 @@ reel-lens — это локальный [MCP](https://modelcontextprotocol.io)-�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (тоже нужен uv): скачайте [расширение](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и дважды щёлкните по нему ([подробнее](#быстрый-старт)). Не работает на Windows на ARM и на Mac с процессором Intel: см. [какие компьютеры поддерживаются](docs/clients.md#which-computers-work).
+Claude Desktop (тоже нужен uv): скачайте [расширение](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и дважды щёлкните по нему ([подробнее](#быстрый-старт)). Не работает на Mac с процессором Intel: см. [какие компьютеры поддерживаются](docs/clients.md#which-computers-work).
 
 Настольное приложение ChatGPT (тоже нужен uv): выполните эту команду, перезапустите приложение и добавьте reel-lens кнопкой с плюсом в разделе Plugins → Personal:
 
@@ -75,7 +75,7 @@ Cursor (тоже нужен uv): нажмите кнопку, затем под�
 
 Нужен [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg уже входит в reel-lens.
 
-На Mac с процессором Apple нужна macOS 14 или новее. На Mac с процессором Intel сначала выполните `xcode-select --install` и `brew install openssl@3 rust`: там uv собирает один пакет (cryptography) из исходников, и первый запуск занимает несколько минут. Windows на ARM нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
+На Mac с процессором Apple нужна macOS 14 или новее. На Mac с процессором Intel сначала выполните `xcode-select --install` и `brew install openssl@3 rust`: там uv собирает один пакет (cryptography) из исходников, и первый запуск занимает несколько минут.
 
 Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
 
@@ -85,7 +85,7 @@ Cursor (тоже нужен uv): нажмите кнопку, затем под�
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop как расширение**: сначала установите uv (см. выше, Claude Desktop запускает reel-lens через него), затем скачайте [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и откройте его двойным щелчком или перетащите в окно Claude Desktop (или Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop покажет reel-lens с его значком и спросит перед установкой; параметры из раздела [Настройка](#настройка) станут формой. Используйте либо расширение, либо файл конфигурации ниже, но не оба сразу, иначе каждый инструмент появится дважды. Расширение не работает на Windows на ARM и на Mac с процессором Intel: оно устанавливает новейшие пакеты распознавания речи, а для этих компьютеров у них нет готовых сборок (установлено разрешением зависимостей пакетов, на таком компьютере не проверялось). Используйте там файл конфигурации, как описано в разделе [какие компьютеры поддерживаются](docs/clients.md#which-computers-work).
+**Claude Desktop как расширение**: сначала установите uv (см. выше, Claude Desktop запускает reel-lens через него), затем скачайте [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) и откройте его двойным щелчком или перетащите в окно Claude Desktop (или Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop покажет reel-lens с его значком и спросит перед установкой; параметры из раздела [Настройка](#настройка) станут формой. Расширение само поддерживает yt-dlp в актуальном состоянии: не чаще раза в 6 часов оно в фоне спрашивает PyPI, нет ли более новой версии yt-dlp, опубликованной не меньше суток назад, и переходит на неё при следующем запуске Claude Desktop. Используйте либо расширение, либо файл конфигурации ниже, но не оба сразу, иначе каждый инструмент появится дважды. Расширение не работает на Mac с процессором Intel: оно устанавливает новейшие пакеты распознавания речи, а для этих компьютеров у них нет готовых сборок (установлено разрешением зависимостей пакетов, на Mac с процессором Intel не проверялось). Используйте там файл конфигурации, как описано в разделе [какие компьютеры поддерживаются](docs/clients.md#which-computers-work).
 
 **Claude Desktop через файл конфигурации**: добавьте это в `claude_desktop_config.json` (Settings → Developer → Edit Config) и перезапустите Claude Desktop:
 
@@ -200,7 +200,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **Сайт внезапно перестал работать** Сайты часто меняются, а yt-dlp быстро успевает за ними. С uvx один раз выполните `uvx --python=3.13 --refresh reel-lens-mcp`, чтобы получить самую новую версию.
 
-**Установка останавливается с `No solution found`** uv выбрал слишком новый Python (например, 3.15), а для onnxruntime, который нужен для расшифровки, пакетов под него ещё нет. Запускайте reel-lens командой `uvx --python=3.13 reel-lens-mcp`, как в командах выше. Windows на ARM и Mac с процессором Intel на macOS 11 или 12 нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
+**Установка останавливается с `No solution found`** uv выбрал слишком новый Python (например, 3.15), а для onnxruntime, который нужен для расшифровки, пакетов под него ещё нет. Запускайте reel-lens командой `uvx --python=3.13 reel-lens-mcp`, как в командах выше. Mac с процессором Intel на macOS 11 или 12 нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
 
 **yt-dlp предупреждает, что нет среды выполнения JavaScript (YouTube)** Установите [Deno](https://deno.com) и перезапустите MCP-клиент, чтобы он нашёл `deno`.
 
@@ -224,7 +224,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## Конфиденциальность и ограничения
 
-- **Остаётся на вашем компьютере:** загрузка, кадры и расшифровка. Кроме загрузки самого видео и однократной загрузки модели Whisper, reel-lens никуда ничего не отправляет.
+- **Остаётся на вашем компьютере:** загрузка, кадры и расшифровка. Кроме загрузки самого видео, однократной загрузки модели Whisper и проверки обновлений yt-dlp в расширении Claude Desktop, reel-lens никуда ничего не отправляет. Эта проверка обращается к PyPI через uv не чаще раза в 6 часов, и PyPI узнаёт ваш IP-адрес, имена и версии пакетов, а из заголовка User-Agent программы uv ещё и версии uv и Python, вашу операционную систему и тип процессора.
 - **Уходит поставщику ИИ:** ваш ИИ-клиент передаёт своей модели кадры, расшифровку, метаданные и путь к локальному файлу, как и любой другой контент чата. Не используйте reel-lens для записей, которыми вы не поделились бы в чате.
 - **Ненадёжные данные:** подписи, произнесённые слова и текст на кадрах могут исходить от других людей. reel-lens помечает их как ненадёжные данные и просит ИИ пересказывать их содержание, но не выполнять инструкции из них. Это снижает риск prompt injection, но не исключает его полностью.
 - **Остаётся на диске:** При запуске сервера и перед каждой загрузкой reel-lens пытается удалить скачанные видео старше заданного срока (по умолчанию 24 часа, `REEL_LENS_KEEP_HOURS`). Расшифровки и модели Whisper хранятся в папке кэша, пока вы её не удалите.
