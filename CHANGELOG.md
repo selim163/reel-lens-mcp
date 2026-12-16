@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- Rebuild unreadable transcript cache entries with invalid field types, times or language probabilities. A damaged entry could previously break every subsequent report for the same file.
+
 ## [0.5.0] - 2026-12-16
 
 ### Security
