@@ -1661,6 +1661,29 @@ def test_control_characters_in_a_sites_error_text_become_spaces(cache_env, monke
     assert "x [2J" in message and "fake" in message and "second line" in message
 
 
+def test_download_error_hides_home_before_cutting_through_it(monkeypatch):
+    from reel_lens import download as dl
+
+    home = Path("/home/ZZZZZZZZZZZZ")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    hint = "Wait before trying again."
+    room = srv.ERROR_LIMIT - len(hint) - 1
+    # Without redaction the cut leaves three characters of the account name.
+    prefix = "x" * (room - len("/home/ZZZZ") - 1) + " "
+    reply = dl._with_hints(prefix + home.as_posix() + "/clip.mp4", [hint])
+    assert "Z" not in reply
+    assert reply.startswith(prefix + "~/") and reply.endswith(" " + hint)
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_advice_alone_fills_the_download_error_limit(extra):
+    from reel_lens import download as dl
+
+    advice = "a" * (srv.ERROR_LIMIT + extra)
+    expected = advice if extra == 0 else advice[: srv.ERROR_LIMIT - 1] + "\u2026"
+    assert dl._with_hints("detail", [advice]) == expected
+
+
 @pytest.mark.parametrize("extra", [0, 1])
 def test_download_advice_fits_exactly_at_the_error_limit(extra):
     from reel_lens import download as dl
