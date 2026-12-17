@@ -55,6 +55,7 @@ EXACT = {
                      "scripts/release_notes.py", "scripts/pypi_readme.py", "scripts/check_dist.py",
                      "scripts/build_mcpb.py"], "S3"),
     **dict.fromkeys(["docs/examples.md", "CONTRIBUTING.md", "tests/test_ci.py", "tests/test_ci_apt.py",
+                     "tests/test_action_pins.py",
                      "tests/test_release.py", "tests/test_offline.py", "tests/test_lint.py",
                      "tests/test_packaging.py", "tests/test_lock.py", "tests/test_check_mcpb.py",
                      "tests/test_python.py", "tests/test_clients.py", "tests/test_cursor_link.py",

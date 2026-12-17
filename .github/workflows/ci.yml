@@ -337,9 +337,15 @@ jobs:
           EXPECT_PYTHON: ${{ matrix.expect-python }}
 
   security:
-    # Workflows: zizmor, offline audits only (no GitHub API token). Dependencies: pip-audit on the
-    # Python 3.11 and 3.13 branches of uv.lock, the versions Dependabot watches. Not on release
-    # tags: a new advisory must not block a release, and the lock is not part of the package.
+    # Workflows: zizmor, offline audits only (no GitHub API token) and with --strict-collection,
+    # because it otherwise only warns about a workflow it cannot read and leaves it out. Offline
+    # it leaves open whether a pinned commit is the release its comment names;
+    # scripts/check_action_pins.py asks each action's repository for the tag (git ls-remote, no
+    # token) and compares. Dependencies: pip-audit on the Python 3.11 and 3.13 branches of uv.lock,
+    # the versions Dependabot watches. The two checks that ask other servers don't run on release
+    # tags: the commit was checked when it came to main, and neither a new advisory nor a tag
+    # someone moved since must block a release (the pinned commits run either way, and the lock is
+    # not part of the package).
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -351,7 +357,10 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install zizmor==1.33.1 uv==0.13.13
       - name: Check the workflows and the Dependabot config
-        run: zizmor --offline --format plain .
+        run: zizmor --offline --strict-collection --format plain .
+      - name: Check that each pinned action is the release its comment names
+        if: github.ref_type != 'tag'
+        run: python scripts/check_action_pins.py
       - name: Audit the locked dependencies
         if: github.ref_type != 'tag'
         run: |
