@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Fixed
+
+- A 5% crop along the right or bottom edge of a tiny recording now shows the last pixel instead of black padding.
+
 ## [0.5.1] - 2026-12-17
 
 ### Security
