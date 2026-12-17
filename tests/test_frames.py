@@ -76,8 +76,8 @@ def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with
     original_open = av.open
 
     @contextmanager
-    def cover_first(path):
-        with original_open(path) as media:
+    def cover_first(path, *args, **kwargs):
+        with original_open(path, *args, **kwargs) as media:
             track = media.streams.video[0]
             cover = SimpleNamespace(
                 disposition=Disposition.attached_pic, duration=None, time_base=track.time_base, start_time=0,
@@ -98,6 +98,53 @@ def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with
     info = probe(untimed_recording)
     assert info.has_video is with_video
     assert info.duration == pytest.approx(3.0 if with_video else 0.0)
+
+
+def test_missing_duration_uses_the_latest_presentation_time(tmp_path):
+    from fractions import Fraction
+
+    import av
+
+    path = tmp_path / "reordered.mkv"
+    with av.open(str(path), "w", options={"live": "1"}) as out:
+        track = out.add_stream("libx264", rate=25)
+        track.width = track.height = 64
+        track.pix_fmt = "yuv420p"
+        track.codec_context.max_b_frames = 2
+        track.options = {"x264-params": "b-adapt=0:b-pyramid=none:scenecut=0"}
+        for i in range(100):
+            frame = av.VideoFrame.from_image(Image.new("RGB", (64, 64), (i, 0, 0)))
+            frame.pts, frame.time_base = i, Fraction(1, 25)
+            out.mux(track.encode(frame))
+        out.mux(track.encode())
+
+    with frames_module.open_media(path) as media:
+        track = frames_module.video_stream(media)
+        assert not media.duration and not track.duration
+        ends = [packet.pts + packet.duration for packet in media.demux(track) if packet.pts is not None]
+        assert ends[-1] < max(ends)  # The last packet is a B-frame, not the end of the timeline.
+    assert probe(path).duration == pytest.approx(4.0)
+
+
+def test_missing_duration_discards_packets_before_a_read_error(untimed_recording, monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    original = frames_module.open_media
+
+    @contextmanager
+    def damaged(*args, **kwargs):
+        with original(*args, **kwargs) as media:
+            def packets(stream):
+                yield next(media.demux(stream))
+                raise av.InvalidDataError(1, "damaged packet")
+
+            yield SimpleNamespace(duration=media.duration, streams=media.streams, format=media.format, demux=packets)
+
+    monkeypatch.setattr(frames_module, "open_media", damaged)
+    assert probe(untimed_recording).duration == 0
 
 
 def test_missing_duration_never_reports_a_partial_scan(untimed_recording, monkeypatch):

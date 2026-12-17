@@ -8,7 +8,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
-- For saved WebM and MKV videos without a listed duration, reel-lens can recover the video length from packet times so later frame requests work.
+- For saved WebM and MKV videos without a listed duration, reel-lens can recover the video length from packet times so `frames_at` can reach later moments and `watch_file` can show more than the first frame.
 
 ## [0.5.1] - 2026-12-17
 
