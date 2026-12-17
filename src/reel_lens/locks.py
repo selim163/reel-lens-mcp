@@ -74,6 +74,7 @@ class LockTimeout(TimeoutError):
 # Holders and waiters keep a strong reference in file_lock. Once they are all
 # done, a long-running server need not remember the path or its thread lock.
 _thread_locks: WeakValueDictionary[str, threading.Lock] = WeakValueDictionary()
+# WeakValueDictionary.setdefault can switch threads between looking up a key and inserting it.
 _thread_locks_guard = threading.Lock()
 
 
