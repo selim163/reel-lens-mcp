@@ -54,7 +54,7 @@ import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .locks import LockTimeout, _try_lock, _unlock, file_lock
+from .locks import LockTimeout, _try_lock, _unlock, file_lock, release_all
 from .log import log
 
 PACKAGE = "yt-dlp"
@@ -563,6 +563,7 @@ def _stop_with_server() -> None:
             except OSError:
                 pass
         log(f"{time.strftime('%Y-%m-%d %H:%M:%S')} update check stopped: the server ended", "reel-lens update")
+        release_all()  # check.lock: os._exit skips its unlock, and Windows frees it only later
         os._exit(0)
 
 
