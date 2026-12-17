@@ -1,0 +1,88 @@
+name: Release watch
+
+# Every six hours, scripts/release_watch.py compares what users download with
+# .github/release-watch/expected.json: the GitHub releases, their files and tags, "Latest", the
+# files on PyPI, the MCP Registry entries, the tag rulesets and the gate workflow. A release that
+# expected.json does not list yet must prove that release.yml made it from a commit on main. That
+# proves where its files came from, not that the maintainer wanted it, so it is a note for 72 hours
+# after it was published and an alarm from then on until it is in expected.json. Any difference,
+# and anything it can't read, fails job `watch`, and GitHub mails the maintainer. The script stops
+# after 10 minutes and counts what is left as unread, so a slow service fails the job before its
+# 20 minutes run out (users report that GitHub calls such a job cancelled, not failed). It only reads,
+# never runs code from a pull request, and has no trigger by hand.
+#
+# Job `alarm-issue` opens one issue per alarm with a fixed sentence, only when the repository
+# variable RELEASE_WATCH_ISSUES is 1; without it, it is skipped. Stop: disable this workflow.
+on:
+  schedule:
+    - cron: "47 */6 * * *"
+
+permissions: {}
+
+concurrency:
+  group: release-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLI_VERSION: 2.106.1 # gh, at least 7 days old like every tool here
+      CLI_SHA256: 1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d # gh_2.106.1_linux_amd64.tar.gz
+    permissions:
+      actions: read # the gate workflow and its runs
+      attestations: read # gh attestation verify, for a release expected.json does not list yet
+      contents: read # checkout, releases, tags, compare with main, server.json at a commit, rulesets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install gh
+        run: |
+          curl --fail --silent --show-error --location --max-time 60 --retry 2 --output "$RUNNER_TEMP/gh.tar.gz" \
+            "https://github.com/cli/cli/releases/download/v$CLI_VERSION/gh_${CLI_VERSION}_linux_amd64.tar.gz"
+          echo "$CLI_SHA256  $RUNNER_TEMP/gh.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/gh.tar.gz" -C "$RUNNER_TEMP"
+      - name: Compare with expected.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python -I scripts/release_watch.py check --repo "$REPO" --gh "$RUNNER_TEMP/gh_${CLI_VERSION}_linux_amd64/bin/gh" --out "$RUNNER_TEMP/findings.json"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  alarm-issue:
+    needs: watch
+    if: failure() && vars.RELEASE_WATCH_ISSUES == '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # checkout of main for the script
+      issues: write # one issue per alarm, assigned to the owner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings
+      - name: Open an issue per alarm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: python -I scripts/release_watch.py issues "$RUNNER_TEMP/findings/findings.json" --repo "$REPO" --run-id "$RUN_ID"

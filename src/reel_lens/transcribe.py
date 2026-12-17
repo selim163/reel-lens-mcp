@@ -18,7 +18,7 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from .config import Settings
-from .frames import video_stream
+from .frames import open_media, video_stream
 from .log import log
 from .models import ensure_model
 
@@ -261,7 +261,7 @@ def load_audio(media: Path):
     import numpy as np
 
     chunks = []
-    with av.open(str(media)) as container:
+    with open_media(media) as container:
         if not container.streams.audio:
             return np.zeros(0, dtype=np.float32)
         # Match the video clock used by frames_at. For audio-only files start at the audio origin.

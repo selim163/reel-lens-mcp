@@ -618,7 +618,7 @@ def _stub_audio_packets(monkeypatch, packets):
     track = SimpleNamespace(start_time=0)
     streams = SimpleNamespace(video=[], audio=[track])
     container = SimpleNamespace(streams=streams, demux=lambda stream: map(Packet, packets))
-    monkeypatch.setattr(av, "open", lambda path: nullcontext(container))
+    monkeypatch.setattr(av, "open", lambda path, **options: nullcontext(container))
 
 
 def test_empty_audio_track_returns_empty_samples(tmp_path, monkeypatch):
