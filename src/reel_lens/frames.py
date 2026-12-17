@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import io
 import time
 from dataclasses import dataclass
@@ -10,6 +11,72 @@ from pathlib import Path
 
 # Part of the picture as fractions of its width and height: (left, top, right, bottom).
 Crop = tuple[float, float, float, float]
+
+# The demuxers media are opened with, by FFmpeg's names for them (`ffmpeg -demuxers`): containers and raw
+# streams that hold their data themselves. FFmpeg picks a demuxer by the content of a file and its name,
+# and some of its demuxers open further files or addresses that the file names (HLS and DASH playlists,
+# concat lists, IMF, SDP, VobSub, image sequences, ...), so a file from the web or a path from the model
+# could make it read other files on this computer or contact other computers. Of the demuxers here, mov
+# opens other files only with the option enable_drefs, which stays off, and avi reads subtitles from
+# its own data (FFmpeg 9.0.2's libavformat, checked for every call that opens a file).
+CONTAINERS = (
+    "mov",  # MP4, MOV, M4A, 3GP, F4V
+    "matroska",  # MKV, WebM
+    "avi",
+    "mpegts",  # TS, M2TS
+    "mpeg",  # MPEG program streams: MPG, VOB
+    "flv",
+    "ogg",  # OGG, OGV, Opus
+    "asf",  # WMV, WMA
+    "mp3",
+    "aac",
+    "ac3",
+    "eac3",
+    "wav",
+    "w64",
+    "flac",
+    "aiff",
+    "caf",
+    "amr",
+    "nut",
+    "dv",
+    "mxf",
+    "rm",
+    "gif",
+    "h264",
+    "hevc",
+    "m4v",  # raw MPEG-4 video
+    "ivf",  # raw VP8, VP9 and AV1
+)
+FORMATS_SHOWN = (
+    "MP4, MOV, M4A, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, FLV, Ogg, WMV, MP3, AAC, AC-3, WAV, FLAC, AIFF, CAF, AMR, "
+    "NUT, DV, MXF, RealMedia, GIF and raw H.264, HEVC, MPEG-4 or IVF video"
+)
+OPEN_OPTIONS = {"format_whitelist": ",".join(CONTAINERS), "protocol_whitelist": "file"}
+
+
+class UnsupportedFormat(ValueError):
+    """The file is in none of the formats in CONTAINERS (or one of them refused it as invalid)."""
+
+
+def open_media(path: Path | str):
+    """Open a media file for reading as one of CONTAINERS, from the file system only.
+
+    FFmpeg checks the demuxer it picked against the list before that demuxer reads anything, so a file
+    in another format is refused before it can name further files. It answers EINVAL, which reel-lens's
+    fixed options give in no other case; a demuxer on the list can give it too for broken data.
+    """
+    import av
+
+    try:
+        return av.open(str(path), container_options=OPEN_OPTIONS)
+    except av.FFmpegError as exc:
+        if exc.errno != errno.EINVAL:
+            raise
+        raise UnsupportedFormat(
+            f"The file is not in a video or audio format reel-lens opens ({FORMATS_SHOWN}). Files that only "
+            "point to further files, such as playlists, are not opened. If the file plays locally, re-export it as MP4."
+        ) from exc
 
 
 @dataclass(frozen=True)
@@ -52,7 +119,7 @@ def _recorded_duration(container) -> float:
 def probe(path: Path) -> MediaInfo:
     import av
 
-    with av.open(str(path)) as container:
+    with open_media(path) as container:
         duration = 0.0
         if container.duration:
             duration = container.duration / av.time_base
@@ -143,9 +210,7 @@ def _new_keyframe(stream, previous_offset, buffered, offset):
 
     # Older PyAV versions lack the index API. Probe the seek position without
     # decoding or disturbing the active iterator. Unknown positions need a seek.
-    import av
-
-    with av.open(stream.container.name) as probe:
+    with open_media(stream.container.name) as probe:
         video = video_stream(probe)
         if video is None:
             return True
@@ -212,7 +277,7 @@ def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop |
     import av
 
     frames: list[Frame] = []
-    with av.open(str(path)) as container:
+    with open_media(path) as container:
         stream = video_stream(container)
         if stream is None:
             return frames
@@ -323,7 +388,7 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
     import av
 
     deadline = time.monotonic() + SCAN_SECONDS
-    with av.open(str(path)) as container:
+    with open_media(path) as container:
         stream = video_stream(container)
         if stream is None:
             return []
