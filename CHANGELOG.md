@@ -6,9 +6,16 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
-### Changed
+### Fixed
 
 - If yt-dlp could not decrypt some browser cookies and the site asks for a login, the error now suggests Firefox or a file export without claiming that the required cookies were sent.
+
+## [0.5.1] - 2026-12-17
+
+### Security
+
+- `watch_file` and `frames_at` refuse network and device paths (`\\server\share\...`, `//server/share/...`, `file://server/share/...`, `\\?\...`, `\\.\...`, `\??\...`) before any file system call, on every system; on Windows, looking at such a path contacts the server it names. The message says to copy the file to this computer or to map the share to a drive letter. Drive letters, mapped network drives included, work as before.
+- Videos are opened only as self-contained media containers (MP4, MOV, M4A, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, FLV, Ogg, WMV, MP3, AAC, AC-3, WAV, FLAC, AIFF, CAF, AMR, NUT, DV, MXF, RealMedia, GIF and raw H.264, HEVC, MPEG-4 or IVF video), by reel-lens and by the ffmpeg and ffprobe that yt-dlp runs on a download, so a file can't make the decoder open other files or locations. A file in another format gets a message that names these formats, and a download in another format is not kept.
 
 ## [0.5.0] - 2026-12-16
 
@@ -154,7 +161,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 - First release: `watch_video`, `watch_file` and `frames_at`, published to PyPI and the official MCP Registry. #5
 
-[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.2.0...v0.3.0
