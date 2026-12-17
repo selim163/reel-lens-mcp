@@ -51,3 +51,5 @@ maintainer's separate approval.
 python -I .github/gate/gate.py --pr 136          # JSON on stdout; needs gh and a clone
 python -m pytest -q .github/gate/test_gate.py    # offline tests, Linux or macOS
 ```
+
+CI job `gate-tests` runs these tests; `tests/test_ci.py` holds `gate.yml`'s triggers and rights in place.
