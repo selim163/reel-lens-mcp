@@ -437,12 +437,15 @@ def test_unreadable_cache_is_rebuilt_once(tmp_path, clip, monkeypatch, damage):
         {"missed": [{"start": 1.0, "end": None}]},
         {"language_probability": "unknown"},
         {"segments": {}},
+        {"unknown": True},
+        {"language_probability": -0.01},
+        {"segments": [{"start": -0.01, "end": 1.0, "text": "old"}]},
         {"language_probability": 15},
         {"segments": [{"start": 2.0, "end": 1.0, "text": "old"}]},
         {"missed": [{"start": 0.0, "end": float("inf")}]},
     ],
     ids=["null-text", "string-time", "list-language", "bad-missed-time", "bad-probability", "not-a-list",
-         "probability-range", "backwards", "infinite-end"],
+         "extra-field", "negative-probability", "negative-start", "probability-range", "backwards", "infinite-end"],
 )
 def test_invalid_cached_values_are_rebuilt_once(tmp_path, clip, monkeypatch, fields):
     settings = Settings(cache_dir=tmp_path)
@@ -457,6 +460,24 @@ def test_invalid_cached_values_are_rebuilt_once(tmp_path, clip, monkeypatch, fie
     assert recovered.segments[0].text == "run 1"
     assert tr.transcribe(clip, settings) == recovered
     assert len(runs) == 1
+
+
+def test_invalid_recogniser_times_are_not_cached(tmp_path, clip, monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    settings = Settings(cache_dir=tmp_path)
+    segment = SimpleNamespace(start=2.0, end=1.5, text="recognised words")
+    info = SimpleNamespace(language="en", language_probability=1.0)
+    monkeypatch.setattr(tr, "_run", lambda *_: ([segment], info))
+    monkeypatch.setattr(tr, "_second_pass", lambda *_: ([], [], 0))
+
+    result = tr.transcribe(clip, settings)
+    assert result.segments[0].text == "recognised words"
+    assert not tr.cache_path(settings, clip, None).exists()
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "transcript not cached" in captured.err
+    assert "recognised words" not in captured.err
 
 
 def test_model_reuse_requires_same_model_device_and_precision(tmp_path, monkeypatch):

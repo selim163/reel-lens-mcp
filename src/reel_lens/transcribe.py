@@ -175,10 +175,17 @@ _cached_transcript = TypeAdapter(Transcript)
 
 
 def _load_cached(path: Path) -> Transcript | None:
-    # Dataclass constructors alone accept e.g. null text, which breaks the report later.
     try:
-        cached = _cached_transcript.validate_json(path.read_bytes(), strict=True, extra="forbid")
-    except (OSError, ValueError):
+        return _validated_transcript(path.read_bytes())
+    except OSError:
+        return None
+
+
+def _validated_transcript(data: bytes | str) -> Transcript | None:
+    # Check the same JSON on both paths. Dataclass constructors alone accept e.g. null text.
+    try:
+        cached = _cached_transcript.validate_json(data, strict=True, extra="forbid")
+    except ValueError:
         return None
     probability = cached.language_probability
     if probability is not None and not 0 <= probability <= 1:
@@ -635,12 +642,16 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
         # would be the answer for good and no later call would check again.
         log(f"transcript not cached: {unchecked} places were not checked for missed speech; the next call checks again")
         return transcript
+    data = json.dumps(asdict(transcript), ensure_ascii=False, indent=1)
+    if _validated_transcript(data) is None:
+        log("transcript not cached: the recogniser returned invalid transcript data")
+        return transcript
     try:
         cached_file.parent.mkdir(parents=True, exist_ok=True)
         # Keep partial JSON out of concurrent reads. Replace on the same filesystem.
         with tempfile.TemporaryDirectory(dir=cached_file.parent) as directory:
             temporary = Path(directory) / "transcript.json"
-            temporary.write_text(json.dumps(asdict(transcript), ensure_ascii=False, indent=1), encoding="utf-8")
+            temporary.write_text(data, encoding="utf-8")
             temporary.replace(cached_file)
     except OSError as exc:
         log(f"could not cache transcript: {exc}")
