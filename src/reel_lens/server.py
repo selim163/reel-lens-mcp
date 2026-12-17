@@ -194,6 +194,11 @@ def _is_file(path: Path) -> bool:
 
 def _path_from(text: str) -> Path:
     """The file a caller meant: quotes and file:// links as copied from a terminal or browser."""
+    return _expand_user(_path_text(text))
+
+
+def _path_text(text: str) -> str:
+    """The path a caller meant, as text, before pathlib reads it: quotes and file:// links taken off."""
     text = text.strip()
     if len(text) > 1 and text[0] == text[-1] == "'" and not _is_file(_expand_user(text)):
         text = text[1:-1]
@@ -201,7 +206,7 @@ def _path_from(text: str) -> Path:
     try:
         parsed = urlparse(text)
     except ValueError:  # e.g. an unclosed "[" in the host: then it is no link at all
-        return _expand_user(text)
+        return text
     if parsed.scheme == "file":  # urlparse lowers the scheme
         host = "" if parsed.netloc.lower() == "localhost" else parsed.netloc
         if len(host) == 2 and host[0].isalpha() and host[1] in ":|":
@@ -224,10 +229,10 @@ def _path_from(text: str) -> Path:
                 text = url  # still a network share, so that _local_video refuses it on every system
         else:
             text = decoded
-    return _expand_user(text)
+    return text
 
 
-def _network_path(path: Path) -> bool:
+def _network_path(path: Path | str) -> bool:
     r"""A UNC or device path: \\server\share\..., //server/share/..., \\?\..., \\.\... or \??\....
 
     Windows hands such a path to the network redirector, which contacts the server it names before the file
@@ -239,7 +244,7 @@ def _network_path(path: Path) -> bool:
     return str(path).replace("/", "\\").startswith(("\\\\", "\\??\\"))
 
 
-def _network_refused(path: Path) -> ToolError:
+def _network_refused(path: Path | str) -> ToolError:
     return ToolError(
         f"Network and device paths are not opened: {_shown(path)}. That is a path that starts with two slashes "
         "or backslashes, or with \\??\\; on Windows, looking at such a path contacts the server it names. "
@@ -267,9 +272,13 @@ def _cannot_open(path: Path, exc: Exception) -> ToolError:
 
 
 def _local_video(path: str) -> Path:
-    candidate = _path_from(path)
-    if _network_path(candidate):  # before the first look at the path: that look alone contacts the server
-        raise _network_refused(candidate)
+    text = _path_text(path)
+    candidate = _expand_user(text)
+    # Before the first look at the path: that look alone contacts the server. The text counts as well:
+    # on Windows, pathlib before Python 3.12 reads \\\server\share as \server\share, while os.path sees a share.
+    for shown in (text, candidate):
+        if _network_path(shown):
+            raise _network_refused(shown)
     try:
         status = _file_status(candidate)
     except OSError as exc:

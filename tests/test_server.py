@@ -884,6 +884,23 @@ def test_network_paths_are_refused_before_the_file_system_sees_them(tool, path, 
     assert "ask the user" in str(caught.value), "a mapped drive is the user's choice, never the model's"
 
 
+@pytest.mark.parametrize("path", [rf"\\\{HOST}\share\clip.mp4", f"file:///%5C%5C{HOST}/share/clip.mp4"])
+def test_a_share_is_refused_whatever_pathlib_makes_of_its_separators(path, cache_env, monkeypatch, file_system_calls):
+    """On Windows, pathlib before Python 3.12 reads \\\\\\server\\share as \\server\\share on the current drive,
+    while os.path still sees a share in it; the text decides, so all versions refuse it alike."""
+    real = srv._expand_user
+
+    def like_old_pathlib_on_windows(text):
+        return real("\\" + text.lstrip("\\/") if text[:3].replace("/", "\\") == "\\\\\\" else text)
+
+    monkeypatch.setattr(srv, "_expand_user", like_old_pathlib_on_windows)
+    assert not srv._network_path(like_old_pathlib_on_windows(path.replace("file:///%5C%5C", "\\\\\\")))
+    with pytest.raises(ToolError, match=NETWORK_REFUSED) as caught:
+        call("frames_at", {"path": path, "seconds": [0]})
+    assert HOST in str(caught.value)
+    assert not [seen for seen in file_system_calls if network_on_windows(seen) or network_by_ntpath(seen)]
+
+
 @given(
     st.lists(
         st.sampled_from(
@@ -939,11 +956,13 @@ def test_a_mapped_drive_keeps_its_letter_in_the_answer(clip, cache_env, monkeypa
 
 @pytest.mark.parametrize(
     "path",
-    [r"C:\Videos\clip.mp4", "Z:/share/clip.mp4", r"\Videos\clip.mp4", "C:clip.mp4", "clip.mp4", "./clip.mp4",
-     "~/clip.mp4", "/home/me/clip.mp4", "file:///C:/Videos/clip.mp4", "file://localhost/x.mp4"],
+    [r"C:\Videos\clip.mp4", "Z:/share/clip.mp4", r"\Videos\clip.mp4", "C:no-such-clip.mp4", "no-such-clip.mp4",
+     "./no-such-clip.mp4", "~/clip.mp4", "/home/me/clip.mp4", "file:///C:/Videos/clip.mp4", "file://localhost/x.mp4"],
 )
 def test_local_paths_and_mapped_drives_are_not_taken_for_network_paths(path, cache_env):
-    """A drive letter may stand for a share the user mapped, which is the way to use one."""
+    """A drive letter may stand for a share the user mapped, which is the way to use one. The relative names
+    are ones no test writes: Windows keeps a working folder per drive, so C:name looks in the folder an earlier
+    test last changed to on drive C."""
     with pytest.raises(ToolError, match="File not found"):
         call("frames_at", {"path": path, "seconds": [0]})
 
