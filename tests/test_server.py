@@ -1,9 +1,12 @@
 import base64
+import contextlib
 import errno
+import functools
 import inspect
 import io
 import itertools
 import json
+import ntpath
 import os
 import queue
 import re
@@ -11,9 +14,12 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from unittest import mock
 
 import anyio
 import pytest
+from hypothesis import example, given, strategies as st
+from hypothesis import settings as hypothesis_settings
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image
 
@@ -733,7 +739,8 @@ def test_quotes_come_off_when_only_a_folder_has_the_quoted_name(clip, cache_env,
 
 
 def test_file_links_with_a_host_or_a_bare_drive(cache_env):
-    """file://server/share is a network share; file://C:/... misses a slash but means drive C."""
+    """file://server/share is a network share, refused on every system (Python 3.14 refuses another host
+    in url2pathname, except on Windows); file://C:/... misses a slash but means drive C."""
     share = "file://server/share/clip%201.mp4"
     drive = srv._path_from("file://C:/Videos/clip.mp4")
     if sys.platform == "win32":
@@ -742,9 +749,8 @@ def test_file_links_with_a_host_or_a_bare_drive(cache_env):
         assert srv._path_from("file://c|/Videos/clip.mp4") == Path(r"C:\Videos\clip.mp4")  # the old form
     else:
         assert str(drive) == "/C:/Videos/clip.mp4"
-        # Python 3.14 refuses another host here (URLError); the caller still gets a ToolError.
-        with pytest.raises(ToolError, match="File not found"):
-            call("frames_at", {"path": share, "seconds": [0]})
+    with pytest.raises(ToolError, match=NETWORK_REFUSED):
+        call("frames_at", {"path": share, "seconds": [0]})
 
 
 @pytest.mark.parametrize(
@@ -753,13 +759,211 @@ def test_file_links_with_a_host_or_a_bare_drive(cache_env):
         ("file://[::1/x.mp4", "File not found"),
         ("file://]x/clip.mp4", "File not found"),
         ("file://\u2100/x.mp4", "File not found"),
-        ("//[draft/clip.mp4", "File not found"),
+        ("//[draft/clip.mp4", "Network and device paths are not opened"),  # \\[draft\clip.mp4 on Windows
+        ("C://[draft/clip.mp4", "File not found"),  # the same branch on a drive: urlparse refuses the bracket
         ("https://[::1/x", "That is a link"),
     ],
 )
 def test_paths_that_are_not_valid_links_still_get_a_tool_error(path, message, cache_env):
     """urlparse raises ValueError for these; the model must still get an answer it can act on."""
     with pytest.raises(ToolError, match=message):
+        call("frames_at", {"path": path, "seconds": [0]})
+
+
+# --- network and device paths ---------------------------------------------------------------------
+# On Windows the file system hands \\server\share\... to the network redirector, which contacts the server
+# before anything else happens. The host below is under .invalid (RFC 2606), so it can't resolve; nothing in
+# these tests reaches a network either way.
+
+NETWORK_REFUSED = "Network and device paths are not opened"
+HOST = "elsewhere.invalid"
+NETWORK_PATHS = [
+    rf"\\{HOST}\share\clip.mp4",
+    f"//{HOST}/share/clip.mp4",
+    rf"/\{HOST}\share\clip.mp4",
+    rf"\\\{HOST}\share\clip.mp4",
+    rf"\\{HOST}@SSL@443\DavWWWRoot\clip.mp4",  # WebDAV over HTTPS
+    rf"\\{HOST}@8080\share\clip.mp4",  # WebDAV on a port
+    rf"\\{HOST}\pipe\clip.mp4",  # a named pipe on another computer
+    rf"\\?\UNC\{HOST}\share\clip.mp4",
+    rf"\\.\UNC\{HOST}\share\clip.mp4",
+    rf"\\?\GLOBALROOT\Device\Mup\{HOST}\share\clip.mp4",
+    rf"\\.\C:\..\UNC\{HOST}\share\clip.mp4",  # Windows resolves the .. above the drive in \\.\ paths
+    rf"\??\UNC\{HOST}\share\clip.mp4",  # an NT path, which Windows passes on as it is
+    f"file://{HOST}/share/clip.mp4",
+    f"FILE://{HOST}/share/clip%201.mp4",
+    f"file:////{HOST}/share/clip.mp4",
+    f"file://///{HOST}/share/clip.mp4",
+    f"file:///%5C%5C{HOST}/share/clip.mp4",
+    f"file:%5C%5C{HOST}%5Cshare%5Cclip.mp4",
+    rf'"\\{HOST}\share\clip.mp4"',
+    rf"'\\{HOST}\share\clip.mp4'",
+    rf"  \\{HOST}\share\clip.mp4  ",
+    rf"\\{HOST}\share\notes.txt",  # refused before the file type is looked at
+]
+
+
+def network_on_windows(text: str) -> bool:
+    """Whether Windows hands `text` to the network redirector or the object manager, by Windows' own rules
+    (RtlDetermineDosPathNameType_U): a path that starts with two separators is a UNC path (\\\\server\\share)
+    or a device path (\\\\?\\..., \\\\.\\...), and an NT path (\\??\\...) is passed on as it is. Cross-checked
+    against Python's ntpath in test_the_judge_of_network_paths_knows_them."""
+    return text.replace("/", "\\").startswith(("\\\\", "\\??\\"))
+
+
+def network_by_ntpath(text: str) -> bool:
+    """The same question asked of Python's ntpath, which the server does not use: a drive part that starts
+    with two separators is a share or a device (splitroot from Python 3.12 on, splitdrive before). ntpath
+    does not know NT paths, so those are recognised by their prefix."""
+    split = getattr(ntpath, "splitroot", None)
+    drive = split(text)[0] if split else ntpath.splitdrive(text)[0]
+    return drive[:2] in ("\\\\", "//", "/\\", "\\/") or text.replace("/", "\\").startswith("\\??\\")
+
+
+def file_system_functions() -> list[tuple[object, str]]:
+    """Every function the server's checks could hand a path to: os, os.path, open, av.open, and on Windows
+    the nt functions behind os.path.isfile and the like (Python 3.12+) and behind os.path.realpath."""
+    import builtins
+
+    import av
+
+    found: list[tuple[object, str]] = [(os, "stat"), (os, "lstat"), (os, "open"), (os, "scandir"), (builtins, "open")]
+    found += [(os.path, name) for name in ("realpath", "exists", "lexists", "isfile", "isdir", "islink")]
+    found.append((av, "open"))
+    try:
+        import nt  # Windows only
+    except ImportError:
+        return found
+    names = ("_path_exists", "_path_lexists", "_path_isfile", "_path_isdir", "_path_islink", "_path_isjunction")
+    found += [(nt, name) for name in names if hasattr(nt, name)]
+    names = ("_getfinalpathname", "_getfinalpathname_nonstrict", "_getvolumepathname", "_findfirstfile")
+    found += [(module, name) for module in (nt, ntpath) for name in names if hasattr(module, name)]
+    return found
+
+
+@pytest.fixture
+def file_system_calls(monkeypatch):
+    """Every path the server hands to the file system or to PyAV during the test, as text."""
+    calls: list[str] = []
+
+    def spy(real):
+        @functools.wraps(real)
+        def wrapper(*args, **kwargs):
+            if args and isinstance(args[0], (str, bytes, os.PathLike)):
+                calls.append(os.fsdecode(os.fspath(args[0])))
+            return real(*args, **kwargs)
+
+        return wrapper
+
+    for module, name in file_system_functions():
+        monkeypatch.setattr(module, name, spy(getattr(module, name)))
+    return calls
+
+
+def test_the_judge_of_network_paths_knows_them():
+    """The check of the tests themselves: the plain forms above are network or device paths, also to
+    Python's ntpath (except the NT path, which ntpath doesn't know), and ordinary paths are not."""
+    plain = [path.strip().strip("'\"") for path in NETWORK_PATHS if not path.lower().startswith("file:")]
+    assert all(network_on_windows(path) for path in plain)
+    assert all(network_by_ntpath(path) for path in plain)
+    assert all(ntpath.splitdrive(path)[0][:2] in ("\\\\", "//", "/\\") for path in plain if "??" not in path[:3])
+    for local in [r"C:\Videos\clip.mp4", "Z:/share/clip.mp4", r"\Videos\clip.mp4", "C:clip.mp4", "clip.mp4", "~/x.mp4"]:
+        assert not network_on_windows(local)
+        assert not network_by_ntpath(local)
+        assert ntpath.splitdrive(local)[0][:2] not in ("\\\\", "//", "/\\")
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize("path", NETWORK_PATHS)
+def test_network_paths_are_refused_before_the_file_system_sees_them(tool, path, cache_env, file_system_calls):
+    arguments = {"path": path, "seconds": [0]} if tool == "frames_at" else {"path": path}
+    with pytest.raises(ToolError, match=NETWORK_REFUSED) as caught:
+        call(tool, arguments)
+    assert not [seen for seen in file_system_calls if network_on_windows(seen) or network_by_ntpath(seen)]
+    assert "drive letter" in str(caught.value), "the message says how to use a share of the user's own"
+    assert "ask the user" in str(caught.value), "a mapped drive is the user's choice, never the model's"
+
+
+@pytest.mark.parametrize("path", [rf"\\\{HOST}\share\clip.mp4", f"file:///%5C%5C{HOST}/share/clip.mp4"])
+def test_a_share_is_refused_whatever_pathlib_makes_of_its_separators(path, cache_env, monkeypatch, file_system_calls):
+    """On Windows, pathlib before Python 3.12 reads \\\\\\server\\share as \\server\\share on the current drive,
+    while os.path still sees a share in it; the text decides, so all versions refuse it alike."""
+    real = srv._expand_user
+
+    def like_old_pathlib_on_windows(text):
+        return real("\\" + text.lstrip("\\/") if text[:3].replace("/", "\\") == "\\\\\\" else text)
+
+    monkeypatch.setattr(srv, "_expand_user", like_old_pathlib_on_windows)
+    assert not srv._network_path(like_old_pathlib_on_windows(path.replace("file:///%5C%5C", "\\\\\\")))
+    with pytest.raises(ToolError, match=NETWORK_REFUSED) as caught:
+        call("frames_at", {"path": path, "seconds": [0]})
+    assert HOST in str(caught.value)
+    assert not [seen for seen in file_system_calls if network_on_windows(seen) or network_by_ntpath(seen)]
+
+
+@given(
+    st.lists(
+        st.sampled_from(
+            ["\\", "/", "\\\\", "//", "?", ".", "..", "UNC", HOST, "share", "@SSL", "@443", "%5C", "%2F", "%2f",
+             "file:", "FILE:", "localhost", "C:", "c|", "~", "'", '"', " ", "GLOBALROOT", "Device", "Mup", "clip.mp4"]
+        ),
+        max_size=9,
+    ).map("".join)
+)
+@example(rf"\\{HOST}\share\clip.mp4")
+@hypothesis_settings(max_examples=400, deadline=None)
+def test_no_path_reaches_the_file_system_as_a_network_path(text):
+    """Whatever the caller writes (quotes, file:// links, %XX escapes, ~), the file system never gets a
+    path that Windows would send to the network, by the server's rule or by ntpath's."""
+    seen: list[str] = []
+
+    def spy(real):
+        def wrapper(*args, **kwargs):
+            if args and isinstance(args[0], (str, bytes, os.PathLike)):
+                seen.append(os.fsdecode(os.fspath(args[0])))
+            return real(*args, **kwargs)
+
+        return wrapper
+
+    with contextlib.ExitStack() as patches:
+        for module, name in file_system_functions():
+            patches.enter_context(mock.patch.object(module, name, spy(getattr(module, name))))
+        try:
+            srv._local_video(text)
+        except ToolError:
+            pass
+    assert not [path for path in seen if network_on_windows(path) or network_by_ntpath(path)], text
+
+
+def test_a_mapped_drive_keeps_its_letter_in_the_answer(clip, cache_env, monkeypatch):
+    """Windows resolves a mapped drive (Z:\\...) to \\\\server\\share\\... (Path.resolve, os.path.realpath since
+    Python 3.8, bpo-37993). The answers name the path as given, so the next call with it is not refused."""
+    real_resolve = Path.resolve
+
+    def resolve(self, *args, **kwargs):
+        if os.path.abspath(self) == os.path.abspath(clip):
+            return Path("//nas.invalid/share/clip.mp4")
+        return real_resolve(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    watched = call("watch_file", {"path": str(clip), "transcribe": False})
+    report = texts(watched)[0]
+    shares = ("//nas.invalid", "\\\\nas.invalid")  # not just "nas", which a user name like jonas holds
+    assert f"Local file: {os.path.abspath(clip)}" in report and not any(share in report for share in shares)
+    again = call("frames_at", {"path": os.path.abspath(clip), "seconds": [0]})
+    assert len(images(again)) == 1 and not any(share in texts(again)[0] for share in shares)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [r"C:\Videos\clip.mp4", "Z:/share/clip.mp4", r"\Videos\clip.mp4", "C:no-such-clip.mp4", "no-such-clip.mp4",
+     "./no-such-clip.mp4", "~/clip.mp4", "/home/me/clip.mp4", "file:///C:/Videos/clip.mp4", "file://localhost/x.mp4"],
+)
+def test_local_paths_and_mapped_drives_are_not_taken_for_network_paths(path, cache_env):
+    """A drive letter may stand for a share the user mapped, which is the way to use one. The relative names
+    are ones no test writes: Windows keeps a working folder per drive, so C:name looks in the folder an earlier
+    test last changed to on drive C."""
+    with pytest.raises(ToolError, match="File not found"):
         call("frames_at", {"path": path, "seconds": [0]})
 
 
@@ -1243,9 +1447,13 @@ def test_a_folder_that_can_not_be_read_gets_a_tool_error(clip, tmp_path, cache_e
         (PermissionError(errno.EACCES, "Permission denied"), "No permission to read"),
         (OSError(errno.ENAMETOOLONG, "File name too long"), "too long for this computer's file system"),
         (type("WinTooLong", (OSError,), {"winerror": 206})(0, "The filename is too long"), "too long"),
+        (
+            type("WinNetGone", (OSError,), {"winerror": 64})(0, "The specified network name is no longer available"),
+            "Could not open .*no longer available. Check the path and that the drive is connected",
+        ),
         (OSError(errno.EIO, "Input/output error"), "Could not open .*Input/output error"),
     ],
-    ids=["no permission", "ENAMETOOLONG", "Windows 206", "other"],
+    ids=["no permission", "ENAMETOOLONG", "Windows 206", "Windows 64", "other"],
 )
 def test_a_path_the_system_refuses_to_look_at_is_explained(tool, failure, message, clip, cache_env, monkeypatch):
     """Whatever stat() raises for a path (here made up, so it also runs as root and on every system),
