@@ -8,7 +8,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
-- Direct video links with the same filename now have separate cached files. Previously the second link could show the first video.
+- Direct video links and embedded video pages with the same filename now have separate cached files. Previously the second link could show the first video.
 
 ## [0.5.1] - 2026-12-17
 

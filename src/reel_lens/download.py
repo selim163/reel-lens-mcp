@@ -64,6 +64,12 @@ BLOCK_BYTES = 256 * 1024
 # The temporary folder of one download, inside the videos folder (see download()).
 WORK_PREFIX = ".download-"
 NAME_TEMPLATE = "%(extractor_key)s-%(id)s.%(ext)s"
+# These extractors can derive the id from the URL basename (_generic_id or equivalent).
+# Different pages, folders and queries can all have the same basename.
+BASENAME_EXTRACTORS = frozenset({
+    "Generic", "HTML5MediaEmbed", "CamtasiaEmbed", "WordpressPlaylistEmbed",
+    "WordpressMiniAudioPlayerEmbed", "Rtmp",
+})
 
 
 class DownloadError(Exception):
@@ -1027,12 +1033,13 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
             duration = info.get("duration")
             if duration and duration > settings.max_duration_s:
                 raise DownloadError(duration_limit_message(duration, settings.max_duration_s))
-            if info.get("extractor_key") == "Generic":
-                # Direct links can share an id (often just the basename). Key both the file and
-                # its lock by the link and selected entry. A page may later point to another video.
+            extractor = info.get("extractor_key")
+            if extractor in BASENAME_EXTRACTORS:
+                # A change in the selected page URL gives a new key. Replacing a video element
+                # on the same page with the same id can still reuse the file until cleanup.
                 key = json.dumps([url, info.get("webpage_url") or url, info.get("id")])
                 digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
-                ydl.params["outtmpl"]["default"] = output_template(work, f"Generic.{digest}.%(ext)s")
+                ydl.params["outtmpl"]["default"] = output_template(work, f"{extractor}.{digest}.%(ext)s")
             final = target_dir / planned_file(ydl, info, work).name
             # A second server of the same app (Claude Desktop starts two), another app or a parallel
             # tool call may fetch this video right now. yt-dlp has no lock of its own: both would

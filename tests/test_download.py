@@ -206,6 +206,23 @@ def test_download_direct_link_end_to_end(local_site, tmp_path):
     assert again.path == meta.path
 
 
+def test_html_video_pages_with_the_same_basename_keep_their_own_clips(local_site, tmp_path, clip, silent_clip):
+    root = tmp_path / "site"
+    (root / "sub").mkdir()
+    settings = Settings(cache_dir=tmp_path / "cache")
+    for folder, source, name in [(root, clip, "a.mp4"), (root / "sub", silent_clip, "b.mp4")]:
+        shutil.copy(source, root / name)
+        (folder / "page.html").write_text(f'<html><video src="/{name}"></video></html>', encoding="utf-8")
+
+    first = dl.download(f"{local_site}/page.html", settings)
+    second = dl.download(f"{local_site}/sub/page.html", settings)
+    assert first.site == second.site == "HTML5MediaEmbed"
+    assert first.video_id == second.video_id
+    assert first.path.read_bytes() == clip.read_bytes()
+    assert second.path.read_bytes() == silent_clip.read_bytes()
+    assert first.path != second.path
+
+
 def test_direct_links_keep_percent_fields_in_the_cache_folder_literal(local_site, tmp_path, clip):
     home = tmp_path / "home"
     settings = Settings(cache_dir=home / "100%(id)s")
