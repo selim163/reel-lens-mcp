@@ -1,6 +1,7 @@
 import io
 
 import pytest
+from hypothesis import example, given, settings, strategies as st
 from PIL import Image, ImageDraw
 
 from reel_lens import frames as frames_module
@@ -434,6 +435,86 @@ def test_scenes_cut_back_to_the_same_shot_is_shown_once(tmp_path):
     selection = _scenes(path)
     assert selection.scenes == 2
     assert sorted(_seconds_of(selection.times, plan)) == ["a", "b"]
+
+
+def _repeat_scenes(labels, lengths):
+    import numpy as np
+
+    scenes = []
+    start = 0.0
+    for label, length in zip(labels, lengths):
+        thumb = np.full((2, 2), 32 * label, dtype=np.int16)
+        scenes.append(frames_module._Scene(start + length / 2, thumb, False, float(length)))
+        start += length
+    return scenes
+
+
+@pytest.mark.parametrize(
+    "labels, lengths, budget, expected",
+    [
+        ("ABAB", [7, 1, 3, 3], 7, [0, 1]),  # Both drops leave a gap. Do not blindly swap.
+        ("ABAB", [5, 2, 3, 5], 4, [0, 1]),  # Keep the longer appearance if the gap fits.
+        ("ABAB", [6, 1, 5, 4], 5, [1, 2]),  # The first dropped scene no longer covers its neighbour.
+        ("ABABA", [4, 1, 1, 1, 7], 6, [1, 4]),  # Local choices lose to the original rule.
+        ("ABCAB", [4.8, 1.97, 4.03, 4, 4.93], 6, [1, 2, 3]),
+    ],
+    ids=["smaller-gap", "prefer-longer", "live-neighbours", "fallback", "two-pairs"],
+)
+def test_repeat_choices(labels, lengths, budget, expected):
+    scenes = _repeat_scenes([ord(label) - ord("A") for label in labels], lengths)
+    chosen, distinct = frames_module._select(scenes, budget, sum(lengths))
+    assert distinct == len(set(labels))
+    assert [s.seconds for s in chosen] == [scenes[i].seconds for i in expected]
+
+
+def _longest_gap(times, duration):
+    edges = [0, *times, duration]
+    return max(b - a for a, b in zip(edges, edges[1:]))
+
+
+def _original_gap(labels, scenes, budget, duration):
+    """Independent reference for the old rule on equally distant, non-flat motifs."""
+    weights = [s.weight for s in scenes]
+    times = [s.seconds for s in scenes]
+    winners = {}
+    for i, label in enumerate(labels):
+        if label in winners:
+            previous = winners[label]
+            keep = i if weights[i] > weights[previous] else previous
+            weights[keep] = weights[i] + weights[previous]
+            winners[label] = keep
+        else:
+            winners[label] = i
+    live = sorted(winners.values())
+    while len(live) > budget:
+        # Distinct thumbnails differ at every pixel. Loss is just the accumulated weight,
+        # and a removed scene gives its weight to the first eligible neighbour.
+        candidates = live[1:] if budget > 1 else live
+        edges = [0, *(times[i] for i in live), duration]
+        limit = 2 * duration / budget
+        safe = [i for i in candidates if edges[live.index(i) + 2] - edges[live.index(i)] <= limit]
+        drop = min(safe or candidates, key=weights.__getitem__)
+        neighbour = live[live.index(drop) - 1] if drop != live[0] else live[1]
+        live.remove(drop)
+        into = next(i for i in live if i == neighbour or abs(times[i] - times[drop]) <= limit)
+        weights[into] += weights[drop]
+    return _longest_gap([times[i] for i in live], duration)
+
+
+@given(st.lists(st.tuples(st.integers(0, 7), st.integers(3, 60)), min_size=1, max_size=16), st.integers(1, 12))
+@example([(0, 12), (1, 3), (0, 3), (1, 3), (0, 21)], 6)
+@settings(max_examples=200, deadline=None)
+def test_repeat_coverage_never_regresses(plan, budget):
+    labels, lengths = zip(*plan)
+    scenes = _repeat_scenes(labels, lengths)
+    duration = sum(lengths)
+    chosen, distinct = frames_module._select(scenes, budget, duration)
+    motifs = [int(s.thumb[0, 0]) // 32 for s in chosen]
+    assert distinct == len(set(labels))
+    assert len(set(motifs)) == len(motifs) == min(distinct, budget)
+    if distinct <= budget:
+        assert set(motifs) == set(labels)
+    assert _longest_gap([s.seconds for s in chosen], duration) <= _original_gap(labels, scenes, budget, duration)
 
 
 @pytest.mark.parametrize("reverse", [False, True])
