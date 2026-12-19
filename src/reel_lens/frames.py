@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import io
+import struct
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,12 +102,20 @@ def probe(path: Path) -> MediaInfo:
         duration = 0.0
         if container.duration:
             duration = container.duration / av.time_base
+            # The container clock rounds to microseconds. Even half a microsecond
+            # can move a slice centre across a cut. Use the longest track's finer
+            # clock only when the tracks start together and agree with the total.
+            if all(s.start_time == 0 and s.duration and s.time_base for s in container.streams):
+                span = max((s.duration * s.time_base for s in container.streams), default=0)
+                if abs(span * av.time_base - container.duration) <= 0.5:
+                    duration = float(span)
         else:
             for stream in container.streams:
                 if stream.duration and stream.time_base:
                     duration = max(duration, float(stream.duration * stream.time_base))
         return MediaInfo(
-            duration=round(duration, 2),
+            # frames_at clamps requests to this value. Rounding can hide the final frame.
+            duration=duration,
             has_video=video_stream(container) is not None,
             has_audio=bool(container.streams.audio),
         )
@@ -142,12 +151,15 @@ def _fit(image, max_side: int, crop: Crop | None = None, pixel_aspect: float = 1
     image = image.convert("RGB")
     if crop is not None:
         left, top, right, bottom = crop
+        # On a tiny picture even a valid 5% strip can round past the last pixel.
+        x = min(round(left * image.width), image.width - 1)
+        y = min(round(top * image.height), image.height - 1)
         image = image.crop(
             (
-                round(left * image.width),
-                round(top * image.height),
-                max(round(right * image.width), round(left * image.width) + 1),
-                max(round(bottom * image.height), round(top * image.height) + 1),
+                x,
+                y,
+                max(round(right * image.width), x + 1),
+                max(round(bottom * image.height), y + 1),
             )
         )
     # JPEG pixels are square. Correct the shape and apply the size limit in one resize,
@@ -243,6 +255,20 @@ def _display_image(frame):
     # Phone recordings often store landscape pixels with a display rotation.
     # Apply quarter turns before interpreting crop coordinates in the displayed picture.
     rotation = frame.rotation % 360
+    matrix = frame.side_data.get("DISPLAYMATRIX")
+    if matrix is not None and matrix.buffer_size >= 36 and rotation % 90 == 0:
+        # A negative determinant means the two axes have opposite handedness.
+        # PyAV's angle already accounts for the direction of the first axis.
+        a, b, _, c, d = struct.unpack_from("=5i", matrix)
+        if a * d < b * c:
+            from PIL import Image
+
+            return image.transpose({
+                0: Image.Transpose.FLIP_TOP_BOTTOM,
+                90: Image.Transpose.TRANSVERSE,
+                180: Image.Transpose.FLIP_LEFT_RIGHT,
+                270: Image.Transpose.TRANSPOSE,
+            }[rotation])
     if rotation in (90, 180, 270):
         image = image.rotate(rotation, expand=True)
     return image
