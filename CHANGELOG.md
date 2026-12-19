@@ -9,6 +9,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 ### Fixed
 
 - Keep the last frame reachable in high frame rate clips. Rounding the duration of a video before seeking could hide the last few milliseconds from `frames_at`.
+- A 5% crop along the right or bottom edge of a tiny recording now shows the last pixel instead of black padding.
+- Stills and crops now follow the horizontal or vertical reflection stored in a video's display matrix, including when combined with a quarter turn.
 
 ## [0.5.1] - 2026-12-17
 
