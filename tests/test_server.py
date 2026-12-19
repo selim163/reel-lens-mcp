@@ -208,6 +208,36 @@ def test_empty_decode_distinguishes_audio_only(tmp_path, cache_env):
     assert "no video track" in texts(result)[0]
 
 
+def test_empty_audio_track_explains_the_problem_before_loading_whisper(tmp_path, cache_env, monkeypatch):
+    import av
+
+    from reel_lens import transcribe as tr
+
+    path = tmp_path / "empty-track.mkv"
+    with av.open(str(path), "w") as out:
+        video = out.add_stream("mpeg4", rate=10)
+        video.width = video.height = 64
+        video.pix_fmt = "yuv420p"
+        out.add_stream("pcm_s16le", rate=16000).layout = "mono"
+        out.mux(video.encode(av.VideoFrame.from_image(Image.new("RGB", (64, 64), "blue"))))
+        out.mux(video.encode())
+
+    assert srv.probe(path).has_audio
+    assert tr.load_audio(path).size == 0
+    attempts = []
+
+    def unexpected_model(*args):
+        attempts.append(1)
+        raise RuntimeError("model loader reached")
+
+    monkeypatch.setattr(tr, "_model", unexpected_model)
+    result = call("watch_file", {"path": str(path), "frames": 1})
+    assert not attempts
+    assert len(images(result)) == 1
+    assert "no audio samples" in texts(result)[0] and "re-export" in texts(result)[0]
+    assert not list((cache_env / "transcripts").glob("*.json"))
+
+
 def _with_cover_art(tmp_path, source, *, has_video=False):
     import imageio_ffmpeg
 
@@ -334,6 +364,14 @@ def _is_blue(image_block) -> bool:
     picture = Image.open(io.BytesIO(base64.b64decode(image_block.data))).convert("RGB")
     red, _, blue = picture.resize((1, 1)).getpixel((0, 0))
     return blue > red
+
+
+def test_frames_at_keeps_the_last_milliseconds_of_a_fast_clip(tmp_path, cache_env):
+    # The final frame starts at 241/480 s. Rounding the duration to 0.50 s hides it.
+    path = _final_frame_clip(tmp_path / "fast.mp4", fps=480, count=242)
+    result = call("frames_at", {"path": str(path), "seconds": [0.499, 0.503, 99]})
+
+    assert [_is_blue(block) for block in images(result)] == [False, True, True]
 
 
 def test_frames_at_labels_identify_both_sides_of_a_cut(tmp_path, cache_env):
@@ -709,6 +747,51 @@ def test_file_links_and_quoted_paths_are_opened(form, clip, cache_env, tmp_path)
     result = call("frames_at", {"path": path, "seconds": [0]})
     assert not result.is_error and len(images(result)) == 1
     assert str(target.resolve()) in texts(result)[0]
+
+
+def _video_link(clip, tmp_path, monkeypatch, target_name):
+    target = tmp_path / target_name
+    target.write_bytes(clip.read_bytes())
+    link = tmp_path / "view.MP4"
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:  # Windows requires a privilege for links.
+            raise
+        link.write_bytes(target.read_bytes())
+        resolve = Path.resolve
+
+        def linked(path, *args, **kwargs):
+            return target if path.absolute() == link else resolve(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "resolve", linked)
+    return link, target
+
+
+def test_watch_file_reports_the_resolved_video_target(clip, tmp_path, cache_env, monkeypatch):
+    link, target = _video_link(clip, tmp_path, monkeypatch, "recording.mp4")
+    report = call("watch_file", {"path": str(link), "frames": 1, "transcribe": False})
+    lines = texts(report)[0].splitlines()
+    [reported] = [line.removeprefix("Local file: ") for line in lines if line.startswith("Local file: ")]
+    assert Path(reported) == target.resolve()
+    result = call("frames_at", {"path": reported, "seconds": [0]})
+    assert len(images(result)) == 1
+
+
+@pytest.mark.parametrize("target_name", ["blob", "video.data"])
+def test_watch_file_reports_a_reusable_link(clip, tmp_path, cache_env, monkeypatch, target_name):
+    """The report must give frames_at a usable path even if only the link has a video suffix."""
+    link, target = _video_link(clip, tmp_path, monkeypatch, target_name)
+    monkeypatch.chdir(tmp_path)
+    report = call("watch_file", {"path": link.name, "frames": 1, "transcribe": False})
+    lines = texts(report)[0].splitlines()
+    [reported] = [line.removeprefix("Local file: ") for line in lines if line.startswith("Local file: ")]
+    result = call("frames_at", {"path": reported, "seconds": [0]})
+    assert len(images(result)) == 1
+    assert Path(reported).is_absolute() and Path(reported).name == link.name
+    assert Path(reported).samefile(link)
+    with pytest.raises(ToolError, match="Not a supported video file"):
+        call("frames_at", {"path": str(target), "seconds": [0]})
 
 
 def test_a_quoted_name_that_exists_is_taken_as_it_is(clip, cache_env, tmp_path, monkeypatch):

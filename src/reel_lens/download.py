@@ -146,8 +146,15 @@ def find_ffmpeg() -> str | None:
 class _StderrLogger:
     """stdout carries the MCP protocol, so yt-dlp may only talk on stderr."""
 
+    decryption_failed = False
+
     def debug(self, msg: str) -> None:
-        pass
+        # yt-dlp sends ordinary progress messages here too. Keep only the fact that its
+        # browser reader skipped some cookies, never the message or any browser data.
+        if msg.startswith("Extracted ") and re.fullmatch(
+            r"Extracted [0-9]+ cookies from [a-z]+ \([1-9][0-9]* could not be decrypted\)", msg
+        ):
+            self.decryption_failed = True
 
     def info(self, msg: str) -> None:
         pass
@@ -742,6 +749,7 @@ def explain_download_error(
     browser: str | None = None,
     windows: bool | None = None,
     update_note: str | None = None,
+    decryption_failed: bool = False,
 ) -> str:
     """The message of yt-dlp's error with hints that fit what went wrong.
 
@@ -760,7 +768,12 @@ def explain_download_error(
     if rate_limited:
         hints.append("The site may be limiting requests. Wait before trying again.")
     if any(word in lower for word in ("login", "log in", "cookies", "private")):
-        if cookies_set:
+        if decryption_failed:
+            hints.append(
+                "yt-dlp could not decrypt some browser cookies. If the site requires a login, "
+                "the cookies it needs may be missing. " + USE_FIREFOX
+            )
+        elif cookies_set:
             hints.append(
                 "reel-lens already sends cookies (REEL_LENS_COOKIES_FROM_BROWSER or REEL_LENS_COOKIES_FILE). "
                 "If the site requires a login, log in there again in that browser or export a fresh "
@@ -1034,13 +1047,17 @@ def download(url: str, settings: Settings) -> VideoMeta:
 
 def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, budget: Budget, yt_dlp: Any) -> VideoMeta:
     check = PartCheck([])
+    decryption_failed = False
     try:
-        with yt_dlp.YoutubeDL(build_options(settings, work, budget)) as ydl:
+        options = build_options(settings, work, budget)
+        with yt_dlp.YoutubeDL(options) as ydl:
             ydl.add_progress_hook(check.progress)
             try:
                 # yt-dlp reads the cookies the first time it needs them, which is the first request.
                 # An error here is a cookie that could not be loaded, not the site asking for a login.
                 ydl.cookiejar
+                # Only the browser read can tell us this. Ignore later messages from extractors.
+                decryption_failed = options["logger"].decryption_failed
             except yt_dlp.utils.DownloadError as exc:
                 raise DownloadError(explain_cookie_load_error(str(exc), settings.cookies_from_browser)) from exc
             info = first_entry(ydl.extract_info(url, download=False))
@@ -1071,7 +1088,11 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
             raise DownloadError(f"The download was cancelled: {exc}") from exc
         cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
         explained = explain_download_error(
-            str(exc), cookies_set, browser=settings.cookies_from_browser, update_note=current_update_note()
+            str(exc),
+            cookies_set,
+            browser=settings.cookies_from_browser,
+            update_note=current_update_note(),
+            decryption_failed=decryption_failed,
         )
         raise DownloadError(explained) from exc
     except LockTimeout as exc:
