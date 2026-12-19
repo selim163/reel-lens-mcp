@@ -1,0 +1,5 @@
+# 2026-12-17, release watch lists 0.5.1
+
+- `.github/release-watch/expected.json` lists 0.5.1: release id 486911239, published 2026-12-17 19:28 UTC, a plain tag `v0.5.1` on `9788a23` (the merge of #149 on `main`), four files (wheel, sdist, `reel-lens.mcpb` and the SBOM). Each SHA-256 is GitHub's `digest` of the file, and PyPI lists the same two for wheel and sdist; GitHub marks the release immutable and "Latest". `test_expected_lists_the_releases_as_measured` pins the new entry.
+- A run of `scripts/release_watch.py check` against the live data, without a token, with this entry: no alarm and one note, `ruleset_none` (no tag ruleset yet). Suite: see the pull request.
+- Not tested from here: the scheduled run checks a release `expected.json` does not list yet with `gh attestation verify` and `gh release verify`, and this build environment does not reach GitHub's TUF repository or its attestation storage. The first scheduled run after the release that still sees 0.5.1 as new runs both for real; merged before such a run, this change keeps them from running until the next release.
