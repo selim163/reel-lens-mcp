@@ -45,7 +45,7 @@ Kapag may [uv](https://docs.astral.sh/uv/getting-started/installation/) na sa co
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito ([detalye](#quick-start)). Hindi gagana sa Windows sa ARM o sa Intel Mac: tingnan ang [aling mga computer ang gumagana](docs/clients.md#which-computers-work).
+Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito ([detalye](#quick-start)). Hindi gagana sa Intel Mac: tingnan ang [aling mga computer ang gumagana](docs/clients.md#which-computers-work).
 
 ChatGPT desktop app (kailangan din ng uv): patakbuhin ang command na ito, i-restart ang app, at idagdag ang reel-lens gamit ang plus button sa Plugins → Personal:
 
@@ -77,7 +77,7 @@ Puwede rin ang mga video file sa computer mo (mp4, mov, m4v, mkv, webm, avi, 3gp
 
 Kailangan mo ng [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). Kasama na sa reel-lens ang ffmpeg.
 
-Sa Mac na may Apple silicon, kailangan ang macOS 14 o mas bago. Sa Intel Mac, patakbuhin muna ang `xcode-select --install` at `brew install openssl@3 rust`: doon ay bubuuin ng uv ang isang package (cryptography) mula sa source code, na tumatagal nang ilang minuto sa unang pagbukas. Kailangan ng ibang Python ang Windows sa ARM: tingnan ang [gabay sa pag-set up](docs/clients.md#before-you-start).
+Sa Mac na may Apple silicon, kailangan ang macOS 14 o mas bago. Sa Intel Mac, patakbuhin muna ang `xcode-select --install` at `brew install openssl@3 rust`: doon ay bubuuin ng uv ang isang package (cryptography) mula sa source code, na tumatagal nang ilang minuto sa unang pagbukas.
 
 Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). Ginagamit ito ng yt-dlp para lutasin ang mga JavaScript challenge ng YouTube. Kung wala ito, gumagana pa rin ang YouTube pero mas kaunti ang mapagpipiliang format ng video. Inaasahan ng mga developer ng yt-dlp na lalo pa itong malilimitahan. Hindi ito kailangan sa ibang site.
 
@@ -87,7 +87,7 @@ Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Extension para sa Claude Desktop** — I-install muna ang uv (tingnan sa itaas) dahil ginagamit ito ng Claude Desktop para simulan ang reel-lens. I-download ang [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito o i-drag papunta sa window ng Claude Desktop. Puwede mo ring piliin ang Settings → Extensions → Advanced settings → Install Extension…. Ipapakita ng Claude Desktop ang reel-lens kasama ang icon nito at hihingi ng pahintulot bago mag-install. Makikita sa isang form ang mga opsiyon sa [Mga setting](#configuration). Pumili lang ng isa sa extension at sa config file sa ibaba. Kung pareho ang gagamitin, dalawang beses lalabas ang bawat tool. Hindi gumagana ang extension sa Windows sa ARM o sa Intel Mac: ini-install nito ang pinakabagong mga package para sa speech recognition, na walang build para sa mga computer na ito (nalaman sa pag-resolve ng mga package, hindi pa nasusubukan sa ganoong computer). Sa mga computer na iyon, gamitin ang config file gaya ng nakasaad sa [aling mga computer ang gumagana](docs/clients.md#which-computers-work).
+**Extension para sa Claude Desktop** — I-install muna ang uv (tingnan sa itaas) dahil ginagamit ito ng Claude Desktop para simulan ang reel-lens. I-download ang [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito o i-drag papunta sa window ng Claude Desktop. Puwede mo ring piliin ang Settings → Extensions → Advanced settings → Install Extension…. Ipapakita ng Claude Desktop ang reel-lens kasama ang icon nito at hihingi ng pahintulot bago mag-install. Makikita sa isang form ang mga opsiyon sa [Mga setting](#configuration). Kusang pinananatiling bago ng extension ang yt-dlp: hindi hihigit sa bawat 6 na oras (isang oras matapos ang pagsusuring nabigo), nagtatanong ito sa PyPI sa background kung may mas bagong yt-dlp na hindi bababa sa isang araw nang nailalabas, at lilipat ito roon sa susunod na pagbukas ng Claude Desktop. Pumili lang ng isa sa extension at sa config file sa ibaba. Kung pareho ang gagamitin, dalawang beses lalabas ang bawat tool. Hindi gumagana ang extension sa Intel Mac: ini-install nito ang pinakabagong mga package para sa speech recognition, na walang build para sa Intel Mac (nalaman sa pag-resolve ng mga package, hindi pa nasusubukan sa Intel Mac). Sa mga computer na iyon, gamitin ang config file gaya ng nakasaad sa [aling mga computer ang gumagana](docs/clients.md#which-computers-work).
 
 **Claude Desktop gamit ang config file** — idagdag ang sumusunod sa `claude_desktop_config.json` (Settings → Developer → Edit Config), pagkatapos ay i-restart ang Claude Desktop.
 
@@ -206,7 +206,7 @@ Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWS
 
 **Biglang hindi na gumagana ang isang site.** Madalas magbago ang mga site at mabilis namang umangkop ang yt-dlp. Kung gumagamit ka ng uvx, patakbuhin nang isang beses ang `uvx --python=3.13 --refresh reel-lens-mcp` para makuha ang pinakabagong bersiyon.
 
-**Humihinto ang pag-install sa `No solution found`.** Pumili ang uv ng Python na masyadong bago (halimbawa, 3.15), at wala pang package para rito ang onnxruntime, na kailangan ng transkripsiyon. Patakbuhin ang reel-lens gamit ang `uvx --python=3.13 reel-lens-mcp`, gaya ng mga command sa itaas. Kailangan ng ibang Python ang Windows sa ARM at ang mga Intel Mac na may macOS 11 o 12: tingnan ang [gabay sa pag-set up](docs/clients.md#before-you-start).
+**Humihinto ang pag-install sa `No solution found`.** Pumili ang uv ng Python na masyadong bago (halimbawa, 3.15), at wala pang package para rito ang onnxruntime, na kailangan ng transkripsiyon. Patakbuhin ang reel-lens gamit ang `uvx --python=3.13 reel-lens-mcp`, gaya ng mga command sa itaas. Kailangan ng ibang Python ang mga Intel Mac na may macOS 11 o 12: tingnan ang [gabay sa pag-set up](docs/clients.md#before-you-start).
 
 **Nagbabala ang yt-dlp na walang JavaScript runtime (YouTube).** I-install ang [Deno](https://deno.com) at i-restart ang MCP client mo para makita nito ang `deno`.
 
@@ -230,7 +230,7 @@ Sa computer mo ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon
 
 ## Privacy at mga limitasyon
 
-- **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video at sa minsanang pag-download ng modelo ng Whisper, walang ipinapadalang datos ang reel-lens.
+- **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video, sa minsanang pag-download ng modelo ng Whisper at sa pagsusuri ng update ng yt-dlp ng Claude Desktop extension, walang ipinapadalang datos ang reel-lens. Nagtatanong ang pagsusuring iyon sa PyPI sa pamamagitan ng uv nang hindi hihigit sa bawat 6 na oras (isang oras matapos ang pagsusuring nabigo), kaya nalalaman ng PyPI ang IP address mo, ang mga pangalan at bersiyon ng package at, sa User-Agent ng uv, ang mga bersiyon ng uv at Python, ang operating system mo at ang uri ng processor mo.
 - **Napupunta sa AI provider mo:** ipinapasa ng AI client sa modelo ang mga frame, transkripsiyon, metadata at lokal na file path gaya ng iba pang nilalaman ng chat. Huwag gamitin ang reel-lens sa mga recording na ayaw mong ibahagi sa chat.
 - **Hindi mapagkakatiwalaang nilalaman:** maaaring galing sa ibang tao ang mga caption, ang mga salitang binibigkas at ang tekstong nakikita sa mga frame. Minamarkahan ng reel-lens ang mga ito bilang hindi mapagkakatiwalaan at hinihiling sa AI na iulat ang sinasabi ng mga ito pero huwag sundin ang mga tagubilin dito. Nababawasan ang panganib ng prompt injection pero hindi ito lubusang nawawala.
 - **Nananatili sa disk:** Sa pagsisimula ng server at bago ang bawat pag-download, sinusubukan ng reel-lens na burahin ang mga na-download na video na lampas na sa takdang panahon (24 na oras bilang default, `REEL_LENS_KEEP_HOURS`). Nananatili ang mga transkripsiyon at modelo ng Whisper sa cache folder hanggang sa burahin mo ito.

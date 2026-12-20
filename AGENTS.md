@@ -26,12 +26,14 @@ A local MCP server (stdio, Python 3.11+, MCP SDK 2.x `MCPServer`) that lets an A
 | `src/reel_lens/installer.py` | `reel-lens-mcp setup chatgpt`: plugin for the ChatGPT desktop app and Codex (personal marketplace, `--dry-run`, `--remove`) |
 | `tests/` | Offline tests; `conftest.py` creates test videos, `test_models.py` fakes the Hugging Face Hub |
 | `extension/`, `scripts/build_mcpb.py`, `scripts/check_mcpb.py` | Claude Desktop extension (.mcpb): manifest, pinned PyPI release, launcher; pack and check |
+| `.github/gate/`, `.github/workflows/gate.yml` | The merge gate in report mode: tiers open pull requests and writes a neutral check run. It never merges; only the maintainer changes it |
 | `server.json`, `scripts/`, `.github/workflows/release.yml` | Release: MCP Registry entry, PyPI page and package checks. Only the maintainer releases |
 | `docs/clients.md` | Setup in other MCP apps; `tests/test_clients.py` parses every snippet and command |
 | `scripts/check_fresh_install.py`, `scripts/check_python_support.py` | Start the documented command on a computer without Python (CI job `fresh-install`); weekly check which Python versions have wheels everywhere (`python-support.yml`) |
+| `dev/status/` | Dated notes on past changes (measurements, what was not tested, open points) and an archive of older ones. Read one only when your task needs its history; before changing a file, `git grep -n <file name> -- dev/status` (bare file name) and read only the entries with a match. A pull request may add its own note (how: the Status section of `CLAUDE.md`); never edit someone else's |
 | `README.md`, `README.*.md` | User docs in 20 languages: English is the reference, 19 translations follow it; `tests/test_docs.py` checks that they match |
 
-Don't read `uv.lock` (large and generated).
+Don't read `uv.lock` (large and generated) or all of `dev/status/`.
 
 ## Commands
 
@@ -84,6 +86,8 @@ The real-model test needs internet and `espeak-ng`: `REEL_LENS_INTEGRATION=1 uv 
 - Over music Whisper invents words; segments below `UNSURE_LOGPROB` are marked `(unsure)`, never dropped.
 - Whisper hears one language per clip and can drop speech in another language or a dialect. For audio up to 10 minutes `transcribe.py` finds speech without words, transcribes it again in the language heard there (lines marked like `(de?)`) and reports what still has no text; keep that within the 90 s deadline.
 - README.md ends with a hidden `<!-- mcp-name: ... -->` line. The MCP Registry looks for it in the PyPI description; keep it.
+- `watch_file` and `frames_at` refuse network and device paths (`server._network_path`: `\\server\share`, `//server/share`, `\\?\`, `\\.\`, `\??\`) before any file system call, because on Windows the first `stat` of such a path contacts that server. Don't move the check after a `stat`, `exists`, `resolve` or `open`, and don't add a setting that opens them again; a mapped drive letter is the way to use a share.
+- Media are opened only with `frames.open_media` (the demuxers in `frames.CONTAINERS`, from files only), and the ffmpeg and ffprobe that yt-dlp runs on a download get the same list (`download.PartCheck`, `postprocessor_args`). Don't call `av.open` anywhere else, and don't add a demuxer that opens other files or addresses (playlists, manifests, concat lists, image sequences); `tests/test_containers.py` checks both.
 - yt-dlp plugins are switched off on purpose (`YTDLP_NO_PLUGINS` in `download.import_yt_dlp`): they are code from outside the package running inside the server.
 - The dependency is `yt-dlp[default]` on purpose: it pins the `yt-dlp-ejs` version (YouTube challenge solver) that this yt-dlp accepts. Don't pin `yt-dlp-ejs` yourself and don't turn on yt-dlp's `remote_components`.
 - yt-dlp warnings on stderr are normal (missing JavaScript runtime for YouTube, no impersonation target for TikTok).

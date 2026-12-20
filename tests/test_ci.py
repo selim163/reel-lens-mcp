@@ -222,7 +222,7 @@ def test_failures_are_never_swallowed():
 
 
 def test_no_job_or_step_is_switched_off():
-    """`if: false` on a job or step skips it and the run stays green. Only these three may depend
+    """`if: false` on a job or step skips it and the run stays green. Only these four may depend
     on where they run."""
     conditions = set()
     for file, workflow in (("ci.yml", CI), ("nightly.yml", NIGHTLY)):
@@ -236,6 +236,7 @@ def test_no_job_or_step_is_switched_off():
         ("ci.yml", "extension", "Put uv where `brew install uv` would", "runner.os == 'macOS'"),
         ("ci.yml", "extension", "actions/upload-artifact", "runner.os == 'Linux'"),
         ("ci.yml", "security", "Audit the locked dependencies", "github.ref_type != 'tag'"),
+        ("ci.yml", "security", "Check that each pinned action is the release its comment names", "github.ref_type != 'tag'"),
     }
 
 
@@ -252,6 +253,29 @@ def test_actions_are_pinned_by_commit():
             for step in job.get("steps", []):
                 if "uses" in step:
                     assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), (job_id, step["uses"])
+
+
+def test_security_job_compares_action_pins_with_their_tags():
+    """zizmor runs offline and compares no pin with its tag (tests/test_action_pins.py has the
+    script's own tests). The step runs the checked-out script, after zizmor has looked at the
+    workflows, and in a job that holds no secret and no write right."""
+    job = CI["jobs"]["security"]
+    lines = [s.get("run", "") for s in steps(job)]
+    assert lines.index("python scripts/check_action_pins.py") > lines.index("zizmor --offline --strict-collection --format plain .")
+    assert steps(job)[0]["uses"].startswith("actions/checkout@") and steps(job)[0]["with"] == {"persist-credentials": False}
+    assert step_running(job, "check_action_pins.py").keys() == {"name", "if", "run"}
+    assert CI["permissions"] == {"contents": "read"} and "permissions" not in job and "environment" not in job
+    # no secret and no token of the run: the job runs a script and tools from the pull request
+    assert "env" not in job and all("env" not in step for step in steps(job))
+    assert not re.search(r"secrets\.|github\.token|GITHUB_TOKEN|GH_TOKEN", yaml.safe_dump(job))
+
+
+def test_zizmor_fails_on_a_workflow_it_cannot_read():
+    """By default zizmor only warns about a workflow that does not fit GitHub's schema, leaves it
+    out and still exits 0 when the others are clean (measured with 1.33.1). Such a file would go
+    unaudited; with --strict-collection it fails the job."""
+    (command,) = [s["run"] for s in steps(CI["jobs"]["security"]) if s.get("run", "").startswith("zizmor ")]
+    assert command.split() == ["zizmor", "--offline", "--strict-collection", "--format", "plain", "."]
 
 
 def test_whisper_jobs_make_the_test_speech():
@@ -706,3 +730,118 @@ def test_time_zone_script_runs_end_to_end(tmp_path):
     assert result.stdout == ""
     assert "Asia/Tokyo" in result.stderr and "+0900" in result.stderr
     assert env_file.read_text(encoding="utf-8") == "TZ=Asia/Tokyo\n"
+
+
+GATE = load_workflow("gate.yml")
+
+
+def test_the_gate_only_reports_from_main_with_the_rights_it_needs():
+    """gate.yml (stage 1 of the merge gate) runs on a schedule and by hand, never on pull request
+    events, so no pull request code runs with its rights. Job `decide` reads with the workflow's
+    token; only job `report` gets the gate app's key (environment `gate`, which only main may use)
+    and mints a token that can write check runs and nothing else. Both jobs stop when the
+    repository variable GATE_HALT is 1, and neither runs from another branch."""
+    assert set(GATE[True]) == {"schedule", "workflow_dispatch"}
+    assert GATE["permissions"] == {}
+    assert GATE["concurrency"] == {"group": "gate", "cancel-in-progress": False}
+    assert set(GATE["jobs"]) == {"decide", "report"}
+    decide, report = GATE["jobs"]["decide"], GATE["jobs"]["report"]
+    for job in (decide, report):
+        assert job["if"] == "vars.GATE_HALT != '1' && github.ref == 'refs/heads/main'"
+        for step in steps(job):
+            if "uses" in step:
+                assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", step["uses"]), step["uses"]
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+            assert "${{" not in step.get("run", ""), step
+    assert decide["permissions"] == dict.fromkeys(["actions", "checks", "contents", "issues", "pull-requests"], "read")
+    assert "environment" not in decide
+    assert report["needs"] == "decide"
+    assert report["permissions"] == {"contents": "read"}
+    assert report["environment"] == {"name": "gate", "deployment": False}
+    (token,) = [s for s in steps(report) if s.get("uses", "").startswith("actions/create-github-app-token@")]
+    assert token["with"] == {"client-id": "${{ vars.GATE_CLIENT_ID }}", "private-key": "${{ secrets.GATE_APP_KEY }}",
+                             "permission-checks": "write"}
+    text = (WORKFLOWS / "gate.yml").read_text(encoding="utf-8")
+    assert re.findall(r"secrets\.\w+", text) == ["secrets.GATE_APP_KEY"]
+    assert "github.token" not in yaml.safe_dump(report)
+    assert "--all --stage 1 " in runs(decide)
+    (write,) = [s for s in steps(report) if "gate.py report" in s.get("run", "")]
+    assert write["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+
+
+def test_the_gate_tests_run_in_ci():
+    """The gate's tests live next to it in .github/gate/, outside tests/, so the main suite does
+    not collect them; CI job gate-tests runs them on every pull request."""
+    assert "python -m pytest -q .github/gate/test_gate.py" in runs(CI["jobs"]["gate-tests"])
+    assert "uv run --locked --extra dev" in runs(CI["jobs"]["gate-tests"])
+    assert (ROOT / ".github" / "gate" / "test_gate.py").is_file()
+    assert "gate-tests" not in REQUIRED
+
+
+WATCH = load_workflow("release-watch.yml")
+
+
+def test_the_release_watch_only_reads_on_a_schedule_from_main():
+    """release-watch.yml runs scripts/release_watch.py every six hours (no trigger by hand, none on
+    pull requests), with read rights only; an alarm fails job `watch`, so GitHub mails the
+    maintainer. Job `alarm-issue` may open issues, and runs only after a failed `watch` when the
+    repository variable RELEASE_WATCH_ISSUES is 1, which nobody but the maintainer sets."""
+    assert WATCH[True] == {"schedule": [{"cron": "47 */6 * * *"}]}
+    assert WATCH[True]["schedule"][0]["cron"].split()[0] != GATE[True]["schedule"][0]["cron"].split()[0]
+    assert WATCH["permissions"] == {}
+    assert WATCH["concurrency"] == {"group": "release-watch", "cancel-in-progress": False}
+    assert set(WATCH["jobs"]) == {"watch", "alarm-issue"}
+    check, issue = WATCH["jobs"]["watch"], WATCH["jobs"]["alarm-issue"]
+    assert check["if"] == "github.ref == 'refs/heads/main'"
+    assert check["permissions"] == {"actions": "read", "attestations": "read", "contents": "read"}
+    assert issue["needs"] == "watch"
+    assert issue["if"] == "failure() && vars.RELEASE_WATCH_ISSUES == '1' && github.ref == 'refs/heads/main'"
+    assert issue["permissions"] == {"contents": "read", "issues": "write"}
+    text = (WORKFLOWS / "release-watch.yml").read_text(encoding="utf-8")
+    assert "secrets." not in text and "environment" not in text and "continue-on-error" not in text
+    gate_pins = {s["uses"] for job in GATE["jobs"].values() for s in steps(job) if "uses" in s}
+    for job in (check, issue):
+        for step in steps(job):
+            assert "if" not in step or (step["if"] == "failure()" and step["uses"].startswith("actions/upload-artifact@"))
+            if "uses" in step:
+                assert step["uses"] in gate_pins, step["uses"]  # the same reviewed pins as the gate
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"]["persist-credentials"] is False
+            assert "${{" not in step.get("run", ""), step
+            assert not re.search(r"\|\||\bset \+e\b|\bexit 0\b|; *(true|:)\s*$", step.get("run", ""), re.M), step
+    assert "python -I scripts/release_watch.py check --repo \"$REPO\"" in runs(check)
+    assert "python -I scripts/release_watch.py issues " in runs(issue)
+    assert "--run-id \"$RUN_ID\"" in runs(issue)
+
+
+def test_the_release_watch_checks_its_pinned_gh_before_it_runs_it():
+    """gh does the two verify commands; it comes from cli/cli's release by version and SHA-256,
+    and the archive is unpacked only after the hash matched."""
+    check = WATCH["jobs"]["watch"]
+    assert check["env"]["CLI_VERSION"] == "2.106.1"
+    assert re.fullmatch(r"[0-9a-f]{64}", check["env"]["CLI_SHA256"])
+    install = step_running(check, "sha256sum --check --strict")
+    lines = install["run"].splitlines()
+    (fetch,) = [i for i, line in enumerate(lines) if line.startswith("curl ")]
+    (verify,) = [i for i, line in enumerate(lines) if "sha256sum --check --strict" in line]
+    (unpack,) = [i for i, line in enumerate(lines) if line.startswith("tar ")]
+    assert fetch < verify < unpack
+    assert "https://github.com/cli/cli/releases/download/v$CLI_VERSION/gh_${CLI_VERSION}_linux_amd64.tar.gz" in install["run"]
+    assert '--gh "$RUNNER_TEMP/gh_${CLI_VERSION}_linux_amd64/bin/gh"' in runs(check)
+    assert "| gh | 2.106.1 in `release-watch.yml` " in (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+
+
+def test_the_release_watch_stops_before_its_job_runs_out_of_time():
+    """A job that reaches timeout-minutes is reported as cancelled (users report), so neither the
+    upload nor the issue job runs and no failure mail may go out. The script's own budget, one read
+    that started just before its end, gh's download with three tries and two minutes for checkout
+    and Python fit well inside the job's limit."""
+    release_watch = load_script("release_watch")
+    check = WATCH["jobs"]["watch"]
+    install = step_running(check, "sha256sum --check --strict")
+    assert "--max-time 60 --retry 2 " in install["run"]
+    curl = 3 * 60 + 1 + 2  # three tries of 60 s, and curl's pauses of 1 and 2 s
+    worst = release_watch.BUDGET_S + release_watch.READ_TIMEOUT_S + curl + 120
+    assert worst <= check["timeout-minutes"] * 60 - 180
+    assert release_watch.GH_TIMEOUT_S < release_watch.BUDGET_S

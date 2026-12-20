@@ -147,5 +147,6 @@ You are the author of what you submit. Read the whole diff before you open a pul
 1. Fork, create a branch, make your change.
 2. `uv run --extra dev pytest -q` must pass.
 3. Fill in the pull request template: what changed and how you tested it (ideally with the site and a short example of the output).
+4. A note in `dev/status/` (how to write one: the Status section of `CLAUDE.md`) is welcome for measurements or open points worth keeping, but not required; a maintainer adds one when needed. Never edit someone else's note.
 
 CI runs the test suite on Linux, Windows and macOS with Python 3.11–3.14 (Intel Macs through 3.13), and a real Whisper transcription on Linux. A nightly workflow tests the newest dependency versions. `main` only changes through pull requests with green CI.

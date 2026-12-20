@@ -110,8 +110,10 @@ def test_description_says_the_extension_updates_yt_dlp():
     """Users and admins learn that the extension contacts PyPI on its own and changes what runs."""
     hours = updater.CHECK_EVERY_S // 3600
     assert updater.MIN_AGE_S == 24 * 3600
+    assert updater.RETRY_AFTER_FAILURE_S == 3600  # "an hour after a failed check"
     assert (
-        f"reel-lens keeps yt-dlp current by itself: every {hours} hours at most it looks on PyPI in the "
+        f"reel-lens keeps yt-dlp current by itself: every {hours} hours at most (an hour after a failed check) "
+        "it looks on PyPI in the "
         "background for a newer yt-dlp (and the yt-dlp-ejs it needs) that has been out for at least a day, "
         "and the next time Claude Desktop starts it switches to it."
     ) in MANIFEST["long_description"]

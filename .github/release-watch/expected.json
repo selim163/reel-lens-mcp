@@ -1,0 +1,60 @@
+{
+  "immutable_from": "0.5.0",
+  "registry_name": "io.github.selim163/reel-lens-mcp",
+  "tag_rulesets": null,
+  "releases": {
+    "0.1.0": {
+      "id": 469722929,
+      "commit": "e830de5f73881ea673e8f1151cd638796e37a16b",
+      "files": {
+        "reel_lens_mcp-0.1.0-py3-none-any.whl": "7e4a52d8b593755c99926ed59ba6ee788fe0cc68a59649d375105062fda395d0",
+        "reel_lens_mcp-0.1.0.tar.gz": "6f17ba0045a2bae17a944daa990121f55b4c34d485341ce9d32b7fa800a95436"
+      }
+    },
+    "0.2.0": {
+      "id": 469739364,
+      "commit": "ad5a3bf9701210fe0c1f10002bb907aeb874886f",
+      "files": {
+        "reel_lens_mcp-0.2.0-py3-none-any.whl": "cd685050ee6328905cc88b5a61c7ef9cc61fb26fc9aab6e724bb771d68a90061",
+        "reel_lens_mcp-0.2.0.tar.gz": "0e0c7b808e8c51bbff411e10c42618e2869a819e757718868ab1041c21d437a9"
+      }
+    },
+    "0.3.0": {
+      "id": 469764351,
+      "commit": "bbb82f38416fec3b3e82ed527c99f1d96880c7a9",
+      "files": {
+        "reel_lens_mcp-0.3.0-py3-none-any.whl": "b7d7e1fb2892310b7735b3afef616d58ce0e64c062b77ce75c384251993312ee",
+        "reel_lens_mcp-0.3.0.tar.gz": "ae041157fca0be290f7fa58a3d2fe32816493070558c39996a4b6f669a057aec"
+      }
+    },
+    "0.4.0": {
+      "id": 470310644,
+      "commit": "71cd81b123ad80500426afc111b16178a4fff8bd",
+      "files": {
+        "reel-lens.mcpb": "2c318ce26b5f316858203f60957883f651cb68eef831cb4971d3a6d1cae7980d",
+        "reel_lens_mcp-0.4.0-py3-none-any.whl": "e2ed5428aca6f8941d5216baf1c14bd9255df9aade74a18acdf3c2fafbb45a0d",
+        "reel_lens_mcp-0.4.0.tar.gz": "9b9b3adbdf1100700ebcbf9d3259c0aff2c5781dcda3b1078141c3bb1e98d462"
+      }
+    },
+    "0.5.0": {
+      "id": 485262542,
+      "commit": "df8640f506f452314e5887af1d3c3a47ae790172",
+      "files": {
+        "reel-lens-mcp-0.5.0-sbom.cdx.json": "b902392c96e68a08679134480b8ca6ccaba4f59f24b392605ac72ba38a2bc215",
+        "reel-lens.mcpb": "99f260e3339666a6c3336e6915d804349b5512e0234ca0a17eb1af232e4754bc",
+        "reel_lens_mcp-0.5.0-py3-none-any.whl": "607fd411344f5aaadae43855fe7400a8db8c617b7b399fd06f10385f6d520487",
+        "reel_lens_mcp-0.5.0.tar.gz": "59917c530d170c0c1f20b15948a8636773cbbf7aa9e6d00c6a49dbcfeaa0c62e"
+      }
+    },
+    "0.5.1": {
+      "id": 486911239,
+      "commit": "9788a2355fb1e543824d841f28a43f73ce026ed0",
+      "files": {
+        "reel-lens-mcp-0.5.1-sbom.cdx.json": "426c3a8ac125ecdc6f00eb26584c54cbdffa767449979774b60acbba504b51bf",
+        "reel-lens.mcpb": "f5306ea536cb6f45ff36d354ee941baaaaecd35fa3dc70bc8192c096af6097fb",
+        "reel_lens_mcp-0.5.1-py3-none-any.whl": "163cb89680a554777cd9dabfdc57ebd72318d7fdfc439d828812495d33aeb0d3",
+        "reel_lens_mcp-0.5.1.tar.gz": "acf444c29af840fe7b47c9415c9f3b38705e53aa8d0065805b170f8c2095841f"
+      }
+    }
+  }
+}

@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import gc
 import io
 import json
 import math
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
+import traceback
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -19,11 +22,48 @@ from urllib.parse import urlparse
 
 from . import PYTHON
 from .config import Settings
+from .frames import CONTAINERS, FORMATS_SHOWN
 from .locks import LockTimeout, file_lock
 from .log import log
 
 # How long a call waits while another reel-lens call downloads the same video (see download()).
 VIDEO_LOCK_WAIT_S = 15 * 60
+ERROR_LIMIT = 2000  # shared with the final limit on every tool error in server.py
+
+# How long one call may download, checked by yt-dlp's own hooks (see Budget). No server learns how long
+# its app waits (Claude Desktop 180 s, the plugin of `setup chatgpt` 600 s, others in between), and a
+# call the app gave up on keeps running: MCP SDK 2.3 runs a tool in a thread that a cancel does not stop.
+# So the deadline bounds that work instead of fitting one app. A slow download an app gave up on still
+# lands in the cache, and the app's next call waits for it and takes it from there instead of starting
+# again (with 2 minutes, a download that needs longer would never succeed). 10 minutes is the longest
+# call reel-lens sets up itself (installer.TOOL_TIMEOUT_SEC).
+DOWNLOAD_DEADLINE_S = 600.0
+# A download that brings less than PROGRESS_BYTES in PROGRESS_WINDOW_S (about 70 kbit/s) is stopped long
+# before the deadline: a site that stalls, or sends a byte now and then, which no read timeout notices.
+# The first window starts when the download does. Both rules and the size limit are checked whenever data
+# arrives (see read_as_it_arrives) and before every retry; reads that wait for data in between add at most
+# SOCKET_TIMEOUT_S, and for HLS twice that (a fragment that failed all its tries is skipped without a
+# retry, and the next fragment's first try runs before the next check).
+PROGRESS_WINDOW_S = 30.0
+PROGRESS_BYTES = 256 * 1024
+# yt-dlp's default is 20 s. A read that gets no data for this long fails and is retried (resumed where
+# it stopped), so a stalled site is noticed sooner and the deadline is overrun by less.
+SOCKET_TIMEOUT_S = 10.0
+# Through the Python API yt-dlp retries nothing (its command line retries 10 times). A few retries
+# resume a dropped connection; the deadline bounds them, as each retry first asks Budget.retry_pause.
+RETRIES = 3
+# The pause before the first retry, doubled for each one after it, up to RETRY_PAUSE_MAX_S. Next to
+# PROGRESS_WINDOW_S it is short: a read that timed out once, with its retry, costs 11 s of a 30 s window.
+RETRY_PAUSE_S = 1.0
+RETRY_PAUSE_MAX_S = 4.0
+# yt-dlp writes a block before it calls the progress hook, so a download stopped at the size limit
+# can leave one block over it on the disk. Its adaptive block size grows to 4 MiB (2.0 MiB on disk for
+# a 1 MiB limit, measured with yt-dlp 2026.11.23); a fixed size bounds that. Over loopback a 40 MiB
+# file came at 386 MiB/s adaptive and 332 MiB/s with 256 KiB, far above what a real connection carries.
+BLOCK_BYTES = 256 * 1024
+# The temporary folder of one download, inside the videos folder (see download()).
+WORK_PREFIX = ".download-"
+NAME_TEMPLATE = "%(extractor_key)s-%(id)s.%(ext)s"
 
 
 class DownloadError(Exception):
@@ -106,8 +146,15 @@ def find_ffmpeg() -> str | None:
 class _StderrLogger:
     """stdout carries the MCP protocol, so yt-dlp may only talk on stderr."""
 
+    decryption_failed = False
+
     def debug(self, msg: str) -> None:
-        pass
+        # yt-dlp sends ordinary progress messages here too. Keep only the fact that its
+        # browser reader skipped some cookies, never the message or any browser data.
+        if msg.startswith("Extracted ") and re.fullmatch(
+            r"Extracted [0-9]+ cookies from [a-z]+ \([1-9][0-9]* could not be decrypted\)", msg
+        ):
+            self.decryption_failed = True
 
     def info(self, msg: str) -> None:
         pass
@@ -119,9 +166,208 @@ class _StderrLogger:
         log(msg, "yt-dlp")
 
 
-def build_options(settings: Settings, target_dir: Path) -> dict[str, Any]:
+class Budget:
+    """The bytes and the time one download() call may use, enforced through yt-dlp's hooks.
+
+    yt-dlp calls progress() whenever it wrote data (direct files and every fragment of HLS, DASH and
+    the like, after decompression) and once at the end of an ffmpeg download, and retry_pause() before
+    every retry. Both raise DownloadCancelled once the call is over its limit, past its deadline, or
+    brought less than window_bytes in the last window_s since start(). The bytes are summed over every
+    file of the call (video and audio), and bytes fetched again (a retry from the start, a fragment
+    downloaded twice) count again.
+    """
+
+    def __init__(self, limit_bytes: int, deadline: float, window_s: float, window_bytes: int):
+        self.limit = limit_bytes
+        self.deadline = deadline  # a time.monotonic() value
+        self.window_s = window_s
+        self.window_bytes = window_bytes
+        self.files: dict[str, int] = {}
+        self.again = 0
+        self.window: tuple[float, int] | None = None  # when the current window began, and the bytes then
+        self.stopped: str | None = None  # "size", "time" or "slow" once it stopped the download
+
+    def fetched(self) -> int:
+        return self.again + sum(self.files.values())
+
+    def start(self) -> None:
+        """The download begins (the page was read before): the first window starts now."""
+        self.window = (time.monotonic(), self.fetched())
+
+    def progress(self, status: dict[str, Any]) -> None:
+        got = status.get("downloaded_bytes")  # missing only for a file already there, never in a new folder
+        if got is not None:
+            name = str(status.get("filename") or status.get("tmpfilename"))
+            before = self.files.get(name, 0)
+            self.again += max(0, before - got)
+            self.files[name] = got
+        self._check()
+
+    def retry_pause(self, n: int = 0) -> float:
+        self._check()
+        return min(RETRY_PAUSE_S * 2.0**n, RETRY_PAUSE_MAX_S, max(0.0, self.deadline - time.monotonic()))
+
+    def _check(self) -> None:
+        now, fetched = time.monotonic(), self.fetched()
+        if fetched > self.limit:
+            self._stop("size")
+        if now > self.deadline:
+            self._stop("time")
+        if self.window is not None:
+            began, base = self.window
+            if fetched - base >= self.window_bytes:
+                self.window = (now, fetched)
+            elif now - began > self.window_s:
+                self._stop("slow")
+
+    def _stop(self, why: str) -> None:
+        import yt_dlp.utils
+
+        self.stopped = why
+        raise yt_dlp.utils.DownloadCancelled(f"reel-lens stopped the download ({why})")
+
+
+# What ffmpeg and ffprobe get before every file they read for yt-dlp: the demuxers media are opened with
+# (frames.CONTAINERS), and the file system as the only place to read from.
+READ_ONLY_CONTAINERS = ["-format_whitelist", ",".join(CONTAINERS), "-protocol_whitelist", "file"]
+# yt-dlp's postprocessors that run ffmpeg on downloaded files with our options (merge video and sound,
+# repair HLS, DASH and other downloads), by the keys of its postprocessor_args.
+FFMPEG_POSTPROCESSORS = (
+    "merger",
+    "fixupm3u8",
+    "fixupm4a",
+    "fixupstretched",
+    "fixupduplicatemoov",
+    "fixuptimestamp",
+    "fixupduration",
+)
+# How long ffmpeg or ffprobe may take to read the start of one downloaded file (PartCheck).
+PART_CHECK_TIMEOUT_S = 60.0
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+UNSUPPORTED_DOWNLOAD = (
+    f"The link gave a file that is not in a video or audio format reel-lens opens ({FORMATS_SHOWN}). Files that "
+    "only point to further files, such as playlists, are not opened."
+)
+
+
+class PartCheck:
+    """Lets the ffmpeg and ffprobe that yt-dlp uses read each downloaded file before yt-dlp hands it to them.
+
+    yt-dlp gives downloaded files to ffmpeg and ffprobe to merge video and sound or to repair a download,
+    without naming a format, so they pick one from the content and from the name the site gave the file.
+    Some of FFmpeg's formats name further files or addresses, and FFmpeg opens them. progress() runs when
+    yt-dlp reports a file finished, before any merge or repair, and opens it the way yt-dlp's postprocessors
+    will, with the same programs, but only in the formats of frames.CONTAINERS; when one of them refuses the
+    file, the download stops and the file is never kept. These programs can be another build of FFmpeg than
+    PyAV's (a system ffmpeg with DASH, while PyAV's has none), so PyAV cannot check this for them.
+    """
+
+    def __init__(self, programs: list[tuple[str, str]]):
+        self.programs = programs
+        self.refused: str | None = None
+
+    def progress(self, status: dict[str, Any]) -> None:
+        filename = status.get("filename")
+        if status.get("status") != "finished" or not filename:
+            return
+        problem = check_part(self.programs, Path(filename))
+        if problem:
+            import yt_dlp.utils
+
+            self.refused = problem
+            raise yt_dlp.utils.DownloadCancelled(problem)
+
+
+def part_check_programs(ydl: Any) -> list[tuple[str, str]]:
+    """The ffmpeg and ffprobe yt-dlp will run on downloaded files, found the way yt-dlp finds them."""
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    found = FFmpegPostProcessor(ydl)
+    programs = []
+    if found.available:
+        programs.append(("ffmpeg", found.executable))
+    if found.probe_available and found.probe_basename == "ffprobe":
+        programs.append(("ffprobe", found.probe_executable))
+    return programs
+
+
+def check_part(programs: list[tuple[str, str]], path: Path) -> str | None:
+    """Why the file must not be handed to these programs, or None.
+
+    The file goes in as file:<path>, the way yt-dlp passes it. ffmpeg copies nothing (-t 0) into no file
+    (-f null); ffprobe only names the format. Both read just enough to pick a format and its streams, and
+    FFmpeg refuses a format that is not on the list before it reads anything for it, with the message
+    looked for here (libavformat/demux.c since 2016). A program that cannot open the file at all has read
+    nothing it names, and yt-dlp's own runs of it on the same file pick the same format, so that is left
+    to them and to the analysis, which report it as before. A run that does not end in time may still be
+    picking a format, so it counts as a refusal.
+    """
+    source = "file:" + str(path)
+    for kind, program in programs:
+        if kind == "ffprobe":
+            command = [program, "-hide_banner", "-loglevel", "error", *READ_ONLY_CONTAINERS]
+            command += ["-show_entries", "format=format_name", "-of", "csv=p=0", source]
+        else:
+            command = [program, "-hide_banner", "-nostdin", "-loglevel", "error", *READ_ONLY_CONTAINERS]
+            command += ["-i", source, "-t", "0", "-c", "copy", "-f", "null", "-"]
+        try:
+            run = subprocess.run(
+                command,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,  # never this process's stdout, which carries the MCP protocol
+                timeout=PART_CHECK_TIMEOUT_S,
+                creationflags=NO_WINDOW,
+            )
+        except subprocess.TimeoutExpired:
+            return f"{kind} took longer than {PART_CHECK_TIMEOUT_S:g} s to read the start of the downloaded file."
+        except OSError as exc:
+            log(hide_home(f"could not start {kind} to check {path.name}: {exc}"))
+            continue
+        text = run.stderr.decode("utf-8", "replace")
+        if "not on whitelist" in text:
+            return UNSUPPORTED_DOWNLOAD
+        if run.returncode != 0:
+            last = (text.strip().splitlines() or [f"exit code {run.returncode}"])[-1]
+            log(hide_home(f"{kind} could not read {path.name}: {last}"))
+    return None
+
+
+def read_as_it_arrives(response: Any) -> Any:
+    """Make response.read(n) return what one receive brings instead of waiting for n bytes.
+
+    yt-dlp's downloaders read BLOCK_BYTES at a time and call the progress hooks after each block, so a
+    site that sent less than a block, but something within every SOCKET_TIMEOUT_S, was never checked
+    again: at one byte every 9.9 s a block takes 30 days. urllib3 and http.client have read1(), which
+    returns after one receive. Without it (another HTTP library of yt-dlp) reads stay as they are.
+    """
+    fp = getattr(response, "fp", None)
+    read, read1 = getattr(fp, "read", None), getattr(fp, "read1", None)
+    if read is None or read1 is None:
+        return response
+
+    def read_some(amt: int | None = None, *args: Any, **kwargs: Any) -> bytes:
+        if amt is None or amt < 0 or args or set(kwargs) - {"decode_content"}:
+            return read(amt, *args, **kwargs)
+        return read1(amt, **kwargs)
+
+    fp.read = read_some
+    return response
+
+
+def output_template(folder: Path) -> str:
+    """yt-dlp's output template for a file in folder.
+
+    yt-dlp reads the whole template, folder included: a % starts a field (a cache folder named
+    100%(id)s sent the file to 100clip/videos, outside the cleanup), so % is written as %%.
+    It also expands environment variables ($HOME) in it; planned_file() catches that.
+    """
+    return os.path.join(str(folder).replace("%", "%%"), NAME_TEMPLATE)
+
+
+def build_options(settings: Settings, target_dir: Path, budget: Budget | None = None) -> dict[str, Any]:
+    limit = settings.max_filesize_mb * 1024 * 1024
     opts: dict[str, Any] = {
-        "outtmpl": str(target_dir / "%(extractor_key)s-%(id)s.%(ext)s"),
+        "outtmpl": output_template(target_dir),
         "format": "bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b",
         "merge_output_format": "mp4",
         "noplaylist": True,
@@ -132,11 +378,34 @@ def build_options(settings: Settings, target_dir: Path) -> dict[str, Any]:
         "logger": _StderrLogger(),
         "restrictfilenames": True,
         "updatetime": False,
-        "max_filesize": settings.max_filesize_mb * 1024 * 1024,
+        # Refuses a file whose Content-Length is over the limit before fetching it. A stream without
+        # that header, a compressed one and every fragmented or ffmpeg download pass it: Budget.
+        "max_filesize": limit,
+        "buffersize": BLOCK_BYTES,
+        "noresizebuffer": True,
+        "socket_timeout": SOCKET_TIMEOUT_S,
+        "retries": RETRIES,
+        "fragment_retries": RETRIES,
+        # HLS goes through yt-dlp's own downloader, which the budget sees block by block. ffmpeg, the
+        # choice of a few extractors for HLS, reports nothing until it is done, and on a stalled site it
+        # waits for every segment in turn.
+        "external_downloader": {"m3u8": "native"},
+        # Where ffmpeg still downloads (yt-dlp hands it streams its own downloader cannot read): it stops
+        # writing once the file is over the limit (-fs; such a file is never kept, see download()), and a
+        # read that gets no data for SOCKET_TIMEOUT_S fails (-rw_timeout, in microseconds).
+        "external_downloader_args": {
+            "ffmpeg_i": ["-rw_timeout", str(int(SOCKET_TIMEOUT_S * 1_000_000))],
+            "ffmpeg_o": ["-fs", str(limit + 1)],
+        },
     }
+    if budget is not None:
+        opts["progress_hooks"] = [budget.progress]
+        opts["retry_sleep_functions"] = {kind: budget.retry_pause for kind in ("http", "fragment", "extractor")}
     ffmpeg = find_ffmpeg()
     if ffmpeg:
         opts["ffmpeg_location"] = ffmpeg
+    # Behind PartCheck, which also covers ffprobe (yt-dlp passes no arguments to its ffprobe runs).
+    opts["postprocessor_args"] = {f"{key}+ffmpeg_i": READ_ONLY_CONTAINERS for key in FFMPEG_POSTPROCESSORS}
     if settings.cookies_from_browser:
         opts["cookiesfrombrowser"] = (settings.cookies_from_browser,)
     if settings.cookies_file:
@@ -346,6 +615,27 @@ GENERIC_COOKIE_HINT = (
 )
 
 
+def _with_hints(text: str, hints: list[str]) -> str:
+    """Reserve room for the advice after choosing it from the full error.
+
+    Hide home paths before cutting one in half. Count lone surrogates as the six characters
+    the server sends for each, or its final length check could still cut off the advice.
+    """
+
+    def error_text(value: str) -> str:
+        return hide_home(value).encode("utf-8", "backslashreplace").decode("utf-8")
+
+    detail = error_text(text)
+    suffix = " " + error_text(" ".join(hints)) if hints else ""
+    room = ERROR_LIMIT - len(suffix)
+    if room <= 0:
+        advice = suffix[1:]
+        return advice if len(advice) <= ERROR_LIMIT else advice[: ERROR_LIMIT - 1] + "…"
+    if len(detail) > room:
+        detail = detail[: room - 1] + "…"
+    return detail + suffix
+
+
 def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     """The message of yt-dlp's error when it could not load the cookies it was given, with a hint.
 
@@ -359,7 +649,7 @@ def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     if hint is None:
         which = f"the cookies of {browser}" if browser else "the cookies it was given"
         hint = f"reel-lens could not load {which}. {GENERIC_COOKIE_HINT}"
-    return hide_home(f"{text} {hint}")
+    return _with_hints(text, [hint])
 
 
 def yt_dlp_age_days(version: str, today: date | None = None) -> int | None:
@@ -459,6 +749,7 @@ def explain_download_error(
     browser: str | None = None,
     windows: bool | None = None,
     update_note: str | None = None,
+    decryption_failed: bool = False,
 ) -> str:
     """The message of yt-dlp's error with hints that fit what went wrong.
 
@@ -477,7 +768,12 @@ def explain_download_error(
     if rate_limited:
         hints.append("The site may be limiting requests. Wait before trying again.")
     if any(word in lower for word in ("login", "log in", "cookies", "private")):
-        if cookies_set:
+        if decryption_failed:
+            hints.append(
+                "yt-dlp could not decrypt some browser cookies. If the site requires a login, "
+                "the cookies it needs may be missing. " + USE_FIREFOX
+            )
+        elif cookies_set:
             hints.append(
                 "reel-lens already sends cookies (REEL_LENS_COOKIES_FROM_BROWSER or REEL_LENS_COOKIES_FILE). "
                 "If the site requires a login, log in there again in that browser or export a fresh "
@@ -509,7 +805,7 @@ def explain_download_error(
     outdated = unexpected or any(sign in lower for sign in OUTDATED_SIGNS)
     if update_note and outdated and not (rate_limited or ffmpeg_broken or write_failed):
         hints.append(update_note)
-    return hide_home(" ".join([text, *hints]))
+    return _with_hints(text, hints)
 
 
 def duration_limit_message(duration: float, limit_s: int) -> str:
@@ -576,6 +872,10 @@ def cleanup_videos(settings: Settings, now: float | None = None) -> int:
             if item.is_file() and item.stat().st_mtime < cutoff:
                 item.unlink()
                 removed += 1
+            # The folder of a download whose server was killed: a running one is at most minutes old.
+            elif item.name.startswith(WORK_PREFIX) and item.is_dir() and item.stat().st_mtime < cutoff:
+                shutil.rmtree(item)
+                removed += 1
         except OSError as exc:
             log(f"could not remove {item.name}: {exc}")
     return removed
@@ -614,17 +914,150 @@ def import_yt_dlp() -> Any:
     return yt_dlp
 
 
+def size_limit_message(limit_mb: int) -> str:
+    return (
+        f"The download went over the limit of {limit_mb} MB (REEL_LENS_MAX_FILESIZE_MB, video and audio together), "
+        "so reel-lens stopped it and kept nothing of it. Raise the limit in the MCP server's settings, or save the "
+        "video yourself and use watch_file."
+    )
+
+
+def time_limit_message(deadline_s: float) -> str:
+    took = f"{deadline_s / 60:g} minutes" if deadline_s >= 60 else f"{deadline_s:g} seconds"
+    return (
+        f"The download took longer than {took}, so reel-lens stopped it and kept nothing of it. The site may be "
+        "slow or not answering. Try again later, or save the video yourself and use watch_file."
+    )
+
+
+def slow_message(window_bytes: int, window_s: float) -> str:
+    return (
+        f"The site sent less than {window_bytes // 1024} KB in {window_s:g} second{'' if window_s == 1 else 's'}, "
+        "so reel-lens stopped the "
+        "download and kept nothing of it. The site may be slow or not answering. Try again later, or save the "
+        "video yourself and use watch_file."
+    )
+
+
+def budget_message(budget: Budget, settings: Settings) -> str:
+    if budget.stopped == "size":
+        return size_limit_message(settings.max_filesize_mb)
+    if budget.stopped == "slow":
+        return slow_message(budget.window_bytes, budget.window_s)
+    return time_limit_message(DOWNLOAD_DEADLINE_S)
+
+
+def planned_file(ydl: Any, info: dict[str, Any], folder: Path) -> Path:
+    """The file yt-dlp will write for info; it must be in folder.
+
+    yt-dlp expands environment variables in the output template, so a cache folder whose path holds
+    $HOME or $TEMP would send the download elsewhere, outside the cleanup.
+    """
+    planned = Path(ydl.prepare_filename(info))
+    if os.path.normcase(os.path.abspath(planned.parent)) != os.path.normcase(os.path.abspath(folder)):
+        raise DownloadError(
+            hide_home(
+                f"reel-lens cannot download into {folder.parent}: yt-dlp replaces environment variables ($NAME) "
+                "in its path, so the video would land in another folder. Set REEL_LENS_CACHE to a folder whose path "
+                "has no $ in it, in the MCP server's settings."
+            )
+        )
+    return planned
+
+
+def keep(path: Path | None, target_dir: Path, settings: Settings) -> Path:
+    """Move the finished download into the cache and return its new path, unless it is missing or over the limit.
+
+    The last check whatever downloaded the file: a downloader the budget did not see, or a merge of
+    video and audio, never leaves a file over the limit in the cache.
+    """
+    if path is None or not path.is_file():
+        raise DownloadError(
+            "yt-dlp finished but no video file was written. The file may exceed "
+            f"{settings.max_filesize_mb} MB (REEL_LENS_MAX_FILESIZE_MB)."
+        )
+    if path.stat().st_size > settings.max_filesize_mb * 1024 * 1024:
+        raise DownloadError(size_limit_message(settings.max_filesize_mb))
+    final = target_dir / path.name
+    try:
+        os.replace(path, final)  # the same folder tree, so the file appears whole or not at all
+    except OSError as exc:
+        raise DownloadError(hide_home(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}")) from exc
+    return final
+
+
+def _drop_frames(failure: BaseException) -> None:
+    """Free the frames that failure and its causes went through, so that files opened in them close.
+
+    Clearing a frame drops its local variables but not the function it ran, and yt-dlp's fragment
+    downloader keeps its open file in the closure of a progress hook. So the causes (yt-dlp's own
+    exceptions, which reel-lens replaces by its message) also lose their tracebacks; failure keeps its own.
+    """
+    seen: set[int] = set()
+    exc: BaseException | None = failure
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        traceback.clear_frames(exc.__traceback__)
+        if exc is not failure:
+            exc.__traceback__ = None
+        exc = exc.__cause__ or exc.__context__
+
+
+def remove_work_folder(folder: Path, failure: BaseException | None = None) -> None:
+    """Delete the folder of one download with everything in it.
+
+    A downloader that was stopped keeps its file open as long as the exception that stopped it holds
+    its frames: Windows cannot delete an open file, and elsewhere a deleted one keeps its disk space
+    until it is closed. So the frames go first.
+    """
+    if failure is not None:
+        _drop_frames(failure)
+        gc.collect()
+    shutil.rmtree(folder, ignore_errors=True)
+    if folder.exists():
+        log(f"could not remove {folder.name} yet; the cache cleanup removes it later")
+
+
 def download(url: str, settings: Settings) -> VideoMeta:
     url = validate_url(url)
     yt_dlp = import_yt_dlp()
 
     target_dir = prepare_download_folder(settings)
+    budget = Budget(
+        settings.max_filesize_mb * 1024 * 1024,
+        time.monotonic() + DOWNLOAD_DEADLINE_S,
+        PROGRESS_WINDOW_S,
+        PROGRESS_BYTES,
+    )
+    # Every call downloads into a folder of its own and moves only the finished file into the cache, so
+    # nothing of a stopped or failed download stays behind: partial files, fragments, .ytdl files, or the
+    # video when its audio failed.
     try:
-        with yt_dlp.YoutubeDL(build_options(settings, target_dir)) as ydl:
+        work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=target_dir))
+    except OSError as exc:
+        raise DownloadError(hide_home(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}")) from exc
+    try:
+        meta = _download_into(work, target_dir, url, settings, budget, yt_dlp)
+    except BaseException as exc:
+        remove_work_folder(work, exc)
+        raise
+    remove_work_folder(work)
+    return meta
+
+
+def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, budget: Budget, yt_dlp: Any) -> VideoMeta:
+    check = PartCheck([])
+    decryption_failed = False
+    try:
+        options = build_options(settings, work, budget)
+        with yt_dlp.YoutubeDL(options) as ydl:
+            ydl.add_progress_hook(check.progress)
             try:
                 # yt-dlp reads the cookies the first time it needs them, which is the first request.
                 # An error here is a cookie that could not be loaded, not the site asking for a login.
                 ydl.cookiejar
+                # Only the browser read can tell us this. Ignore later messages from extractors.
+                decryption_failed = options["logger"].decryption_failed
             except yt_dlp.utils.DownloadError as exc:
                 raise DownloadError(explain_cookie_load_error(str(exc), settings.cookies_from_browser)) from exc
             info = first_entry(ydl.extract_info(url, download=False))
@@ -632,26 +1065,36 @@ def download(url: str, settings: Settings) -> VideoMeta:
             duration = info.get("duration")
             if duration and duration > settings.max_duration_s:
                 raise DownloadError(duration_limit_message(duration, settings.max_duration_s))
+            final = target_dir / planned_file(ydl, info, work).name
             # A second server of the same app (Claude Desktop starts two), another app or a parallel
             # tool call may fetch this video right now. yt-dlp has no lock of its own: both would
-            # write the same .part file and one would fail. After the wait, yt-dlp finds the
-            # finished file and does not download it again.
-            name = Path(ydl.prepare_filename(info)).name
-            with file_lock(target_dir / f"{name}.lock", VIDEO_LOCK_WAIT_S, "downloading this video"):
-                info = ydl.process_ie_result(info, download=True)
-    except yt_dlp.utils.DownloadError as exc:
+            # write the same .part file and one would fail. After the wait the finished file is
+            # there and is not downloaded again. The wait ends with the call's own deadline.
+            wait_s = min(VIDEO_LOCK_WAIT_S, max(0.0, budget.deadline - time.monotonic()))
+            with file_lock(target_dir / f"{final.name}.lock", wait_s, "downloading this video"):
+                if not final.is_file():
+                    urlopen = ydl.urlopen  # the downloaders read through it; the page was read before
+                    ydl.urlopen = lambda *args, **kwargs: read_as_it_arrives(urlopen(*args, **kwargs))
+                    check.programs = part_check_programs(ydl)
+                    budget.start()
+                    info = ydl.process_ie_result(info, download=True)
+                    final = keep(pick_filepath(info), target_dir, settings)
+    except (yt_dlp.utils.DownloadCancelled, yt_dlp.utils.DownloadError) as exc:
+        if check.refused:
+            raise DownloadError(check.refused) from exc
+        if budget.stopped:
+            raise DownloadError(budget_message(budget, settings)) from exc
+        if isinstance(exc, yt_dlp.utils.DownloadCancelled):
+            raise DownloadError(f"The download was cancelled: {exc}") from exc
         cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
         explained = explain_download_error(
-            str(exc), cookies_set, browser=settings.cookies_from_browser, update_note=current_update_note()
+            str(exc),
+            cookies_set,
+            browser=settings.cookies_from_browser,
+            update_note=current_update_note(),
+            decryption_failed=decryption_failed,
         )
         raise DownloadError(explained) from exc
     except LockTimeout as exc:
         raise DownloadError(f"{exc.args[0].capitalize()}. Try again in a minute.") from exc
-
-    path = pick_filepath(info)
-    if path is None or not path.is_file():
-        raise DownloadError(
-            "yt-dlp finished but no video file was written. The file may exceed "
-            f"{settings.max_filesize_mb} MB (REEL_LENS_MAX_FILESIZE_MB)."
-        )
-    return meta_from_info(info, path, url)
+    return meta_from_info(info, final, url)

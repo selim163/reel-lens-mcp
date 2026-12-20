@@ -787,8 +787,9 @@ def test_text_that_only_resembles_the_token_stays(monkeypatch):
 def test_hf_token_echoed_in_a_listed_file_name_stays_out_of_the_log(hub, tmp_path, monkeypatch, capfd):
     """A server that got the token can echo it in the file list of an unpinned repo, as a file name that
     matches vocabulary.*. The log line for a wrong file already in the folder and the one for a refused
-    token printed that name as it is; the module docstring and CLAUDE.md promise the value never reaches
-    a log line, also when a server echoes it."""
+    token printed that name as it is; the module docstring and the status entry "robust Whisper model
+    download (W1-a)" (dev/status/archive-until-2026-12-14.md) promise the value never reaches a log
+    line, also when a server echoes it."""
     monkeypatch.setenv("HF_TOKEN", TOKEN)
     name = f"vocabulary.{TOKEN}"
     extra = {"rfilename": name, "size": 3, "lfs": {"sha256": hashlib.sha256(b"abc").hexdigest(), "size": 3}}

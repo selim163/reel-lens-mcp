@@ -45,7 +45,7 @@ Khi máy tính đã có [uv](https://docs.astral.sh/uv/getting-started/installat
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)). Không dùng được trên Windows trên ARM hay máy Mac Intel: xem [những máy nào dùng được](docs/clients.md#which-computers-work).
+Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) rồi nhấp đúp vào tệp ([chi tiết](#quick-start)). Không dùng được trên máy Mac Intel: xem [những máy nào dùng được](docs/clients.md#which-computers-work).
 
 Ứng dụng ChatGPT trên máy tính (cũng cần uv): chạy lệnh này, khởi động lại ứng dụng rồi thêm reel-lens bằng nút dấu cộng trong Plugins → Personal:
 
@@ -77,7 +77,7 @@ Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, av
 
 Bạn cần cài [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). reel-lens đã có sẵn ffmpeg.
 
-Trên máy Mac dùng chip Apple, bạn cần macOS 14 trở lên. Trên máy Mac Intel, hãy chạy trước `xcode-select --install` và `brew install openssl@3 rust`: uv sẽ tự biên dịch một gói (cryptography) từ mã nguồn, nên lần khởi động đầu tiên mất vài phút. Windows trên ARM cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
+Trên máy Mac dùng chip Apple, bạn cần macOS 14 trở lên. Trên máy Mac Intel, hãy chạy trước `xcode-select --install` và `brew install openssl@3 rust`: uv sẽ tự biên dịch một gói (cryptography) từ mã nguồn, nên lần khởi động đầu tiên mất vài phút.
 
 Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp dùng Deno để giải các thử thách JavaScript của YouTube. Nếu thiếu Deno, YouTube vẫn hoạt động nhưng có ít định dạng video hơn. Nhóm yt-dlp dự đoán hạn chế này sẽ tăng lên. Các trang khác không cần Deno.
 
@@ -87,7 +87,7 @@ Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `wi
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop dưới dạng tiện ích mở rộng** — Cài uv trước (xem ở trên) vì Claude Desktop dùng uv để khởi chạy reel-lens. Sau đó tải [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) và nhấp đúp vào tệp hoặc kéo tệp vào cửa sổ Claude Desktop. Bạn cũng có thể chọn Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop hiển thị reel-lens cùng biểu tượng và hỏi ý kiến bạn trước khi cài đặt. Các tùy chọn trong phần [Cấu hình](#configuration) xuất hiện dưới dạng biểu mẫu. Chỉ dùng tiện ích mở rộng hoặc tệp cấu hình bên dưới. Nếu dùng cả hai, mỗi công cụ sẽ xuất hiện hai lần. Tiện ích mở rộng không chạy trên Windows trên ARM hay trên máy Mac Intel: nó cài các gói nhận dạng giọng nói mới nhất, nhưng các gói này không có bản dựng sẵn cho những máy đó (phát hiện qua việc phân giải gói, chưa thử trên máy như vậy). Trên các máy đó, hãy dùng tệp cấu hình như mô tả ở [những máy nào dùng được](docs/clients.md#which-computers-work).
+**Claude Desktop dưới dạng tiện ích mở rộng** — Cài uv trước (xem ở trên) vì Claude Desktop dùng uv để khởi chạy reel-lens. Sau đó tải [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) và nhấp đúp vào tệp hoặc kéo tệp vào cửa sổ Claude Desktop. Bạn cũng có thể chọn Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop hiển thị reel-lens cùng biểu tượng và hỏi ý kiến bạn trước khi cài đặt. Các tùy chọn trong phần [Cấu hình](#configuration) xuất hiện dưới dạng biểu mẫu. Tiện ích mở rộng tự giữ yt-dlp luôn mới: tối đa 6 giờ một lần (một giờ sau một lần kiểm tra thất bại), nó hỏi PyPI trong nền xem có bản yt-dlp mới hơn đã phát hành ít nhất một ngày hay không, và chuyển sang bản đó ở lần khởi động Claude Desktop tiếp theo. Chỉ dùng tiện ích mở rộng hoặc tệp cấu hình bên dưới. Nếu dùng cả hai, mỗi công cụ sẽ xuất hiện hai lần. Tiện ích mở rộng không chạy trên máy Mac Intel: nó cài các gói nhận dạng giọng nói mới nhất, nhưng các gói này không có bản dựng sẵn cho những máy đó (phát hiện qua việc phân giải gói, chưa thử trên máy Mac Intel). Trên các máy đó, hãy dùng tệp cấu hình như mô tả ở [những máy nào dùng được](docs/clients.md#which-computers-work).
 
 **Claude Desktop với tệp cấu hình** — thêm phần sau vào `claude_desktop_config.json` (Settings → Developer → Edit Config) rồi khởi động lại Claude Desktop.
 
@@ -206,7 +206,7 @@ Ví dụ:
 
 **Một trang đột nhiên ngừng hoạt động.** Các trang thường xuyên thay đổi và yt-dlp thường cập nhật rất nhanh. Nếu dùng uvx, chạy `uvx --python=3.13 --refresh reel-lens-mcp` một lần để lấy phiên bản mới nhất.
 
-**Cài đặt dừng lại với `No solution found`.** uv đã chọn một bản Python quá mới (ví dụ 3.15), và onnxruntime, thứ cần cho bản chép lời, chưa có gói cho bản đó. Hãy chạy reel-lens bằng `uvx --python=3.13 reel-lens-mcp`, như trong các lệnh ở trên. Windows trên ARM và máy Mac Intel chạy macOS 11 hoặc 12 cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
+**Cài đặt dừng lại với `No solution found`.** uv đã chọn một bản Python quá mới (ví dụ 3.15), và onnxruntime, thứ cần cho bản chép lời, chưa có gói cho bản đó. Hãy chạy reel-lens bằng `uvx --python=3.13 reel-lens-mcp`, như trong các lệnh ở trên. Máy Mac Intel chạy macOS 11 hoặc 12 cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
 
 **yt-dlp cảnh báo thiếu môi trường chạy JavaScript (YouTube).** Cài [Deno](https://deno.com) rồi khởi động lại ứng dụng khách MCP để ứng dụng tìm thấy `deno`.
 
@@ -230,7 +230,7 @@ Quá trình tải video, trích xuất khung hình và chép lời diễn ra tr�
 
 ## Quyền riêng tư và giới hạn
 
-- **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video và tải mô hình Whisper một lần, reel-lens không gửi dữ liệu đi đâu cả.
+- **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video, tải mô hình Whisper một lần và việc kiểm tra bản cập nhật yt-dlp của tiện ích mở rộng Claude Desktop, reel-lens không gửi dữ liệu đi đâu cả. Việc kiểm tra này hỏi PyPI qua uv tối đa 6 giờ một lần (một giờ sau một lần kiểm tra thất bại), nên PyPI biết địa chỉ IP của bạn, tên và phiên bản các gói, và qua User-Agent của uv là phiên bản uv và Python, hệ điều hành và loại bộ xử lý của bạn.
 - **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
 - **Nội dung không đáng tin cậy:** mô tả, lời nói và chữ xuất hiện trong khung hình có thể đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại nội dung nhưng không làm theo các chỉ dẫn bên trong. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
 - **Lưu trên ổ đĩa:** Khi máy chủ khởi động và trước mỗi lần tải xuống, reel-lens cố xóa những video đã tải về quá 24 giờ theo mặc định (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
