@@ -155,10 +155,13 @@ def test_keep_hours_from_env(monkeypatch, tmp_path):
         Settings.from_env()
 
 
-def test_find_ffmpeg_falls_back_to_imageio(monkeypatch):
-    monkeypatch.setattr(shutil, "which", lambda _name: None)
+def test_find_ffmpeg_falls_back_to_imageio(monkeypatch, tmp_path):
+    import imageio_ffmpeg
+
+    monkeypatch.setenv("PATH", str(tmp_path))  # no ffmpeg on PATH
     path = dl.find_ffmpeg()
     assert path and Path(path).is_file()
+    assert path == imageio_ffmpeg.get_ffmpeg_exe()
 
 
 def test_youtube_challenge_solver_matches_yt_dlp():

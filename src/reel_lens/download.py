@@ -28,6 +28,7 @@ from .config import Settings
 from .frames import CONTAINERS, FORMATS_SHOWN
 from .locks import LockTimeout, file_lock
 from .log import log
+from .programs import on_path
 
 # How long a call waits while another reel-lens call downloads the same video (see download()).
 VIDEO_LOCK_WAIT_S = 15 * 60
@@ -149,7 +150,7 @@ def not_a_link_message(text: str) -> str:
 
 def find_ffmpeg() -> str | None:
     """System ffmpeg if installed, otherwise the binary shipped with imageio-ffmpeg."""
-    system = shutil.which("ffmpeg")
+    system = on_path("ffmpeg")
     if system:
         return system
     try:

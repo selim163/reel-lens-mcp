@@ -28,6 +28,7 @@ from .config import Settings
 from .download import ERROR_LIMIT, DownloadError, VideoMeta, cleanup_videos, download
 from .frames import Crop, UnsupportedFormat, auto_frame_count, extract_frames, pick_scenes, probe, sample_times
 from .log import log
+from .programs import leave_out_working_folder
 from .report import NO_DECODED_FRAMES, moments, render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
@@ -660,6 +661,7 @@ def _command_line(args: list[str]) -> int:
 
 
 def main() -> None:
+    leave_out_working_folder()  # before anything is looked up
     args = sys.argv[1:]
     if args[:1] == ["setup"]:
         from .installer import main as setup

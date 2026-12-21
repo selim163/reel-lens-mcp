@@ -56,6 +56,7 @@ from pathlib import Path
 
 from .locks import LockTimeout, _try_lock, _unlock, file_lock
 from .log import log
+from .programs import on_path
 
 PACKAGE = "yt-dlp"
 SOLVER = "yt-dlp-ejs"
@@ -104,7 +105,7 @@ def _uv() -> str | None:
     uv = os.environ.get("UV")
     if uv and os.path.isfile(uv):
         return uv
-    return shutil.which("uv")
+    return on_path("uv")
 
 
 def _mask(text: str) -> str:
