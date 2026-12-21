@@ -25,7 +25,7 @@ from pydantic import Field
 
 from . import __version__, bugreport
 from .config import Settings
-from .download import DownloadError, VideoMeta, cleanup_videos, download
+from .download import ERROR_LIMIT, DownloadError, VideoMeta, cleanup_videos, download
 from .frames import Crop, UnsupportedFormat, auto_frame_count, extract_frames, pick_scenes, probe, sample_times
 from .log import log
 from .report import NO_DECODED_FRAMES, moments, render, timestamp
@@ -40,7 +40,6 @@ FRAME_NOTICE = (
 
 
 SHOWN_LIMIT = 200
-ERROR_LIMIT = 2000  # a site's own error text can run to tens of thousands of characters
 CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # all but tab and line feed: ESC, BEL, CR, the C1 codes
 
 
@@ -319,11 +318,13 @@ def _local_video(path: str) -> Path:
             f"The file is empty (0 bytes): {_shown(candidate)}. If a recording or download is still being "
             "saved, wait until it is finished and try again."
         )
-    if not _utf8_safe(resolved):
-        # A link to a file whose own name is no UTF-8: the name can't go into an answer, the link can.
+    if not _utf8_safe(resolved) or resolved.suffix.lower() not in VIDEO_SUFFIXES:
+        # Keep the link when the target name cannot be sent or frames_at would reject it.
         try:
             link = candidate.absolute()
-        except OSError:
+        except OSError as exc:
+            if _utf8_safe(resolved):
+                raise _cannot_open(candidate, exc) from exc
             link = resolved
         if _utf8_safe(link):
             return link

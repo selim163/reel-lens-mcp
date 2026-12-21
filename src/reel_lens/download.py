@@ -28,6 +28,7 @@ from .log import log
 
 # How long a call waits while another reel-lens call downloads the same video (see download()).
 VIDEO_LOCK_WAIT_S = 15 * 60
+ERROR_LIMIT = 2000  # shared with the final limit on every tool error in server.py
 
 # How long one call may download, checked by yt-dlp's own hooks (see Budget). No server learns how long
 # its app waits (Claude Desktop 180 s, the plugin of `setup chatgpt` 600 s, others in between), and a
@@ -145,8 +146,15 @@ def find_ffmpeg() -> str | None:
 class _StderrLogger:
     """stdout carries the MCP protocol, so yt-dlp may only talk on stderr."""
 
+    decryption_failed = False
+
     def debug(self, msg: str) -> None:
-        pass
+        # yt-dlp sends ordinary progress messages here too. Keep only the fact that its
+        # browser reader skipped some cookies, never the message or any browser data.
+        if msg.startswith("Extracted ") and re.fullmatch(
+            r"Extracted [0-9]+ cookies from [a-z]+ \([1-9][0-9]* could not be decrypted\)", msg
+        ):
+            self.decryption_failed = True
 
     def info(self, msg: str) -> None:
         pass
@@ -607,6 +615,27 @@ GENERIC_COOKIE_HINT = (
 )
 
 
+def _with_hints(text: str, hints: list[str]) -> str:
+    """Reserve room for the advice after choosing it from the full error.
+
+    Hide home paths before cutting one in half. Count lone surrogates as the six characters
+    the server sends for each, or its final length check could still cut off the advice.
+    """
+
+    def error_text(value: str) -> str:
+        return hide_home(value).encode("utf-8", "backslashreplace").decode("utf-8")
+
+    detail = error_text(text)
+    suffix = " " + error_text(" ".join(hints)) if hints else ""
+    room = ERROR_LIMIT - len(suffix)
+    if room <= 0:
+        advice = suffix[1:]
+        return advice if len(advice) <= ERROR_LIMIT else advice[: ERROR_LIMIT - 1] + "…"
+    if len(detail) > room:
+        detail = detail[: room - 1] + "…"
+    return detail + suffix
+
+
 def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     """The message of yt-dlp's error when it could not load the cookies it was given, with a hint.
 
@@ -620,7 +649,7 @@ def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     if hint is None:
         which = f"the cookies of {browser}" if browser else "the cookies it was given"
         hint = f"reel-lens could not load {which}. {GENERIC_COOKIE_HINT}"
-    return hide_home(f"{text} {hint}")
+    return _with_hints(text, [hint])
 
 
 def yt_dlp_age_days(version: str, today: date | None = None) -> int | None:
@@ -720,6 +749,7 @@ def explain_download_error(
     browser: str | None = None,
     windows: bool | None = None,
     update_note: str | None = None,
+    decryption_failed: bool = False,
 ) -> str:
     """The message of yt-dlp's error with hints that fit what went wrong.
 
@@ -738,7 +768,12 @@ def explain_download_error(
     if rate_limited:
         hints.append("The site may be limiting requests. Wait before trying again.")
     if any(word in lower for word in ("login", "log in", "cookies", "private")):
-        if cookies_set:
+        if decryption_failed:
+            hints.append(
+                "yt-dlp could not decrypt some browser cookies. If the site requires a login, "
+                "the cookies it needs may be missing. " + USE_FIREFOX
+            )
+        elif cookies_set:
             hints.append(
                 "reel-lens already sends cookies (REEL_LENS_COOKIES_FROM_BROWSER or REEL_LENS_COOKIES_FILE). "
                 "If the site requires a login, log in there again in that browser or export a fresh "
@@ -770,7 +805,7 @@ def explain_download_error(
     outdated = unexpected or any(sign in lower for sign in OUTDATED_SIGNS)
     if update_note and outdated and not (rate_limited or ffmpeg_broken or write_failed):
         hints.append(update_note)
-    return hide_home(" ".join([text, *hints]))
+    return _with_hints(text, hints)
 
 
 def duration_limit_message(duration: float, limit_s: int) -> str:
@@ -1012,13 +1047,17 @@ def download(url: str, settings: Settings) -> VideoMeta:
 
 def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, budget: Budget, yt_dlp: Any) -> VideoMeta:
     check = PartCheck([])
+    decryption_failed = False
     try:
-        with yt_dlp.YoutubeDL(build_options(settings, work, budget)) as ydl:
+        options = build_options(settings, work, budget)
+        with yt_dlp.YoutubeDL(options) as ydl:
             ydl.add_progress_hook(check.progress)
             try:
                 # yt-dlp reads the cookies the first time it needs them, which is the first request.
                 # An error here is a cookie that could not be loaded, not the site asking for a login.
                 ydl.cookiejar
+                # Only the browser read can tell us this. Ignore later messages from extractors.
+                decryption_failed = options["logger"].decryption_failed
             except yt_dlp.utils.DownloadError as exc:
                 raise DownloadError(explain_cookie_load_error(str(exc), settings.cookies_from_browser)) from exc
             info = first_entry(ydl.extract_info(url, download=False))
@@ -1049,7 +1088,11 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
             raise DownloadError(f"The download was cancelled: {exc}") from exc
         cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
         explained = explain_download_error(
-            str(exc), cookies_set, browser=settings.cookies_from_browser, update_note=current_update_note()
+            str(exc),
+            cookies_set,
+            browser=settings.cookies_from_browser,
+            update_note=current_update_note(),
+            decryption_failed=decryption_failed,
         )
         raise DownloadError(explained) from exc
     except LockTimeout as exc:

@@ -8,7 +8,16 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
-- For saved WebM and MKV videos without a listed duration, reel-lens can recover the video length from packet times so `frames_at` can reach later moments and `watch_file` can show more than the first frame.
+- When neither a saved WebM or MKV file nor its tracks report a duration, reel-lens can estimate the length from video timestamps so `frames_at` and `watch_file` can show later frames.
+- Rebuild unreadable transcript cache entries with invalid field types, times or language probabilities. A damaged entry could previously break every subsequent report for the same file.
+- Long site and browser errors no longer push retry, update or browser advice past the end of the tool reply.
+- `watch_file` keeps the link name for `frames_at` when a symbolic link points to a file without a supported video extension.
+- If yt-dlp could not decrypt some browser cookies and the site asks for a login, the error now suggests Firefox or a file export without claiming that the required cookies were sent.
+- Long-running servers release the in-memory lock for each cache path once no call holds it or waits for it.
+- An empty audio track no longer triggers a Whisper model download. The report keeps the frames and explains how to recover the audio.
+- Keep the last frame reachable in high frame rate clips. Rounding the duration of a video before seeking could hide the last few milliseconds from `frames_at`.
+- A 5% crop along the right or bottom edge of a tiny recording now shows the last pixel instead of black padding.
+- Stills and crops now follow the horizontal or vertical reflection stored in a video's display matrix, including when combined with a quarter turn.
 
 ## [0.5.1] - 2026-12-17
 

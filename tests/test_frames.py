@@ -177,6 +177,33 @@ def test_uniform_samples_show_the_cut_at_the_last_slice_centre(tmp_path):
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "blue"]
 
 
+@pytest.mark.parametrize("with_audio", [False, True])
+def test_uniform_samples_keep_the_cut_at_fractional_frame_rates(tmp_path, with_audio):
+    import subprocess
+    from fractions import Fraction
+
+    import imageio_ffmpeg
+
+    # The last of four slice centres falls exactly on frame 49. The MP4 duration
+    # in whole microseconds would place the sample just before the cut.
+    red, blue = (Image.new("RGB", SIZE, colour) for colour in ("red", "blue"))
+    path = _write(tmp_path / "cut.mp4", [red] * 49 + [blue] * 7, fps=Fraction(30000, 1001))
+    if with_audio:
+        # A shorter audio track must not change the selected video frames.
+        combined = tmp_path / "with-audio.mp4"
+        subprocess.run(
+            [
+                imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-i", str(path),
+                "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono:d=1.8", "-c:v", "copy", "-c:a", "aac", str(combined),
+            ],
+            check=True,
+        )
+        path = combined
+    times = sample_times(probe(path).duration, 4)
+    frames = extract_frames(path, times, max_side=256)
+    assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "red", "blue"]
+
+
 def test_uniform_samples_keep_each_frame_of_a_short_burst(tmp_path):
     colours = ["red", "blue", "red", "blue"]
     path = _write(tmp_path / "burst.mp4", [Image.new("RGB", SIZE, c) for c in colours], fps=100)
@@ -417,6 +444,21 @@ def test_frames_are_jpeg_and_scaled(clip):
         assert frame.height > frame.width
 
 
+@pytest.mark.parametrize(
+    "crop, size",
+    [((0.95, 0, 1, 1), (1, 10)), ((0, 0.95, 1, 1), (10, 1)), ((0.95, 0.95, 1, 1), (1, 1))],
+)
+def test_tiny_edge_crop_keeps_the_last_pixel(tmp_path, crop, size):
+    from conftest import make_video
+
+    path = make_video(tmp_path / "tiny.mp4", size=(10, 10), seconds=0.2, with_audio=False)
+    [frame] = extract_frames(path, [0], max_side=256, crop=crop)
+    with Image.open(io.BytesIO(frame.jpeg)) as image:
+        assert image.size == size
+        red, green, blue = image.getpixel((0, 0))
+        assert red > 180 and green < 60 and blue < 60
+
+
 def test_audio_only_file_has_no_frames(tmp_path):
     from conftest import make_video
 
@@ -452,6 +494,39 @@ def _write(path, pictures, fps: int = 10):
         for packet in stream.encode():
             out.mux(packet)
     return path
+
+
+@pytest.mark.parametrize(
+    "flip, angle, corner",
+    [("hflip", 0, "green"), ("vflip", 0, "blue"), ("hflip", 90, "yellow"), ("vflip", 90, "red")],
+)
+def test_mirrored_display_before_crop(tmp_path, flip, angle, corner):
+    import subprocess
+
+    import imageio_ffmpeg
+
+    # Four distinct corners distinguish a reflection from a half turn.
+    width, height = SIZE
+    picture = Image.new("RGB", SIZE, "red")
+    picture.paste("lime", (width // 2, 0, width, height // 2))
+    picture.paste("blue", (0, height // 2, width // 2, height))
+    picture.paste("yellow", (width // 2, height // 2, width, height))
+    source = _write(tmp_path / "source.mp4", [picture])
+    mirrored = tmp_path / "mirrored.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error",
+            "-display_rotation", str(angle), f"-display_{flip}", "-i", str(source), "-c", "copy", str(mirrored),
+        ],
+        check=True,
+    )
+
+    [frame] = extract_frames(mirrored, [0], max_side=320, crop=(0, 0, 0.5, 0.5))
+    with Image.open(io.BytesIO(frame.jpeg)) as image:
+        assert image.size == ((180, 320) if angle else (320, 180))
+        rgb = image.resize((1, 1)).getpixel((0, 0))
+        expected = {"red": (1, 0, 0), "green": (0, 1, 0), "blue": (0, 0, 1), "yellow": (1, 1, 0)}
+        assert tuple(int(channel > 128) for channel in rgb) == expected[corner]
 
 
 @pytest.mark.parametrize(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import json
+import math
 import re
 import tempfile
 import threading
@@ -13,6 +14,8 @@ import zlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
+
+from pydantic import TypeAdapter
 
 from .config import Settings
 from .frames import open_media, video_stream
@@ -124,7 +127,7 @@ class Transcript:
     language: str | None
     language_probability: float | None
     model: str
-    segments: list[Segment] = field(default_factory=list)
+    segments: list[Segment]  # An empty list means no words. A missing list means an incomplete file.
     missed: list[Missed] = field(default_factory=list)
     # Places that may hold speech without text but that the second pass did not reach (time limit,
     # RETRY_LIMIT_S or an error): the transcript may be incomplete there.
@@ -168,19 +171,29 @@ def cache_path(settings: Settings, media: Path, language: str | None) -> Path:
     return settings.cache_dir / "transcripts" / f"timeline2-{digest}-{model}-{language or 'auto'}.json"
 
 
+_cached_transcript = TypeAdapter(Transcript)
+
+
 def _load_cached(path: Path) -> Transcript | None:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return Transcript(
-            language=data["language"],
-            language_probability=data["language_probability"],
-            model=data["model"],
-            segments=[Segment(**s) for s in data["segments"]],
-            missed=[Missed(**m) for m in data.get("missed", [])],
-            unchecked=int(data.get("unchecked", 0)),
-        )
-    except (OSError, ValueError, KeyError, TypeError):
+        return _validated_transcript(path.read_bytes())
+    except OSError:
         return None
+
+
+def _validated_transcript(data: bytes | str) -> Transcript | None:
+    # Check the same JSON on both paths. Dataclass constructors alone accept e.g. null text.
+    try:
+        cached = _cached_transcript.validate_json(data, strict=True, extra="forbid")
+    except ValueError:
+        return None
+    probability = cached.language_probability
+    if probability is not None and not 0 <= probability <= 1:
+        return None
+    for parts in (cached.segments, cached.missed):
+        if any(not (0 <= part.start <= part.end and math.isfinite(part.end)) for part in parts):
+            return None
+    return cached
 
 
 # Without REEL_LENS_WHISPER_COMPUTE: int8, the fastest on the CPUs we measured.
@@ -576,6 +589,8 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
 
     started = _clock()
     audio = load_audio(media)
+    if len(audio) == 0:
+        raise ValueError("The track yielded no audio samples. Check the sound and re-export the recording")
     run_settings = settings
     if settings.whisper_device == "auto" and _gpu_unusable:
         run_settings = replace(settings, whisper_device="cpu")
@@ -629,12 +644,16 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
         # would be the answer for good and no later call would check again.
         log(f"transcript not cached: {unchecked} places were not checked for missed speech; the next call checks again")
         return transcript
+    data = json.dumps(asdict(transcript), ensure_ascii=False, indent=1)
+    if _validated_transcript(data) is None:
+        log("transcript not cached: the recogniser returned invalid transcript data")
+        return transcript
     try:
         cached_file.parent.mkdir(parents=True, exist_ok=True)
         # Keep partial JSON out of concurrent reads. Replace on the same filesystem.
         with tempfile.TemporaryDirectory(dir=cached_file.parent) as directory:
             temporary = Path(directory) / "transcript.json"
-            temporary.write_text(json.dumps(asdict(transcript), ensure_ascii=False, indent=1), encoding="utf-8")
+            temporary.write_text(data, encoding="utf-8")
             temporary.replace(cached_file)
     except OSError as exc:
         log(f"could not cache transcript: {exc}")

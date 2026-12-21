@@ -57,6 +57,14 @@ Funding = "https://github.com/sponsors/selim163"
 [project.scripts]
 reel-lens-mcp = "reel_lens.server:main"
 
+[tool.uv]
+# uv.lock holds one version of each package for every computer, the newest that has a wheel for any
+# of them, and onnxruntime 1.24 and newer have no wheels for Intel Macs, so `uv sync` failed there.
+# This makes `uv lock` keep a version with Intel Mac wheels for them (1.23.2) and the newest for the
+# rest; there are none for Python 3.14. tests/test_lock.py checks every computer; uv before 0.6.1
+# ignores the setting with a warning. extension/pyproject.toml carries the same list.
+required-environments = ["sys_platform == 'darwin' and platform_machine == 'x86_64' and python_version < '3.14'"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/reel_lens"]
 
