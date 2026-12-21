@@ -25,19 +25,31 @@ Every four hours (minute 41) and by hand, from `main` only, in three jobs:
    token: one call per pull request to the Gemini API (model `gemini-helium`, key in a header,
    never in the URL). Title, description and diff sit inside a random fence marked as untrusted
    data. A 5xx is tried once more after 30 s; a 429 ends the calls of the run. The log holds only
-   the status code and Google's error status.
+   the status code, Google's error status, why the model stopped and the token counts. White space
+   around the key is dropped; a key that still holds a space, a line break or a character
+   outside ASCII stops the job and is never shown.
 3. `report`, in the environment `gate` with the reel-lens-gate app's token (`checks: write`):
    checks each answer against a strict schema (exactly the keys `commit`, `verdict`, `findings`;
    `commit` equal to the head; at most 20 findings, each in a changed file; a `high` finding
    means `fail`; no text or Markdown around the JSON, no NaN, no repeated keys) and writes one
    check run: `pass` is success, `fail` is failure, anything else is neutral with the reason
-   ("no signal: rate limited", "API error", "time budget used up", "review job failed",
-   "invalid output" or "too large"). Findings sit in a code fence nothing can close, without
+   ("no signal: rate limited", "API error", "answer cut off", "time budget used up", "review job
+   failed", "invalid output" or "too large"). Findings sit in a code fence nothing can close, without
    control characters and with `@` replaced, so nobody is mentioned.
 
-A head is reviewed once. A head without a signal because of a rate limit, an API error, the time
-budget or a failed review job is tried again, at most three times; "too large" and "invalid
-output" are final. It never comments, labels, approves or merges.
+A head is reviewed once. A head without a signal because of a rate limit, an API error, an answer
+cut off at the token limit, the time budget or a failed review job is tried again, at most three
+times; "too large" and "invalid output" are final. It never comments, labels, approves or merges.
+
+A green run is no proof of a review: its summary names the pull requests it took, or says
+"Nothing was reviewed" and why. Without the environment, its branch rule or a usable key, the
+run's page also shows that as a warning or an error.
+
+## Set up
+
+In this order: the environment `gemini-review` with the one branch rule `main` and the secret
+`GEMINI_API_KEY`, then the workflow on `main`, then the label. With a label but no key the job
+`review` fails, and after three such runs that head is not tried again.
 
 ## Who sets the label
 
@@ -50,8 +62,8 @@ can install it.
 The diff, title and description of pull requests with the label, which are public anyway. The
 key comes from a Google Cloud project without billing, so the free tier's terms apply: Google
 may use the content to improve its products and people may read it. In the EEA, Switzerland and
-the UK the data terms of the paid services apply. At most 32 reviews a day (8 runs of 4), each
-with one retry after a server error.
+the UK the data terms of the paid services apply. At most 32 reviews a day (8 runs of 4;
+re-running a finished run comes on top), each with one retry after a server error.
 
 ## Stop
 

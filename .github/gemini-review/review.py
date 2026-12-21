@@ -8,7 +8,7 @@ Three steps, one job each in .github/workflows/gemini-review.yml, so that no job
   repository and have no verdict on their head yet, and fetches each diff as text through the
   compare API. No pull request code is checked out or run.
 - `ask` (the Gemini key, no GitHub token): one generateContent call per pull request; it keeps the
-  HTTP status and the model's raw text and logs nothing else.
+  HTTP status and the model's raw text, and logs only status, stop reason and token counts.
 - `report` (the reel-lens-gate app's token, checks: write): holds each answer to a strict JSON
   schema and writes one check run `reel-lens-gemini-review` on each head: success for pass,
   failure for fail, neutral when there is no signal.
@@ -63,27 +63,30 @@ MAX_FINDINGS = 20
 MAX_MESSAGE = 500
 MAX_LINE = 1_000_000
 CHECK_TEXT_MAX = 60_000
-MAX_OUTPUT_TOKENS = 8192
+MAX_OUTPUT_TOKENS = 65_536  # the model's most per call; its thinking counts too, so a low limit cuts answers off
 
 GITHUB_TIMEOUT_S = 60
 TIMEOUT_S = 180  # one Gemini call, the whole reply included
 RETRY_PAUSE_S = 30  # once, after a 5xx
 BUDGET_S = 600  # a call starts only if its TIMEOUT_S still fits in this; job `review` has 15 minutes
 
-# Why a head got no signal. The first four may be tried again (at most TRIES_PER_HEAD check runs
+# Why a head got no signal. The first five may be tried again (at most TRIES_PER_HEAD check runs
 # per head); the last two are final, because a retry of an answer that broke the schema would give
 # a diff that steers its review one more draw.
 RATE_LIMITED = "rate limited"
 API_ERROR = "API error"
+CUT_OFF = "answer cut off"  # finishReason MAX_TOKENS
 TIME_BUDGET = "time budget used up"
 REVIEW_FAILED = "review job failed"
 INVALID = "invalid output"
 TOO_LARGE = "too large"
-RETRYABLE = frozenset({RATE_LIMITED, API_ERROR, TIME_BUDGET, REVIEW_FAILED})
+RETRYABLE = frozenset({RATE_LIMITED, API_ERROR, CUT_OFF, TIME_BUDGET, REVIEW_FAILED})
 FINAL = frozenset({INVALID, TOO_LARGE})
 
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
+KEY = re.compile(r"[!-~]+\Z")  # http.client names a header value it refuses in its error, so check first
+WORD = re.compile(r"[A-Z_]{1,64}\Z")
 SEVERITIES = ("high", "medium", "low")
 
 # What generationConfig.responseJsonSchema asks for. Gemini enforces only part of JSON Schema
@@ -121,6 +124,12 @@ SUMMARY = ("Automated review by Gemini (`{model}`) of `{head}` against main `{ma
 def log(text: str) -> None:
     """Messages go to stderr: the job log. Never a header, a URL with parameters or a reply body."""
     sys.stderr.write(text + "\n")
+
+
+def nothing_reviewed(level: str, why: str) -> None:
+    """An annotation on the run's page (GitHub reads it from stdout), because a run that reviewed
+    nothing would otherwise look like any other. `why` is this script's own text, never a reply's."""
+    sys.stdout.write(f"::{level} title=Gemini review::Nothing was reviewed: {why}.\n")
 
 
 # --- the way out: HTTPS to two hosts, nothing else ------------------------------------------------
@@ -325,12 +334,13 @@ def prepare(gh: GitHub, pr: dict, main: str) -> dict:
 
 
 def collect(gh: GitHub, run_id: int, now: datetime) -> dict:
-    batch = {"repo": gh.repo, "model": MODEL, "run_id": run_id, "main": None, "prs": [], "notes": []}
+    batch = {"repo": gh.repo, "model": MODEL, "run_id": run_id, "main": None, "prs": [], "notes": [], "stopped": None}
     stop = guard(gh)
     if stop is None and runs_today(gh, run_id, now) >= RUNS_PER_DAY:
         stop = f"this workflow already ran {RUNS_PER_DAY} times today (UTC)"
     if stop:
-        batch["notes"].append(f"No review: {stop}.")
+        batch["stopped"] = stop
+        batch["notes"].append(f"Nothing was reviewed: {stop}.")
         return batch
     main = gh.json(f"repos/{gh.repo}/git/ref/heads/main")["object"]["sha"]
     if not SHA.match(main):
@@ -350,7 +360,7 @@ def collect(gh: GitHub, run_id: int, now: datetime) -> dict:
         except (GitHubError, TooLarge, OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as exc:
             batch["notes"].append(f"#{pr['number']}: skipped this run ({type(exc).__name__}: {clean(exc)[:200]}).")
     if not batch["prs"]:
-        batch["notes"].append("No pull request to review.")
+        batch["notes"].append("Nothing was reviewed: no pull request to review.")
     return batch
 
 
@@ -398,24 +408,36 @@ def call(http_: Http, key: str, body: bytes) -> tuple[int | None, bytes]:
         return None, b""
 
 
+def value_at(data: bytes, *path):
+    """A value inside a JSON reply, or None when the reply is not JSON or has another shape."""
+    try:
+        value = json.loads(data)
+        for step in path:
+            value = value[step]
+    except (ValueError, KeyError, IndexError, TypeError, RecursionError):
+        return None
+    return value
+
+
 def describe(status: int | None, data: bytes) -> str:
-    """For the log: the status code and Google's `error.status`, nothing else of the reply."""
+    """For the log: the status code, Google's `error.status`, why the model stopped and the token
+    counts, nothing else of the reply."""
     if status is None:
         return "no reply"
-    try:
-        kind = json.loads(data)["error"]["status"]
-    except (ValueError, KeyError, TypeError):
-        kind = None
-    return f"HTTP {status}" + (f" {kind}" if isinstance(kind, str) and re.fullmatch(r"[A-Z_]{1,64}", kind) else "")
+    words = [value_at(data, "error", "status"), value_at(data, "candidates", 0, "finishReason")]
+    text = " ".join([f"HTTP {status}", *(w for w in words if isinstance(w, str) and WORD.match(w))])
+    counts = [(name, value_at(data, "usageMetadata", field)) for name, field in
+              (("prompt", "promptTokenCount"), ("thoughts", "thoughtsTokenCount"), ("answer", "candidatesTokenCount"))]
+    tokens = ", ".join(f"{name} {n}" for name, n in counts if type(n) is int)
+    return text + (f" (tokens: {tokens})" if tokens else "")
 
 
 def model_text(data: bytes) -> str | None:
     """The text of the first candidate (thought parts left out), or None."""
-    try:
-        parts = json.loads(data)["candidates"][0]["content"]["parts"]
-        texts = [p["text"] for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str) and not p.get("thought")]
-    except (ValueError, KeyError, IndexError, TypeError):
+    parts = value_at(data, "candidates", 0, "content", "parts")
+    if not isinstance(parts, list):
         return None
+    texts = [p["text"] for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str) and not p.get("thought")]
     return "".join(texts) if texts else None
 
 
@@ -439,15 +461,17 @@ def ask(batch: dict, key: str, http_: Http, prompt: str, clock=time.monotonic, s
             log(f"#{entry['pr']}: {describe(status, data)}, trying once more in {RETRY_PAUSE_S} s")
             sleep(RETRY_PAUSE_S)
             status, data = call(http_, key, body)
-        log(f"#{entry['pr']}: {describe(status, data)}")
         verdict["status"] = status
         if status == 429:
             limited = True
             verdict["reason"] = RATE_LIMITED
         elif status != 200:
             verdict["reason"] = API_ERROR
+        elif value_at(data, "candidates", 0, "finishReason") == "MAX_TOKENS":
+            verdict["reason"] = CUT_OFF
         else:
             verdict["text"] = model_text(data)
+        log(f"#{entry['pr']}: {describe(status, data)}" + (f": {verdict['reason']}" if verdict["reason"] else ""))
     return {"model": MODEL, "verdicts": verdicts}
 
 
@@ -521,8 +545,8 @@ def render(entry: dict, parsed: dict | None, reason: str | None, model: str, run
     verdict = parsed["verdict"] if parsed else "none"
     findings = parsed["findings"] if parsed else []
     if parsed:
-        high = sum(f["severity"] == "high" for f in findings)
-        title = f"Gemini: {verdict}, {len(findings)} finding(s)" + (f", {high} high" if high else "")
+        counts = [(level, sum(f["severity"] == level for f in findings)) for level in ("high", "medium")]
+        title = f"Gemini: {verdict}, {len(findings)} finding(s)" + "".join(f", {n} {level}" for level, n in counts if n)
     else:
         title = f"No signal: {reason}"
     tail = f"\n\n[Workflow run]({run_url})" if run_url.startswith(RUN_LINK) else ""
@@ -577,7 +601,7 @@ def report(gh: GitHub, batch: dict, verdicts: dict | None, run_url: str = "") ->
 
 def _write(path: str, data: dict) -> None:
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
+        json.dump(data, f)  # ASCII: half a surrogate pair in a reply can't be written as UTF-8
 
 
 def _read(path: str) -> dict:
@@ -623,11 +647,14 @@ def main(argv: list[str] | None = None, env=None, http_: Http | None = None, now
         _append("GITHUB_STEP_SUMMARY", "\n".join(["## Gemini review: collect", *lines, *batch["notes"], ""]), env)
         for note in batch["notes"]:
             log(note)
+        if batch["stopped"]:
+            nothing_reviewed("warning", batch["stopped"])
         return 0
     if args.step == "ask":
-        key = env.get("GEMINI_API_KEY", "")
-        if not key:
-            log("GEMINI_API_KEY is empty: the secret is missing from the environment gemini-review")
+        key = env.get("GEMINI_API_KEY", "").strip()  # a pasted key often ends with a line break
+        if not KEY.match(key):
+            why = "holds a space, a line break or a character no key has" if key else "is missing or empty"
+            nothing_reviewed("error", f"the secret GEMINI_API_KEY of the environment {ENVIRONMENT} {why}")
             return 1
         prompt = Path(__file__).with_name("prompt.md").read_text(encoding="utf-8")
         _write(args.out, ask(_read(args.batch), key, http_, prompt, clock, sleep))
