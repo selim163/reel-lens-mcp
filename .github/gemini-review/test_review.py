@@ -7,6 +7,7 @@ no environment without its branch rule, and check run text that can't break out 
 
 import ast
 import hashlib
+import http.client
 import io
 import json
 import re
@@ -46,9 +47,12 @@ def sha(n: int) -> str:
 # --- fakes ---------------------------------------------------------------------------------------
 
 class Reply(io.BytesIO):
-    def __init__(self, status: int, data: bytes):
+    """`announced`: the Content-Length the server sent, when the connection ended before all of it."""
+
+    def __init__(self, status: int, data: bytes, announced: int | None = None):
         super().__init__(data)
         self.status = status
+        self.headers = {"Content-Length": str(len(data) if announced is None else announced)}
 
 
 class Opener:
@@ -64,10 +68,10 @@ class Opener:
         result = self.route(request.get_method(), request.full_url, headers, request.data)
         if isinstance(result, BaseException):
             raise result
-        status, data = result
+        status, data, *announced = result
         if status >= 300:
             raise urllib.error.HTTPError(request.full_url, status, "error", {}, io.BytesIO(data))
-        return Reply(status, data)
+        return Reply(status, data, *announced)
 
 
 def pull(number, head, labels=("review:gemini",), repo=REPO, login="selim163", updated="2026-12-20T10:00:00Z",
@@ -98,6 +102,7 @@ class World:
         self.checks = {}  # head -> check runs
         self.files = {}  # head -> file names
         self.diffs = {}  # head -> diff text, or an int: the status GitHub answers
+        self.cut = {}  # head -> bytes of its diff that arrive before the connection ends
         self.gemini = []  # replies in order: (status, bytes) or an exception
         self.gemini_calls = []
         self.posted = []
@@ -140,7 +145,10 @@ class World:
             head = m.group(1)
             if headers["accept"] == "application/vnd.github.diff":
                 diff = self.diffs.get(head, f"diff --git a/x b/x\n+change {head[:7]}\n")
-                return (diff, b"") if isinstance(diff, int) else (200, diff.encode())
+                if isinstance(diff, int):
+                    return diff, b""
+                raw = diff.encode()
+                return 200, raw[:self.cut.get(head)], len(raw)
             files = self.files.get(head, ["src/reel_lens/report.py", "tests/test_report.py"])
             return 200, json.dumps({"merge_base_commit": {"sha": BASE},
                                     "files": [{"filename": f} for f in files]}).encode()
@@ -236,11 +244,41 @@ def test_redirects_are_never_followed():
 
 def test_a_reply_is_read_only_up_to_its_limit_and_deadline():
     with pytest.raises(review.TooLarge):
-        review.read_capped(io.BytesIO(b"x" * 11), 10, deadline=1e9)
-    assert review.read_capped(io.BytesIO(b"x" * 10), 10, deadline=1e9) == b"x" * 10
+        review.read_capped(Reply(200, b"x" * 11), 10, deadline=1e9)
+    assert review.read_capped(Reply(200, b"x" * 10), 10, deadline=1e9) == b"x" * 10
     clock = Clock(step=1.0)
     with pytest.raises(TimeoutError):
-        review.read_capped(io.BytesIO(b"x" * 10), 100, deadline=0.5, clock=clock)
+        review.read_capped(Reply(200, b"x" * 10), 100, deadline=0.5, clock=clock)
+
+
+def from_the_wire(raw: bytes) -> http.client.HTTPResponse:
+    """What urllib hands out when the server sends exactly these bytes and closes the connection."""
+    class Sock:
+        def makefile(self, mode):
+            return io.BytesIO(raw)
+    reply = http.client.HTTPResponse(Sock(), method="GET")
+    reply.begin()
+    return reply
+
+
+@pytest.mark.parametrize("head, whole, cuts", [
+    (b"Content-Length: 11", b"+good\n+bad\n", (b"", b"+good\n", b"+good\n+bad")),
+    (b"Transfer-Encoding: chunked", b"6\r\n+good\n\r\n5\r\n+bad\n\r\n0\r\n\r\n",
+     (b"", b"6\r\n+goo", b"6\r\n+good\n\r\n", b"6\r\n+good\n\r\n5\r\n+b", b"6\r\n+good\n\r\n5\r\n+bad\n\r\n")),
+])
+def test_a_transfer_that_ends_early_is_an_error_and_not_a_short_reply(head, whole, cuts):
+    """http.client's read1 returns b"" at the end of a cut reply as it does after a whole one."""
+    start = b"HTTP/1.1 200 OK\r\n" + head + b"\r\n\r\n"
+    assert review.read_capped(from_the_wire(start + whole), 100, deadline=1e9) == b"+good\n+bad\n"
+    for cut in cuts:
+        with pytest.raises(http.client.IncompleteRead):
+            review.read_capped(from_the_wire(start + cut), 100, deadline=1e9)
+
+
+def test_a_reply_that_does_not_say_how_long_it_is_counts_as_incomplete():
+    for head in (b"", b"Content-Length: many\r\n", b"Transfer-Encoding: gzip\r\n"):
+        with pytest.raises(http.client.IncompleteRead):
+            review.read_capped(from_the_wire(b"HTTP/1.1 200 OK\r\n" + head + b"\r\n+good\n"), 100, deadline=1e9)
 
 
 def test_the_key_goes_only_into_a_header(capsys):
@@ -554,6 +592,35 @@ def test_too_large_pull_requests_get_no_call():
     out = ask(world, batch)
     assert len(world.gemini_calls) == 1
     assert [v["reason"] for v in out["verdicts"]] == ["too large", "too large", "too large", None]
+
+
+def test_half_a_diff_is_never_reviewed():
+    """The connection ends inside the diff, before its worst line: no call, no check run, so no
+    'pass' for a change Gemini saw half of; the next run takes the pull request again."""
+    world = World()
+    world.pulls = [pull(1, sha(1)), pull(2, sha(2))]
+    world.diffs[sha(1)] = "+good\n+bad\n"
+    world.cut[sha(1)] = len("+good\n")
+    batch = collect(world)
+    assert [e["pr"] for e in batch["prs"]] == [2]
+    assert batch["notes"] == ["#1: skipped this run (IncompleteRead: IncompleteRead(6 bytes read, 5 more expected))."]
+    world.pulls = world.pulls[:1]
+    batch = collect(world)
+    assert batch["prs"] == [] and batch["notes"][-1] == "Nothing was reviewed: no pull request could be read."
+    world.cut = {}
+    assert [e["diff"] for e in collect(world)["prs"]] == ["+good\n+bad\n"]
+
+
+def test_half_an_answer_is_tried_again_and_not_final():
+    whole = gemini_reply(answer(sha(1)))
+    for size in (0, 40, len(whole) - 1):
+        world = World()
+        world.gemini = [(200, whole[:size], len(whole))]
+        batch = {"model": review.MODEL, "prs": [entry(1)]}
+        out = ask(world, batch)
+        assert (out["verdicts"][0]["reason"], out["verdicts"][0]["text"]) == ("API error", None)
+        assert review.report(gh(world), batch, out) == []
+        assert [(p["conclusion"], p["output"]["title"]) for p in world.posted] == [("neutral", "No signal: API error")]
 
 
 def test_title_and_description_are_cut_and_the_diff_is_hashed():

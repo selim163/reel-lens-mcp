@@ -152,13 +152,20 @@ def check_url(url: str) -> None:
 
 def read_capped(reply, limit: int, deadline: float, clock=time.monotonic) -> bytes:
     """The whole reply, at most `limit` bytes and before `deadline`: a server that sends a byte at a
-    time, each within the socket's timeout, is stopped too."""
+    time, each within the socket's timeout, is stopped too. A connection that ends early raises
+    IncompleteRead, so half a diff never passes for a whole one: read1 itself reports that only for
+    a chunked reply. A reply that is not chunked and names no length can't be told from half of one."""
+    chunked = (reply.headers.get("Transfer-Encoding") or "").lower() == "chunked"  # as http.client tells
+    announced = str(reply.headers.get("Content-Length") or "").strip()
     chunks, size = [], 0
     while True:
         if clock() > deadline:
             raise TimeoutError("the reply took too long")
         chunk = reply.read1(65536)
         if not chunk:
+            if not chunked and str(size) != announced:
+                missing = int(announced) - size if announced.isdecimal() else None
+                raise http.client.IncompleteRead(b"".join(chunks), missing)
             return b"".join(chunks)
         size += len(chunk)
         if size > limit:
@@ -360,7 +367,8 @@ def collect(gh: GitHub, run_id: int, now: datetime) -> dict:
         except (GitHubError, TooLarge, OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as exc:
             batch["notes"].append(f"#{pr['number']}: skipped this run ({type(exc).__name__}: {clean(exc)[:200]}).")
     if not batch["prs"]:
-        batch["notes"].append("Nothing was reviewed: no pull request to review.")
+        why = "no pull request could be read" if batch["notes"] else "no pull request to review"
+        batch["notes"].append(f"Nothing was reviewed: {why}.")
     return batch
 
 

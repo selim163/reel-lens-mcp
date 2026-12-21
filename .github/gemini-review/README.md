@@ -21,6 +21,8 @@ Every four hours (minute 41) and by hand, from `main` only, in three jobs:
      head has no verdict yet;
    - fetches each diff as text through GitHub's compare API: no pull request code is checked out
      or run. More than 150,000 characters of diff or more than 100 files: "too large", no call.
+     A transfer that ends early is an error, never a shorter diff: the pull request waits for the
+     next run.
 2. `review`, in the environment `gemini-review` with the secret `GEMINI_API_KEY` and no GitHub
    token: one call per pull request to the Gemini API (model `gemini-helium`, key in a header,
    never in the URL). Title, description and diff sit inside a random fence marked as untrusted
