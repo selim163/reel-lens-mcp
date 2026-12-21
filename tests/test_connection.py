@@ -133,6 +133,7 @@ def https_site(clip, tmp_path):
             pass  # a client that refused the certificate
 
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert_file, key_file)
     httpd = QuietServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(root)))
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
