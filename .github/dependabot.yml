@@ -13,10 +13,12 @@ updates:
     cooldown:
       default-days: 7
       exclude: ["yt-dlp", "yt-dlp-ejs"]
-    # uv.lock holds these at two versions: an older release for Python 3.11, which their newest
-    # releases dropped, and the newest for 3.12 and later. Dependabot reads such a package as one
-    # version and pins one version for every Python, so its update fails, or with a version Python
-    # 3.11 takes would pull the newer one back down (dependabot/dependabot-core#17046, open).
+    # uv.lock holds these at two versions: av and numpy an older release for Python 3.11, which
+    # their newest releases dropped, and the newest for 3.12 and later; onnxruntime 1.23.2 for
+    # Intel Macs, which newer releases have no wheels for (required-environments in pyproject.toml),
+    # and the newest elsewhere. Dependabot reads such a package as one version and pins one version
+    # for every computer, so its update fails, or with a version the older side takes would pull
+    # the newer one back down (dependabot/dependabot-core#17046, open).
     # scripts/check_lock.py updates them instead (python-support.yml checks every week), and the
     # CI job security audits both versions. tests/test_check_lock.py keeps this list equal to the
     # packages uv.lock holds at more than one version, so Dependabot takes over again once one is
@@ -24,6 +26,7 @@ updates:
     ignore:
       - dependency-name: av
       - dependency-name: numpy
+      - dependency-name: onnxruntime
     groups:
       yt-dlp:
         patterns: ["yt-dlp", "yt-dlp-ejs"]
