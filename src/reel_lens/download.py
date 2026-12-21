@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import gc
 import io
 import json
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 import traceback
@@ -67,7 +69,15 @@ NAME_TEMPLATE = "%(extractor_key)s-%(id)s.%(ext)s"
 
 
 class DownloadError(Exception):
-    """A video could not be downloaded. The message is meant for the model and the user."""
+    """A video could not be downloaded. The message is meant for the model and the user.
+
+    kind names what went wrong in one word from KINDS, for counting and for the tests; the message says
+    it in words.
+    """
+
+    def __init__(self, message: str, kind: str = "UNKNOWN_ERROR"):
+        super().__init__(message)
+        self.kind = kind
 
 
 @dataclass(frozen=True)
@@ -93,9 +103,9 @@ def validate_url(url: str) -> str:
         parsed = urlparse(url)
         port = parsed.port  # urllib validates the port only when it is read
     except ValueError as exc:
-        raise DownloadError(hint) from exc
+        raise DownloadError(hint, "INVALID_URL") from exc
     if parsed.scheme not in ("http", "https"):
-        raise DownloadError(not_a_link_message(url))
+        raise DownloadError(not_a_link_message(url), "INVALID_URL")
     # urlparse silently removes embedded tabs and line breaks, even inside the host.
     if (
         not parsed.hostname
@@ -103,7 +113,7 @@ def validate_url(url: str) -> str:
         or any(c.isspace() for c in parsed.netloc)
         or any(c in url for c in "\r\n\t")
     ):
-        raise DownloadError(hint)
+        raise DownloadError(hint, "INVALID_URL")
     return url
 
 
@@ -143,10 +153,120 @@ def find_ffmpeg() -> str | None:
         return None
 
 
+# The certificate lists yt-dlp can check a site's certificate against. "certifi" is Mozilla's list,
+# which yt-dlp uses whenever certifi is installed (yt-dlp[default] installs it), and only that list:
+# the computer's own trusted certificates and SSL_CERT_FILE are then ignored. "system" is this
+# computer's list (Windows' certificate store; elsewhere OpenSSL's, which SSL_CERT_FILE and
+# SSL_CERT_DIR change), yt-dlp's compat option no-certifi, and what Python's own HTTPS uses, the
+# Whisper model download included. A proxy, VPN, antivirus or company network that re-signs HTTPS
+# with its own certificate is usually trusted in the second list and never in the first.
+CERT_SETTINGS = ("SSL_CERT_FILE", "SSL_CERT_DIR")
+
+
+def trust_stores() -> list[str]:
+    """The certificate lists to try, in order; a download tries the next only after a certificate error.
+
+    yt-dlp's choice first, so nothing changes where it works, unless SSL_CERT_FILE or SSL_CERT_DIR is
+    set: then the user or the network's administrator chose the certificates, and they come first.
+    Certificate checks are never switched off.
+    """
+    try:
+        import certifi  # noqa: F401
+    except ImportError:  # yt-dlp falls back to the computer's list by itself
+        return ["system"]
+    if any(os.environ.get(name, "").strip() for name in CERT_SETTINGS):
+        return ["system", "certifi"]
+    return ["certifi", "system"]
+
+
+# The JavaScript runtimes reel-lens lets yt-dlp use for YouTube's challenges, best first. yt-dlp enables
+# only Deno by itself. Deno runs the scripts without file or network access, and yt-dlp runs Node.js
+# (22 or newer) with its permission model, which also denies file access and child processes. Bun is
+# left out (no restrictions at all, and deprecated in yt-dlp), and so is QuickJS (yt-dlp passes it the
+# script as a temporary file, and versions before 2025 take minutes).
+JS_RUNTIMES = ("deno", "node")
+
+
+def _known_folders(name: str) -> list[Path]:
+    """Where the usual installers put a JavaScript runtime, for apps that start reel-lens with a short PATH.
+
+    A Mac app started from the Dock gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin), so Homebrew's
+    and the official installers' folders are missing, and a program installed after the AI app started
+    is not on the PATH it was given.
+    """
+    try:
+        home: Path | None = Path.home()
+    except (RuntimeError, KeyError, OSError):  # no home folder to be found on this computer
+        home = None
+    folders = []
+    if home is not None and name == "deno":
+        folders.append(home / ".deno" / "bin")  # Deno's install script
+    if sys.platform == "win32":
+        for variable in ("ProgramFiles", "ProgramW6432"):
+            base = os.environ.get(variable)
+            if base and name == "node":
+                folders.append(Path(base) / "nodejs")  # the official installer
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            folders.append(Path(local) / "Microsoft" / "WinGet" / "Links")
+        if home is not None:
+            folders.append(home / "scoop" / "shims")
+        folders.append(Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "chocolatey" / "bin")
+    else:
+        folders += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+        if home is not None:
+            folders.append(home / ".local" / "bin")
+    if home is not None and name == "node":
+        folders.append(home / ".volta" / "bin")
+        versions = home / ".nvm" / "versions" / "node"  # nvm: the newest version installed
+        try:
+            installed = sorted(
+                (p for p in versions.iterdir() if re.fullmatch(r"v\d+\.\d+\.\d+", p.name)),
+                key=lambda p: tuple(int(n) for n in p.name[1:].split(".")),
+            )
+        except OSError:
+            installed = []
+        folders += [p / "bin" for p in reversed(installed)]
+    return folders
+
+
+def find_program(name: str) -> str | None:
+    """The path of a program: on PATH, next to this Python (as a package installs it), or in a usual folder."""
+    found = shutil.which(name)
+    if found:
+        return found
+    scripts = Path(sysconfig.get_path("scripts"))
+    suffix = ".exe" if sys.platform == "win32" else ""
+    for folder in [scripts, *_known_folders(name)]:
+        candidate = folder / f"{name}{suffix}"
+        try:
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return str(candidate)
+        except OSError:
+            continue
+    return None
+
+
+def js_runtime_options() -> dict[str, dict[str, str]]:
+    """yt-dlp's js_runtimes option: every runtime of JS_RUNTIMES, with its path where reel-lens found it."""
+    runtimes: dict[str, dict[str, str]] = {}
+    for name in JS_RUNTIMES:
+        path = find_program(name)
+        runtimes[name] = {"path": path} if path else {}
+    return runtimes
+
+
 class _StderrLogger:
-    """stdout carries the MCP protocol, so yt-dlp may only talk on stderr."""
+    """stdout carries the MCP protocol, so yt-dlp may only talk on stderr.
+
+    It also keeps the few facts from yt-dlp's messages that explain a later failure better than the
+    error itself: that the browser reader skipped cookies, and that YouTube's challenges could not be
+    solved because no JavaScript runtime was found or the solving failed.
+    """
 
     decryption_failed = False
+    js_runtime_missing = False
+    challenge_failed = False
 
     def debug(self, msg: str) -> None:
         # yt-dlp sends ordinary progress messages here too. Keep only the fact that its
@@ -160,6 +280,10 @@ class _StderrLogger:
         pass
 
     def warning(self, msg: str) -> None:
+        if "No supported JavaScript runtime could be found" in msg:
+            self.js_runtime_missing = True
+        elif re.search(r"\b(?:signature|n) (?:challenge )?solving failed", msg, re.IGNORECASE):
+            self.challenge_failed = True
         log(msg, "yt-dlp")
 
     def error(self, msg: str) -> None:
@@ -364,7 +488,10 @@ def output_template(folder: Path) -> str:
     return os.path.join(str(folder).replace("%", "%%"), NAME_TEMPLATE)
 
 
-def build_options(settings: Settings, target_dir: Path, budget: Budget | None = None) -> dict[str, Any]:
+def build_options(
+    settings: Settings, target_dir: Path, budget: Budget | None = None, trust: str = "certifi"
+) -> dict[str, Any]:
+    """yt-dlp's options for one download; trust is one of trust_stores()."""
     limit = settings.max_filesize_mb * 1024 * 1024
     opts: dict[str, Any] = {
         "outtmpl": output_template(target_dir),
@@ -397,7 +524,10 @@ def build_options(settings: Settings, target_dir: Path, budget: Budget | None = 
             "ffmpeg_i": ["-rw_timeout", str(int(SOCKET_TIMEOUT_S * 1_000_000))],
             "ffmpeg_o": ["-fs", str(limit + 1)],
         },
+        "js_runtimes": js_runtime_options(),
     }
+    if trust == "system":
+        opts["compat_opts"] = ["no-certifi"]
     if budget is not None:
         opts["progress_hooks"] = [budget.progress]
         opts["retry_sleep_functions"] = {kind: budget.retry_pause for kind in ("http", "fragment", "extractor")}
@@ -497,15 +627,17 @@ def read_cookie_file(path: Path) -> io.StringIO:
         # yt-dlp opens cookie files as UTF-8 text too.
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError as exc:
-        raise DownloadError(f"{where} does not exist. Check the path in the MCP server's settings.") from exc
+        message = f"{where} does not exist. Check the path in the MCP server's settings."
+        raise DownloadError(message, "COOKIES_ERROR") from exc
     except UnicodeDecodeError as exc:
-        raise DownloadError(f"{where} is not a text file. {fix}") from exc
+        raise DownloadError(f"{where} is not a text file. {fix}", "COOKIES_ERROR") from exc
     except OSError as exc:
-        raise DownloadError(f"{where} cannot be read: {exc.strerror or exc}. {fix}") from exc
+        raise DownloadError(f"{where} cannot be read: {exc.strerror or exc}. {fix}", "COOKIES_ERROR") from exc
     text = text.removeprefix("\ufeff")  # some Windows editors save UTF-8 with a byte order mark
     if not NETSCAPE_HEADER.match(text):
         kind = "a JSON file" if text.lstrip()[:1] in ("[", "{") else "not in Netscape cookies.txt format"
-        raise DownloadError(f"{where} is {kind}: its first line must be # Netscape HTTP Cookie File. {fix}")
+        message = f"{where} is {kind}: its first line must be # Netscape HTTP Cookie File. {fix}"
+        raise DownloadError(message, "COOKIES_ERROR")
     # Skipped like yt-dlp does, but named by number only, never by content.
     usable, skipped = usable_cookie_lines(text)
     if skipped:
@@ -520,7 +652,7 @@ def first_entry(info: dict[str, Any]) -> dict[str, Any]:
         for entry in info.get("entries") or []:
             if entry:
                 return entry
-        raise DownloadError("The link contains no downloadable video.")
+        raise DownloadError("The link contains no downloadable video.", "VIDEO_UNAVAILABLE")
     return info
 
 
@@ -538,6 +670,10 @@ FOLDER_HINT = (
     "or set REEL_LENS_CACHE to another folder in the MCP server's settings. Alternatively save the "
     "video yourself and use watch_file."
 )
+def folder_message(folder: Path, exc: OSError) -> str:
+    return hide_home(f"Cannot use the download folder {folder}: {exc}. {FOLDER_HINT}")
+
+
 WRITE_FAILURES = ("unable to open for writing", "unable to write data", "unable to create directory")
 
 
@@ -546,17 +682,6 @@ WRITE_FAILURES = ("unable to open for writing", "unable to write data", "unable 
 # maintainer's to make, so the sentence goes and update_note() says what helps.
 BUG_REPORT_FOOTER = re.compile(
     r"please report this issue on\b.*?(?:\byt-dlp\s+-U\b\.?|$)", re.IGNORECASE | re.DOTALL
-)
-# Without that sentence: errors a newer yt-dlp can fix, because the site changed or the extractor
-# was wrong. "unsupported url" is here too: a site may have changed its links.
-OUTDATED_SIGNS = (
-    "unable to extract",
-    "unsupported url",
-    "requested format is not available",
-    "no video formats found",
-    "challenge solving failed",
-    "nsig extraction failed",
-    "http error 403",
 )
 # The browser names yt-dlp's cookiesfrombrowser knows (yt_dlp.cookies.SUPPORTED_BROWSERS).
 CHROMIUM_BROWSERS = ("brave", "chrome", "chromium", "edge", "opera", "vivaldi", "whale")
@@ -742,6 +867,223 @@ def cut_bug_report_footer(text: str) -> tuple[str, bool]:
     return (head + text[match.end() :]).strip(), True
 
 
+# What went wrong, in one word, for DownloadError.kind. The message says it in words; these are for
+# counting failures (scripts/video_corpus.py) and for the tests.
+KINDS = (
+    "SSL_CERTIFICATE_ERROR",
+    "PROXY_ERROR",
+    "DNS_ERROR",
+    "NETWORK_TIMEOUT",
+    "CONNECTION_ERROR",
+    "HTTP_403",
+    "HTTP_429",
+    "HTTP_5XX",
+    "BOT_CHECK",
+    "AUTHENTICATION_REQUIRED",
+    "AGE_RESTRICTED",
+    "PRIVATE_VIDEO",
+    "GEO_RESTRICTED",
+    "VIDEO_UNAVAILABLE",
+    "LIVE_STREAM",
+    "DRM_PROTECTED",
+    "FORMAT_UNAVAILABLE",
+    "JAVASCRIPT_RUNTIME_MISSING",
+    "JAVASCRIPT_CHALLENGE_FAILED",
+    "UNSUPPORTED_URL",
+    "INVALID_URL",
+    "FFMPEG_ERROR",
+    "UNSUPPORTED_MEDIA",
+    "INSUFFICIENT_DISK_SPACE",
+    "CACHE_FOLDER_ERROR",
+    "COOKIES_ERROR",
+    "DOWNLOAD_LIMIT_EXCEEDED",
+    "DURATION_LIMIT_EXCEEDED",
+    "BUSY",
+    "EXTRACTOR_ERROR",
+    "UNKNOWN_ERROR",
+)
+# Errors a newer yt-dlp may fix because the site changed. Everything about the connection, the computer or
+# the video's own state is not among them: an update changes nothing there and sends the user the wrong way.
+UPDATE_KINDS = {
+    "EXTRACTOR_ERROR",
+    "UNSUPPORTED_URL",
+    "FORMAT_UNAVAILABLE",
+    "HTTP_403",
+    "JAVASCRIPT_CHALLENGE_FAILED",
+}
+# Kinds an update never fixes, whatever yt-dlp says: it adds its "please report this issue" sentence to
+# certificate and proxy errors as to bugs (ExtractorError checks the exact class of network errors).
+# Other errors with that sentence may be an extractor's fault and still get the note.
+NO_UPDATE_KINDS = {
+    "SSL_CERTIFICATE_ERROR",
+    "PROXY_ERROR",
+    "DNS_ERROR",
+    "NETWORK_TIMEOUT",
+    "CONNECTION_ERROR",
+    "HTTP_429",
+    "HTTP_5XX",
+    "INSUFFICIENT_DISK_SPACE",
+    "CACHE_FOLDER_ERROR",
+    "FFMPEG_ERROR",
+}
+# Kinds where YouTube's challenges matter: without a JavaScript runtime its formats go missing or fail.
+CHALLENGE_KINDS = {"FORMAT_UNAVAILABLE", "HTTP_403", "JAVASCRIPT_CHALLENGE_FAILED", "EXTRACTOR_ERROR"}
+# What the connection kinds mean and what helps, without the advice to update yt-dlp.
+NETWORK_HINTS = {
+    "SSL_CERTIFICATE_ERROR": (
+        "The site's certificate is not trusted on this computer. Usually a proxy, VPN, antivirus program or company "
+        "network re-signs HTTPS with its own certificate. Ask whoever runs it for its root certificate (a .pem or .crt "
+        "file) and set SSL_CERT_FILE to that file in the MCP server's settings, then restart the app; if the "
+        "computer's date and time are wrong, correct them first. reel-lens never switches certificate checks off."
+    ),
+    "PROXY_ERROR": (
+        "The proxy this computer is set to use (HTTPS_PROXY, ALL_PROXY or the system settings) refused or dropped the "
+        "connection. Check the proxy, or in a company or cloud network ask for the site to be allowed."
+    ),
+    "DNS_ERROR": (
+        "The site's name could not be looked up. Check the internet connection, VPN or DNS settings, then retry."
+    ),
+    "NETWORK_TIMEOUT": "The site did not answer in time. Check the connection and retry in a moment.",
+    "CONNECTION_ERROR": (
+        "The connection was refused or cut. Check the internet connection, VPN or firewall, then retry in a moment."
+    ),
+    "HTTP_5XX": "The site had a server error. Wait a moment and retry.",
+    "INSUFFICIENT_DISK_SPACE": (
+        "The disk is full: free some space, or set REEL_LENS_CACHE to a folder on another drive."
+    ),
+    "GEO_RESTRICTED": (
+        "The video is blocked where this computer connects from. reel-lens does not get around such blocks."
+    ),
+    "BOT_CHECK": (
+        "YouTube wants this connection to prove it is not a bot. It asks that mostly of cloud servers, VPNs and "
+        "busy shared networks: retry later or from another network. Cookies of a browser logged in to YouTube "
+        "(REEL_LENS_COOKIES_FROM_BROWSER=firefox) can help, but YouTube may limit an account used this way."
+    ),
+    "DRM_PROTECTED": "The video is protected by DRM, which reel-lens does not get around.",
+    "HTTP_403": (
+        "The site refused the download. Sites do that when a link expired, to networks they limit (cloud servers, "
+        "VPNs) and when yt-dlp no longer fetches the video the way the site expects."
+    ),
+}
+JS_RUNTIME_HINT = (
+    "YouTube needs a JavaScript runtime for most videos, and none was found: install Deno (deno.com) or "
+    "Node.js 22 or newer, then restart your AI app. reel-lens also looks in their usual install folders."
+)
+HTTP_STATUS = re.compile(r"\bhttp error (\d{3})\b")
+DNS_SIGNS = (
+    "name or service not known",
+    "nodename nor servname",
+    "temporary failure in name resolution",
+    "getaddrinfo failed",
+    "failed to resolve",
+    "no address associated with hostname",
+    "[errno 11001]",
+    "[errno 11002]",
+    "[errno -2]",
+    "[errno -3]",
+    "[errno 8]",
+)
+CONNECTION_SIGNS = (
+    "connection reset",
+    "connection aborted",
+    "connection refused",
+    "remote end closed",
+    "remotedisconnected",
+    "network is unreachable",
+    "no route to host",
+    "connection broken",
+    "incompleteread",
+    "[errno 104]",
+    "[errno 111]",
+    "[winerror 10054]",
+    "[winerror 10061]",
+    "[ssl:",
+)
+
+
+def failure_chain(exc: BaseException | None) -> list[BaseException]:
+    """exc and the exceptions behind it, where yt-dlp keeps them (exc_info, cause) and where Python does."""
+    found: list[BaseException] = []
+    todo = [exc]
+    while todo and len(found) < 20:
+        item = todo.pop(0)
+        if not isinstance(item, BaseException) or any(item is seen for seen in found):
+            continue
+        found.append(item)
+        info = getattr(item, "exc_info", None)
+        if isinstance(info, tuple) and len(info) > 1:
+            todo.append(info[1])
+        todo += [getattr(item, "cause", None), item.__cause__, item.__context__]
+    return found
+
+
+def _class_names(item: BaseException) -> set[str]:
+    """The names of the classes item is an instance of, so no module has to be imported to compare them."""
+    return {klass.__name__ for klass in type(item).__mro__}
+
+
+def classify_download_error(message: str, chain: list[BaseException] | tuple = ()) -> str:
+    """One of KINDS for a yt-dlp error, from the exceptions behind it where there are any, else from its text.
+
+    yt-dlp marks only plain network errors as expected, by their exact class: a certificate or proxy error
+    gets its "please report this issue" sentence like a bug, so that sentence says nothing about the cause.
+    """
+    text, unexpected = cut_bug_report_footer(message.removeprefix("ERROR: ").strip())
+    lower = text.lower()
+    names = {name for item in chain for name in _class_names(item)}
+    statuses = {getattr(item, "status", None) for item in chain if "HTTPError" in _class_names(item)}
+    statuses |= {int(code) for code in HTTP_STATUS.findall(lower)}
+    errnos = {getattr(item, "errno", None) for item in chain if isinstance(item, OSError)}
+    if names & {"CertificateVerifyError", "SSLCertVerificationError"} or "certificate verify failed" in lower:
+        return "SSL_CERTIFICATE_ERROR"
+    if "ProxyError" in names or "unable to connect to proxy" in lower or "tunnel connection failed" in lower:
+        return "PROXY_ERROR"
+    if errno.ENOSPC in errnos or "no space left on device" in lower or "not enough space on the disk" in lower:
+        return "INSUFFICIENT_DISK_SPACE"
+    if any(phrase in lower for phrase in WRITE_FAILURES):
+        return "CACHE_FOLDER_ERROR"
+    if names & {"gaierror", "NameResolutionError"} or any(sign in lower for sign in DNS_SIGNS):
+        return "DNS_ERROR"
+    if re.search(r"confirm you.?re not a bot", lower):
+        return "BOT_CHECK"
+    if "confirm your age" in lower or "age-restricted" in lower or "inappropriate for some users" in lower:
+        return "AGE_RESTRICTED"
+    if re.search(r"private video|(?:video|account|post|content|profile) is private", lower):
+        return "PRIVATE_VIDEO"
+    if re.search(r"not (?:be )?available (?:in your country|from your location)|geo.?restrict|in your country", lower):
+        return "GEO_RESTRICTED"
+    if 429 in statuses or re.search(r"\b429 too many|too many requests", lower):
+        return "HTTP_429"
+    if any(isinstance(code, int) and 500 <= code < 600 for code in statuses):
+        return "HTTP_5XX"
+    if 403 in statuses:
+        return "HTTP_403"
+    gone = r"video unavailable|has been removed|no longer available|does not exist"
+    if statuses & {404, 410} or re.search(gone, lower):
+        return "VIDEO_UNAVAILABLE"
+    if names & {"TimeoutError", "timeout", "ReadTimeoutError", "ConnectTimeoutError"} or "timed out" in lower:
+        return "NETWORK_TIMEOUT"
+    # A TLS handshake that failed for another reason than the certificate is a connection problem too.
+    connection = {"ConnectionError", "RemoteDisconnected", "IncompleteRead", "ProtocolError", "SSLError"}
+    if names & connection or any(sign in lower for sign in CONNECTION_SIGNS):
+        return "CONNECTION_ERROR"
+    if "drm" in lower.split() or "drm protected" in lower or "drm-protected" in lower:
+        return "DRM_PROTECTED"
+    if 401 in statuses or any(word in lower for word in ("login", "log in", "sign in", "cookies", "rate-limit")):
+        return "AUTHENTICATION_REQUIRED"
+    if "unsupported url" in lower:
+        return "UNSUPPORTED_URL"
+    if "requested format is not available" in lower or "no video formats found" in lower:
+        return "FORMAT_UNAVAILABLE"
+    if "challenge solving failed" in lower or "nsig extraction failed" in lower or "signature solving failed" in lower:
+        return "JAVASCRIPT_CHALLENGE_FAILED"
+    if "ffmpeg" in lower:
+        return "FFMPEG_ERROR"
+    if "unable to extract" in lower or unexpected:
+        return "EXTRACTOR_ERROR"
+    return "UNKNOWN_ERROR"
+
+
 def explain_download_error(
     message: str,
     cookies_set: bool = False,
@@ -750,24 +1092,33 @@ def explain_download_error(
     windows: bool | None = None,
     update_note: str | None = None,
     decryption_failed: bool = False,
+    chain: list[BaseException] | tuple = (),
+    js_runtime_missing: bool = False,
+    tried: str | None = None,
 ) -> str:
     """The message of yt-dlp's error with hints that fit what went wrong.
 
     browser: the REEL_LENS_COOKIES_FROM_BROWSER setting; windows: None means this computer;
-    update_note: the sentence to add when the error may mean yt-dlp is out of date.
+    update_note: the sentence to add when the error may mean yt-dlp is out of date; chain: the exceptions
+    behind the error (failure_chain); js_runtime_missing: yt-dlp found no JavaScript runtime for YouTube;
+    tried: a sentence on what reel-lens already tried, which goes before the advice.
     """
     text = message.removeprefix("ERROR: ").strip()
     text, unexpected = cut_bug_report_footer(text)
+    kind = classify_download_error(message, chain)
     lower = text.lower()
     if windows is None:
         windows = sys.platform == "win32"
-    hints = []
+    hints = [tried] if tried else []
+    if kind in NETWORK_HINTS:
+        hints.append(NETWORK_HINTS[kind])
     rate_limited = bool(
         re.search(r"\b(?:http(?: error)?[ :]+429\b|429 too many|too many requests|rate[- ]limit)", lower)
     )
     if rate_limited:
         hints.append("The site may be limiting requests. Wait before trying again.")
-    if any(word in lower for word in ("login", "log in", "cookies", "private")):
+    login_words = any(word in lower for word in ("login", "log in", "sign in", "cookies", "private"))
+    if login_words and kind != "BOT_CHECK":
         if decryption_failed:
             hints.append(
                 "yt-dlp could not decrypt some browser cookies. If the site requires a login, "
@@ -799,11 +1150,16 @@ def explain_download_error(
             "reinstall reel-lens first; otherwise install ffmpeg (winget install ffmpeg, brew install ffmpeg "
             "or your Linux package manager)."
         )
-    write_failed = any(phrase in lower for phrase in WRITE_FAILURES)
+    write_failed = kind in ("CACHE_FOLDER_ERROR", "INSUFFICIENT_DISK_SPACE") and any(
+        phrase in lower for phrase in WRITE_FAILURES
+    )
     if write_failed:
         hints.append(FOLDER_HINT)
-    outdated = unexpected or any(sign in lower for sign in OUTDATED_SIGNS)
-    if update_note and outdated and not (rate_limited or ffmpeg_broken or write_failed):
+    runtime_missing = js_runtime_missing and kind in CHALLENGE_KINDS
+    if runtime_missing:
+        hints.append(JS_RUNTIME_HINT)
+    outdated = kind in UPDATE_KINDS or (unexpected and kind not in NO_UPDATE_KINDS)
+    if update_note and outdated and not (runtime_missing or rate_limited or ffmpeg_broken or write_failed):
         hints.append(update_note)
     return _with_hints(text, hints)
 
@@ -835,7 +1191,7 @@ def refuse_live(info: dict[str, Any]) -> None:
     # is_live wins over a contradicting live_status: a stream that might be live is never started.
     status = "is_live" if info.get("is_live") else info.get("live_status")
     if status in ("is_live", "is_upcoming") or (status == "post_live" and not info.get("duration")):
-        raise DownloadError(LIVE_MESSAGES[status])
+        raise DownloadError(LIVE_MESSAGES[status], "LIVE_STREAM")
 
 
 def meta_from_info(info: dict[str, Any], path: Path, source: str) -> VideoMeta:
@@ -897,7 +1253,7 @@ def prepare_download_folder(settings: Settings) -> Path:
         with tempfile.TemporaryFile(dir=target_dir):
             pass
     except OSError as exc:
-        raise DownloadError(hide_home(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}")) from exc
+        raise DownloadError(folder_message(target_dir, exc), "CACHE_FOLDER_ERROR") from exc
     return target_dir
 
 
@@ -960,7 +1316,8 @@ def planned_file(ydl: Any, info: dict[str, Any], folder: Path) -> Path:
                 f"reel-lens cannot download into {folder.parent}: yt-dlp replaces environment variables ($NAME) "
                 "in its path, so the video would land in another folder. Set REEL_LENS_CACHE to a folder whose path "
                 "has no $ in it, in the MCP server's settings."
-            )
+            ),
+            "CACHE_FOLDER_ERROR",
         )
     return planned
 
@@ -977,12 +1334,12 @@ def keep(path: Path | None, target_dir: Path, settings: Settings) -> Path:
             f"{settings.max_filesize_mb} MB (REEL_LENS_MAX_FILESIZE_MB)."
         )
     if path.stat().st_size > settings.max_filesize_mb * 1024 * 1024:
-        raise DownloadError(size_limit_message(settings.max_filesize_mb))
+        raise DownloadError(size_limit_message(settings.max_filesize_mb), "DOWNLOAD_LIMIT_EXCEEDED")
     final = target_dir / path.name
     try:
         os.replace(path, final)  # the same folder tree, so the file appears whole or not at all
     except OSError as exc:
-        raise DownloadError(hide_home(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}")) from exc
+        raise DownloadError(folder_message(target_dir, exc), "CACHE_FOLDER_ERROR") from exc
     return final
 
 
@@ -1018,6 +1375,21 @@ def remove_work_folder(folder: Path, failure: BaseException | None = None) -> No
         log(f"could not remove {folder.name} yet; the cache cleanup removes it later")
 
 
+class _Untrusted(Exception):
+    """A site's certificate failed the check against one certificate list; the next list may trust it."""
+
+
+TRUST_NAMES = {"certifi": "yt-dlp's certificate list (certifi)", "system": "this computer's trusted certificates"}
+
+
+def tried_trust_stores(stores: list[str]) -> str:
+    """What reel-lens tried before it gave up on a certificate, for the message."""
+    names = [TRUST_NAMES[store] for store in stores]
+    if "system" in stores and any(os.environ.get(name, "").strip() for name in CERT_SETTINGS):
+        names[stores.index("system")] += " with SSL_CERT_FILE or SSL_CERT_DIR"
+    return f"reel-lens checked the certificate against {' and against '.join(names)}."
+
+
 def download(url: str, settings: Settings) -> VideoMeta:
     url = validate_url(url)
     yt_dlp = import_yt_dlp()
@@ -1029,27 +1401,49 @@ def download(url: str, settings: Settings) -> VideoMeta:
         PROGRESS_WINDOW_S,
         PROGRESS_BYTES,
     )
-    # Every call downloads into a folder of its own and moves only the finished file into the cache, so
-    # nothing of a stopped or failed download stays behind: partial files, fragments, .ytdl files, or the
-    # video when its audio failed.
-    try:
-        work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=target_dir))
-    except OSError as exc:
-        raise DownloadError(hide_home(f"Cannot use the download folder {target_dir}: {exc}. {FOLDER_HINT}")) from exc
-    try:
-        meta = _download_into(work, target_dir, url, settings, budget, yt_dlp)
-    except BaseException as exc:
-        remove_work_folder(work, exc)
-        raise
-    remove_work_folder(work)
-    return meta
+    # A certificate error is tried once more with the other certificate list (trust_stores), never with
+    # the same one and never without the check. Every other error ends the call: the same request again
+    # would fail the same way, and yt-dlp already retried what a retry can fix (RETRIES).
+    stores = trust_stores()
+    for number, trust in enumerate(stores, start=1):
+        # Every attempt downloads into a folder of its own and moves only the finished file into the cache, so
+        # nothing of a stopped or failed download stays behind: partial files, fragments, .ytdl files, or the
+        # video when its audio failed.
+        try:
+            work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=target_dir))
+        except OSError as exc:
+            raise DownloadError(folder_message(target_dir, exc), "CACHE_FOLDER_ERROR") from exc
+        try:
+            tried, last = stores[:number], number == len(stores)
+            meta = _download_into(work, target_dir, url, settings, budget, yt_dlp, trust, tried, last)
+        except _Untrusted as exc:
+            remove_work_folder(work, exc)
+            log(f"the site's certificate is not trusted by {TRUST_NAMES[trust]}; trying {TRUST_NAMES[stores[number]]}")
+            continue
+        except BaseException as exc:
+            remove_work_folder(work, exc)
+            raise
+        remove_work_folder(work)
+        return meta
+    raise AssertionError("unreachable: the last attempt raises or returns")  # pragma: no cover
 
 
-def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, budget: Budget, yt_dlp: Any) -> VideoMeta:
+def _download_into(
+    work: Path,
+    target_dir: Path,
+    url: str,
+    settings: Settings,
+    budget: Budget,
+    yt_dlp: Any,
+    trust: str = "certifi",
+    tried: list[str] | None = None,
+    last: bool = True,
+) -> VideoMeta:
     check = PartCheck([])
     decryption_failed = False
+    options: dict[str, Any] = {}
     try:
-        options = build_options(settings, work, budget)
+        options = build_options(settings, work, budget, trust)
         with yt_dlp.YoutubeDL(options) as ydl:
             ydl.add_progress_hook(check.progress)
             try:
@@ -1059,12 +1453,14 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
                 # Only the browser read can tell us this. Ignore later messages from extractors.
                 decryption_failed = options["logger"].decryption_failed
             except yt_dlp.utils.DownloadError as exc:
-                raise DownloadError(explain_cookie_load_error(str(exc), settings.cookies_from_browser)) from exc
+                explained = explain_cookie_load_error(str(exc), settings.cookies_from_browser)
+                raise DownloadError(explained, "COOKIES_ERROR") from exc
             info = first_entry(ydl.extract_info(url, download=False))
             refuse_live(info)
             duration = info.get("duration")
             if duration and duration > settings.max_duration_s:
-                raise DownloadError(duration_limit_message(duration, settings.max_duration_s))
+                too_long = duration_limit_message(duration, settings.max_duration_s)
+                raise DownloadError(too_long, "DURATION_LIMIT_EXCEEDED")
             final = target_dir / planned_file(ydl, info, work).name
             # A second server of the same app (Claude Desktop starts two), another app or a parallel
             # tool call may fetch this video right now. yt-dlp has no lock of its own: both would
@@ -1081,11 +1477,16 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
                     final = keep(pick_filepath(info), target_dir, settings)
     except (yt_dlp.utils.DownloadCancelled, yt_dlp.utils.DownloadError) as exc:
         if check.refused:
-            raise DownloadError(check.refused) from exc
+            raise DownloadError(check.refused, "UNSUPPORTED_MEDIA") from exc
         if budget.stopped:
-            raise DownloadError(budget_message(budget, settings)) from exc
+            raise DownloadError(budget_message(budget, settings), "DOWNLOAD_LIMIT_EXCEEDED") from exc
         if isinstance(exc, yt_dlp.utils.DownloadCancelled):
             raise DownloadError(f"The download was cancelled: {exc}") from exc
+        chain = failure_chain(exc)
+        kind = classify_download_error(str(exc), chain)
+        if kind == "SSL_CERTIFICATE_ERROR" and not last:
+            raise _Untrusted() from exc
+        logger = options.get("logger")
         cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
         explained = explain_download_error(
             str(exc),
@@ -1093,8 +1494,11 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
             browser=settings.cookies_from_browser,
             update_note=current_update_note(),
             decryption_failed=decryption_failed,
+            chain=chain,
+            js_runtime_missing=bool(getattr(logger, "js_runtime_missing", False)),
+            tried=tried_trust_stores(tried or [trust]) if kind == "SSL_CERTIFICATE_ERROR" else None,
         )
-        raise DownloadError(explained) from exc
+        raise DownloadError(explained, kind) from exc
     except LockTimeout as exc:
-        raise DownloadError(f"{exc.args[0].capitalize()}. Try again in a minute.") from exc
+        raise DownloadError(f"{exc.args[0].capitalize()}. Try again in a minute.", "BUSY") from exc
     return meta_from_info(info, final, url)

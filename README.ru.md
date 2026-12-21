@@ -77,7 +77,7 @@ Cursor (тоже нужен uv): нажмите кнопку, затем под�
 
 На Mac с процессором Apple нужна macOS 14 или новее. На Mac с процессором Intel сначала выполните `xcode-select --install` и `brew install openssl@3 rust`: там uv собирает один пакет (cryptography) из исходников, и первый запуск занимает несколько минут.
 
-Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
+Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) или Node.js 22 и новее. С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
 
 **Claude Code**
 
@@ -202,7 +202,9 @@ Work step by step and tell me in plain words what you are doing:
 
 **Установка останавливается с `No solution found`** uv выбрал слишком новый Python (например, 3.15), а для onnxruntime, который нужен для расшифровки, пакетов под него ещё нет. Запускайте reel-lens командой `uvx --python=3.13 reel-lens-mcp`, как в командах выше. Mac с процессором Intel на macOS 11 или 12 нужен другой Python: см. [руководство по настройке](docs/clients.md#before-you-start).
 
-**yt-dlp предупреждает, что нет среды выполнения JavaScript (YouTube)** Установите [Deno](https://deno.com) и перезапустите MCP-клиент, чтобы он нашёл `deno`.
+**yt-dlp предупреждает, что нет среды выполнения JavaScript (YouTube)** Установите [Deno](https://deno.com) или Node.js 22 и новее и перезапустите MCP-клиент, чтобы он нашёл `deno` или `node`; reel-lens также ищет их в обычных папках установки.
+
+**`certificate verify failed`** Прокси, VPN, антивирус или корпоративная сеть заново подписывает HTTPS собственным сертификатом. Тогда reel-lens проверяет сертификат ещё и по сертификатам, которым доверяет компьютер; проверку он никогда не отключает. Если и это не помогло, получите корневой сертификат сети в виде файла `.pem` и укажите путь к нему в `SSL_CERT_FILE`, в блоке `env` конфигурации MCP.
 
 **Расшифровка идёт медленно** Используйте `REEL_LENS_WHISPER_MODEL=base` или видеокарту NVIDIA с `REEL_LENS_WHISPER_DEVICE=cuda` (нужны библиотеки NVIDIA CUDA 12 и cuDNN 9).
 

@@ -79,7 +79,7 @@ VS Code-এর জন্য এখানে কোনো বোতাম নে�
 
 Apple silicon-যুক্ত Mac-এ macOS 14 বা তার নতুন সংস্করণ লাগবে। Intel Mac-এ আগে `xcode-select --install` এবং `brew install openssl@3 rust` চালান: সেখানে uv একটি প্যাকেজ (cryptography) সোর্স থেকে তৈরি করে, তাই প্রথমবার চালু হতে কয়েক মিনিট লাগে।
 
-YouTube-এর জন্য চাইলে [Deno](https://deno.com) ইনস্টল করতে পারেন (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। YouTube-এর JavaScript চ্যালেঞ্জ সমাধান করতে yt-dlp এটি ব্যবহার করে। Deno ছাড়াও YouTube কাজ করে, তবে কম ভিডিও ফরম্যাট পাওয়া যায়। yt-dlp দলের ধারণা, ভবিষ্যতে এই সীমাবদ্ধতা আরও বাড়বে। অন্য সাইটের জন্য এটি লাগে না।
+YouTube-এর জন্য চাইলে [Deno](https://deno.com) ইনস্টল করতে পারেন (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`), অথবা Node.js 22 বা নতুনতর সংস্করণ ব্যবহার করতে পারেন। YouTube-এর JavaScript চ্যালেঞ্জ সমাধান করতে yt-dlp এটি ব্যবহার করে। Deno ছাড়াও YouTube কাজ করে, তবে কম ভিডিও ফরম্যাট পাওয়া যায়। yt-dlp দলের ধারণা, ভবিষ্যতে এই সীমাবদ্ধতা আরও বাড়বে। অন্য সাইটের জন্য এটি লাগে না।
 
 **Claude Code**
 
@@ -208,7 +208,9 @@ Firefox-এ সাইটটিতে লগইন করে `REEL_LENS_COOKIES_F
 
 **ইনস্টলেশন `No solution found` দেখিয়ে থেমে যায়।** uv খুব নতুন একটি Python বেছে নিয়েছে (যেমন 3.15), আর প্রতিলিপির জন্য দরকারি onnxruntime-এর এখনও সেই সংস্করণের জন্য কোনো প্যাকেজ নেই। ওপরের কমান্ডগুলোর মতো `uvx --python=3.13 reel-lens-mcp` দিয়ে reel-lens চালু করুন। macOS 11 বা 12 সংস্করণের Intel Mac-এর জন্য অন্য Python লাগে: [সেটআপ নির্দেশিকা](docs/clients.md#before-you-start) দেখুন।
 
-**yt-dlp জানাচ্ছে যে JavaScript রানটাইম পাওয়া যায়নি (YouTube)।** [Deno](https://deno.com) ইনস্টল করে MCP ক্লায়েন্ট আবার চালু করুন, যাতে সেটি `deno` খুঁজে পায়।
+**yt-dlp জানাচ্ছে যে JavaScript রানটাইম পাওয়া যায়নি (YouTube)।** [Deno](https://deno.com) বা Node.js 22 অথবা নতুনতর সংস্করণ ইনস্টল করে MCP ক্লায়েন্ট আবার চালু করুন, যাতে সেটি `deno` বা `node` খুঁজে পায়; reel-lens এগুলো সাধারণ ইনস্টল ফোল্ডারেও খোঁজে।
+
+**`certificate verify failed`** কোনো প্রক্সি, VPN, অ্যান্টিভাইরাস বা কোম্পানির নেটওয়ার্ক নিজের সার্টিফিকেট দিয়ে HTTPS আবার সই করে। তখন reel-lens আপনার কম্পিউটার যেসব সার্টিফিকেটে আস্থা রাখে সেগুলো দিয়েও সার্টিফিকেট যাচাই করে; যাচাই কখনো বন্ধ করে না। তাতেও ব্যর্থ হলে নেটওয়ার্কের রুট সার্টিফিকেট `.pem` ফাইল হিসেবে নিন এবং `SSL_CERT_FILE`-এ তার পাথ দিন, MCP কনফিগারেশনের `env` ব্লকে।
 
 **প্রতিলিপি তৈরি হতে অনেক সময় লাগছে।** `REEL_LENS_WHISPER_MODEL=base` ব্যবহার করুন অথবা NVIDIA GPU থাকলে `REEL_LENS_WHISPER_DEVICE=cuda` সেট করুন। এর জন্য NVIDIA-এর CUDA 12 ও cuDNN 9 লাইব্রেরি লাগবে।
 

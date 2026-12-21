@@ -79,7 +79,7 @@ Anda memerlukan [uv](https://docs.astral.sh/uv/getting-started/installation/) (W
 
 Di Mac dengan Apple silicon, Anda memerlukan macOS 14 atau lebih baru. Di Mac Intel, jalankan dulu `xcode-select --install` dan `brew install openssl@3 rust`: uv membangun satu paket (cryptography) dari kode sumber di sana, yang memakan waktu beberapa menit saat pertama kali dijalankan.
 
-Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp menggunakannya untuk menyelesaikan tantangan JavaScript dari YouTube. Tanpa Deno, YouTube masih berfungsi, tetapi pilihan format video lebih sedikit dan tim yt-dlp memperkirakan pilihan ini akan makin terbatas. Situs lain tidak memerlukannya.
+Untuk YouTube, Anda juga bisa memasang [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`), atau Node.js 22 ke atas. yt-dlp menggunakannya untuk menyelesaikan tantangan JavaScript dari YouTube. Tanpa Deno, YouTube masih berfungsi, tetapi pilihan format video lebih sedikit dan tim yt-dlp memperkirakan pilihan ini akan makin terbatas. Situs lain tidak memerlukannya.
 
 **Claude Code**
 
@@ -208,7 +208,9 @@ Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=fire
 
 **Instalasi berhenti dengan `No solution found`.** uv memilih Python yang terlalu baru (misalnya 3.15), dan onnxruntime, yang dibutuhkan untuk transkrip, belum punya paket untuk versi itu. Jalankan reel-lens dengan `uvx --python=3.13 reel-lens-mcp`, seperti pada perintah di atas. Mac Intel dengan macOS 11 atau 12 membutuhkan Python lain: lihat [panduan penyiapan](docs/clients.md#before-you-start).
 
-**yt-dlp memperingatkan bahwa runtime JavaScript tidak ditemukan (YouTube).** Pasang [Deno](https://deno.com), lalu mulai ulang klien MCP agar dapat menemukan `deno`.
+**yt-dlp memperingatkan bahwa runtime JavaScript tidak ditemukan (YouTube).** Pasang [Deno](https://deno.com) atau Node.js 22 ke atas, lalu mulai ulang klien MCP agar dapat menemukan `deno` atau `node`; reel-lens juga mencarinya di folder pemasangan yang biasa.
+
+**`certificate verify failed`** Proxy, VPN, antivirus, atau jaringan kantor menandatangani ulang HTTPS dengan sertifikatnya sendiri. Dalam hal itu reel-lens juga memeriksa sertifikat dengan sertifikat yang dipercaya komputer Anda; pemeriksaan tidak pernah dimatikan. Jika itu pun gagal, minta sertifikat root jaringan sebagai berkas `.pem` dan isi `SSL_CERT_FILE` dengan path-nya, di blok `env` konfigurasi MCP Anda.
 
 **Transkripsi lambat.** Gunakan `REEL_LENS_WHISPER_MODEL=base` atau GPU NVIDIA dengan `REEL_LENS_WHISPER_DEVICE=cuda` (memerlukan pustaka CUDA 12 dan cuDNN 9 dari NVIDIA).
 

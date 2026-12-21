@@ -79,7 +79,7 @@ Kailangan mo ng [uv](https://docs.astral.sh/uv/getting-started/installation/) (W
 
 Sa Mac na may Apple silicon, kailangan ang macOS 14 o mas bago. Sa Intel Mac, patakbuhin muna ang `xcode-select --install` at `brew install openssl@3 rust`: doon ay bubuuin ng uv ang isang package (cryptography) mula sa source code, na tumatagal nang ilang minuto sa unang pagbukas.
 
-Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). Ginagamit ito ng yt-dlp para lutasin ang mga JavaScript challenge ng YouTube. Kung wala ito, gumagana pa rin ang YouTube pero mas kaunti ang mapagpipiliang format ng video. Inaasahan ng mga developer ng yt-dlp na lalo pa itong malilimitahan. Hindi ito kailangan sa ibang site.
+Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`), o ang Node.js 22 o mas bago. Ginagamit ito ng yt-dlp para lutasin ang mga JavaScript challenge ng YouTube. Kung wala ito, gumagana pa rin ang YouTube pero mas kaunti ang mapagpipiliang format ng video. Inaasahan ng mga developer ng yt-dlp na lalo pa itong malilimitahan. Hindi ito kailangan sa ibang site.
 
 **Claude Code**
 
@@ -208,7 +208,9 @@ Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWS
 
 **Humihinto ang pag-install sa `No solution found`.** Pumili ang uv ng Python na masyadong bago (halimbawa, 3.15), at wala pang package para rito ang onnxruntime, na kailangan ng transkripsiyon. Patakbuhin ang reel-lens gamit ang `uvx --python=3.13 reel-lens-mcp`, gaya ng mga command sa itaas. Kailangan ng ibang Python ang mga Intel Mac na may macOS 11 o 12: tingnan ang [gabay sa pag-set up](docs/clients.md#before-you-start).
 
-**Nagbabala ang yt-dlp na walang JavaScript runtime (YouTube).** I-install ang [Deno](https://deno.com) at i-restart ang MCP client mo para makita nito ang `deno`.
+**Nagbabala ang yt-dlp na walang JavaScript runtime (YouTube).** I-install ang [Deno](https://deno.com) o ang Node.js 22 o mas bago at i-restart ang MCP client mo para makita nito ang `deno` o `node`; hinahanap din sila ng reel-lens sa karaniwang mga folder ng pag-install.
+
+**`certificate verify failed`** May proxy, VPN, antivirus o network ng kompanya na muling pumipirma sa HTTPS gamit ang sarili nitong certificate. Sa ganitong kaso, sinusuri rin ng reel-lens ang certificate gamit ang mga certificate na pinagkakatiwalaan ng computer mo; hindi nito kailanman pinapatay ang pagsusuri. Kung pumalya pa rin, kunin ang root certificate ng network bilang `.pem` file at itakda ang `SSL_CERT_FILE` sa path nito, sa `env` block ng MCP config mo.
 
 **Matagal ang transkripsiyon.** Gamitin ang `REEL_LENS_WHISPER_MODEL=base` o gumamit ng NVIDIA GPU at itakda ang `REEL_LENS_WHISPER_DEVICE=cuda` (kailangan ang mga library ng CUDA 12 at cuDNN 9 ng NVIDIA).
 

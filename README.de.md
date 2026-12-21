@@ -77,7 +77,7 @@ Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windo
 
 Auf einem Mac mit Apple-Chip brauchst du macOS 14 oder neuer. Auf einem Intel-Mac führst du vorher `xcode-select --install` und `brew install openssl@3 rust` aus: uv baut dort ein Paket (cryptography) selbst, das dauert beim ersten Start einige Minuten.
 
-Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp löst damit die JavaScript-Aufgaben von YouTube. Ohne Deno funktioniert YouTube weiter, aber mit weniger Videoformaten, und laut yt-dlp wird das schlechter. Andere Seiten brauchen es nicht.
+Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) oder Node.js 22 oder neuer. yt-dlp löst damit die JavaScript-Aufgaben von YouTube. Ohne Deno funktioniert YouTube weiter, aber mit weniger Videoformaten, und laut yt-dlp wird das schlechter. Andere Seiten brauchen es nicht.
 
 **Claude Code**
 
@@ -202,7 +202,9 @@ In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` s
 
 **Die Installation bricht mit `No solution found` ab** uv hat ein zu neues Python gewählt (etwa 3.15), und für onnxruntime, das die Transkripte brauchen, gibt es dafür noch keine Pakete. Starte reel-lens mit `uvx --python=3.13 reel-lens-mcp`, wie in den Befehlen oben. Intel-Macs mit macOS 11 oder 12 brauchen ein anderes Python: siehe [Einrichtungsanleitung](docs/clients.md#before-you-start).
 
-**yt-dlp warnt, dass eine JavaScript-Laufzeit fehlt (YouTube)** Installiere [Deno](https://deno.com) und starte deinen MCP-Client neu, damit er `deno` findet.
+**yt-dlp warnt, dass eine JavaScript-Laufzeit fehlt (YouTube)** Installiere [Deno](https://deno.com) oder Node.js 22 oder neuer und starte deinen MCP-Client neu, damit er `deno` oder `node` findet; reel-lens sucht auch in ihren üblichen Installationsordnern.
+
+**`certificate verify failed`** Ein Proxy, VPN, Virenschutz oder Firmennetz signiert HTTPS mit einem eigenen Zertifikat neu. reel-lens prüft das Zertifikat dann auch gegen die Zertifikate, denen dein Computer vertraut; die Prüfung schaltet es nie ab. Scheitert auch das, besorge dir das Stammzertifikat des Netzes als `.pem`-Datei und setze `SSL_CERT_FILE` auf ihren Pfad, im `env`-Block deiner MCP-Konfiguration.
 
 **Das Transkript dauert lange** `REEL_LENS_WHISPER_MODEL=base` nehmen, oder mit NVIDIA-Grafikkarte `REEL_LENS_WHISPER_DEVICE=cuda` (braucht NVIDIAs CUDA-12- und cuDNN-9-Bibliotheken).
 
