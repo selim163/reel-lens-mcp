@@ -1,6 +1,7 @@
 import io
 
 import pytest
+from hypothesis import example, given, settings, strategies as st
 from PIL import Image, ImageDraw
 
 from reel_lens import frames as frames_module
@@ -24,6 +25,137 @@ def test_probe(clip, silent_clip):
     assert 3.8 <= info.duration <= 4.3
     assert info.has_video and info.has_audio
     assert probe(silent_clip).has_audio is False
+
+
+@pytest.fixture
+def untimed_recording(tmp_path):
+    """Three seconds of video starting at 2 s, muxed without a duration like a live recording."""
+    from fractions import Fraction
+
+    import av
+
+    path = tmp_path / "recording.mkv"
+    with av.open(str(path), "w", options={"live": "1"}) as out:
+        stream = out.add_stream("mpeg4", rate=10)
+        stream.width = stream.height = 64
+        stream.pix_fmt = "yuv420p"
+        for i in range(30):
+            image = Image.new("RGB", (64, 64), "red" if i < 15 else "blue")
+            frame = av.VideoFrame.from_image(image)
+            frame.pts, frame.time_base = 20 + i, Fraction(1, 10)
+            out.mux(stream.encode(frame))
+        out.mux(stream.encode())
+    with av.open(str(path)) as video:
+        track = video.streams.video[0]
+        assert not video.duration and not track.duration
+        assert track.start_time * track.time_base == 2
+    return path
+
+
+def test_missing_duration_keeps_later_mcp_requests(untimed_recording, cache_env):
+    import base64
+
+    import anyio
+
+    from reel_lens.server import server
+
+    args = {"path": str(untimed_recording), "seconds": [0.2, 2.4]}
+    result = anyio.run(server.call_tool, "frames_at", args)
+    pictures = [base64.b64decode(block.data) for block in result.content if block.type == "image"]
+    assert [_dominant(image) for image in pictures] == ["red", "blue"]
+    assert probe(untimed_recording).duration == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize("with_video", [False, True])
+def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with_video):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+    from av.stream import Disposition
+
+    original_open = av.open
+
+    @contextmanager
+    def cover_first(path, *args, **kwargs):
+        with original_open(path, *args, **kwargs) as media:
+            track = media.streams.video[0]
+            cover = SimpleNamespace(
+                disposition=Disposition.attached_pic, duration=None, time_base=track.time_base, start_time=0,
+            )
+
+            class Streams(list):
+                audio = ()
+                video = [cover, track] if with_video else [cover]
+
+            def packets(stream):
+                assert stream is track, "cover art has no timeline"
+                return media.demux(stream)
+
+            streams = Streams(Streams.video)
+            yield SimpleNamespace(duration=None, format=media.format, streams=streams, demux=packets)
+
+    monkeypatch.setattr(av, "open", cover_first)
+    info = probe(untimed_recording)
+    assert info.has_video is with_video
+    assert info.duration == pytest.approx(3.0 if with_video else 0.0)
+
+
+def test_missing_duration_uses_the_latest_presentation_time(tmp_path):
+    from fractions import Fraction
+
+    import av
+
+    path = tmp_path / "reordered.mkv"
+    with av.open(str(path), "w", options={"live": "1"}) as out:
+        track = out.add_stream("libx264", rate=25)
+        track.width = track.height = 64
+        track.pix_fmt = "yuv420p"
+        track.codec_context.max_b_frames = 2
+        track.options = {"x264-params": "b-adapt=0:b-pyramid=none:scenecut=0"}
+        for i in range(100):
+            frame = av.VideoFrame.from_image(Image.new("RGB", (64, 64), (i, 0, 0)))
+            frame.pts, frame.time_base = i, Fraction(1, 25)
+            out.mux(track.encode(frame))
+        out.mux(track.encode())
+
+    with frames_module.open_media(path) as media:
+        track = frames_module.video_stream(media)
+        assert not media.duration and not track.duration
+        ends = [packet.pts + packet.duration for packet in media.demux(track) if packet.pts is not None]
+        assert ends[-1] < max(ends)  # The last packet is a B-frame, not the end of the timeline.
+    assert probe(path).duration == pytest.approx(4.0)
+
+
+def test_missing_duration_discards_packets_before_a_read_error(untimed_recording, monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    original = frames_module.open_media
+
+    @contextmanager
+    def damaged(*args, **kwargs):
+        with original(*args, **kwargs) as media:
+            def packets(stream):
+                yield next(media.demux(stream))
+                raise av.InvalidDataError(1, "damaged packet")
+
+            yield SimpleNamespace(duration=media.duration, streams=media.streams, format=media.format, demux=packets)
+
+    monkeypatch.setattr(frames_module, "open_media", damaged)
+    assert probe(untimed_recording).duration == 0
+
+
+def test_missing_duration_never_reports_a_partial_scan(untimed_recording, monkeypatch):
+    from types import SimpleNamespace
+
+    # Expire after the first packet. Reporting its end as the file length would clamp later requests.
+    assert probe(untimed_recording).duration == pytest.approx(3.0)
+    clock = iter([0.0, 0.0])
+    monkeypatch.setattr(frames_module, "time", SimpleNamespace(monotonic=lambda: next(clock, 60.0)))
+    assert probe(untimed_recording).duration == 0
 
 
 def _dominant(jpeg: bytes) -> str:
@@ -567,6 +699,102 @@ def test_scenes_cut_back_to_the_same_shot_is_shown_once(tmp_path):
     selection = _scenes(path)
     assert selection.scenes == 2
     assert sorted(_seconds_of(selection.times, plan)) == ["a", "b"]
+
+
+def _repeat_scenes(labels, lengths):
+    import numpy as np
+
+    scenes = []
+    start = 0.0
+    for label, length in zip(labels, lengths):
+        thumb = np.full((2, 2), 32 * label, dtype=np.int16)
+        scenes.append(frames_module._Scene(start + length / 2, thumb, False, float(length)))
+        start += length
+    return scenes
+
+
+@pytest.mark.parametrize(
+    "labels, lengths, budget, expected",
+    [
+        ("ABAB", [7, 1, 3, 3], 7, [0, 1]),  # Both drops leave a gap. Do not blindly swap.
+        ("ABAB", [5, 2, 3, 5], 4, [0, 1]),  # Keep the longer appearance if the gap fits.
+        ("ABAB", [6, 1, 5, 4], 5, [1, 2]),  # The first dropped scene no longer covers its neighbour.
+        ("ABABA", [4, 1, 1, 1, 7], 6, [1, 4]),  # Local choices lose to the original rule.
+        ("ABCAB", [4.8, 1.97, 4.03, 4, 4.93], 6, [1, 2, 3]),
+    ],
+    ids=["smaller-gap", "prefer-longer", "live-neighbours", "fallback", "two-pairs"],
+)
+def test_repeat_choices(labels, lengths, budget, expected):
+    scenes = _repeat_scenes([ord(label) - ord("A") for label in labels], lengths)
+    chosen, distinct = frames_module._select(scenes, budget, sum(lengths))
+    assert distinct == len(set(labels))
+    assert [s.seconds for s in chosen] == [scenes[i].seconds for i in expected]
+
+
+def _longest_gap(times, duration):
+    edges = [0, *times, duration]
+    return max(b - a for a, b in zip(edges, edges[1:]))
+
+
+def _original_gap(labels, scenes, budget, duration):
+    """Independent reference for the old rule on equally distant, non-flat motifs."""
+    weights = [s.weight for s in scenes]
+    times = [s.seconds for s in scenes]
+    winners = {}
+    for i, label in enumerate(labels):
+        if label in winners:
+            previous = winners[label]
+            keep = i if weights[i] > weights[previous] else previous
+            weights[keep] = weights[i] + weights[previous]
+            winners[label] = keep
+        else:
+            winners[label] = i
+    live = sorted(winners.values())
+    while len(live) > budget:
+        # Distinct thumbnails differ at every pixel. Loss is just the accumulated weight,
+        # and a removed scene gives its weight to the first eligible neighbour.
+        candidates = live[1:] if budget > 1 else live
+        edges = [0, *(times[i] for i in live), duration]
+        limit = 2 * duration / budget
+        safe = [i for i in candidates if edges[live.index(i) + 2] - edges[live.index(i)] <= limit]
+        drop = min(safe or candidates, key=weights.__getitem__)
+        neighbour = live[live.index(drop) - 1] if drop != live[0] else live[1]
+        live.remove(drop)
+        into = next(i for i in live if i == neighbour or abs(times[i] - times[drop]) <= limit)
+        weights[into] += weights[drop]
+    return _longest_gap([times[i] for i in live], duration)
+
+
+@given(st.lists(st.tuples(st.integers(0, 7), st.integers(3, 60)), min_size=1, max_size=16), st.integers(1, 12))
+@example([(0, 12), (1, 3), (0, 3), (1, 3), (0, 21)], 6)
+@settings(max_examples=200, deadline=None)
+def test_repeat_coverage_never_regresses(plan, budget):
+    labels, lengths = zip(*plan)
+    scenes = _repeat_scenes(labels, lengths)
+    duration = sum(lengths)
+    chosen, distinct = frames_module._select(scenes, budget, duration)
+    motifs = [int(s.thumb[0, 0]) // 32 for s in chosen]
+    assert distinct == len(set(labels))
+    assert len(set(motifs)) == len(motifs) == min(distinct, budget)
+    if distinct <= budget:
+        assert set(motifs) == set(labels)
+    assert _longest_gap([s.seconds for s in chosen], duration) <= _original_gap(labels, scenes, budget, duration)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_repeated_shot_covers_the_quiet_end_without_an_extra_frame(tmp_path, reverse):
+    # Keeping the longer appearance of B leaves over four seconds uncovered at one end.
+    # The shorter appearance covers that end while still showing every distinct shot.
+    plan = [(1, "a"), (2.5, "b"), (0.5, "c"), (0.5, "d"), (0.5, "e"), (5, "f"), (2, "b")]
+    if reverse:
+        plan.reverse()
+    pictures = _shots([(seconds, _look(ord(label))) for seconds, label in plan])
+    path = _write(tmp_path / "repeat.mp4", pictures)
+    selection = _scenes(path, count=6)
+    assert selection.scenes == 6
+    assert sorted(_seconds_of(selection.times, plan)) == list("abcdef")
+    edges = [0.0, *selection.times, 12.0]
+    assert max(b - a for a, b in zip(edges, edges[1:])) <= 4.0
 
 
 def test_scenes_notice_a_dialog_box_and_its_text(tmp_path):
