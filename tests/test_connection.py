@@ -9,6 +9,7 @@ import datetime
 import functools
 import http.server
 import ipaddress
+import os
 import shutil
 import socket
 import ssl
@@ -151,7 +152,7 @@ def attempts(monkeypatch):
 
     def build_options(settings, target_dir, budget=None, trust="certifi"):
         options = original(settings, target_dir, budget, trust)
-        seen.append((trust, options))
+        seen.append((trust, dict(options)))  # yt-dlp changes the options it gets (outtmpl, compat_opts)
         return options
 
     monkeypatch.setattr(dl, "build_options", build_options)
@@ -180,6 +181,28 @@ def test_a_certificate_the_computer_trusts_works_although_yt_dlps_list_lacks_it(
     assert meta.path.is_file()
     assert [trust for trust, _ in attempts] == ["certifi", "system"]
     assert https_site.requests  # the second attempt reached the site
+    # The second attempt changes the certificate list and nothing else (no older TLS, no skipped check). The
+    # logger is new and the work folder is another for every attempt.
+    (_, first), (_, second) = attempts
+    assert {key for key in first.keys() | second.keys() if first.get(key) != second.get(key)} == {
+        "compat_opts",
+        "logger",
+        "outtmpl",
+    }
+    assert "compat_opts" not in first
+    assert second["compat_opts"] == ["no-certifi"]
+
+
+def test_the_message_names_ssl_cert_file_but_not_its_path(https_site, attempts, tmp_path, monkeypatch):
+    import certifi
+
+    monkeypatch.setenv("SSL_CERT_FILE", certifi.where())  # a list that lacks the site's CA
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download(https_site.url, Settings(cache_dir=tmp_path / "cache"))
+    assert caught.value.kind == "SSL_CERTIFICATE_ERROR"
+    assert "SSL_CERT_FILE" in str(caught.value)
+    assert certifi.where() not in str(caught.value)
+    assert [trust for trust, _ in attempts] == ["system", "certifi"]
 
 
 def test_ssl_cert_file_is_honoured_from_the_first_attempt(https_site, attempts, tmp_path, monkeypatch):
@@ -265,19 +288,6 @@ def test_yt_dlp_still_reads_the_no_certifi_option(tmp_path):
 # --- JavaScript runtimes ---
 
 
-def test_node_is_offered_to_yt_dlp_next_to_deno_and_nothing_without_restrictions(tmp_path):
-    runtimes = dl.build_options(Settings(cache_dir=tmp_path), tmp_path)["js_runtimes"]
-    assert list(runtimes) == ["deno", "node"]  # never bun (no restrictions) or quickjs
-
-
-def test_yt_dlp_accepts_the_runtimes(tmp_path):
-    """yt-dlp refuses runtime names it does not know when it starts, so a rename in a new yt-dlp shows here."""
-    import yt_dlp
-
-    with yt_dlp.YoutubeDL(dl.build_options(Settings(cache_dir=tmp_path), tmp_path)) as ydl:
-        assert set(ydl.params["js_runtimes"]) == {"deno", "node"}
-
-
 def _program(folder: Path, name: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / (f"{name}.exe" if sys.platform == "win32" else name)
@@ -296,6 +306,86 @@ def empty_path(tmp_path, monkeypatch):
     return empty
 
 
+@pytest.fixture
+def every_runtime(tmp_path, monkeypatch, empty_path):
+    """A PATH with every runtime yt-dlp knows."""
+    folder = tmp_path / "runtimes"
+    for name in ("deno", "node", "bun", "qjs", "quickjs"):
+        _program(folder, name)
+    monkeypatch.setenv("PATH", str(folder))
+    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    return folder
+
+
+def test_node_is_offered_to_yt_dlp_next_to_deno_and_nothing_without_restrictions(tmp_path, every_runtime):
+    runtimes = dl.build_options(Settings(cache_dir=tmp_path), tmp_path)["js_runtimes"]
+    assert list(runtimes) == ["deno", "node"]  # never bun (no restrictions) or quickjs
+    assert all(Path(entry["path"]).parent == every_runtime for entry in runtimes.values())
+
+
+def test_yt_dlp_accepts_the_runtimes(tmp_path, every_runtime):
+    """yt-dlp refuses runtime names it does not know when it starts, so a rename in a new yt-dlp shows here."""
+    import yt_dlp
+
+    with yt_dlp.YoutubeDL(dl.build_options(Settings(cache_dir=tmp_path), tmp_path)) as ydl:
+        assert set(ydl.params["js_runtimes"]) == {"deno", "node"}
+
+
+def test_a_runtime_that_was_not_found_is_left_out(tmp_path, monkeypatch, empty_path):
+    """Given a runtime without a path, yt-dlp searches for it itself, in the working folder first. Given none,
+    it uses none, and says so in the warning that gives the install hint."""
+    import yt_dlp
+
+    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    assert dl.js_runtime_options() == {}
+    with yt_dlp.YoutubeDL(dl.build_options(Settings(cache_dir=tmp_path), tmp_path)) as ydl:
+        assert ydl.params["js_runtimes"] == {}  # not yt-dlp's default, which is Deno found its own way
+
+
+def test_a_runtime_in_the_working_folder_is_not_run(tmp_path, monkeypatch, empty_path):
+    """An AI app often starts reel-lens in a project folder, and whoever wrote the project could have put a
+    node or node.exe there; yt-dlp runs the runtime it gets. Windows' own search looks there first."""
+    project = tmp_path / "project"
+    for name in ("deno", "node"):
+        _program(project, name)
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    monkeypatch.setenv("PATH", os.pathsep.join([str(empty_path), "", ".", "project"]))
+
+    assert dl.find_program("node") is None
+    assert dl.find_program("deno") is None
+    assert dl.js_runtime_options() == {}
+
+
+def test_the_working_folder_counts_when_path_names_it(tmp_path, monkeypatch, empty_path):
+    project = tmp_path / "project"
+    node = _program(project, "node")
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    monkeypatch.setenv("PATH", str(project))
+    assert Path(dl.find_program("node")) == node
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no execute bit")
+def test_a_file_that_cannot_be_run_is_not_taken(tmp_path, monkeypatch, empty_path):
+    folder = tmp_path / "bin"
+    _program(folder, "deno").chmod(0o644)
+    monkeypatch.setenv("PATH", str(folder))
+    monkeypatch.setattr(dl, "_known_folders", lambda name: [folder])
+    assert dl.find_program("deno") is None
+
+
+def test_no_folder_that_every_windows_account_can_create_is_searched(monkeypatch, tmp_path):
+    """Without Chocolatey, any account can create C:\\ProgramData\\chocolatey\\bin and put node.exe there."""
+    program_data = str(tmp_path / "ProgramData")
+    monkeypatch.setenv("ProgramData", program_data)
+    monkeypatch.setenv("ALLUSERSPROFILE", program_data)
+    for name in ("deno", "node"):
+        folders = dl._known_folders(name, platform="win32")
+        assert folders, "the Windows folders are listed"
+        assert not [f for f in folders if str(f).startswith(program_data) or "chocolatey" in str(f).lower()]
+
+
 def test_a_runtime_on_path_is_used_as_found(tmp_path, monkeypatch, empty_path):
     on_path = _program(tmp_path / "bin", "deno")
     monkeypatch.setenv("PATH", str(on_path.parent))
@@ -311,7 +401,7 @@ def test_a_runtime_outside_path_is_found_in_its_usual_folder(tmp_path, monkeypat
     assert Path(dl.find_program("deno")) == deno
     assert dl.find_program("node") is None
     runtimes = dl.js_runtime_options()
-    assert runtimes == {"deno": {"path": str(deno)}, "node": {}}
+    assert runtimes == {"deno": {"path": str(deno)}}
 
 
 def test_a_runtime_installed_into_reel_lenss_own_environment_is_found(tmp_path, monkeypatch, empty_path):
@@ -523,3 +613,15 @@ def test_every_kind_a_download_error_can_carry_is_listed():
     assert len(used) > 20
     assert used <= set(dl.KINDS), used - set(dl.KINDS)
     assert len(set(dl.KINDS)) == len(dl.KINDS)
+
+
+def test_a_refused_connection_is_not_called_a_time_out(tmp_path):
+    """urllib3's NewConnectionError, raised for a refused connection, is a subclass of its ConnectTimeoutError,
+    so a refused connection was reported as a site that did not answer in time."""
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        port = closed.getsockname()[1]  # nothing listens there once the socket is closed
+    with pytest.raises(dl.DownloadError) as caught:
+        dl.download(f"http://127.0.0.1:{port}/reel.mp4", Settings(cache_dir=tmp_path / "cache"))
+    assert caught.value.kind == "CONNECTION_ERROR"
+    assert "did not answer in time" not in str(caught.value)

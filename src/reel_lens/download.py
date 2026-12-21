@@ -187,7 +187,7 @@ def trust_stores() -> list[str]:
 JS_RUNTIMES = ("deno", "node")
 
 
-def _known_folders(name: str) -> list[Path]:
+def _known_folders(name: str, platform: str = sys.platform) -> list[Path]:
     """Where the usual installers put a JavaScript runtime, for apps that start reel-lens with a short PATH.
 
     A Mac app started from the Dock gets launchd's PATH (/usr/bin:/bin:/usr/sbin:/sbin), so Homebrew's
@@ -201,7 +201,7 @@ def _known_folders(name: str) -> list[Path]:
     folders = []
     if home is not None and name == "deno":
         folders.append(home / ".deno" / "bin")  # Deno's install script
-    if sys.platform == "win32":
+    if platform == "win32":
         for variable in ("ProgramFiles", "ProgramW6432"):
             base = os.environ.get(variable)
             if base and name == "node":
@@ -211,7 +211,8 @@ def _known_folders(name: str) -> list[Path]:
             folders.append(Path(local) / "Microsoft" / "WinGet" / "Links")
         if home is not None:
             folders.append(home / "scoop" / "shims")
-        folders.append(Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "chocolatey" / "bin")
+        # Not Chocolatey's folder under ProgramData: without Chocolatey every account can create it and put a
+        # node.exe there. Chocolatey puts that folder on the system PATH anyway.
     else:
         folders += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
         if home is not None:
@@ -230,14 +231,29 @@ def _known_folders(name: str) -> list[Path]:
     return folders
 
 
+def _path_folders() -> list[Path]:
+    """The folders on PATH that name themselves: an empty or relative entry means the working folder.
+
+    Not shutil.which: on Windows it looks in the working folder first, and an AI app often starts
+    reel-lens in a project folder, where anyone who wrote the project could have put a node.exe.
+    """
+    folders = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        folder = Path(entry.strip().strip('"'))
+        if entry.strip() and folder.is_absolute():
+            folders.append(folder)
+    return folders
+
+
 def find_program(name: str) -> str | None:
-    """The path of a program: on PATH, next to this Python (as a package installs it), or in a usual folder."""
-    found = shutil.which(name)
-    if found:
-        return found
+    """The path of a program: on PATH, next to this Python (as a package installs it), or in a usual folder.
+
+    Only a file that can be run, under its own name (name.exe on Windows, not a .cmd or .bat that cmd.exe
+    would read), and never from the working folder unless PATH names it.
+    """
     scripts = Path(sysconfig.get_path("scripts"))
     suffix = ".exe" if sys.platform == "win32" else ""
-    for folder in [scripts, *_known_folders(name)]:
+    for folder in [*_path_folders(), scripts, *_known_folders(name)]:
         candidate = folder / f"{name}{suffix}"
         try:
             if candidate.is_file() and os.access(candidate, os.X_OK):
@@ -248,11 +264,17 @@ def find_program(name: str) -> str | None:
 
 
 def js_runtime_options() -> dict[str, dict[str, str]]:
-    """yt-dlp's js_runtimes option: every runtime of JS_RUNTIMES, with its path where reel-lens found it."""
+    """yt-dlp's js_runtimes option: the runtimes of JS_RUNTIMES that reel-lens found, each with its path.
+
+    One that was not found is left out rather than given without a path, because yt-dlp then searches for
+    it itself, in the working folder first (on Windows also through shutil.which). An empty dict tells
+    yt-dlp there is none, and it says so ("No supported JavaScript runtime could be found").
+    """
     runtimes: dict[str, dict[str, str]] = {}
     for name in JS_RUNTIMES:
         path = find_program(name)
-        runtimes[name] = {"path": path} if path else {}
+        if path:
+            runtimes[name] = {"path": path}
     return runtimes
 
 
@@ -1061,6 +1083,9 @@ def classify_download_error(message: str, chain: list[BaseException] | tuple = (
     gone = r"video unavailable|has been removed|no longer available|does not exist"
     if statuses & {404, 410} or re.search(gone, lower):
         return "VIDEO_UNAVAILABLE"
+    # urllib3's NewConnectionError (refused, unreachable) is a subclass of its ConnectTimeoutError.
+    if "NewConnectionError" in names and "timed out" not in lower:
+        return "CONNECTION_ERROR"
     if names & {"TimeoutError", "timeout", "ReadTimeoutError", "ConnectTimeoutError"} or "timed out" in lower:
         return "NETWORK_TIMEOUT"
     # A TLS handshake that failed for another reason than the certificate is a connection problem too.
