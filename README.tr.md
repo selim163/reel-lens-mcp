@@ -79,7 +79,7 @@ Yerel video dosyalarını da kullanabilirsin (mp4, mov, m4v, mkv, webm, avi, 3gp
 
 Apple silicon işlemcili bir Mac'te macOS 14 veya daha yenisi gerekir. Intel işlemcili bir Mac'te önce `xcode-select --install` ve `brew install openssl@3 rust` komutlarını çalıştır: uv orada bir paketi (cryptography) kaynak koddan derler, bu da ilk başlatmada birkaç dakika sürer.
 
-YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp, YouTube'un JavaScript sınamalarını çözmek için Deno'yu kullanır. Deno olmadan da YouTube çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu seçeneklerin daha da azalmasını bekliyor. Diğer siteler için Deno gerekmez.
+YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) ya da Node.js 22 veya üstünü kullanabilirsin. yt-dlp, YouTube'un JavaScript sınamalarını çözmek için Deno'yu kullanır. Deno olmadan da YouTube çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu seçeneklerin daha da azalmasını bekliyor. Diğer siteler için Deno gerekmez.
 
 **Claude Code**
 
@@ -208,7 +208,9 @@ Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarın
 
 **Kurulum `No solution found` hatasıyla duruyor.** uv çok yeni bir Python seçti (örneğin 3.15) ve konuşma dökümü için gereken onnxruntime'ın bu sürüm için henüz paketi yok. Yukarıdaki komutlarda olduğu gibi reel-lens'i `uvx --python=3.13 reel-lens-mcp` ile başlat. macOS 11 veya 12 kullanan Intel Mac'ler farklı bir Python gerektirir: [kurulum kılavuzuna](docs/clients.md#before-you-start) bak.
 
-**yt-dlp, JavaScript çalışma ortamının eksik olduğu uyarısını veriyor (YouTube).** [Deno](https://deno.com) kur ve MCP istemcinin `deno` komutunu bulabilmesi için istemciyi yeniden başlat.
+**yt-dlp, JavaScript çalışma ortamının eksik olduğu uyarısını veriyor (YouTube).** [Deno](https://deno.com) ya da Node.js 22 veya üstünü kur ve MCP istemcinin `deno` veya `node` komutunu bulabilmesi için istemciyi yeniden başlat; reel-lens bunları olağan kurulum klasörlerinde de arar.
+
+**`certificate verify failed`** Bir proxy, VPN, virüs koruması ya da şirket ağı HTTPS'i kendi sertifikasıyla yeniden imzalıyor. reel-lens bu durumda sertifikayı bilgisayarının güvendiği sertifikalarla da denetler; denetimi asla kapatmaz. Bu da başarısız olursa ağın kök sertifikasını `.pem` dosyası olarak edin ve `SSL_CERT_FILE` değerini bu dosyanın yoluna ayarla, MCP yapılandırmanın `env` bloğunda.
 
 **Konuşmayı yazıya dökmek uzun sürüyor.** `REEL_LENS_WHISPER_MODEL=base` ayarını veya NVIDIA GPU ile `REEL_LENS_WHISPER_DEVICE=cuda` ayarını kullan. İkinci seçenek NVIDIA'nın CUDA 12 ve cuDNN 9 kütüphanelerini gerektirir.
 

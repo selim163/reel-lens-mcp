@@ -77,7 +77,7 @@ Cursor（こちらも uv が必要）：ボタンをクリックし、Cursor で
 
 Apple シリコン搭載の Mac では macOS 14 以降が必要です。Intel Mac では先に `xcode-select --install` と `brew install openssl@3 rust` を実行してください。uv が 1 つのパッケージ (cryptography) をソースからビルドするため、初回起動に数分かかります。
 
-YouTube 用（任意）：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`、macOS：`brew install deno`）。yt-dlp は YouTube の JavaScript チャレンジを解くのに Deno を使います。なくても YouTube は使えますが、選べる動画形式が少なくなり、yt-dlp によると今後さらに悪化する見込みです。ほかのサイトには不要です。
+YouTube 用（任意）：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`、macOS：`brew install deno`）または Node.js 22 以降。yt-dlp は YouTube の JavaScript チャレンジを解くのに Deno を使います。なくても YouTube は使えますが、選べる動画形式が少なくなり、yt-dlp によると今後さらに悪化する見込みです。ほかのサイトには不要です。
 
 **Claude Code**
 
@@ -202,7 +202,9 @@ Firefox でそのサイトにログインし、`REEL_LENS_COOKIES_FROM_BROWSER=f
 
 **インストールが `No solution found` で止まる** uv が新しすぎる Python（例: 3.15）を選びましたが、文字起こしに必要な onnxruntime にはまだそのバージョン向けのパッケージがありません。上のコマンドと同じく `uvx --python=3.13 reel-lens-mcp` で reel-lens を起動してください。macOS 11 または 12 の Intel Mac では別の Python が必要です。[セットアップガイド](docs/clients.md#before-you-start)を参照してください。
 
-**yt-dlp が JavaScript ランタイムがないと警告する（YouTube）** [Deno](https://deno.com) をインストールし、`deno` が見つかるよう MCP クライアントを再起動してください。
+**yt-dlp が JavaScript ランタイムがないと警告する（YouTube）** [Deno](https://deno.com) または Node.js 22 以降をインストールし、`deno` か `node` が見つかるよう MCP クライアントを再起動してください。reel-lens は通常のインストール先フォルダーも探します。
+
+**`certificate verify failed`** プロキシ、VPN、ウイルス対策ソフト、または会社のネットワークが HTTPS を独自の証明書で署名し直しています。その場合 reel-lens は、コンピューターが信頼する証明書でも検証します。検証を無効にすることはありません。それでも失敗する場合は、ネットワークのルート証明書を `.pem` ファイルとして入手し、`SSL_CERT_FILE` にそのパスを MCP 設定の `env` ブロックで指定してください。
 
 **文字起こしが遅い** `REEL_LENS_WHISPER_MODEL=base` を使うか、NVIDIA の GPU で `REEL_LENS_WHISPER_DEVICE=cuda` を使ってください（NVIDIA の CUDA 12 と cuDNN 9 のライブラリが必要）。
 

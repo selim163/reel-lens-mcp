@@ -79,7 +79,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 جن Mac میں Apple silicon ہو، ان پر macOS 14 یا اس سے نیا ورژن چاہیے۔ Intel والے Mac پر پہلے `xcode-select --install` اور `brew install openssl@3 rust` چلائیں: وہاں uv ایک پیکج (cryptography) سورس سے بناتا ہے، اس لیے پہلی بار شروع ہونے میں چند منٹ لگتے ہیں۔
 
-‏YouTube کے لیے آپ چاہیں تو [Deno](https://deno.com) بھی انسٹال کر سکتے ہیں (Windows پر `winget install DenoLand.Deno` اور macOS پر `brew install deno`)۔ yt-dlp اسے YouTube کے JavaScript چیلنج حل کرنے کے لیے استعمال کرتا ہے۔ اس کے بغیر بھی YouTube کام کرتا ہے مگر ویڈیو کے کم فارمیٹ دستیاب ہوتے ہیں۔ yt-dlp کی ٹیم کے مطابق یہ پابندی مزید بڑھ سکتی ہے۔ دوسری سائٹس کو اس کی ضرورت نہیں۔
+‏YouTube کے لیے آپ چاہیں تو [Deno](https://deno.com) بھی انسٹال کر سکتے ہیں (Windows پر `winget install DenoLand.Deno` اور macOS پر `brew install deno`)، یا Node.js 22 یا اس سے نیا ورژن۔ yt-dlp اسے YouTube کے JavaScript چیلنج حل کرنے کے لیے استعمال کرتا ہے۔ اس کے بغیر بھی YouTube کام کرتا ہے مگر ویڈیو کے کم فارمیٹ دستیاب ہوتے ہیں۔ yt-dlp کی ٹیم کے مطابق یہ پابندی مزید بڑھ سکتی ہے۔ دوسری سائٹس کو اس کی ضرورت نہیں۔
 
 **Claude Code**
 
@@ -208,7 +208,9 @@ Work step by step and tell me in plain words what you are doing:
 
 **انسٹالیشن `No solution found` پر رک جاتی ہے۔** uv نے بہت نیا Python چن لیا (مثلاً 3.15)، اور تحریری نقل کے لیے ضروری onnxruntime کے پاس ابھی اس کے لیے کوئی پیکج نہیں ہے۔ اوپر والی کمانڈز کی طرح reel-lens کو `uvx --python=3.13 reel-lens-mcp` سے شروع کریں۔ macOS 11 یا 12 والے Intel Mac کو دوسرا Python چاہیے: [سیٹ اپ گائیڈ](docs/clients.md#before-you-start) دیکھیں۔
 
-**‏yt-dlp خبردار کرتا ہے کہ JavaScript رن ٹائم دستیاب نہیں (YouTube)۔** [Deno](https://deno.com) انسٹال کریں اور اپنا MCP کلائنٹ دوبارہ شروع کریں تاکہ اسے `deno` مل جائے۔
+**‏yt-dlp خبردار کرتا ہے کہ JavaScript رن ٹائم دستیاب نہیں (YouTube)۔** [Deno](https://deno.com) یا Node.js 22 یا اس سے نیا ورژن انسٹال کریں اور اپنا MCP کلائنٹ دوبارہ شروع کریں تاکہ اسے `deno` یا `node` مل جائے؛ reel-lens انہیں ان کے عام انسٹالیشن فولڈرز میں بھی تلاش کرتا ہے۔
+
+**پیغام `certificate verify failed`** کوئی پراکسی، VPN، اینٹی وائرس یا کمپنی کا نیٹ ورک HTTPS کو اپنے سرٹیفکیٹ سے دوبارہ سائن کرتا ہے۔ تب reel-lens سرٹیفکیٹ کو ان سرٹیفکیٹس سے بھی جانچتا ہے جن پر آپ کا کمپیوٹر بھروسا کرتا ہے؛ وہ جانچ کبھی بند نہیں کرتا۔ اگر یہ بھی ناکام ہو تو نیٹ ورک کا روٹ سرٹیفکیٹ `.pem` فائل کے طور پر حاصل کریں اور `SSL_CERT_FILE` کو اس کے پاتھ پر سیٹ کریں، اپنی MCP کنفیگریشن کے `env` بلاک میں۔
 
 **نقل بننے میں دیر لگتی ہے۔** `REEL_LENS_WHISPER_MODEL=base` استعمال کریں یا NVIDIA کے GPU کے ساتھ `REEL_LENS_WHISPER_DEVICE=cuda` سیٹ کریں۔ اس کے لیے NVIDIA کی CUDA 12 اور cuDNN 9 لائبریریاں درکار ہیں۔
 

@@ -79,7 +79,7 @@ Ti serve [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows:
 
 Su un Mac con Apple silicon serve macOS 14 o successivo. Su un Mac Intel esegui prima `xcode-select --install` e `brew install openssl@3 rust`: uv compila lì un pacchetto (cryptography) dai sorgenti, e al primo avvio ci vogliono alcuni minuti.
 
-Per YouTube puoi anche installare [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp lo usa per risolvere le verifiche JavaScript di YouTube. Senza Deno, YouTube funziona ancora, ma i formati video disponibili sono meno numerosi e il team di yt-dlp prevede ulteriori limitazioni. Gli altri siti non richiedono Deno.
+Per YouTube puoi anche installare [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) oppure Node.js 22 o successivo. yt-dlp lo usa per risolvere le verifiche JavaScript di YouTube. Senza Deno, YouTube funziona ancora, ma i formati video disponibili sono meno numerosi e il team di yt-dlp prevede ulteriori limitazioni. Gli altri siti non richiedono Deno.
 
 **Claude Code**
 
@@ -208,7 +208,9 @@ Accedi al sito da Firefox e imposta `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Su
 
 **L'installazione si ferma con `No solution found`.** uv ha scelto un Python troppo recente (ad esempio 3.15) e onnxruntime, che serve per le trascrizioni, non ha ancora pacchetti per quella versione. Avvia reel-lens con `uvx --python=3.13 reel-lens-mcp`, come nei comandi sopra. I Mac Intel con macOS 11 o 12 richiedono un altro Python: vedi la [guida all'installazione](docs/clients.md#before-you-start).
 
-**yt-dlp segnala che manca un runtime JavaScript (YouTube).** Installa [Deno](https://deno.com) e riavvia il client MCP in modo che trovi `deno`.
+**yt-dlp segnala che manca un runtime JavaScript (YouTube).** Installa [Deno](https://deno.com) oppure Node.js 22 o successivo e riavvia il client MCP in modo che trovi `deno` o `node`; reel-lens li cerca anche nelle loro cartelle di installazione abituali.
+
+**`certificate verify failed`** Un proxy, una VPN, un antivirus o la rete aziendale firma di nuovo l'HTTPS con un proprio certificato. reel-lens allora controlla il certificato anche con quelli di cui il computer si fida; non disattiva mai il controllo. Se fallisce anche questo, procurati il certificato radice della rete come file `.pem` e imposta `SSL_CERT_FILE` sul suo percorso, nel blocco `env` della configurazione MCP.
 
 **La trascrizione è lenta.** Usa `REEL_LENS_WHISPER_MODEL=base` oppure una GPU NVIDIA con `REEL_LENS_WHISPER_DEVICE=cuda` (servono le librerie CUDA 12 e cuDNN 9 di NVIDIA).
 
