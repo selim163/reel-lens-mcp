@@ -772,11 +772,107 @@ def test_the_gate_only_reports_from_main_with_the_rights_it_needs():
 
 def test_the_gate_tests_run_in_ci():
     """The gate's tests live next to it in .github/gate/, outside tests/, so the main suite does
-    not collect them; CI job gate-tests runs them on every pull request."""
-    assert "python -m pytest -q .github/gate/test_gate.py" in runs(CI["jobs"]["gate-tests"])
+    not collect them; CI job gate-tests runs them on every pull request, and the Gemini review's
+    tests from .github/gemini-review/ with them (no new required check)."""
+    assert ("python -m pytest -q .github/gate/test_gate.py .github/gemini-review/test_review.py"
+            in runs(CI["jobs"]["gate-tests"]))
     assert "uv run --locked --extra dev" in runs(CI["jobs"]["gate-tests"])
     assert (ROOT / ".github" / "gate" / "test_gate.py").is_file()
+    assert (ROOT / ".github" / "gemini-review" / "test_review.py").is_file()
     assert "gate-tests" not in REQUIRED
+
+
+GEMINI_REVIEW = load_workflow("gemini-review.yml")
+ON_MAIN = "vars.GATE_HALT != '1' && github.ref == 'refs/heads/main'"
+
+
+def load_gemini_review():
+    spec = importlib.util.spec_from_file_location("gemini_review", ROOT / ".github" / "gemini-review" / "review.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_gemini_review_runs_from_main_only_and_never_on_pull_request_events():
+    """gemini-review.yml runs on a schedule and by hand without inputs, never on pull request,
+    comment or workflow_run events, so no pull request code runs with its rights and nobody picks
+    its input. Every job stops with GATE_HALT and off main, has a time limit and checks out main
+    without keeping the token, and every action is pinned to the gate's reviewed commits."""
+    workflow = GEMINI_REVIEW
+    assert workflow[True] == {"schedule": [{"cron": "41 */4 * * *"}], "workflow_dispatch": None}
+    minutes = {GATE[True]["schedule"][0]["cron"].split()[0], WATCH[True]["schedule"][0]["cron"].split()[0]}
+    assert workflow[True]["schedule"][0]["cron"].split()[0] not in minutes
+    assert workflow["permissions"] == {}
+    assert workflow["concurrency"] == {"group": "gemini-review", "cancel-in-progress": False}
+    assert set(workflow["jobs"]) == {"collect", "review", "report"}
+    gate_pins = {s["uses"] for job in GATE["jobs"].values() for s in steps(job) if "uses" in s}
+    for job in workflow["jobs"].values():
+        assert ON_MAIN in job["if"]
+        assert 0 < job["timeout-minutes"] <= 15
+        for step in steps(job):
+            if "uses" in step:
+                assert step["uses"] in gate_pins, step["uses"]
+            if step.get("uses", "").startswith("actions/checkout@"):
+                assert step["with"] == {"persist-credentials": False}  # no ref: always main
+            assert "${{" not in step.get("run", ""), step
+            assert "continue-on-error" not in step
+    text = (WORKFLOWS / "gemini-review.yml").read_text(encoding="utf-8")
+    for event in ("pull_request", "pull_request_target", "issue_comment", "workflow_run", "inputs:"):
+        assert event not in text, event
+
+
+def test_the_gemini_review_keeps_its_two_keys_apart():
+    """Job `collect` reads with the workflow's token and holds no secret. Job `review` alone gets
+    the Gemini key (environment gemini-review, which only main may use), in the env of one step
+    without a GitHub token. Job `report` alone gets the reel-lens-gate app's key (environment
+    gate) and mints a token that can write check runs and nothing else. No job holds both."""
+    jobs = GEMINI_REVIEW["jobs"]
+    collect, review, report = jobs["collect"], jobs["review"], jobs["report"]
+    text = (WORKFLOWS / "gemini-review.yml").read_text(encoding="utf-8")
+    assert re.findall(r"secrets\.\w+", text) == ["secrets.GEMINI_API_KEY", "secrets.GATE_APP_KEY"]
+
+    assert "environment" not in collect and "secrets." not in yaml.safe_dump(collect)
+    assert collect["permissions"] == dict.fromkeys(["actions", "checks", "contents", "pull-requests"], "read")
+    assert collect["outputs"] == {"count": "${{ steps.collect.outputs.count }}"}
+    assert "python -I .github/gemini-review/review.py collect " in runs(collect)
+
+    assert review["needs"] == "collect"
+    assert review["if"] == f"{ON_MAIN} && needs.collect.outputs.count != '0'"
+    assert review["environment"] == {"name": "gemini-review", "deployment": False}
+    assert review["permissions"] == {"contents": "read"}
+    (ask,) = [s for s in steps(review) if "secrets." in yaml.safe_dump(s)]
+    assert ask["env"] == {"GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}"}
+    assert ask["run"].startswith("python -I .github/gemini-review/review.py ask ")
+    dumped = yaml.safe_dump(review)
+    for token in ("github.token", "GITHUB_TOKEN", "GH_TOKEN", "GATE_APP_KEY", "create-github-app-token"):
+        assert token not in dumped, token
+
+    assert report["needs"] == ["collect", "review"]
+    assert report["if"] == (f"!cancelled() && {ON_MAIN} && needs.collect.result == 'success' "
+                            "&& needs.collect.outputs.count != '0'")
+    assert report["environment"] == {"name": "gate", "deployment": False}
+    assert report["permissions"] == {"contents": "read"}
+    (token,) = [s for s in steps(report) if s.get("uses", "").startswith("actions/create-github-app-token@")]
+    assert token["with"] == {"client-id": "${{ vars.GATE_CLIENT_ID }}", "private-key": "${{ secrets.GATE_APP_KEY }}",
+                             "permission-checks": "write"}
+    (write,) = [s for s in steps(report) if "review.py report" in s.get("run", "")]
+    assert write["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}"
+    assert write["env"]["REVIEW_RESULT"] == "${{ needs.review.result }}"
+    assert "GEMINI" not in yaml.safe_dump(report)
+    (answers,) = [s for s in steps(report) if (s.get("with") or {}).get("name") == "verdicts"]
+    assert answers["if"] == "needs.review.result == 'success'"
+
+
+def test_the_gemini_review_writes_its_own_check_name_within_its_time():
+    """The gate counts a check run named reel-lens-review as a review signal; the Gemini verdict is
+    never that. The script's budget for calls fits job `review`'s time limit with room to spare."""
+    review = load_gemini_review()
+    assert review.CHECK_NAME == "reel-lens-gemini-review"
+    assert f'REVIEW_CHECK = "{review.CHECK_NAME}"' not in (ROOT / ".github" / "gate" / "gate.py").read_text(encoding="utf-8")
+    assert "reel-lens-review" not in (WORKFLOWS / "gemini-review.yml").read_text(encoding="utf-8")
+    limit = GEMINI_REVIEW["jobs"]["review"]["timeout-minutes"] * 60
+    assert review.BUDGET_S + review.TIMEOUT_S <= limit - 120
+    assert (review.LABEL, review.ENVIRONMENT, review.WORKFLOW) == ("review:gemini", "gemini-review", "gemini-review.yml")
 
 
 WATCH = load_workflow("release-watch.yml")

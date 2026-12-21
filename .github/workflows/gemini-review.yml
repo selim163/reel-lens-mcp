@@ -1,0 +1,131 @@
+name: Gemini review
+
+# Gemini as a third, independent reviewer that reports only (.github/gemini-review/README.md).
+# Every four hours and by hand, job `collect` picks at most four open pull requests against main
+# that carry the label `review:gemini`, come from a branch of this repository and have no verdict
+# on their head yet, and fetches each diff as text through the API: no pull request code is
+# checked out or run. Job `review` sends each diff to the Gemini API with the key from the
+# environment `gemini-review`, which only main may use. Job `report` holds each answer to a strict
+# JSON schema and writes one check run `reel-lens-gemini-review` per head with the reel-lens-gate
+# app's token. No job holds both keys. The verdict is one signal among others and never the
+# independent review a merge needs; it never comments, labels, approves or merges.
+# Stop: repository variable GATE_HALT=1 (every job skips, the gate's too), disable this workflow,
+# or delete the secret or the environment `gemini-review`.
+on:
+  schedule:
+    - cron: "41 */4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: gemini-review
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: vars.GATE_HALT != '1' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # the environment gemini-review and its branch rule, this workflow's runs today
+      checks: read # earlier reel-lens-gemini-review check runs on each head
+      contents: read # checkout, main's commit, each pull request's diff (compare)
+      pull-requests: read # open pull requests: labels, heads, titles and descriptions
+    outputs:
+      count: ${{ steps.collect.outputs.count }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Pick the pull requests and fetch their diffs
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: python -I .github/gemini-review/review.py collect --repo "$REPO" --run-id "$RUN_ID" --out "$RUNNER_TEMP/batch.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: batch
+          path: ${{ runner.temp }}/batch.json
+          if-no-files-found: error
+          retention-days: 1
+
+  review:
+    needs: collect
+    if: vars.GATE_HALT != '1' && github.ref == 'refs/heads/main' && needs.collect.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: gemini-review
+      deployment: false
+    permissions:
+      contents: read # checkout of main for the script and the prompt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: batch
+          path: ${{ runner.temp }}/batch
+      - name: Ask Gemini once per pull request
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python -I .github/gemini-review/review.py ask "$RUNNER_TEMP/batch/batch.json" --out "$RUNNER_TEMP/verdicts.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verdicts
+          path: ${{ runner.temp }}/verdicts.json
+          if-no-files-found: error
+          retention-days: 1
+
+  report:
+    needs: [collect, review]
+    # !cancelled(), not always(): it runs after a failed `review` too (every head then gets "no
+    # signal: review job failed"), but a cancelled run stops here.
+    if: "!cancelled() && vars.GATE_HALT != '1' && github.ref == 'refs/heads/main' && needs.collect.result == 'success' && needs.collect.outputs.count != '0'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment:
+      name: gate
+      deployment: false
+    permissions:
+      contents: read # checkout of main for the script; check runs are written with the app's token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: batch
+          path: ${{ runner.temp }}/batch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.review.result == 'success'
+        with:
+          name: verdicts
+          path: ${{ runner.temp }}/verdicts
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.GATE_CLIENT_ID }}
+          private-key: ${{ secrets.GATE_APP_KEY }}
+          permission-checks: write
+      - name: Write one check run per head
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          REVIEW_RESULT: ${{ needs.review.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python -I .github/gemini-review/review.py report "$RUNNER_TEMP/batch/batch.json" --verdicts "$RUNNER_TEMP/verdicts/verdicts.json" --review-result "$REVIEW_RESULT" --repo "$REPO" --app-slug "$APP_SLUG" --run-url "$RUN_URL"

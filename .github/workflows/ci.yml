@@ -370,8 +370,9 @@ jobs:
           done
 
   gate-tests:
-    # The merge gate's own tests (.github/gate/; gate.yml runs the gate from main only). Linux,
-    # because the gate runs git with a fixed PATH and no user configuration, as on its runner.
+    # The merge gate's own tests (.github/gate/; gate.yml runs the gate from main only) and those
+    # of the Gemini review (.github/gemini-review/, gemini-review.yml). Linux, because the gate
+    # runs git with a fixed PATH and no user configuration, as on its runner.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -382,4 +383,4 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install uv==0.13.13
-      - run: uv run --locked --extra dev python -m pytest -q .github/gate/test_gate.py
+      - run: uv run --locked --extra dev python -m pytest -q .github/gate/test_gate.py .github/gemini-review/test_review.py
