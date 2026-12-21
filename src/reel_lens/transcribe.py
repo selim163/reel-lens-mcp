@@ -18,7 +18,7 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from .config import Settings
-from .frames import open_media, video_stream
+from .frames import open_media, packets, video_stream
 from .log import log
 from .models import ensure_model
 
@@ -294,7 +294,7 @@ def load_audio(media: Path):
         resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
         # A decode error closes container.decode()'s generator, losing all later
         # speech. Decode each packet separately so the next timestamp can restore the gap.
-        for packet in container.demux(container.streams.audio[0]):
+        for packet in packets(container, container.streams.audio[0]):
             try:
                 frames = packet.decode()
             except av.error.InvalidDataError:

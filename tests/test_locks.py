@@ -9,6 +9,7 @@ one failed with "Unable to rename file ... .part" (6 of 6 runs with two processe
 import functools
 import hashlib
 import http.server
+import json
 import os
 import shutil
 import subprocess
@@ -134,15 +135,19 @@ def test_waiting_too_long_for_the_same_video_is_explained(slow_site, tmp_path, m
         except Exception as exc:  # checked below
             outcome.append(exc)
 
-    with file_lock(videos / "Generic-reel.mp4.lock", 1, "a test"):
+    key = json.dumps([slow_site, slow_site, "reel"])
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+    expected = videos / f"Generic.{digest}.mp4"
+    with file_lock(videos / f"{expected.name}.lock", 1, "a test"):
         thread = threading.Thread(target=call, daemon=True)
         thread.start()
         thread.join(30)
         assert not thread.is_alive(), "the download ignored the wait limit"
     assert isinstance(outcome[0], dl.DownloadError)
     assert "busy with downloading this video. Try again in a minute." in str(outcome[0])
-    assert not (videos / "Generic-reel.mp4").exists()
-    assert dl.download(slow_site, settings).path == videos / "Generic-reel.mp4"
+    assert not expected.exists()
+    assert not list(videos.glob("*.mp4"))
+    assert dl.download(slow_site, settings).path == expected
 
 
 def _attempt(path: Path, timeout_s: float) -> object:

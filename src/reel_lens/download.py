@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import gc
+import hashlib
 import io
 import json
 import math
@@ -66,6 +67,12 @@ BLOCK_BYTES = 256 * 1024
 # The temporary folder of one download, inside the videos folder (see download()).
 WORK_PREFIX = ".download-"
 NAME_TEMPLATE = "%(extractor_key)s-%(id)s.%(ext)s"
+# These extractors can derive the id from the URL basename (_generic_id or equivalent).
+# Different pages, folders and queries can all have the same basename.
+BASENAME_EXTRACTORS = frozenset({
+    "Generic", "HTML5MediaEmbed", "CamtasiaEmbed", "WordpressPlaylistEmbed",
+    "WordpressMiniAudioPlayerEmbed", "Rtmp",
+})
 
 
 class DownloadError(Exception):
@@ -500,14 +507,14 @@ def read_as_it_arrives(response: Any) -> Any:
     return response
 
 
-def output_template(folder: Path) -> str:
+def output_template(folder: Path, name: str = NAME_TEMPLATE) -> str:
     """yt-dlp's output template for a file in folder.
 
     yt-dlp reads the whole template, folder included: a % starts a field (a cache folder named
     100%(id)s sent the file to 100clip/videos, outside the cleanup), so % is written as %%.
     It also expands environment variables ($HOME) in it; planned_file() catches that.
     """
-    return os.path.join(str(folder).replace("%", "%%"), NAME_TEMPLATE)
+    return os.path.join(str(folder).replace("%", "%%"), name)
 
 
 def build_options(
@@ -1486,6 +1493,13 @@ def _download_into(
             if duration and duration > settings.max_duration_s:
                 too_long = duration_limit_message(duration, settings.max_duration_s)
                 raise DownloadError(too_long, "DURATION_LIMIT_EXCEEDED")
+            extractor = info.get("extractor_key")
+            if extractor in BASENAME_EXTRACTORS:
+                # A change in the selected page URL gives a new key. Replacing a video element
+                # on the same page with the same id can still reuse the file until cleanup.
+                key = json.dumps([url, info.get("webpage_url") or url, info.get("id")])
+                digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+                ydl.params["outtmpl"]["default"] = output_template(work, f"{extractor}.{digest}.%(ext)s")
             final = target_dir / planned_file(ydl, info, work).name
             # A second server of the same app (Claude Desktop starts two), another app or a parallel
             # tool call may fetch this video right now. yt-dlp has no lock of its own: both would

@@ -628,6 +628,8 @@ def _stub_audio_packets(monkeypatch, packets):
     import av
 
     class Packet:
+        size = 1
+
         def __init__(self, item):
             self.item = item
 
@@ -670,6 +672,20 @@ def test_audio_after_damaged_aac_packet_stays_on_the_video_clock(tmp_path):
     np.testing.assert_array_equal(samples[:start], clean[:start])
     assert not samples[start : start + 1024].any()
     assert np.abs(samples[2 * tr.SAMPLE_RATE :]).max() > 0.15
+
+
+def test_empty_audio_packets_are_skipped(tmp_path):
+    """Regression: Ogg and NUT keep empty packets, and FFmpeg's decoder refused the first one (EINVAL),
+    which ended the transcript. Skipping it gives the audio of a file without that packet."""
+    import numpy as np
+    from conftest import empty_packets, make_video, with_empty_packets
+
+    source = make_video(tmp_path / "tone.mp4", seconds=2, with_video=False)
+    empty = with_empty_packets(source, tmp_path / "empty.nut")
+    dropped = with_empty_packets(source, tmp_path / "dropped.nut", keep_empty=False)
+    assert empty_packets(empty, "audio") > 5
+    assert empty_packets(dropped, "audio") == 0
+    np.testing.assert_array_equal(tr.load_audio(empty), tr.load_audio(dropped))
 
 
 def test_damaged_packet_preserves_untimed_audio_on_both_sides(tmp_path, monkeypatch):

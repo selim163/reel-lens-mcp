@@ -95,6 +95,28 @@ class Frame:
     height: int
 
 
+def _recorded_duration(container) -> float:
+    """Estimate the video span of a saved Matroska/WebM stream without decoding pictures."""
+    import av
+
+    stream = video_stream(container)
+    if stream is None or not stream.time_base:
+        return 0.0
+    # Use the same origin as frame seeking. Presentation order can differ from packet order.
+    start = stream.start_time or 0
+    end = start
+    deadline = time.monotonic() + 3.0
+    try:
+        for packet in container.demux(stream):
+            if time.monotonic() > deadline:
+                return 0.0  # A partial scan would silently clamp requests to the wrong end.
+            if packet.pts is not None:
+                end = max(end, packet.pts + (packet.duration or 0))
+    except (av.FFmpegError, OSError):
+        return 0.0
+    return float((end - start) * stream.time_base)
+
+
 def probe(path: Path) -> MediaInfo:
     import av
 
@@ -113,6 +135,8 @@ def probe(path: Path) -> MediaInfo:
             for stream in container.streams:
                 if stream.duration and stream.time_base:
                     duration = max(duration, float(stream.duration * stream.time_base))
+            if duration <= 0 and "matroska" in container.format.name.split(","):
+                duration = _recorded_duration(container)
         return MediaInfo(
             # frames_at clamps requests to this value. Rounding can hide the final frame.
             duration=duration,
@@ -126,6 +150,26 @@ def video_stream(container):
     from av.stream import Disposition
 
     return next((s for s in container.streams.video if not s.disposition & Disposition.attached_pic), None)
+
+
+def packets(container, stream):
+    """The packets of `stream` from where the container stands, without the empty ones decoders refuse.
+
+    libtheora stores a picture that repeats the one before as an empty packet, and Ogg and NUT keep empty
+    packets of any codec. FFmpeg's avcodec_send_packet refuses an empty packet that has a data buffer (EINVAL),
+    so a single one stopped all decoding of the file. FFmpeg's own ffmpeg tool skips them, and so does this:
+    the picture before stays on screen, which is what the empty packet means. The empty packet without a
+    buffer that PyAV's demux sends last makes the decoder hand out the frames it still holds, so it stays.
+    """
+    for packet in container.demux(stream):
+        if packet.size or not packet.buffer_ptr:
+            yield packet
+
+
+def decode_frames(container, stream):
+    """The frames of `stream` from where the container stands, like container.decode(stream)."""
+    for packet in packets(container, stream):
+        yield from packet.decode()
 
 
 def auto_frame_count(duration: float) -> int:
@@ -235,7 +279,7 @@ def _frames_at(container, stream, times: list[float]):
             decoded = current = following = None
             try:
                 container.seek(offset, stream=stream, backward=True, any_frame=False)
-                decoded = container.decode(stream)
+                decoded = decode_frames(container, stream)
                 current, following = _advance(decoded, next(decoded, None), None, wanted)
             except av.FFmpegError as exc:
                 # Keep readable requests and preserve the normal error if all fail.
@@ -402,7 +446,7 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
         # Decoding every frame of a long video takes too long; keyframes are quick to decode.
         keyframes_only = duration * float(stream.average_rate or 30) * width * height > FULL_SCAN_PIXELS
         step = max(MIN_STEP, duration / (MAX_KEYFRAMES if keyframes_only else MAX_SAMPLES))
-        frames = _keyframes(container, stream, offset, step) if keyframes_only else container.decode(stream)
+        frames = _keyframes(container, stream, offset, step) if keyframes_only else decode_frames(container, stream)
         samples: list[_Scene] = []
         next_time = 0.0
         for frame in frames:
@@ -451,51 +495,72 @@ def _select(scenes: list[_Scene], count: int, duration: float) -> tuple[list[_Sc
     for i in range(n - 1):
         dist[i, i + 1 :] = _changed(thumbs[i], thumbs[i + 1 :])
         dist[i + 1 :, i] = dist[i, i + 1 :]
-    weight = np.array([s.weight for s in scenes])
-    alive = np.ones(n, dtype=bool)
-    # Over budget, a scene may only be stood in for by a scene at most two frame slots away.
     seconds = np.array([s.seconds for s in scenes])
-    far = np.abs(seconds[:, None] - seconds[None, :]) > 2 * max(duration, seconds[-1]) / count
-
-    def remove(drop: int, into: int) -> None:
-        weight[into] += weight[drop]
-        alive[drop] = False
-        dist[drop, :] = np.inf
-        dist[:, drop] = np.inf
-
-    # A scene that looks like an earlier one (a cut back to the same shot) adds nothing new.
-    # Of such twins the one on screen longest stays: a fade-in frame should not stand for the shot.
-    for i in range(1, n):
-        twins = np.flatnonzero(dist[i, :i] < NEAR_DUPLICATE)
-        if twins.size:
-            twin = int(twins[0])
-            remove(*((twin, i) if weight[i] > weight[twin] else (i, twin)))
-    distinct = int(alive.sum())
-
-    # Over budget: drop the scene that is short and most like a nearby one, until `count` remain.
-    # The neighbours in time always count as nearby. A scene whose removal would leave a gap of
-    # more than two frame slots stays while there is another choice, so the whole video is covered.
-    # The opening stays when there is room for more than one frame: it is the hook or the title.
     end = max(duration, seconds[-1])
-    while alive.sum() > count:
-        near = np.where(far, np.inf, dist)
-        order = np.flatnonzero(alive)
-        before, after = order[:-1], order[1:]
-        near[after, before] = dist[after, before]
-        near[before, after] = dist[before, after]
-        loss = np.full(n, np.inf)
-        loss[order] = weight[order] * near[order].min(axis=1)
-        if count > 1:
-            loss[order[0]] = np.inf
+    max_gap = 2 * end / count
+    far = np.abs(seconds[:, None] - seconds[None, :]) > max_gap
+
+    def gaps(order):
+        """Gap between the live neighbours of each scene if it were removed."""
         edges = np.concatenate(([0.0], seconds[order], [end]))
         gap = np.full(n, np.inf)
         gap[order] = edges[2:] - edges[:-2]
-        keeps_cover = gap <= 2 * end / count
-        if np.isfinite(loss[keeps_cover]).any():
-            loss[~keeps_cover] = np.inf
-        drop = int(np.lexsort((weight, loss))[0])
-        remove(drop, int(np.argmin(near[drop])))
-    return [s for s, keep in zip(scenes, alive) if keep], distinct
+        return gap
+
+    def choose(protect_gaps: bool):
+        weight = np.array([s.weight for s in scenes])
+        alive = np.ones(n, dtype=bool)
+        swapped = False
+
+        def remove(drop: int, into: int) -> None:
+            weight[into] += weight[drop]
+            alive[drop] = False
+
+        # Prefer the longer appearance, unless dropping the shorter one opens a gap
+        # of more than two slots and dropping the longer one leaves a smaller gap.
+        for i in range(1, n):
+            twins = np.flatnonzero(alive[:i] & (dist[i, :i] < NEAR_DUPLICATE))
+            if twins.size:
+                twin = int(twins[0])
+                drop, keep = (twin, i) if weight[i] > weight[twin] else (i, twin)
+                if protect_gaps:
+                    gap = gaps(np.flatnonzero(alive))
+                    if gap[drop] > max_gap and gap[keep] < gap[drop]:
+                        drop, keep = keep, drop
+                        swapped = True
+                remove(drop, keep)
+        distinct = int(alive.sum())
+
+        # Drop the shortest, least distinctive scenes first. A scene can stand in for
+        # its neighbours or for a scene within two slots. Keep the opening when possible.
+        while alive.sum() > count:
+            near = np.where(far | ~alive, np.inf, dist)
+            order = np.flatnonzero(alive)
+            before, after = order[:-1], order[1:]
+            near[after, before] = dist[after, before]
+            near[before, after] = dist[before, after]
+            loss = np.full(n, np.inf)
+            loss[order] = weight[order] * near[order].min(axis=1)
+            if count > 1:
+                loss[order[0]] = np.inf
+            keeps_cover = gaps(order) <= max_gap
+            if np.isfinite(loss[keeps_cover]).any():
+                loss[~keeps_cover] = np.inf
+            drop = int(np.lexsort((weight, loss))[0])
+            remove(drop, int(np.argmin(near[drop])))
+        return alive, distinct, swapped
+
+    # Later removals can undo a local improvement. Compare the final timelines,
+    # sharing the thumbnail distances. On ties retain the original selection.
+    chosen, distinct, swapped = choose(True)
+    if swapped:
+        def longest_gap(mask):
+            return np.diff(np.concatenate(([0.0], seconds[mask], [end]))).max()
+
+        original, original_count, _ = choose(False)
+        if longest_gap(original) <= longest_gap(chosen):
+            chosen, distinct = original, original_count
+    return [s for s, keep in zip(scenes, chosen) if keep], distinct
 
 
 def pick_scenes(path: Path, duration: float, count: int) -> SceneSelection | None:

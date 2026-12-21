@@ -1,6 +1,7 @@
 import io
 
 import pytest
+from hypothesis import example, given, settings, strategies as st
 from PIL import Image, ImageDraw
 
 from reel_lens import frames as frames_module
@@ -24,6 +25,137 @@ def test_probe(clip, silent_clip):
     assert 3.8 <= info.duration <= 4.3
     assert info.has_video and info.has_audio
     assert probe(silent_clip).has_audio is False
+
+
+@pytest.fixture
+def untimed_recording(tmp_path):
+    """Three seconds of video starting at 2 s, muxed without a duration like a live recording."""
+    from fractions import Fraction
+
+    import av
+
+    path = tmp_path / "recording.mkv"
+    with av.open(str(path), "w", options={"live": "1"}) as out:
+        stream = out.add_stream("mpeg4", rate=10)
+        stream.width = stream.height = 64
+        stream.pix_fmt = "yuv420p"
+        for i in range(30):
+            image = Image.new("RGB", (64, 64), "red" if i < 15 else "blue")
+            frame = av.VideoFrame.from_image(image)
+            frame.pts, frame.time_base = 20 + i, Fraction(1, 10)
+            out.mux(stream.encode(frame))
+        out.mux(stream.encode())
+    with av.open(str(path)) as video:
+        track = video.streams.video[0]
+        assert not video.duration and not track.duration
+        assert track.start_time * track.time_base == 2
+    return path
+
+
+def test_missing_duration_keeps_later_mcp_requests(untimed_recording, cache_env):
+    import base64
+
+    import anyio
+
+    from reel_lens.server import server
+
+    args = {"path": str(untimed_recording), "seconds": [0.2, 2.4]}
+    result = anyio.run(server.call_tool, "frames_at", args)
+    pictures = [base64.b64decode(block.data) for block in result.content if block.type == "image"]
+    assert [_dominant(image) for image in pictures] == ["red", "blue"]
+    assert probe(untimed_recording).duration == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize("with_video", [False, True])
+def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with_video):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+    from av.stream import Disposition
+
+    original_open = av.open
+
+    @contextmanager
+    def cover_first(path, *args, **kwargs):
+        with original_open(path, *args, **kwargs) as media:
+            track = media.streams.video[0]
+            cover = SimpleNamespace(
+                disposition=Disposition.attached_pic, duration=None, time_base=track.time_base, start_time=0,
+            )
+
+            class Streams(list):
+                audio = ()
+                video = [cover, track] if with_video else [cover]
+
+            def packets(stream):
+                assert stream is track, "cover art has no timeline"
+                return media.demux(stream)
+
+            streams = Streams(Streams.video)
+            yield SimpleNamespace(duration=None, format=media.format, streams=streams, demux=packets)
+
+    monkeypatch.setattr(av, "open", cover_first)
+    info = probe(untimed_recording)
+    assert info.has_video is with_video
+    assert info.duration == pytest.approx(3.0 if with_video else 0.0)
+
+
+def test_missing_duration_uses_the_latest_presentation_time(tmp_path):
+    from fractions import Fraction
+
+    import av
+
+    path = tmp_path / "reordered.mkv"
+    with av.open(str(path), "w", options={"live": "1"}) as out:
+        track = out.add_stream("libx264", rate=25)
+        track.width = track.height = 64
+        track.pix_fmt = "yuv420p"
+        track.codec_context.max_b_frames = 2
+        track.options = {"x264-params": "b-adapt=0:b-pyramid=none:scenecut=0"}
+        for i in range(100):
+            frame = av.VideoFrame.from_image(Image.new("RGB", (64, 64), (i, 0, 0)))
+            frame.pts, frame.time_base = i, Fraction(1, 25)
+            out.mux(track.encode(frame))
+        out.mux(track.encode())
+
+    with frames_module.open_media(path) as media:
+        track = frames_module.video_stream(media)
+        assert not media.duration and not track.duration
+        ends = [packet.pts + packet.duration for packet in media.demux(track) if packet.pts is not None]
+        assert ends[-1] < max(ends)  # The last packet is a B-frame, not the end of the timeline.
+    assert probe(path).duration == pytest.approx(4.0)
+
+
+def test_missing_duration_discards_packets_before_a_read_error(untimed_recording, monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import av
+
+    original = frames_module.open_media
+
+    @contextmanager
+    def damaged(*args, **kwargs):
+        with original(*args, **kwargs) as media:
+            def packets(stream):
+                yield next(media.demux(stream))
+                raise av.InvalidDataError(1, "damaged packet")
+
+            yield SimpleNamespace(duration=media.duration, streams=media.streams, format=media.format, demux=packets)
+
+    monkeypatch.setattr(frames_module, "open_media", damaged)
+    assert probe(untimed_recording).duration == 0
+
+
+def test_missing_duration_never_reports_a_partial_scan(untimed_recording, monkeypatch):
+    from types import SimpleNamespace
+
+    # Expire after the first packet. Reporting its end as the file length would clamp later requests.
+    assert probe(untimed_recording).duration == pytest.approx(3.0)
+    clock = iter([0.0, 0.0])
+    monkeypatch.setattr(frames_module, "time", SimpleNamespace(monotonic=lambda: next(clock, 60.0)))
+    assert probe(untimed_recording).duration == 0
 
 
 def _dominant(jpeg: bytes) -> str:
@@ -71,6 +203,47 @@ def test_uniform_samples_keep_the_cut_at_fractional_frame_rates(tmp_path, with_a
     times = sample_times(probe(path).duration, 4)
     frames = extract_frames(path, times, max_side=256)
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "red", "blue"]
+
+
+class _Streams(list):
+    """Tracks as a list, with the video and audio views of PyAV's StreamContainer."""
+
+    @property
+    def video(self):
+        return [s for s in self if s.type == "video"]
+
+    @property
+    def audio(self):
+        return [s for s in self if s.type == "audio"]
+
+
+@pytest.mark.parametrize(
+    ("total_us", "start", "length", "time_base", "expected"),
+    [
+        # The track ends exactly half a microsecond after the rounded total: its clock counts.
+        (1_000_000, 0, 2_000_001, (1, 2_000_000), 1.0000005),
+        # One microsecond apart: the container's total stays.
+        (2_000_001, 0, 180_000, (1, 90_000), 2.000001),
+        # Within half a microsecond, but the track starts later, as in MPEG-TS: the container's total stays.
+        (1_868_533, 3003, 56_056, (1, 30_000), 1.868533),
+    ],
+)
+def test_probe_takes_the_track_clock_only_when_it_matches_the_total(
+    tmp_path, monkeypatch, total_us, start, length, time_base, expected
+):
+    from contextlib import nullcontext
+    from fractions import Fraction
+    from types import SimpleNamespace
+
+    import av
+    from av.stream import Disposition
+
+    track = SimpleNamespace(
+        type="video", start_time=start, duration=length, time_base=Fraction(*time_base), disposition=Disposition(0)
+    )
+    container = SimpleNamespace(duration=total_us, streams=_Streams([track]))
+    monkeypatch.setattr(av, "open", lambda path, **options: nullcontext(container))
+    assert probe(tmp_path / "clip.mp4").duration == expected
 
 
 def test_uniform_samples_keep_each_frame_of_a_short_burst(tmp_path):
@@ -136,30 +309,20 @@ def test_scene_selection_preserves_fractional_cut_time(tmp_path):
 
 
 def test_nearby_frames_share_decoder_and_match_individual_requests(clip, monkeypatch):
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
-    import av
-
     # Include a duplicate, both sides of the cut, an exact timestamp and a distant group.
     times = [3.25, 1.99, 2.0, 2.01, 1.99, 2.09, 3.20, 4.0]
     crop = (0, 0, 0.5, 0.5)
     expected = [extract_frames(clip, [t], 128, crop)[0] for t in sorted(set(times))]
     assert [_dominant(f.jpeg) for f in expected[:3]] == ["red", "blue", "blue"]
     decode_calls = 0
-    original_open = av.open
+    original_decode = frames_module.decode_frames
 
-    @contextmanager
-    def count_decodes(*args, **kwargs):
-        with original_open(*args, **kwargs) as video:
-            def decode(stream):
-                nonlocal decode_calls
-                decode_calls += 1
-                return video.decode(stream)
+    def count_decodes(container, stream):
+        nonlocal decode_calls
+        decode_calls += 1
+        return original_decode(container, stream)
 
-            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
-
-    monkeypatch.setattr(av, "open", count_decodes)
+    monkeypatch.setattr(frames_module, "decode_frames", count_decodes)
     assert extract_frames(clip, times, 128, crop) == expected
     assert decode_calls == 3
 
@@ -243,59 +406,41 @@ def test_nearby_truncated_file_omits_unreadable_times(tmp_path):
 
 @pytest.mark.parametrize("failure", ["error", "eof"])
 def test_nearby_interrupted_decoder_retries_within_one_gop(clip, monkeypatch, failure):
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
     import av
 
     times = [0.1, 0.4, 0.5]
     expected = [extract_frames(clip, [t], 256)[0] for t in times]
-    original_open = av.open
+    original_decode = frames_module.decode_frames
     starts = []
 
-    @contextmanager
-    def interrupt_first_decode(*args, **kwargs):
-        with original_open(*args, **kwargs) as video:
-            def decode(stream):
-                starts.append(True)
-                for frame in video.decode(stream):
-                    if len(starts) == 1 and frame.time >= 0.3:
-                        if failure == "error":
-                            raise av.InvalidDataError(1, "interrupted decode")
-                        return
-                    yield frame
+    def interrupt_first_decode(container, stream):
+        starts.append(True)
+        for frame in original_decode(container, stream):
+            if len(starts) == 1 and frame.time >= 0.3:
+                if failure == "error":
+                    raise av.InvalidDataError(1, "interrupted decode")
+                return
+            yield frame
 
-            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
-
-    monkeypatch.setattr(av, "open", interrupt_first_decode)
+    monkeypatch.setattr(frames_module, "decode_frames", interrupt_first_decode)
     assert extract_frames(clip, times, 256) == expected
     assert len(starts) == 2
 
 
 @pytest.mark.parametrize(("codec", "suffix"), [("mjpeg", ".avi"), ("libx264", ".mp4")])
 def test_nearby_keyframes_decode_no_more_than_single_requests(tmp_path, monkeypatch, codec, suffix):
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
-    import av
-
     path = _moving_clip(tmp_path / ("pictures" + suffix), codec)
-    original_open = av.open
+    original_decode = frames_module.decode_frames
     decoded = []
 
-    @contextmanager
-    def count_frames(*args, **kwargs):
-        with original_open(*args, **kwargs) as video:
-            def decode(stream):
-                for frame in video.decode(stream):
-                    if codec == "mjpeg":
-                        assert frame.key_frame
-                    decoded.append(frame.pts)
-                    yield frame
+    def count_frames(container, stream):
+        for frame in original_decode(container, stream):
+            if codec == "mjpeg":
+                assert frame.key_frame
+            decoded.append(frame.pts)
+            yield frame
 
-            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
-
-    monkeypatch.setattr(av, "open", count_frames)
+    monkeypatch.setattr(frames_module, "decode_frames", count_frames)
     times = [0.1, 0.55, 1.0, 1.45]
     expected = [extract_frames(path, [t], 256)[0] for t in times]
     separate = len(decoded)
@@ -333,6 +478,51 @@ def test_audio_only_file_has_no_frames(tmp_path):
 
     audio_only = make_video(tmp_path / "audio.mp4", with_video=False)
     assert extract_frames(audio_only, [1.0], max_side=512) == []
+
+
+def test_theora_keeps_the_pictures_it_repeats(tmp_path):
+    """Regression: libtheora stores a repeated picture as an empty packet, and FFmpeg's decoder refused the
+    first one (EINVAL), so a Theora video gave no frame and no scenes at all."""
+    import subprocess
+
+    import av
+    import imageio_ffmpeg
+    from conftest import empty_packets
+
+    path = tmp_path / "colours.ogv"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=red:size=64x48:rate=10:duration=1.5",
+            "-f", "lavfi", "-i", "color=blue:size=64x48:rate=10:duration=1.5",
+            "-filter_complex", "concat=n=2", "-c:v", "libtheora", str(path),
+        ],
+        check=True,
+    )
+    # The Ogg demuxer of FFmpeg 8 and newer (PyAV 16 and newer) hands these packets on; FFmpeg 7's left them out.
+    if av.library_versions["libavformat"] >= (62,):
+        assert empty_packets(path, "video") > 20
+    duration = probe(path).duration
+    frames = extract_frames(path, sample_times(duration, 6), max_side=64)
+    assert [_dominant(f.jpeg) for f in frames] == ["red"] * 3 + ["blue"] * 3
+    selection = pick_scenes(path, duration, 4)
+    assert selection is not None and selection.scenes == 2
+    assert [_dominant(f.jpeg) for f in extract_frames(path, selection.times, 64)] == ["red", "blue"]
+
+
+def test_empty_packets_of_any_codec_show_the_frame_before(tmp_path, clip):
+    """NUT keeps empty packets of any codec. Skipping one gives the frames a file without that packet gives."""
+    from conftest import empty_packets, with_empty_packets
+
+    empty = with_empty_packets(clip, tmp_path / "empty.nut")
+    dropped = with_empty_packets(clip, tmp_path / "dropped.nut", keep_empty=False)
+    assert empty_packets(empty, "video") > 5
+    assert empty_packets(dropped, "video") == 0
+    times = sample_times(probe(empty).duration, 12)
+    frames = extract_frames(empty, times, max_side=128)
+    assert [f.seconds for f in frames] == times
+    assert frames == extract_frames(dropped, times, max_side=128)
+    assert pick_scenes(empty, 4, 4) == pick_scenes(dropped, 4, 4)
 
 
 # --- Scene selection --------------------------------------------------------------------------
@@ -509,6 +699,102 @@ def test_scenes_cut_back_to_the_same_shot_is_shown_once(tmp_path):
     selection = _scenes(path)
     assert selection.scenes == 2
     assert sorted(_seconds_of(selection.times, plan)) == ["a", "b"]
+
+
+def _repeat_scenes(labels, lengths):
+    import numpy as np
+
+    scenes = []
+    start = 0.0
+    for label, length in zip(labels, lengths):
+        thumb = np.full((2, 2), 32 * label, dtype=np.int16)
+        scenes.append(frames_module._Scene(start + length / 2, thumb, False, float(length)))
+        start += length
+    return scenes
+
+
+@pytest.mark.parametrize(
+    "labels, lengths, budget, expected",
+    [
+        ("ABAB", [7, 1, 3, 3], 7, [0, 1]),  # Both drops leave a gap. Do not blindly swap.
+        ("ABAB", [5, 2, 3, 5], 4, [0, 1]),  # Keep the longer appearance if the gap fits.
+        ("ABAB", [6, 1, 5, 4], 5, [1, 2]),  # The first dropped scene no longer covers its neighbour.
+        ("ABABA", [4, 1, 1, 1, 7], 6, [1, 4]),  # Local choices lose to the original rule.
+        ("ABCAB", [4.8, 1.97, 4.03, 4, 4.93], 6, [1, 2, 3]),
+    ],
+    ids=["smaller-gap", "prefer-longer", "live-neighbours", "fallback", "two-pairs"],
+)
+def test_repeat_choices(labels, lengths, budget, expected):
+    scenes = _repeat_scenes([ord(label) - ord("A") for label in labels], lengths)
+    chosen, distinct = frames_module._select(scenes, budget, sum(lengths))
+    assert distinct == len(set(labels))
+    assert [s.seconds for s in chosen] == [scenes[i].seconds for i in expected]
+
+
+def _longest_gap(times, duration):
+    edges = [0, *times, duration]
+    return max(b - a for a, b in zip(edges, edges[1:]))
+
+
+def _original_gap(labels, scenes, budget, duration):
+    """Independent reference for the old rule on equally distant, non-flat motifs."""
+    weights = [s.weight for s in scenes]
+    times = [s.seconds for s in scenes]
+    winners = {}
+    for i, label in enumerate(labels):
+        if label in winners:
+            previous = winners[label]
+            keep = i if weights[i] > weights[previous] else previous
+            weights[keep] = weights[i] + weights[previous]
+            winners[label] = keep
+        else:
+            winners[label] = i
+    live = sorted(winners.values())
+    while len(live) > budget:
+        # Distinct thumbnails differ at every pixel. Loss is just the accumulated weight,
+        # and a removed scene gives its weight to the first eligible neighbour.
+        candidates = live[1:] if budget > 1 else live
+        edges = [0, *(times[i] for i in live), duration]
+        limit = 2 * duration / budget
+        safe = [i for i in candidates if edges[live.index(i) + 2] - edges[live.index(i)] <= limit]
+        drop = min(safe or candidates, key=weights.__getitem__)
+        neighbour = live[live.index(drop) - 1] if drop != live[0] else live[1]
+        live.remove(drop)
+        into = next(i for i in live if i == neighbour or abs(times[i] - times[drop]) <= limit)
+        weights[into] += weights[drop]
+    return _longest_gap([times[i] for i in live], duration)
+
+
+@given(st.lists(st.tuples(st.integers(0, 7), st.integers(3, 60)), min_size=1, max_size=16), st.integers(1, 12))
+@example([(0, 12), (1, 3), (0, 3), (1, 3), (0, 21)], 6)
+@settings(max_examples=200, deadline=None)
+def test_repeat_coverage_never_regresses(plan, budget):
+    labels, lengths = zip(*plan)
+    scenes = _repeat_scenes(labels, lengths)
+    duration = sum(lengths)
+    chosen, distinct = frames_module._select(scenes, budget, duration)
+    motifs = [int(s.thumb[0, 0]) // 32 for s in chosen]
+    assert distinct == len(set(labels))
+    assert len(set(motifs)) == len(motifs) == min(distinct, budget)
+    if distinct <= budget:
+        assert set(motifs) == set(labels)
+    assert _longest_gap([s.seconds for s in chosen], duration) <= _original_gap(labels, scenes, budget, duration)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_repeated_shot_covers_the_quiet_end_without_an_extra_frame(tmp_path, reverse):
+    # Keeping the longer appearance of B leaves over four seconds uncovered at one end.
+    # The shorter appearance covers that end while still showing every distinct shot.
+    plan = [(1, "a"), (2.5, "b"), (0.5, "c"), (0.5, "d"), (0.5, "e"), (5, "f"), (2, "b")]
+    if reverse:
+        plan.reverse()
+    pictures = _shots([(seconds, _look(ord(label))) for seconds, label in plan])
+    path = _write(tmp_path / "repeat.mp4", pictures)
+    selection = _scenes(path, count=6)
+    assert selection.scenes == 6
+    assert sorted(_seconds_of(selection.times, plan)) == list("abcdef")
+    edges = [0.0, *selection.times, 12.0]
+    assert max(b - a for a, b in zip(edges, edges[1:])) <= 4.0
 
 
 def test_scenes_notice_a_dialog_box_and_its_text(tmp_path):
