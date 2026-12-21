@@ -475,51 +475,72 @@ def _select(scenes: list[_Scene], count: int, duration: float) -> tuple[list[_Sc
     for i in range(n - 1):
         dist[i, i + 1 :] = _changed(thumbs[i], thumbs[i + 1 :])
         dist[i + 1 :, i] = dist[i, i + 1 :]
-    weight = np.array([s.weight for s in scenes])
-    alive = np.ones(n, dtype=bool)
-    # Over budget, a scene may only be stood in for by a scene at most two frame slots away.
     seconds = np.array([s.seconds for s in scenes])
-    far = np.abs(seconds[:, None] - seconds[None, :]) > 2 * max(duration, seconds[-1]) / count
-
-    def remove(drop: int, into: int) -> None:
-        weight[into] += weight[drop]
-        alive[drop] = False
-        dist[drop, :] = np.inf
-        dist[:, drop] = np.inf
-
-    # A scene that looks like an earlier one (a cut back to the same shot) adds nothing new.
-    # Of such twins the one on screen longest stays: a fade-in frame should not stand for the shot.
-    for i in range(1, n):
-        twins = np.flatnonzero(dist[i, :i] < NEAR_DUPLICATE)
-        if twins.size:
-            twin = int(twins[0])
-            remove(*((twin, i) if weight[i] > weight[twin] else (i, twin)))
-    distinct = int(alive.sum())
-
-    # Over budget: drop the scene that is short and most like a nearby one, until `count` remain.
-    # The neighbours in time always count as nearby. A scene whose removal would leave a gap of
-    # more than two frame slots stays while there is another choice, so the whole video is covered.
-    # The opening stays when there is room for more than one frame: it is the hook or the title.
     end = max(duration, seconds[-1])
-    while alive.sum() > count:
-        near = np.where(far, np.inf, dist)
-        order = np.flatnonzero(alive)
-        before, after = order[:-1], order[1:]
-        near[after, before] = dist[after, before]
-        near[before, after] = dist[before, after]
-        loss = np.full(n, np.inf)
-        loss[order] = weight[order] * near[order].min(axis=1)
-        if count > 1:
-            loss[order[0]] = np.inf
+    max_gap = 2 * end / count
+    far = np.abs(seconds[:, None] - seconds[None, :]) > max_gap
+
+    def gaps(order):
+        """Gap between the live neighbours of each scene if it were removed."""
         edges = np.concatenate(([0.0], seconds[order], [end]))
         gap = np.full(n, np.inf)
         gap[order] = edges[2:] - edges[:-2]
-        keeps_cover = gap <= 2 * end / count
-        if np.isfinite(loss[keeps_cover]).any():
-            loss[~keeps_cover] = np.inf
-        drop = int(np.lexsort((weight, loss))[0])
-        remove(drop, int(np.argmin(near[drop])))
-    return [s for s, keep in zip(scenes, alive) if keep], distinct
+        return gap
+
+    def choose(protect_gaps: bool):
+        weight = np.array([s.weight for s in scenes])
+        alive = np.ones(n, dtype=bool)
+        swapped = False
+
+        def remove(drop: int, into: int) -> None:
+            weight[into] += weight[drop]
+            alive[drop] = False
+
+        # Prefer the longer appearance, unless dropping the shorter one opens a gap
+        # of more than two slots and dropping the longer one leaves a smaller gap.
+        for i in range(1, n):
+            twins = np.flatnonzero(alive[:i] & (dist[i, :i] < NEAR_DUPLICATE))
+            if twins.size:
+                twin = int(twins[0])
+                drop, keep = (twin, i) if weight[i] > weight[twin] else (i, twin)
+                if protect_gaps:
+                    gap = gaps(np.flatnonzero(alive))
+                    if gap[drop] > max_gap and gap[keep] < gap[drop]:
+                        drop, keep = keep, drop
+                        swapped = True
+                remove(drop, keep)
+        distinct = int(alive.sum())
+
+        # Drop the shortest, least distinctive scenes first. A scene can stand in for
+        # its neighbours or for a scene within two slots. Keep the opening when possible.
+        while alive.sum() > count:
+            near = np.where(far | ~alive, np.inf, dist)
+            order = np.flatnonzero(alive)
+            before, after = order[:-1], order[1:]
+            near[after, before] = dist[after, before]
+            near[before, after] = dist[before, after]
+            loss = np.full(n, np.inf)
+            loss[order] = weight[order] * near[order].min(axis=1)
+            if count > 1:
+                loss[order[0]] = np.inf
+            keeps_cover = gaps(order) <= max_gap
+            if np.isfinite(loss[keeps_cover]).any():
+                loss[~keeps_cover] = np.inf
+            drop = int(np.lexsort((weight, loss))[0])
+            remove(drop, int(np.argmin(near[drop])))
+        return alive, distinct, swapped
+
+    # Later removals can undo a local improvement. Compare the final timelines,
+    # sharing the thumbnail distances. On ties retain the original selection.
+    chosen, distinct, swapped = choose(True)
+    if swapped:
+        def longest_gap(mask):
+            return np.diff(np.concatenate(([0.0], seconds[mask], [end]))).max()
+
+        original, original_count, _ = choose(False)
+        if longest_gap(original) <= longest_gap(chosen):
+            chosen, distinct = original, original_count
+    return [s for s, keep in zip(scenes, chosen) if keep], distinct
 
 
 def pick_scenes(path: Path, duration: float, count: int) -> SceneSelection | None:
