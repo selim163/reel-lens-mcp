@@ -88,6 +88,25 @@ def _wait_note(what: str) -> None:
     log(f"waiting for another reel-lens call that is busy with {what}")
 
 
+_held: set[int] = set()  # descriptors that file_lock holds an OS lock on in this process
+_held_guard = threading.Lock()
+
+
+def release_all() -> None:
+    """Unlock every OS lock that file_lock holds in this process, for a thread that is about to
+    end it with os._exit, which skips the unlock at the end of the with block. The OS frees the
+    locks of a process that has ended, but Windows not at once ("the time it takes for the
+    operating system to unlock these locks depends upon available system resources", LockFileEx),
+    so another process could still find the lock taken after this one had ended."""
+    with _held_guard:
+        for fd in _held:
+            try:
+                _unlock(fd)
+            except OSError:
+                pass
+        _held.clear()
+
+
 @contextmanager
 def file_lock(path: Path, timeout_s: float, what: str) -> Iterator[None]:
     """Hold an exclusive lock on path (created if missing) while the block runs.
@@ -108,16 +127,18 @@ def file_lock(path: Path, timeout_s: float, what: str) -> Iterator[None]:
     try:
         while True:
             fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
-            locked = False
             try:
-                while not _try_lock(fd):
+                while True:
+                    with _held_guard:  # so release_all never misses a lock just taken
+                        if _try_lock(fd):
+                            _held.add(fd)
+                            break
                     if time.monotonic() >= deadline:
                         raise busy
                     if not waited:
                         _wait_note(what)
                         waited = True
                     time.sleep(POLL_S)
-                locked = True
                 if not _still_there(fd, path):
                     continue  # the file went away while we waited: lock the one at path now
                 try:
@@ -127,6 +148,9 @@ def file_lock(path: Path, timeout_s: float, what: str) -> Iterator[None]:
                 yield
                 return
             finally:
+                with _held_guard:
+                    locked = fd in _held  # not when release_all has unlocked it already
+                    _held.discard(fd)
                 if locked:
                     _unlock(fd)
                 os.close(fd)
