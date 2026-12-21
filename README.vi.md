@@ -79,7 +79,7 @@ Bạn cần cài [uv](https://docs.astral.sh/uv/getting-started/installation/) (
 
 Trên máy Mac dùng chip Apple, bạn cần macOS 14 trở lên. Trên máy Mac Intel, hãy chạy trước `xcode-select --install` và `brew install openssl@3 rust`: uv sẽ tự biên dịch một gói (cryptography) từ mã nguồn, nên lần khởi động đầu tiên mất vài phút.
 
-Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp dùng Deno để giải các thử thách JavaScript của YouTube. Nếu thiếu Deno, YouTube vẫn hoạt động nhưng có ít định dạng video hơn. Nhóm yt-dlp dự đoán hạn chế này sẽ tăng lên. Các trang khác không cần Deno.
+Với YouTube, bạn có thể cài thêm [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`), hoặc Node.js 22 trở lên. yt-dlp dùng Deno để giải các thử thách JavaScript của YouTube. Nếu thiếu Deno, YouTube vẫn hoạt động nhưng có ít định dạng video hơn. Nhóm yt-dlp dự đoán hạn chế này sẽ tăng lên. Các trang khác không cần Deno.
 
 **Claude Code**
 
@@ -208,7 +208,9 @@ Ví dụ:
 
 **Cài đặt dừng lại với `No solution found`.** uv đã chọn một bản Python quá mới (ví dụ 3.15), và onnxruntime, thứ cần cho bản chép lời, chưa có gói cho bản đó. Hãy chạy reel-lens bằng `uvx --python=3.13 reel-lens-mcp`, như trong các lệnh ở trên. Máy Mac Intel chạy macOS 11 hoặc 12 cần một bản Python khác: xem [hướng dẫn thiết lập](docs/clients.md#before-you-start).
 
-**yt-dlp cảnh báo thiếu môi trường chạy JavaScript (YouTube).** Cài [Deno](https://deno.com) rồi khởi động lại ứng dụng khách MCP để ứng dụng tìm thấy `deno`.
+**yt-dlp cảnh báo thiếu môi trường chạy JavaScript (YouTube).** Cài [Deno](https://deno.com) hoặc Node.js 22 trở lên rồi khởi động lại ứng dụng khách MCP để ứng dụng tìm thấy `deno` hoặc `node`; reel-lens cũng tìm chúng trong các thư mục cài đặt thông thường.
+
+**`certificate verify failed`** Một proxy, VPN, phần mềm diệt virus hoặc mạng công ty ký lại HTTPS bằng chứng chỉ riêng. Khi đó reel-lens kiểm tra chứng chỉ thêm với các chứng chỉ mà máy tính của bạn tin cậy; nó không bao giờ tắt việc kiểm tra. Nếu vẫn thất bại, hãy lấy chứng chỉ gốc của mạng dưới dạng tệp `.pem` và đặt `SSL_CERT_FILE` thành đường dẫn của tệp đó, trong khối `env` của cấu hình MCP.
 
 **Chép lời chậm.** Dùng `REEL_LENS_WHISPER_MODEL=base` hoặc GPU NVIDIA với `REEL_LENS_WHISPER_DEVICE=cuda` (cần các thư viện CUDA 12 và cuDNN 9 của NVIDIA).
 

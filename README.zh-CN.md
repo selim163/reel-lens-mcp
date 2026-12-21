@@ -77,7 +77,7 @@ VS Code 这里没有安装按钮：它的安装链接无法设置 reel-lens 在 
 
 Apple 芯片的 Mac 需要 macOS 14 或更高版本。在 Intel Mac 上，请先运行 `xcode-select --install` 和 `brew install openssl@3 rust`：uv 会从源码构建一个包（cryptography），首次启动需要几分钟。
 
-YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`，macOS：`brew install deno`）。yt-dlp 用它来解决 YouTube 的 JavaScript 验证。没有它 YouTube 也能用，但可用的视频格式更少，而且 yt-dlp 预计情况会越来越差。其他网站不需要它。
+YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`，macOS：`brew install deno`），或 Node.js 22 及以上。yt-dlp 用它来解决 YouTube 的 JavaScript 验证。没有它 YouTube 也能用，但可用的视频格式更少，而且 yt-dlp 预计情况会越来越差。其他网站不需要它。
 
 **Claude Code**
 
@@ -202,7 +202,9 @@ Work step by step and tell me in plain words what you are doing:
 
 **安装因 `No solution found` 而中止** uv 选了一个太新的 Python（例如 3.15），而生成文字稿所需的 onnxruntime 还没有适用于它的安装包。请像上面的命令一样，用 `uvx --python=3.13 reel-lens-mcp` 启动 reel-lens。macOS 11 或 12 的 Intel Mac 需要另一个 Python 版本，见[配置指南](docs/clients.md#before-you-start)。
 
-**yt-dlp 提示缺少 JavaScript 运行时（YouTube）** 安装 [Deno](https://deno.com)，然后重启你的 MCP 客户端，让它能找到 `deno`。
+**yt-dlp 提示缺少 JavaScript 运行时（YouTube）** 安装 [Deno](https://deno.com) 或 Node.js 22 及以上，然后重启你的 MCP 客户端，让它能找到 `deno` 或 `node`；reel-lens 也会在它们的常用安装目录中查找。
+
+**`certificate verify failed`** 代理、VPN、杀毒软件或公司网络用自己的证书重新签发了 HTTPS。此时 reel-lens 还会用你的电脑信任的证书来校验，但从不关闭校验。如果仍然失败，请向网络管理方获取根证书（`.pem` 文件），并把 `SSL_CERT_FILE` 设为它的路径（写在 MCP 配置的 `env` 块中）。
 
 **生成文字稿很慢** 使用 `REEL_LENS_WHISPER_MODEL=base`，或在 NVIDIA 显卡上设置 `REEL_LENS_WHISPER_DEVICE=cuda`（需要 NVIDIA 的 CUDA 12 和 cuDNN 9 库）。
 

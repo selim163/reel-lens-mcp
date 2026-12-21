@@ -77,7 +77,7 @@ VS Code के लिए यहाँ कोई बटन नहीं है: �
 
 Apple silicon वाले Mac पर macOS 14 या उससे नया चाहिए। Intel Mac पर पहले `xcode-select --install` और `brew install openssl@3 rust` चलाएँ: वहाँ uv एक पैकेज (cryptography) को सोर्स से बनाता है, इसलिए पहली बार शुरू होने में कुछ मिनट लगते हैं।
 
-YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`)। yt-dlp इससे YouTube की JavaScript चुनौतियाँ हल करता है। इसके बिना भी YouTube चलता है, लेकिन कम वीडियो फ़ॉर्मैट मिलते हैं, और yt-dlp के अनुसार आगे यह और बिगड़ेगा। बाकी साइटों को इसकी ज़रूरत नहीं है।
+YouTube के लिए वैकल्पिक: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`), या Node.js 22 या नया। yt-dlp इससे YouTube की JavaScript चुनौतियाँ हल करता है। इसके बिना भी YouTube चलता है, लेकिन कम वीडियो फ़ॉर्मैट मिलते हैं, और yt-dlp के अनुसार आगे यह और बिगड़ेगा। बाकी साइटों को इसकी ज़रूरत नहीं है।
 
 **Claude Code**
 
@@ -202,7 +202,9 @@ Firefox में उस साइट पर लॉग इन करें औ�
 
 **इंस्टॉलेशन `No solution found` पर रुक जाए** uv ने बहुत नया Python चुन लिया (जैसे 3.15), और ट्रांसक्रिप्ट के लिए ज़रूरी onnxruntime के पास उसके लिए अभी कोई पैकेज नहीं है। ऊपर के कमांड की तरह reel-lens को `uvx --python=3.13 reel-lens-mcp` से शुरू करें। macOS 11 या 12 वाले Intel Mac को अलग Python चाहिए: [सेटअप गाइड](docs/clients.md#before-you-start) देखें।
 
-**yt-dlp चेतावनी दे कि JavaScript रनटाइम नहीं है (YouTube)** [Deno](https://deno.com) इंस्टॉल करें और अपना MCP क्लाइंट फिर से शुरू करें, ताकि उसे `deno` मिल जाए।
+**yt-dlp चेतावनी दे कि JavaScript रनटाइम नहीं है (YouTube)** [Deno](https://deno.com) या Node.js 22 या नया इंस्टॉल करें और अपना MCP क्लाइंट फिर से शुरू करें, ताकि उसे `deno` या `node` मिल जाए; reel-lens उन्हें उनके सामान्य इंस्टॉल फ़ोल्डरों में भी खोजता है।
+
+**`certificate verify failed`** कोई प्रॉक्सी, VPN, एंटीवायरस या कंपनी नेटवर्क HTTPS को अपने सर्टिफ़िकेट से दोबारा साइन करता है। तब reel-lens सर्टिफ़िकेट को उन सर्टिफ़िकेट से भी जाँचता है जिन पर आपका कंप्यूटर भरोसा करता है; जाँच वह कभी बंद नहीं करता। अगर यह भी विफल हो, तो नेटवर्क का रूट सर्टिफ़िकेट `.pem` फ़ाइल के रूप में लें और `SSL_CERT_FILE` को उसके पाथ पर सेट करें (अपने MCP कॉन्फ़िग के `env` ब्लॉक में)।
 
 **ट्रांसक्रिप्ट बनने में ज़्यादा समय लग रहा है** `REEL_LENS_WHISPER_MODEL=base` इस्तेमाल करें, या NVIDIA GPU के साथ `REEL_LENS_WHISPER_DEVICE=cuda` (इसके लिए NVIDIA की CUDA 12 और cuDNN 9 लाइब्रेरी चाहिए)।
 

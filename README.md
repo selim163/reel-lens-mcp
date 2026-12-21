@@ -75,7 +75,7 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows:
 
 On a Mac with Apple silicon you need macOS 14 or newer. On an Intel Mac, first run `xcode-select --install` and `brew install openssl@3 rust`: uv then builds one package (cryptography) from source, which takes a few minutes on the first start.
 
-Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`). yt-dlp uses it to solve YouTube's JavaScript challenges. Without it YouTube still works, but with fewer video formats, and yt-dlp expects that to get worse. Other sites don't need it.
+Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) or Node.js 22 or newer. yt-dlp uses it to solve YouTube's JavaScript challenges. Without it YouTube still works, but with fewer video formats, and yt-dlp expects that to get worse. Other sites don't need it.
 
 **Claude Code**
 
@@ -200,7 +200,9 @@ Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. 
 
 **Installation stops with `No solution found`** uv picked a Python that is too new (such as 3.15), and onnxruntime, which the transcripts need, has no packages for it yet. Start reel-lens with `uvx --python=3.13 reel-lens-mcp`, as in the commands above. Intel Macs with macOS 11 or 12 need a different Python: see the [setup guide](docs/clients.md#before-you-start).
 
-**yt-dlp warns about a missing JavaScript runtime (YouTube)** Install [Deno](https://deno.com) and restart your MCP client so it finds `deno`.
+**yt-dlp warns about a missing JavaScript runtime (YouTube)** Install [Deno](https://deno.com), or Node.js 22 or newer, and restart your MCP client so it finds `deno` or `node`; reel-lens also looks in their usual install folders.
+
+**`certificate verify failed`** A proxy, VPN, antivirus program or company network re-signs HTTPS with its own certificate. reel-lens then also checks the certificate against the ones your computer trusts; it never switches the check off. If that fails too, get the network's root certificate as a `.pem` file and set `SSL_CERT_FILE` to its path in the `env` block of your MCP config.
 
 **Transcription is slow** Use `REEL_LENS_WHISPER_MODEL=base`, or an NVIDIA GPU with `REEL_LENS_WHISPER_DEVICE=cuda` (needs NVIDIA's CUDA 12 and cuDNN 9 libraries).
 

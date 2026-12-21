@@ -77,7 +77,7 @@ uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 
 على أجهزة Mac بشريحة Apple تحتاج إلى macOS 14 أو أحدث. على أجهزة Mac بمعالج Intel شغّل أولًا `xcode-select --install` و `brew install openssl@3 rust`: إذ يبني uv هناك حزمة واحدة (cryptography) من الشيفرة المصدرية، ويستغرق التشغيل الأول بضع دقائق.
 
-اختياري لـ YouTube: ‏[Deno](https://deno.com) (في Windows: ‏`winget install DenoLand.Deno`، وفي macOS: ‏`brew install deno`). يستخدمه yt-dlp لحل تحديات JavaScript في YouTube. بدونه يظل YouTube يعمل، لكن بصيغ فيديو أقل، ويتوقع yt-dlp أن يزداد ذلك سوءًا. المواقع الأخرى لا تحتاج إليه.
+اختياري لـ YouTube: ‏[Deno](https://deno.com) (في Windows: ‏`winget install DenoLand.Deno`، وفي macOS: ‏`brew install deno`) أو ‏Node.js 22 أو أحدث. يستخدمه yt-dlp لحل تحديات JavaScript في YouTube. بدونه يظل YouTube يعمل، لكن بصيغ فيديو أقل، ويتوقع yt-dlp أن يزداد ذلك سوءًا. المواقع الأخرى لا تحتاج إليه.
 
 **Claude Code**
 
@@ -202,7 +202,9 @@ Work step by step and tell me in plain words what you are doing:
 
 **يتوقف التثبيت عند `No solution found`** اختار uv إصدار Python أحدث من اللازم (مثل 3.15)، ولا تتوفر بعد حزم من onnxruntime لهذا الإصدار، وهو ضروري للنص المفرّغ. شغّل reel-lens باستخدام `uvx --python=3.13 reel-lens-mcp` كما في الأوامر أعلاه. تحتاج أجهزة Mac بمعالج Intel التي تعمل بنظام macOS 11 أو 12 إلى إصدار آخر من Python: راجع [دليل الإعداد](docs/clients.md#before-you-start).
 
-**يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno`.
+**يحذّر yt-dlp من غياب بيئة تشغيل JavaScript ‏(YouTube)** ثبّت [Deno](https://deno.com) أو ‏Node.js 22 أو أحدث، ثم أعد تشغيل عميل MCP لديك حتى يجد ‏`deno` أو ‏`node`؛ ويبحث reel-lens عنهما أيضًا في مجلدات التثبيت المعتادة.
+
+**ظهور ‏`certificate verify failed`** يعيد وكيل (proxy) أو VPN أو برنامج مكافحة فيروسات أو شبكة شركة توقيع HTTPS بشهادته الخاصة. عندها يتحقق reel-lens من الشهادة أيضًا مقابل الشهادات التي يثق بها حاسوبك، ولا يوقف التحقق أبدًا. إذا فشل ذلك أيضًا، فاحصل على شهادة الجذر الخاصة بالشبكة كملف ‏`.pem` واضبط ‏`SSL_CERT_FILE` على مساره داخل كتلة ‏`env` في إعدادات MCP.
 
 **التفريغ النصي بطيء** استخدم `REEL_LENS_WHISPER_MODEL=base`، أو بطاقة NVIDIA رسومية مع `REEL_LENS_WHISPER_DEVICE=cuda` (يتطلب مكتبتي CUDA 12 وcuDNN 9 من NVIDIA).
 
