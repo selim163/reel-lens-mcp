@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -21,11 +22,13 @@ from urllib.parse import urlparse
 
 from . import PYTHON
 from .config import Settings
+from .frames import CONTAINERS, FORMATS_SHOWN
 from .locks import LockTimeout, file_lock
 from .log import log
 
 # How long a call waits while another reel-lens call downloads the same video (see download()).
 VIDEO_LOCK_WAIT_S = 15 * 60
+ERROR_LIMIT = 2000  # shared with the final limit on every tool error in server.py
 
 # How long one call may download, checked by yt-dlp's own hooks (see Budget). No server learns how long
 # its app waits (Claude Desktop 180 s, the plugin of `setup chatgpt` 600 s, others in between), and a
@@ -143,8 +146,15 @@ def find_ffmpeg() -> str | None:
 class _StderrLogger:
     """stdout carries the MCP protocol, so yt-dlp may only talk on stderr."""
 
+    decryption_failed = False
+
     def debug(self, msg: str) -> None:
-        pass
+        # yt-dlp sends ordinary progress messages here too. Keep only the fact that its
+        # browser reader skipped some cookies, never the message or any browser data.
+        if msg.startswith("Extracted ") and re.fullmatch(
+            r"Extracted [0-9]+ cookies from [a-z]+ \([1-9][0-9]* could not be decrypted\)", msg
+        ):
+            self.decryption_failed = True
 
     def info(self, msg: str) -> None:
         pass
@@ -215,6 +225,111 @@ class Budget:
 
         self.stopped = why
         raise yt_dlp.utils.DownloadCancelled(f"reel-lens stopped the download ({why})")
+
+
+# What ffmpeg and ffprobe get before every file they read for yt-dlp: the demuxers media are opened with
+# (frames.CONTAINERS), and the file system as the only place to read from.
+READ_ONLY_CONTAINERS = ["-format_whitelist", ",".join(CONTAINERS), "-protocol_whitelist", "file"]
+# yt-dlp's postprocessors that run ffmpeg on downloaded files with our options (merge video and sound,
+# repair HLS, DASH and other downloads), by the keys of its postprocessor_args.
+FFMPEG_POSTPROCESSORS = (
+    "merger",
+    "fixupm3u8",
+    "fixupm4a",
+    "fixupstretched",
+    "fixupduplicatemoov",
+    "fixuptimestamp",
+    "fixupduration",
+)
+# How long ffmpeg or ffprobe may take to read the start of one downloaded file (PartCheck).
+PART_CHECK_TIMEOUT_S = 60.0
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+UNSUPPORTED_DOWNLOAD = (
+    f"The link gave a file that is not in a video or audio format reel-lens opens ({FORMATS_SHOWN}). Files that "
+    "only point to further files, such as playlists, are not opened."
+)
+
+
+class PartCheck:
+    """Lets the ffmpeg and ffprobe that yt-dlp uses read each downloaded file before yt-dlp hands it to them.
+
+    yt-dlp gives downloaded files to ffmpeg and ffprobe to merge video and sound or to repair a download,
+    without naming a format, so they pick one from the content and from the name the site gave the file.
+    Some of FFmpeg's formats name further files or addresses, and FFmpeg opens them. progress() runs when
+    yt-dlp reports a file finished, before any merge or repair, and opens it the way yt-dlp's postprocessors
+    will, with the same programs, but only in the formats of frames.CONTAINERS; when one of them refuses the
+    file, the download stops and the file is never kept. These programs can be another build of FFmpeg than
+    PyAV's (a system ffmpeg with DASH, while PyAV's has none), so PyAV cannot check this for them.
+    """
+
+    def __init__(self, programs: list[tuple[str, str]]):
+        self.programs = programs
+        self.refused: str | None = None
+
+    def progress(self, status: dict[str, Any]) -> None:
+        filename = status.get("filename")
+        if status.get("status") != "finished" or not filename:
+            return
+        problem = check_part(self.programs, Path(filename))
+        if problem:
+            import yt_dlp.utils
+
+            self.refused = problem
+            raise yt_dlp.utils.DownloadCancelled(problem)
+
+
+def part_check_programs(ydl: Any) -> list[tuple[str, str]]:
+    """The ffmpeg and ffprobe yt-dlp will run on downloaded files, found the way yt-dlp finds them."""
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    found = FFmpegPostProcessor(ydl)
+    programs = []
+    if found.available:
+        programs.append(("ffmpeg", found.executable))
+    if found.probe_available and found.probe_basename == "ffprobe":
+        programs.append(("ffprobe", found.probe_executable))
+    return programs
+
+
+def check_part(programs: list[tuple[str, str]], path: Path) -> str | None:
+    """Why the file must not be handed to these programs, or None.
+
+    The file goes in as file:<path>, the way yt-dlp passes it. ffmpeg copies nothing (-t 0) into no file
+    (-f null); ffprobe only names the format. Both read just enough to pick a format and its streams, and
+    FFmpeg refuses a format that is not on the list before it reads anything for it, with the message
+    looked for here (libavformat/demux.c since 2016). A program that cannot open the file at all has read
+    nothing it names, and yt-dlp's own runs of it on the same file pick the same format, so that is left
+    to them and to the analysis, which report it as before. A run that does not end in time may still be
+    picking a format, so it counts as a refusal.
+    """
+    source = "file:" + str(path)
+    for kind, program in programs:
+        if kind == "ffprobe":
+            command = [program, "-hide_banner", "-loglevel", "error", *READ_ONLY_CONTAINERS]
+            command += ["-show_entries", "format=format_name", "-of", "csv=p=0", source]
+        else:
+            command = [program, "-hide_banner", "-nostdin", "-loglevel", "error", *READ_ONLY_CONTAINERS]
+            command += ["-i", source, "-t", "0", "-c", "copy", "-f", "null", "-"]
+        try:
+            run = subprocess.run(
+                command,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,  # never this process's stdout, which carries the MCP protocol
+                timeout=PART_CHECK_TIMEOUT_S,
+                creationflags=NO_WINDOW,
+            )
+        except subprocess.TimeoutExpired:
+            return f"{kind} took longer than {PART_CHECK_TIMEOUT_S:g} s to read the start of the downloaded file."
+        except OSError as exc:
+            log(hide_home(f"could not start {kind} to check {path.name}: {exc}"))
+            continue
+        text = run.stderr.decode("utf-8", "replace")
+        if "not on whitelist" in text:
+            return UNSUPPORTED_DOWNLOAD
+        if run.returncode != 0:
+            last = (text.strip().splitlines() or [f"exit code {run.returncode}"])[-1]
+            log(hide_home(f"{kind} could not read {path.name}: {last}"))
+    return None
 
 
 def read_as_it_arrives(response: Any) -> Any:
@@ -289,6 +404,8 @@ def build_options(settings: Settings, target_dir: Path, budget: Budget | None = 
     ffmpeg = find_ffmpeg()
     if ffmpeg:
         opts["ffmpeg_location"] = ffmpeg
+    # Behind PartCheck, which also covers ffprobe (yt-dlp passes no arguments to its ffprobe runs).
+    opts["postprocessor_args"] = {f"{key}+ffmpeg_i": READ_ONLY_CONTAINERS for key in FFMPEG_POSTPROCESSORS}
     if settings.cookies_from_browser:
         opts["cookiesfrombrowser"] = (settings.cookies_from_browser,)
     if settings.cookies_file:
@@ -498,6 +615,27 @@ GENERIC_COOKIE_HINT = (
 )
 
 
+def _with_hints(text: str, hints: list[str]) -> str:
+    """Reserve room for the advice after choosing it from the full error.
+
+    Hide home paths before cutting one in half. Count lone surrogates as the six characters
+    the server sends for each, or its final length check could still cut off the advice.
+    """
+
+    def error_text(value: str) -> str:
+        return hide_home(value).encode("utf-8", "backslashreplace").decode("utf-8")
+
+    detail = error_text(text)
+    suffix = " " + error_text(" ".join(hints)) if hints else ""
+    room = ERROR_LIMIT - len(suffix)
+    if room <= 0:
+        advice = suffix[1:]
+        return advice if len(advice) <= ERROR_LIMIT else advice[: ERROR_LIMIT - 1] + "…"
+    if len(detail) > room:
+        detail = detail[: room - 1] + "…"
+    return detail + suffix
+
+
 def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     """The message of yt-dlp's error when it could not load the cookies it was given, with a hint.
 
@@ -511,7 +649,7 @@ def explain_cookie_load_error(message: str, browser: str | None = None) -> str:
     if hint is None:
         which = f"the cookies of {browser}" if browser else "the cookies it was given"
         hint = f"reel-lens could not load {which}. {GENERIC_COOKIE_HINT}"
-    return hide_home(f"{text} {hint}")
+    return _with_hints(text, [hint])
 
 
 def yt_dlp_age_days(version: str, today: date | None = None) -> int | None:
@@ -611,6 +749,7 @@ def explain_download_error(
     browser: str | None = None,
     windows: bool | None = None,
     update_note: str | None = None,
+    decryption_failed: bool = False,
 ) -> str:
     """The message of yt-dlp's error with hints that fit what went wrong.
 
@@ -629,7 +768,12 @@ def explain_download_error(
     if rate_limited:
         hints.append("The site may be limiting requests. Wait before trying again.")
     if any(word in lower for word in ("login", "log in", "cookies", "private")):
-        if cookies_set:
+        if decryption_failed:
+            hints.append(
+                "yt-dlp could not decrypt some browser cookies. If the site requires a login, "
+                "the cookies it needs may be missing. " + USE_FIREFOX
+            )
+        elif cookies_set:
             hints.append(
                 "reel-lens already sends cookies (REEL_LENS_COOKIES_FROM_BROWSER or REEL_LENS_COOKIES_FILE). "
                 "If the site requires a login, log in there again in that browser or export a fresh "
@@ -661,7 +805,7 @@ def explain_download_error(
     outdated = unexpected or any(sign in lower for sign in OUTDATED_SIGNS)
     if update_note and outdated and not (rate_limited or ffmpeg_broken or write_failed):
         hints.append(update_note)
-    return hide_home(" ".join([text, *hints]))
+    return _with_hints(text, hints)
 
 
 def duration_limit_message(duration: float, limit_s: int) -> str:
@@ -902,12 +1046,18 @@ def download(url: str, settings: Settings) -> VideoMeta:
 
 
 def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, budget: Budget, yt_dlp: Any) -> VideoMeta:
+    check = PartCheck([])
+    decryption_failed = False
     try:
-        with yt_dlp.YoutubeDL(build_options(settings, work, budget)) as ydl:
+        options = build_options(settings, work, budget)
+        with yt_dlp.YoutubeDL(options) as ydl:
+            ydl.add_progress_hook(check.progress)
             try:
                 # yt-dlp reads the cookies the first time it needs them, which is the first request.
                 # An error here is a cookie that could not be loaded, not the site asking for a login.
                 ydl.cookiejar
+                # Only the browser read can tell us this. Ignore later messages from extractors.
+                decryption_failed = options["logger"].decryption_failed
             except yt_dlp.utils.DownloadError as exc:
                 raise DownloadError(explain_cookie_load_error(str(exc), settings.cookies_from_browser)) from exc
             info = first_entry(ydl.extract_info(url, download=False))
@@ -925,17 +1075,24 @@ def _download_into(work: Path, target_dir: Path, url: str, settings: Settings, b
                 if not final.is_file():
                     urlopen = ydl.urlopen  # the downloaders read through it; the page was read before
                     ydl.urlopen = lambda *args, **kwargs: read_as_it_arrives(urlopen(*args, **kwargs))
+                    check.programs = part_check_programs(ydl)
                     budget.start()
                     info = ydl.process_ie_result(info, download=True)
                     final = keep(pick_filepath(info), target_dir, settings)
     except (yt_dlp.utils.DownloadCancelled, yt_dlp.utils.DownloadError) as exc:
+        if check.refused:
+            raise DownloadError(check.refused) from exc
         if budget.stopped:
             raise DownloadError(budget_message(budget, settings)) from exc
         if isinstance(exc, yt_dlp.utils.DownloadCancelled):
             raise DownloadError(f"The download was cancelled: {exc}") from exc
         cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
         explained = explain_download_error(
-            str(exc), cookies_set, browser=settings.cookies_from_browser, update_note=current_update_note()
+            str(exc),
+            cookies_set,
+            browser=settings.cookies_from_browser,
+            update_note=current_update_note(),
+            decryption_failed=decryption_failed,
         )
         raise DownloadError(explained) from exc
     except LockTimeout as exc:
