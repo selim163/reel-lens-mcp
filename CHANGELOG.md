@@ -8,6 +8,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Fixed
 
+- A file is transcribed by one call at a time. A second call for the same file (a parallel tool call, Claude Desktop's second server, or the same question asked again after the app stopped waiting) waits up to 15 minutes and takes the first call's transcript from the cache, instead of running Whisper on it a second time and slowing both down.
 - When a shot appears twice, scene selection can use its shorter appearance to avoid leaving a large gap at the start or end, without sending both frames.
 - For saved WebM and MKV videos without a listed duration, reel-lens can recover the video length from packet times so `frames_at` can reach later moments and `watch_file` can show more than the first frame.
 - Direct video links and embedded video pages with the same filename now have separate cached files. Previously the second link could show the first video.
