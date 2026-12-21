@@ -12,6 +12,7 @@ import threading
 import time
 import zlib
 from collections import Counter
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from pydantic import TypeAdapter
 
 from .config import Settings
 from .frames import open_media, packets, video_stream
-from .locks import file_lock
+from .locks import LockTimeout, file_lock
 from .log import log
 from .models import ensure_model
 
@@ -604,16 +605,18 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
     if cached is not None:
         return cached
     lock = settings.cache_dir / "locks" / f"{cached_file.name}.lock"  # the transcripts folder holds transcripts only
-    try:
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        lock.touch()
-    except OSError as exc:  # a cache folder that cannot be written: no lock, and no cache either
-        log(f"transcribing without a lock: {exc}")
-        return _transcribe(media, settings, language, cached_file)
-    with file_lock(lock, TRANSCRIPT_LOCK_WAIT_S, "transcribing this file"):
-        cached = _complete(cached_file)  # made by the call this one waited for
-        if cached is not None:
-            return cached
+    with ExitStack() as held:
+        try:
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            held.enter_context(file_lock(lock, TRANSCRIPT_LOCK_WAIT_S, "transcribing this file"))
+        except LockTimeout as exc:  # an OSError too, hence the order
+            raise LockTimeout(f"{exc}; try again in a few minutes") from None
+        except OSError as exc:  # the lock file cannot be made or opened, for example in a read-only cache
+            log(f"transcribing without a lock: {exc}")
+        else:
+            cached = _complete(cached_file)  # made by the call this one waited for
+            if cached is not None:
+                return cached
         return _transcribe(media, settings, language, cached_file)
 
 

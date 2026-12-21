@@ -34,7 +34,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 import reel_lens
-from reel_lens import updater
+from reel_lens import locks, updater
 from reel_lens.locks import file_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -613,6 +613,23 @@ def test_a_running_instance_keeps_its_yt_dlp_when_another_restarts(world):
     hold2.touch()
     out, err = a.communicate(timeout=WAIT_S)
     assert "SITE CHANGED" in err.decode()
+
+
+def test_no_update_on_a_drive_without_file_locks(tmp_path, monkeypatch, capsys):
+    """There nobody can tell whether another instance runs, so yt-dlp stays as it is."""
+    def no_locks(_fd):
+        raise OSError(min(locks._NO_LOCKS), "no locks")
+
+    done = []
+    monkeypatch.setattr(locks, "_lock_now", no_locks)
+    monkeypatch.setattr(updater, "START_WAIT_S", 1)
+    monkeypatch.setattr(updater, "_registered", {})
+    monkeypatch.setattr(updater, "_take", lambda *_args: done.append("took the new lock"))
+    monkeypatch.setattr(updater, "_check", lambda *_args: done.append("checked") or ("ready", ""))
+    updater.start(tmp_path, background=False)
+    assert updater.check(tmp_path) == "busy"
+    assert done == []
+    assert "skipped the yt-dlp update step" in capsys.readouterr().err
 
 
 def test_the_update_step_waits_while_another_instance_runs(world, capsys):

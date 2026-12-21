@@ -4,11 +4,14 @@ Two calls for one file come from parallel tool calls, from the second server Cla
 another app, and from the same request asked again after the app stopped waiting while the first call runs on.
 """
 
+import subprocess
+import sys
 import threading
 import time
 
 import pytest
 
+from reel_lens import locks
 from reel_lens import transcribe as tr
 from reel_lens.config import Settings
 from reel_lens.locks import LockTimeout, file_lock
@@ -104,7 +107,7 @@ def test_a_call_that_waited_too_long_says_another_call_is_busy(tmp_path, clip, m
     lock.parent.mkdir(parents=True)
     monkeypatch.setattr(tr, "TRANSCRIPT_LOCK_WAIT_S", 0.2)
 
-    with file_lock(lock, 1, "a test"), pytest.raises(LockTimeout, match="still busy with transcribing this file"):
+    with file_lock(lock, 1, "a test"), pytest.raises(LockTimeout, match="busy with transcribing this file; try again in"):
         tr.transcribe(clip, settings)
     assert model.runs == 0
 
@@ -142,3 +145,57 @@ def test_a_cached_transcript_needs_no_lock(tmp_path, clip, model, monkeypatch):
     monkeypatch.setattr(tr, "file_lock", no_lock)
     assert [s.text for s in tr.transcribe(clip, settings).segments] == ["hello"]
     assert model.runs == 1
+
+
+def test_a_drive_without_file_locks_still_gives_a_transcript(tmp_path, clip, model, monkeypatch):
+    """Regression: every error of the lock call counted as "busy", so on such a drive each call waited the
+    whole time for a holder that cannot exist, and no transcript was ever made."""
+    def no_locks(_fd):
+        raise OSError(min(locks._NO_LOCKS), "No locks available")
+
+    monkeypatch.setattr(locks, "_lock_now", no_locks)
+    monkeypatch.setattr(tr, "TRANSCRIPT_LOCK_WAIT_S", 5)
+    settings = Settings(cache_dir=tmp_path / "cache")
+    calls = [lambda: tr.transcribe(clip, settings).segments[0].text] * 2
+    assert _in_parallel(calls) == ["hello", "hello"]
+    assert model.runs == 1  # threads of one server still wait for each other
+
+
+def test_a_lock_file_that_cannot_be_opened_still_gives_a_transcript(tmp_path, clip, model):
+    settings = Settings(cache_dir=tmp_path / "cache")
+    lock = settings.cache_dir / "locks" / f"{tr.cache_path(settings, clip, None).name}.lock"
+    lock.mkdir(parents=True)  # a folder in its place cannot be opened for writing
+    assert [s.text for s in tr.transcribe(clip, settings).segments] == ["hello"]
+
+
+SERVER = """
+import sys, time
+from pathlib import Path
+from reel_lens import transcribe as tr
+from reel_lens.config import Settings
+
+class Segment:
+    start, end, text = 0.0, 1.0, "hello"
+
+class Info:
+    language, language_probability = "en", 0.9
+
+class Model:
+    def transcribe(self, *_args, **_kwargs):
+        print("run", flush=True)
+        time.sleep(3)
+        return iter([Segment()]), Info()
+
+tr._model = lambda _settings: Model()
+tr._checked = lambda _audio: False
+print([s.text for s in tr.transcribe(Path(sys.argv[1]), Settings(cache_dir=Path(sys.argv[2]))).segments])
+"""
+
+
+def test_two_servers_transcribe_one_file_once(tmp_path, clip):
+    """Claude Desktop starts every server twice."""
+    command = [sys.executable, "-c", SERVER, str(clip), str(tmp_path / "cache")]
+    servers = [subprocess.Popen(command, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+    out = [server.communicate(timeout=120)[0] for server in servers]
+    assert [server.returncode for server in servers] == [0, 0]
+    assert sorted("".join(out).split("\n")) == ["", "['hello']", "['hello']", "run"]

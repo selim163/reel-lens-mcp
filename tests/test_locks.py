@@ -310,6 +310,32 @@ def test_threads_wait_for_each_other_where_the_os_lock_is_per_process(tmp_path, 
     assert _attempt(path, 0) == "acquired"
 
 
+@pytest.mark.parametrize("code", sorted(locks._NO_LOCKS))
+def test_a_drive_without_file_locks_does_not_count_as_busy(tmp_path, monkeypatch, capsys, code):
+    """Regression: every error of the lock call counted as "busy", so on such a drive (some network drives)
+    every call waited its whole time for a holder that cannot exist, and then failed."""
+    def no_locks(_fd):
+        raise OSError(code, "no locks")
+
+    monkeypatch.setattr(locks, "_lock_now", no_locks)
+    path = tmp_path / "work.lock"
+    with file_lock(path, 1, "a test"):
+        assert isinstance(_attempt(path, 0.3), LockTimeout)  # threads still wait for each other
+    assert "this drive has no file locks" in capsys.readouterr().err
+    with pytest.raises(LockTimeout), file_lock(path, 0, "a test", without_file_locks=False):
+        pytest.fail("entered without a lock")
+
+
+def test_a_video_is_downloaded_on_a_drive_without_file_locks(slow_site, clip, tmp_path, monkeypatch):
+    def no_locks(_fd):
+        raise OSError(min(locks._NO_LOCKS), "no locks")
+
+    monkeypatch.setattr(locks, "_lock_now", no_locks)
+    monkeypatch.setattr(dl, "VIDEO_LOCK_WAIT_S", 1)
+    meta = dl.download(slow_site, Settings(cache_dir=tmp_path / "cache"))
+    assert _sha256(meta.path) == _sha256(clip)
+
+
 def test_used_lock_files_survive_the_cache_cleanup(tmp_path):
     """The lock file is touched on every use; the cleanup removes it only once it is unused."""
     videos = tmp_path / "cache" / "videos"
