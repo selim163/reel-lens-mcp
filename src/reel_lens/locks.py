@@ -9,11 +9,13 @@ Threads of one process wait for each other on a threading.Lock per path. Process
 OS lock on a small file next to the work it guards; the OS releases it when the holder exits or
 crashes, so a killed server never leaves a stale lock behind. Only the standard library is used:
 fcntl.flock on macOS and Linux, msvcrt.locking on Windows. (On a network drive Linux may turn
-flock into a lock per process, which is why threads do not rely on it.)
+flock into a lock per process, which is why threads do not rely on it; some network drives have no
+file locks at all, see file_lock.)
 """
 
 from __future__ import annotations
 
+import errno
 import os
 import threading
 import time
@@ -29,13 +31,12 @@ POLL_S = 0.1
 if os.name == "nt":
     import msvcrt
 
-    def _try_lock(fd: int) -> bool:
+    # A byte someone else locked is EACCES. The C runtime turns Windows' "not supported" into EINVAL.
+    _NO_LOCKS = {errno.EINVAL}
+
+    def _lock_now(fd: int) -> None:
         os.lseek(fd, 0, os.SEEK_SET)
-        try:
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        except OSError:
-            return False
-        return True
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
 
     def _unlock(fd: int) -> None:
         os.lseek(fd, 0, os.SEEK_SET)
@@ -47,12 +48,11 @@ if os.name == "nt":
 else:
     import fcntl
 
-    def _try_lock(fd: int) -> bool:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return False
-        return True
+    # What flock says on a drive without file locks (NFS without a lock service, some SMB and FUSE drives).
+    _NO_LOCKS = {errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}
+
+    def _lock_now(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def _unlock(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
@@ -65,6 +65,21 @@ else:
             return False
         mine = os.fstat(fd)
         return (mine.st_dev, mine.st_ino) == (now.st_dev, now.st_ino)
+
+
+class NoFileLocks(OSError):
+    """The drive has no file locks, so nobody can hold one there."""
+
+
+def _try_lock(fd: int) -> bool:
+    """True if this call has the lock now, False if someone else has it. Raises NoFileLocks."""
+    try:
+        _lock_now(fd)
+    except OSError as exc:
+        if exc.errno in _NO_LOCKS:
+            raise NoFileLocks(exc.errno, "this drive has no file locks") from exc
+        return False
+    return True
 
 
 class LockTimeout(TimeoutError):
@@ -89,12 +104,17 @@ def _wait_note(what: str) -> None:
 
 
 @contextmanager
-def file_lock(path: Path, timeout_s: float, what: str) -> Iterator[None]:
+def file_lock(path: Path, timeout_s: float, what: str, *, without_file_locks: bool = True) -> Iterator[None]:
     """Hold an exclusive lock on path (created if missing) while the block runs.
 
     Waits up to timeout_s for another holder, then raises LockTimeout. The file is left in
     place: deleting it could let a third process lock a new file while a waiter still holds the
     old one. Its time is refreshed on every use, so the cache cleanup only removes unused ones.
+
+    On a drive without file locks the block runs with the lock between this process's threads alone:
+    a second process may do the same work again, but the work gets done. Where that is not good enough
+    (updater.py: an instance must not change what another one runs), without_file_locks=False raises
+    LockTimeout there.
     """
     deadline = time.monotonic() + timeout_s
     busy = LockTimeout(f"another reel-lens call is still busy with {what}")
@@ -110,14 +130,22 @@ def file_lock(path: Path, timeout_s: float, what: str) -> Iterator[None]:
             fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
             locked = False
             try:
-                while not _try_lock(fd):
+                while True:
+                    try:
+                        locked = _try_lock(fd)
+                    except NoFileLocks as exc:
+                        if not without_file_locks:
+                            raise busy from exc
+                        log(f"{exc.strerror}: another reel-lens process could be busy with {what} too")
+                        break
+                    if locked:
+                        break
                     if time.monotonic() >= deadline:
                         raise busy
                     if not waited:
                         _wait_note(what)
                         waited = True
                     time.sleep(POLL_S)
-                locked = True
                 if not _still_there(fd, path):
                     continue  # the file went away while we waited: lock the one at path now
                 try:

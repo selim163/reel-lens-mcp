@@ -314,7 +314,7 @@ def check(folder: Path) -> str:
     state = folder / STATE
     state.mkdir(exist_ok=True)
     try:
-        with file_lock(state / "check.lock", 0, "an update check"):
+        with file_lock(state / "check.lock", 0, "an update check", without_file_locks=False):
             if not check_due(state, time.time()):
                 return "not due"
             try:
@@ -443,7 +443,8 @@ def _start(folder: Path) -> None:
     state = folder / STATE
     (state / "instances").mkdir(parents=True, exist_ok=True)
     try:
-        with file_lock(state / "start.lock", START_WAIT_S, "the start of another extension instance"):
+        what = "the start of another extension instance"
+        with file_lock(state / "start.lock", START_WAIT_S, what, without_file_locks=False):
             _register(state)
             if _alone(state):
                 _take(folder, state)
@@ -455,9 +456,12 @@ def _start(folder: Path) -> None:
 def _register(state: Path) -> None:
     name = f"{os.getpid()}-{secrets.token_hex(4)}.lock"
     fd = os.open(state / "instances" / name, os.O_RDWR | os.O_CREAT, 0o644)
-    if not _try_lock(fd):  # a fresh name nobody else knows: should never happen
+    try:
+        if not _try_lock(fd):  # a fresh name nobody else knows: should never happen
+            raise OSError(f"could not lock {name}")
+    except OSError:  # also on a drive without file locks: then no update, as nobody can tell who else runs
         os.close(fd)
-        raise OSError(f"could not lock {name}")
+        raise
     _registered[name] = fd  # the OS releases the lock when this process ends, however it ends
 
 

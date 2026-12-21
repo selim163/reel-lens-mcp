@@ -12,6 +12,7 @@ import threading
 import time
 import zlib
 from collections import Counter
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from pydantic import TypeAdapter
 
 from .config import Settings
 from .frames import open_media, packets, video_stream
+from .locks import LockTimeout, file_lock
 from .log import log
 from .models import ensure_model
 
@@ -578,15 +580,47 @@ def _second_pass(settings: Settings, audio, first, language: str | None, deadlin
     return extra, sorted(missed, key=lambda m: m.start), unchecked
 
 
+# How long a call waits while another reel-lens call transcribes the same file, then takes its transcript
+# from the cache instead of transcribing it a second time. The other call can be a parallel tool call, the
+# second server Claude Desktop starts, another app, or the same request asked again after the app stopped
+# waiting: the first call runs on until its transcript is cached, and two runs on the same CPU cores made
+# both slower, so the second call often ran out of time too. As long as the download lock (VIDEO_LOCK_WAIT_S).
+TRANSCRIPT_LOCK_WAIT_S = 15 * 60
+
+
+def _complete(cached_file: Path) -> Transcript | None:
+    """The cached transcript, if there is a complete one."""
+    if not cached_file.is_file():
+        return None
+    cached = _load_cached(cached_file)
+    # One with unchecked places (written before they were kept out of the cache) is made again.
+    return cached if cached is not None and cached.unchecked == 0 else None
+
+
 def transcribe(media: Path, settings: Settings, language: str | None = None) -> Transcript:
+    """The transcript of media's first audio track, from the cache or made now, one call per file at a time."""
     language = normalize_language(language)
     cached_file = cache_path(settings, media, language)
-    if cached_file.is_file():
-        cached = _load_cached(cached_file)
-        # One with unchecked places (written before they were kept out of the cache) is made again.
-        if cached is not None and cached.unchecked == 0:
-            return cached
+    cached = _complete(cached_file)
+    if cached is not None:
+        return cached
+    lock = settings.cache_dir / "locks" / f"{cached_file.name}.lock"  # the transcripts folder holds transcripts only
+    with ExitStack() as held:
+        try:
+            lock.parent.mkdir(parents=True, exist_ok=True)
+            held.enter_context(file_lock(lock, TRANSCRIPT_LOCK_WAIT_S, "transcribing this file"))
+        except LockTimeout as exc:  # an OSError too, hence the order
+            raise LockTimeout(f"{exc}; try again in a few minutes") from None
+        except OSError as exc:  # the lock file cannot be made or opened, for example in a read-only cache
+            log(f"transcribing without a lock: {exc}")
+        else:
+            cached = _complete(cached_file)  # made by the call this one waited for
+            if cached is not None:
+                return cached
+        return _transcribe(media, settings, language, cached_file)
 
+
+def _transcribe(media: Path, settings: Settings, language: str | None, cached_file: Path) -> Transcript:
     started = _clock()
     audio = load_audio(media)
     if len(audio) == 0:
