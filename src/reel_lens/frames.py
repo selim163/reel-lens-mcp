@@ -128,6 +128,26 @@ def video_stream(container):
     return next((s for s in container.streams.video if not s.disposition & Disposition.attached_pic), None)
 
 
+def packets(container, stream):
+    """The packets of `stream` from where the container stands, without the empty ones decoders refuse.
+
+    libtheora stores a picture that repeats the one before as an empty packet, and Ogg and NUT keep empty
+    packets of any codec. FFmpeg's avcodec_send_packet refuses an empty packet that has a data buffer (EINVAL),
+    so a single one stopped all decoding of the file. FFmpeg's own ffmpeg tool skips them, and so does this:
+    the picture before stays on screen, which is what the empty packet means. The empty packet without a
+    buffer that PyAV's demux sends last makes the decoder hand out the frames it still holds, so it stays.
+    """
+    for packet in container.demux(stream):
+        if packet.size or not packet.buffer_ptr:
+            yield packet
+
+
+def decode_frames(container, stream):
+    """The frames of `stream` from where the container stands, like container.decode(stream)."""
+    for packet in packets(container, stream):
+        yield from packet.decode()
+
+
 def auto_frame_count(duration: float) -> int:
     """About one frame every 4 seconds, between 4 and 12."""
     if duration <= 0:
@@ -235,7 +255,7 @@ def _frames_at(container, stream, times: list[float]):
             decoded = current = following = None
             try:
                 container.seek(offset, stream=stream, backward=True, any_frame=False)
-                decoded = container.decode(stream)
+                decoded = decode_frames(container, stream)
                 current, following = _advance(decoded, next(decoded, None), None, wanted)
             except av.FFmpegError as exc:
                 # Keep readable requests and preserve the normal error if all fail.
@@ -402,7 +422,7 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
         # Decoding every frame of a long video takes too long; keyframes are quick to decode.
         keyframes_only = duration * float(stream.average_rate or 30) * width * height > FULL_SCAN_PIXELS
         step = max(MIN_STEP, duration / (MAX_KEYFRAMES if keyframes_only else MAX_SAMPLES))
-        frames = _keyframes(container, stream, offset, step) if keyframes_only else container.decode(stream)
+        frames = _keyframes(container, stream, offset, step) if keyframes_only else decode_frames(container, stream)
         samples: list[_Scene] = []
         next_time = 0.0
         for frame in frames:

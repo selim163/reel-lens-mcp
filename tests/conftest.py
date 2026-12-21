@@ -69,6 +69,39 @@ def make_video(
     return path
 
 
+def with_empty_packets(source: Path, path: Path, *, keep_empty: bool = True) -> Path:
+    """Copy the tracks of `source` into `path` (NUT or Ogg, which keep empty packets) and make every third
+    packet empty, or leave it out with `keep_empty=False`. Video keyframes stay, so every picture decodes."""
+    import av
+
+    with av.open(str(source)) as src, av.open(str(path), mode="w") as out:
+        tracks = [s for s in src.streams if s.type in ("video", "audio")]
+        copies = {s.index: out.add_stream_from_template(s) for s in tracks}
+        counts = dict.fromkeys(copies, 0)
+        for packet in src.demux(tracks):
+            if not packet.size:
+                continue  # PyAV's end-of-stream packets
+            index = packet.stream.index
+            counts[index] += 1
+            if counts[index] % 3 == 0 and (packet.stream.type == "audio" or not packet.is_keyframe):
+                if not keep_empty:
+                    continue
+                empty = av.Packet(0)
+                empty.pts, empty.dts, empty.time_base = packet.pts, packet.dts, packet.time_base
+                packet = empty
+            packet.stream = copies[index]
+            out.mux(packet)
+    return path
+
+
+def empty_packets(path: Path, kind: str) -> int:
+    """How many empty packets with data the first `kind` track of `path` holds (the kind decoders refuse)."""
+    import av
+
+    with av.open(str(path)) as media:
+        return sum(1 for packet in media.demux(**{kind: 0}) if not packet.size and packet.buffer_ptr)
+
+
 @pytest.fixture
 def cache_env(tmp_path, monkeypatch):
     cache = tmp_path / "cache"

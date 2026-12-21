@@ -17,6 +17,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Keep the last frame reachable in high frame rate clips. Rounding the duration of a video before seeking could hide the last few milliseconds from `frames_at`.
 - A 5% crop along the right or bottom edge of a tiny recording now shows the last pixel instead of black padding.
 - Stills and crops now follow the horizontal or vertical reflection stored in a video's display matrix, including when combined with a quarter turn.
+- Theora videos (`.ogv`) give frames and scenes again with PyAV 16 and newer. libtheora stores a repeated picture as an empty packet, the Ogg reader of FFmpeg 8 (which PyAV 16 brings) hands it on, and FFmpeg's decoder refused it, so `watch_file` and `frames_at` failed with an error instead of returning a single frame. Empty packets are now skipped as FFmpeg's own `ffmpeg` tool skips them, for video and audio in every format, so an empty audio packet in Ogg or NUT no longer ends the transcript either.
 
 ## [0.5.1] - 2026-12-17
 

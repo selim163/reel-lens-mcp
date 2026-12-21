@@ -73,6 +73,47 @@ def test_uniform_samples_keep_the_cut_at_fractional_frame_rates(tmp_path, with_a
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "red", "red", "blue"]
 
 
+class _Streams(list):
+    """Tracks as a list, with the video and audio views of PyAV's StreamContainer."""
+
+    @property
+    def video(self):
+        return [s for s in self if s.type == "video"]
+
+    @property
+    def audio(self):
+        return [s for s in self if s.type == "audio"]
+
+
+@pytest.mark.parametrize(
+    ("total_us", "start", "length", "time_base", "expected"),
+    [
+        # The track ends exactly half a microsecond after the rounded total: its clock counts.
+        (1_000_000, 0, 2_000_001, (1, 2_000_000), 1.0000005),
+        # One microsecond apart: the container's total stays.
+        (2_000_001, 0, 180_000, (1, 90_000), 2.000001),
+        # Within half a microsecond, but the track starts later, as in MPEG-TS: the container's total stays.
+        (1_868_533, 3003, 56_056, (1, 30_000), 1.868533),
+    ],
+)
+def test_probe_takes_the_track_clock_only_when_it_matches_the_total(
+    tmp_path, monkeypatch, total_us, start, length, time_base, expected
+):
+    from contextlib import nullcontext
+    from fractions import Fraction
+    from types import SimpleNamespace
+
+    import av
+    from av.stream import Disposition
+
+    track = SimpleNamespace(
+        type="video", start_time=start, duration=length, time_base=Fraction(*time_base), disposition=Disposition(0)
+    )
+    container = SimpleNamespace(duration=total_us, streams=_Streams([track]))
+    monkeypatch.setattr(av, "open", lambda path, **options: nullcontext(container))
+    assert probe(tmp_path / "clip.mp4").duration == expected
+
+
 def test_uniform_samples_keep_each_frame_of_a_short_burst(tmp_path):
     colours = ["red", "blue", "red", "blue"]
     path = _write(tmp_path / "burst.mp4", [Image.new("RGB", SIZE, c) for c in colours], fps=100)
@@ -136,30 +177,20 @@ def test_scene_selection_preserves_fractional_cut_time(tmp_path):
 
 
 def test_nearby_frames_share_decoder_and_match_individual_requests(clip, monkeypatch):
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
-    import av
-
     # Include a duplicate, both sides of the cut, an exact timestamp and a distant group.
     times = [3.25, 1.99, 2.0, 2.01, 1.99, 2.09, 3.20, 4.0]
     crop = (0, 0, 0.5, 0.5)
     expected = [extract_frames(clip, [t], 128, crop)[0] for t in sorted(set(times))]
     assert [_dominant(f.jpeg) for f in expected[:3]] == ["red", "blue", "blue"]
     decode_calls = 0
-    original_open = av.open
+    original_decode = frames_module.decode_frames
 
-    @contextmanager
-    def count_decodes(*args, **kwargs):
-        with original_open(*args, **kwargs) as video:
-            def decode(stream):
-                nonlocal decode_calls
-                decode_calls += 1
-                return video.decode(stream)
+    def count_decodes(container, stream):
+        nonlocal decode_calls
+        decode_calls += 1
+        return original_decode(container, stream)
 
-            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
-
-    monkeypatch.setattr(av, "open", count_decodes)
+    monkeypatch.setattr(frames_module, "decode_frames", count_decodes)
     assert extract_frames(clip, times, 128, crop) == expected
     assert decode_calls == 3
 
@@ -243,59 +274,41 @@ def test_nearby_truncated_file_omits_unreadable_times(tmp_path):
 
 @pytest.mark.parametrize("failure", ["error", "eof"])
 def test_nearby_interrupted_decoder_retries_within_one_gop(clip, monkeypatch, failure):
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
     import av
 
     times = [0.1, 0.4, 0.5]
     expected = [extract_frames(clip, [t], 256)[0] for t in times]
-    original_open = av.open
+    original_decode = frames_module.decode_frames
     starts = []
 
-    @contextmanager
-    def interrupt_first_decode(*args, **kwargs):
-        with original_open(*args, **kwargs) as video:
-            def decode(stream):
-                starts.append(True)
-                for frame in video.decode(stream):
-                    if len(starts) == 1 and frame.time >= 0.3:
-                        if failure == "error":
-                            raise av.InvalidDataError(1, "interrupted decode")
-                        return
-                    yield frame
+    def interrupt_first_decode(container, stream):
+        starts.append(True)
+        for frame in original_decode(container, stream):
+            if len(starts) == 1 and frame.time >= 0.3:
+                if failure == "error":
+                    raise av.InvalidDataError(1, "interrupted decode")
+                return
+            yield frame
 
-            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
-
-    monkeypatch.setattr(av, "open", interrupt_first_decode)
+    monkeypatch.setattr(frames_module, "decode_frames", interrupt_first_decode)
     assert extract_frames(clip, times, 256) == expected
     assert len(starts) == 2
 
 
 @pytest.mark.parametrize(("codec", "suffix"), [("mjpeg", ".avi"), ("libx264", ".mp4")])
 def test_nearby_keyframes_decode_no_more_than_single_requests(tmp_path, monkeypatch, codec, suffix):
-    from contextlib import contextmanager
-    from types import SimpleNamespace
-
-    import av
-
     path = _moving_clip(tmp_path / ("pictures" + suffix), codec)
-    original_open = av.open
+    original_decode = frames_module.decode_frames
     decoded = []
 
-    @contextmanager
-    def count_frames(*args, **kwargs):
-        with original_open(*args, **kwargs) as video:
-            def decode(stream):
-                for frame in video.decode(stream):
-                    if codec == "mjpeg":
-                        assert frame.key_frame
-                    decoded.append(frame.pts)
-                    yield frame
+    def count_frames(container, stream):
+        for frame in original_decode(container, stream):
+            if codec == "mjpeg":
+                assert frame.key_frame
+            decoded.append(frame.pts)
+            yield frame
 
-            yield SimpleNamespace(streams=video.streams, seek=video.seek, decode=decode, demux=video.demux)
-
-    monkeypatch.setattr(av, "open", count_frames)
+    monkeypatch.setattr(frames_module, "decode_frames", count_frames)
     times = [0.1, 0.55, 1.0, 1.45]
     expected = [extract_frames(path, [t], 256)[0] for t in times]
     separate = len(decoded)
@@ -333,6 +346,51 @@ def test_audio_only_file_has_no_frames(tmp_path):
 
     audio_only = make_video(tmp_path / "audio.mp4", with_video=False)
     assert extract_frames(audio_only, [1.0], max_side=512) == []
+
+
+def test_theora_keeps_the_pictures_it_repeats(tmp_path):
+    """Regression: libtheora stores a repeated picture as an empty packet, and FFmpeg's decoder refused the
+    first one (EINVAL), so a Theora video gave no frame and no scenes at all."""
+    import subprocess
+
+    import av
+    import imageio_ffmpeg
+    from conftest import empty_packets
+
+    path = tmp_path / "colours.ogv"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error",
+            "-f", "lavfi", "-i", "color=red:size=64x48:rate=10:duration=1.5",
+            "-f", "lavfi", "-i", "color=blue:size=64x48:rate=10:duration=1.5",
+            "-filter_complex", "concat=n=2", "-c:v", "libtheora", str(path),
+        ],
+        check=True,
+    )
+    # The Ogg demuxer of FFmpeg 8 and newer (PyAV 16 and newer) hands these packets on; FFmpeg 7's left them out.
+    if av.library_versions["libavformat"] >= (62,):
+        assert empty_packets(path, "video") > 20
+    duration = probe(path).duration
+    frames = extract_frames(path, sample_times(duration, 6), max_side=64)
+    assert [_dominant(f.jpeg) for f in frames] == ["red"] * 3 + ["blue"] * 3
+    selection = pick_scenes(path, duration, 4)
+    assert selection is not None and selection.scenes == 2
+    assert [_dominant(f.jpeg) for f in extract_frames(path, selection.times, 64)] == ["red", "blue"]
+
+
+def test_empty_packets_of_any_codec_show_the_frame_before(tmp_path, clip):
+    """NUT keeps empty packets of any codec. Skipping one gives the frames a file without that packet gives."""
+    from conftest import empty_packets, with_empty_packets
+
+    empty = with_empty_packets(clip, tmp_path / "empty.nut")
+    dropped = with_empty_packets(clip, tmp_path / "dropped.nut", keep_empty=False)
+    assert empty_packets(empty, "video") > 5
+    assert empty_packets(dropped, "video") == 0
+    times = sample_times(probe(empty).duration, 12)
+    frames = extract_frames(empty, times, max_side=128)
+    assert [f.seconds for f in frames] == times
+    assert frames == extract_frames(dropped, times, max_side=128)
+    assert pick_scenes(empty, 4, 4) == pick_scenes(dropped, 4, 4)
 
 
 # --- Scene selection --------------------------------------------------------------------------
