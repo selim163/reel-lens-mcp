@@ -361,12 +361,16 @@ jobs:
       - name: Check that each pinned action is the release its comment names
         if: github.ref_type != 'tag'
         run: python scripts/check_action_pins.py
+      # CVE-2026-137940 (Pillow up to 13.0.0, severity low) is left out: ImageMath can crash on a
+      # crafted TIFF, reel-lens and its dependencies never use ImageMath, and the release that
+      # repairs it (13.1.0) is not out yet. tests/test_ci.py fails when uv.lock moves to another
+      # Pillow; then the exception goes.
       - name: Audit the locked dependencies
         if: github.ref_type != 'tag'
         run: |
           uv export --frozen --all-extras --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
           for py in 3.11 3.13; do
-            uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off
+            uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off --ignore-vuln CVE-2026-137940
           done
 
   gate-tests:

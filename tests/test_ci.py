@@ -270,6 +270,33 @@ def test_security_job_compares_action_pins_with_their_tags():
     assert not re.search(r"secrets\.|github\.token|GITHUB_TOKEN|GH_TOKEN", yaml.safe_dump(job))
 
 
+# Advisories the audit leaves out, each with the locked version it was judged for.
+AUDIT_EXCEPTIONS = {"CVE-2026-137940": ("pillow", "13.0.0")}
+
+
+def test_the_audit_leaves_out_only_judged_advisories():
+    """An exception hides one advisory for good, so each one is listed here and ends with the
+    version it was judged for: when uv.lock moves on, take it out of ci.yml and of this list, and
+    add it again only if the audit still needs it."""
+    left_out = "".join(f" --ignore-vuln {advisory}" for advisory in AUDIT_EXCEPTIONS)
+    assert [line.strip() for line in runs(CI["jobs"]["security"]).splitlines() if "pip-audit" in line] == [
+        'uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip'
+        f" --progress-spinner off{left_out}"
+    ]
+    assert [f.name for f in workflow_files() if "--ignore-vuln" in f.read_text(encoding="utf-8")] == ["ci.yml"]
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    for advisory, (name, version) in AUDIT_EXCEPTIONS.items():
+        locked = {p["version"] for p in lock["package"] if p["name"] == name}
+        assert locked == {version}, f"{advisory} was judged for {name} {version}: remove the exception"
+
+
+def test_reel_lens_does_not_use_pillows_imagemath():
+    """The reason for leaving out CVE-2026-137940: only ImageMath's divide and modulo can crash."""
+    files = [f for folder in ("src", "scripts", "extension") for f in (ROOT / folder).rglob("*.py")]
+    assert any(f.name == "frames.py" for f in files)
+    assert [f for f in files if "imagemath" in f.read_text(encoding="utf-8").lower()] == []
+
+
 def test_zizmor_fails_on_a_workflow_it_cannot_read():
     """By default zizmor only warns about a workflow that does not fit GitHub's schema, leaves it
     out and still exits 0 when the others are clean (measured with 1.33.1). Such a file would go

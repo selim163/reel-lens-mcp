@@ -15,6 +15,7 @@ import gzip
 import http.server
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -310,7 +311,9 @@ def offer(site: ByteSite, name: str, *formats) -> str:
 
 
 def folder_bytes(folder: Path) -> int:
-    return sum(p.stat().st_size for p in Path(folder).rglob("*") if p.is_file())
+    """What a download brought: everything but the short proofs for the cleanup (own_files)."""
+    ours = (dl.WORK_PROOF, ".lock")
+    return sum(p.stat().st_size for p in Path(folder).rglob("*") if p.is_file() and not p.name.endswith(ours))
 
 
 @pytest.fixture
@@ -555,18 +558,23 @@ def test_a_full_disk_leaves_nothing_behind(byte_site, tmp_path, monkeypatch):
 
 
 def test_the_cleanup_removes_the_folders_of_killed_downloads(tmp_path):
-    """Every call removes its own folder; one stays only when its server was killed."""
+    """Every call removes its own folder; one stays only when its server was killed. A folder of the user's
+    stays, also with the start of our names and with a copied proof in it."""
     videos = tmp_path / "videos"
-    old, fresh, other = videos / f"{dl.WORK_PREFIX}old", videos / f"{dl.WORK_PREFIX}fresh", videos / "not-ours"
-    for folder in (old, fresh, other):
-        folder.mkdir(parents=True)
-        (folder / "x.mp4.part").write_bytes(b"x")
+    videos.mkdir()
+    old, fresh = dl.new_work_folder(videos), dl.new_work_folder(videos)
+    others = [videos / "not-ours", videos / f"{dl.WORK_PREFIX}notes", videos / f"{dl.WORK_PREFIX}abcdefgh"]
+    for folder in others:
+        folder.mkdir()
+    shutil.copy2(old / dl.WORK_PROOF, others[2])
     two_days_ago = time.time() - 48 * 3600
-    for folder in (old, other):
-        os.utime(folder, (two_days_ago, two_days_ago))
+    for folder in (old, fresh, *others):
+        (folder / "x.mp4.part").write_bytes(b"x")
+        if folder != fresh:
+            os.utime(folder, (two_days_ago, two_days_ago))
 
     assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 1
-    assert sorted(p.name for p in videos.iterdir()) == [fresh.name, other.name]
+    assert sorted(videos.iterdir()) == sorted([fresh, *others])
 
 
 def test_a_finished_download_is_used_again_without_fetching_it(byte_site, tmp_path):

@@ -279,7 +279,7 @@ def test_a_lock_file_removed_by_the_cleanup_is_not_trusted(tmp_path, monkeypatch
     videos = tmp_path / "cache" / "videos"
     videos.mkdir(parents=True)
     lock = videos / "Generic-reel.mp4.lock"
-    lock.touch()
+    lock.write_bytes(dl._proof(videos / "Generic-reel.mp4"))
     old = time.time() - 48 * 3600
     os.utime(lock, (old, old))
     real_try = locks._try_lock
@@ -341,7 +341,7 @@ def test_used_lock_files_survive_the_cache_cleanup(tmp_path):
     videos = tmp_path / "cache" / "videos"
     videos.mkdir(parents=True)
     lock = videos / "Generic-reel.mp4.lock"
-    lock.touch()
+    lock.write_bytes(dl._proof(videos / "Generic-reel.mp4"))
     old = time.time() - 48 * 3600
     os.utime(lock, (old, old))
     with file_lock(lock, 1, "a test"):

@@ -6,6 +6,12 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
+### Security
+
+- reel-lens looks for ffmpeg, ffprobe, uvx and uv only in the folders `PATH` names, for Deno and Node.js there and in their usual install folders, and starts them by their full path; without an ffmpeg there it uses the one it brings along. On Windows, programs and libraries looked up by a bare name follow the same rule. If you ran `setup chatgpt` before, run it again: it writes the path of uvx into the plugin.
+
 ### Fixed
 
 - A file is transcribed by one call at a time. A second call for the same file (a parallel tool call, Claude Desktop's second server, or the same question asked again after the app stopped waiting) waits up to 15 minutes and takes the first call's transcript from the cache, instead of running Whisper on it a second time and slowing both down.
@@ -26,6 +32,9 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - A 5% crop along the right or bottom edge of a tiny recording now shows the last pixel instead of black padding.
 - Stills and crops now follow the horizontal or vertical reflection stored in a video's display matrix, including when combined with a quarter turn.
 - Theora videos (`.ogv`) give frames and scenes again with PyAV 16 and newer. libtheora stores a repeated picture as an empty packet, the Ogg reader of FFmpeg 8 (which PyAV 16 brings) hands it on, and FFmpeg's decoder refused it, so `watch_file` and `frames_at` failed with an error instead of returning a single frame. Empty packets are now skipped as FFmpeg's own `ffmpeg` tool skips them, for video and audio in every format, so an empty audio packet in Ogg or NUT no longer ends the transcript either.
+- The cleanup of old downloads deletes only what reel-lens provably downloaded. When `REEL_LENS_CACHE`, or a link in place of the default cache folder, leads to a folder with the user's own `videos` folder in it (on Windows the user's profile or a drive with a `Videos` folder), every start of the server deleted the files in that folder that were older than `REEL_LENS_KEEP_HOURS` (24 hours by default). Each download now leaves a proof (place, name, size and time of the video) in its lock file, and whatever has none, or no longer matches it, stays. A folder of its own is still the better choice for `REEL_LENS_CACHE`, because downloads land in its `videos` folder.
+- Videos downloaded by versions before 0.5.2 have no such proof, so they are no longer deleted and keep their disk space, also in the default cache folder. If you don't need them, delete them once yourself: they are in `videos` in the cache folder (`~/.cache/reel-lens/videos` unless `REEL_LENS_CACHE` is set), and the server's log names those of 0.5.0 and 0.5.1.
+- The project's `uv.lock` and the Claude Desktop extension keep a version of onnxruntime that has Intel Mac wheels (1.23.2) for those computers. Newer ones have none, so `uv sync` failed there. The extension is still not meant for Intel Macs.
 
 ## [0.5.1] - 2026-12-17
 
@@ -178,7 +187,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 - First release: `watch_video`, `watch_file` and `frames_at`, published to PyPI and the official MCP Registry. #5
 
-[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.3.0...v0.4.0

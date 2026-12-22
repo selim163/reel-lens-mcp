@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import PYTHON, __version__
 from .log import log
+from .programs import on_path
 
 PLUGIN_NAME = "reel-lens"
 SERVER_NAME = "reel-lens"
@@ -184,8 +185,7 @@ def _uvx_command() -> str:
     Links are kept, not resolved: Homebrew and winget link to a folder per uv version, which
     an update of uv deletes.
     """
-    found = shutil.which("uvx")
-    return os.path.abspath(found) if found else "uvx"
+    return on_path("uvx") or "uvx"
 
 
 def _config_duplicates(config: Path) -> list[str]:
@@ -280,7 +280,7 @@ def install(home: Path, *, dry_run: bool = False) -> None:
 
     if command == "uvx":
         log("Warning: uvx was not found. Install uv first: https://docs.astral.sh/uv/")
-    if shutil.which("deno") is None:
+    if on_path("deno") is None:
         log("Note: YouTube needs Deno (Windows: winget install DenoLand.Deno, macOS: brew install deno).")
     duplicates = _config_duplicates(codex_home(home) / "config.toml")
     if duplicates:
