@@ -6,6 +6,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-23
+
 ### Security
 
 - reel-lens opens no links into the user's own network (router, home server, the computer itself): not the link itself, not what it redirects to, and no stream or name that leads there. It checks where each connection goes before a request is sent. Behind a proxy or a VPN that looks names up itself, it can only judge the address or name as it is written. To watch videos from a server of your own, name it in the new setting `REEL_LENS_LOCAL_SERVERS`, for example `192.168.1.20`; the message says so. Streams that only another program than ffmpeg could fetch, and HLS streams encrypted with something else than AES-128, are refused with a message.
@@ -198,7 +200,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 - First release: `watch_video`, `watch_file` and `frames_at`, published to PyPI and the official MCP Registry. #5
 
-[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.4.0...v0.5.0
