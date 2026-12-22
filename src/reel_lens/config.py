@@ -47,6 +47,10 @@ def _optional(name: str) -> str | None:
     return value or None
 
 
+# How much sound of the user's own files is transcribed; REEL_LENS_MAX_MINUTES (at most the same) is for links.
+OWN_FILE_S = 240 * 60
+
+
 # Servers in the user's own network that links may lead to. Not a part of Settings: addresses.py looks at every
 # connection of the process and reads it itself.
 LOCAL_SERVERS = "REEL_LENS_LOCAL_SERVERS"

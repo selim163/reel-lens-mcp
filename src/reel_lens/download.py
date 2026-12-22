@@ -26,10 +26,11 @@ from urllib.parse import urlparse
 
 from . import PYTHON, addresses
 from .config import Settings
-from .frames import CONTAINERS, FORMATS_SHOWN
+from .frames import CONTAINERS, FORMATS_SHOWN, TooMuch
 from .locks import LockTimeout, file_lock
 from .log import log
 from .programs import on_path
+from .reader import read_through
 
 # How long a call waits while another reel-lens call downloads the same video (see download()).
 VIDEO_LOCK_WAIT_S = 15 * 60
@@ -443,12 +444,25 @@ class PartCheck:
         filename = status.get("filename")
         if status.get("status") != "finished" or not filename:
             return
-        problem = check_part(self.programs, Path(filename))
+        problem = too_large(Path(filename)) or check_part(self.programs, Path(filename))
         if problem:
             import yt_dlp.utils
 
             self.refused = problem
             raise yt_dlp.utils.DownloadCancelled(problem)
+
+
+def too_large(path: Path) -> str | None:
+    """Why no program should read this downloaded file, or None, also when it can't be read here."""
+    import av
+
+    try:
+        read_through(path)
+    except TooMuch as exc:
+        return str(exc)
+    except (av.FFmpegError, OSError, ValueError):
+        pass  # check_part and the analysis say what is wrong with it
+    return None
 
 
 def part_check_programs(ydl: Any) -> list[tuple[str, str]]:
@@ -1291,6 +1305,14 @@ def _video_name(path: Path) -> str:
 
 def _place(folder: Path) -> str:
     return os.path.normcase(os.path.realpath(folder))
+
+
+def is_from_link(path: Path, settings: Settings) -> bool:
+    """Whether the file lies where downloads are kept. The limits for links hold for it, however it is opened."""
+    try:
+        return os.path.samefile(os.path.dirname(os.path.realpath(path)), settings.cache_dir / "videos")
+    except OSError:
+        return False
 
 
 def _proof(made: Path, info: os.stat_result | None = None) -> bytes:

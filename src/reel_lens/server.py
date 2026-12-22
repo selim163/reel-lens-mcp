@@ -11,6 +11,7 @@ import os
 import re
 import signal
 import sys
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from stat import S_ISREG
@@ -24,11 +25,12 @@ from mcp.types import Icon, ToolAnnotations
 from pydantic import Field
 
 from . import __version__, bugreport
-from .config import Settings
-from .download import ERROR_LIMIT, DownloadError, VideoMeta, cleanup_videos, download
-from .frames import Crop, UnsupportedFormat, auto_frame_count, extract_frames, pick_scenes, probe, sample_times
+from .config import OWN_FILE_S, Settings
+from .download import ERROR_LIMIT, DownloadError, VideoMeta, cleanup_videos, download, is_from_link
+from .frames import Crop, Frame, TooMuch, TooSlow, UnsupportedFormat, auto_frame_count, sample_times
 from .log import log
 from .programs import leave_out_working_folder
+from .reader import extract_frames, one_process, pick_scenes, probe
 from .report import NO_DECODED_FRAMES, moments, render, timestamp
 from .transcribe import Transcript, normalize_language, transcribe
 
@@ -86,7 +88,8 @@ def _safe_output(tool):
     @functools.wraps(tool)
     def wrapper(*args, **kwargs):
         try:
-            result = tool(*args, **kwargs)
+            with one_process():
+                result = tool(*args, **kwargs)
         except ToolError as exc:
             message = _plain(str(exc))
             if len(message) > ERROR_LIMIT:
@@ -343,11 +346,22 @@ def _seconds_text(seconds: float) -> str:
 
 
 def _read_error(exc: Exception) -> ToolError:
-    if isinstance(exc, UnsupportedFormat):
+    if isinstance(exc, (UnsupportedFormat, TooMuch)):
         return ToolError(str(exc))
     return ToolError(
         f"Could not read the video file. Check that it plays locally, or re-export it as MP4. Details: {exc}"
     )
+
+
+def _stills(path: Path, times: list[float], settings: Settings, crop: Crop | None = None) -> tuple[list[Frame], str]:
+    """The stills at these moments, and why some are missing when the time for them was up."""
+    try:
+        return extract_frames(path, times, settings.frame_max_side, crop), ""
+    except TooSlow as exc:
+        if not exc.frames:
+            raise
+        log(f"{len(exc.frames)} of {len(set(times))} frames: {exc}")
+        return exc.frames, str(exc)
 
 
 MIN_CROP = Decimal("0.05")
@@ -410,9 +424,11 @@ def _analyse(
         import av
 
         try:
-            still_frames = extract_frames(media_path, times, settings.frame_max_side)
+            still_frames, stopped = _stills(media_path, times, settings)
         except (av.FFmpegError, OSError, ValueError) as exc:
             raise _read_error(exc) from exc
+        if stopped:
+            frames_note = f"{frames_note} {stopped}" if frames_note else stopped
 
     transcript: Transcript | None = None
     note: str | None = None
@@ -422,7 +438,8 @@ def _analyse(
         note = "the file has no audio track"
     else:
         try:
-            transcript = transcribe(media_path, settings, language)
+            limit_s = settings.max_duration_s if meta or is_from_link(media_path, settings) else OWN_FILE_S
+            transcript = transcribe(media_path, replace(settings, max_duration_s=limit_s), language)
         except Exception as exc:
             log(f"transcription failed: {exc!r}")
             note = f"failed ({exc})."
@@ -606,7 +623,7 @@ def frames_at(
         # Seeking there returns the last frame; times past the end are reported as the end.
         upper = max(info.duration, 0.0)
         wanted = [min(max(float(s), 0.0), upper) for s in seconds]
-        found = extract_frames(media_path, wanted, settings.frame_max_side, area)
+        found, stopped = _stills(media_path, wanted, settings, area)
     except (av.FFmpegError, OSError, ValueError) as exc:
         raise _read_error(exc) from exc
     if not found:
@@ -618,7 +635,7 @@ def frames_at(
     gaps = sorted({moment for moment in wanted if moment not in got})
     if gaps:  # damaged data, or data that end before the stated duration: say so instead of leaving them out
         listed = ", ".join(str(moment).removesuffix(".0") for moment in gaps)
-        header += f"\nNo frame could be decoded at {listed} s; try earlier moments."
+        header += f"\nNo frame at {listed} s. {stopped}" if stopped else f"\nNo frame could be decoded at {listed} s; try earlier moments."
     header += "\n" + FRAME_NOTICE
     content: list[str | Image] = [header]
     for frame in found:

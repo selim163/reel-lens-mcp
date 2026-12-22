@@ -468,3 +468,12 @@ def test_the_merge_reads_only_the_listed_formats_without_the_part_check(manifest
     with pytest.raises(dl.DownloadError):
         dl.download(manifest_site, settings)
     assert _videos(settings.cache_dir) == []
+
+
+def test_watch_video_refuses_a_picture_above_the_limit(serve, tmp_path, cache_env):
+    header = b"GIF89a" + (9000).to_bytes(2, "little") + (8000).to_bytes(2, "little") + b"\xf0\0\0" + bytes(6)
+    picture = b",\0\0\0\0\x01\0\x01\0\0\x02\x02\x44\x01\0"
+    (tmp_path / "large.mp4").write_bytes(header + picture + b";")
+    with pytest.raises(ToolError, match="too large for reel-lens: 9000 x 8000 pixels"):
+        call("watch_video", {"url": serve(tmp_path) + "/large.mp4", "transcribe": False, "frames": 2})
+    assert _videos(cache_env) == []

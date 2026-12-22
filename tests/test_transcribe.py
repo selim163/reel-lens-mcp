@@ -50,7 +50,7 @@ def _speech_is_the_text_in_the_file(monkeypatch):
     """Fake recogniser: the "speech" is the text at the start and end of the file."""
     from types import SimpleNamespace
 
-    def words(media):
+    def words(media, limit_s):
         return media.read_bytes().decode("ascii").replace("\0", " ").split()
 
     def run(_settings, audio, _language):
@@ -283,7 +283,7 @@ def test_cover_art_does_not_set_the_audio_clock(tmp_path, monkeypatch):
             yield SimpleNamespace(streams=streams, decode=media.decode, demux=media.demux)
 
     monkeypatch.setattr(av, "open", with_cover)
-    np.testing.assert_array_equal(tr.load_audio(audio), expected)
+    np.testing.assert_array_equal(tr.decode_audio(audio), expected)
 
 
 def test_audio_timeline_ignores_millisecond_rounding(tmp_path):
@@ -648,7 +648,7 @@ def test_empty_audio_track_returns_empty_samples(tmp_path, monkeypatch):
     import numpy as np
 
     _stub_audio_packets(monkeypatch, iter(()))
-    samples = tr.load_audio(tmp_path / "empty.mkv")
+    samples = tr.decode_audio(tmp_path / "empty.mkv")
     assert samples.shape == (0,) and samples.dtype == np.float32
 
 
@@ -701,7 +701,7 @@ def test_damaged_packet_preserves_untimed_audio_on_both_sides(tmp_path, monkeypa
     # The demuxer can still yield packets after a single packet fails to decode.
     packets = [frame(0.25), av.InvalidDataError(1, "bad packet"), frame(-0.5)]
     _stub_audio_packets(monkeypatch, iter(packets))
-    samples = tr.load_audio(tmp_path / "damaged.mkv")
+    samples = tr.decode_audio(tmp_path / "damaged.mkv")
     np.testing.assert_array_equal(samples, np.repeat([0.25, -0.5], 160))
 
 
@@ -709,10 +709,10 @@ def test_padding_budget_counts_all_gaps_and_allows_exact_limit(tmp_path, monkeyp
     # Two 50 ms gaps, each smaller than the budget, total 1600 samples.
     path = _timed_audio_clip(tmp_path / "two-gaps.mkv", 16000, [50, 200])
     monkeypatch.setattr(tr, "MAX_PADDING_SAMPLES", 1600)
-    assert len(tr.load_audio(path)) == 4800
+    assert len(tr.decode_audio(path)) == 4800
     monkeypatch.setattr(tr, "MAX_PADDING_SAMPLES", 1599)
     with pytest.raises(ValueError, match="timestamp gaps.*re-export"):
-        tr.load_audio(path)
+        tr.decode_audio(path)
 
 
 def test_confidence_boundary_and_normalized_language(tmp_path, clip, monkeypatch):

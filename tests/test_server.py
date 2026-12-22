@@ -288,6 +288,8 @@ def test_cover_art_before_video_keeps_the_real_frames(clip, tmp_path, cache_env,
 
     import av
 
+    from reel_lens import frames
+
     path = _with_cover_art(tmp_path, clip, has_video=True)
     original_open = av.open
     expected = srv.extract_frames(clip, [0.25, 2.5], 256)
@@ -305,8 +307,8 @@ def test_cover_art_before_video_keeps_the_real_frames(clip, tmp_path, cache_env,
             yield SimpleNamespace(streams=SimpleNamespace(video=video), seek=media.seek, decode=media.decode, demux=media.demux)
 
     monkeypatch.setattr(av, "open", cover_first)
-    assert srv.extract_frames(path, [0.25, 2.5], 256) == expected
-    assert srv.pick_scenes(path, 4, 2) == scenes
+    assert frames.extract_frames(path, [0.25, 2.5], 256) == expected
+    assert frames.pick_scenes(path, 4, 2) == scenes
 
 
 def test_silent_clip_notes_missing_audio(silent_clip, cache_env):
@@ -597,6 +599,7 @@ def test_slow_scene_scan_falls_back_to_evenly_spaced_frames(clip, cache_env, mon
     from reel_lens import frames as frames_module
 
     monkeypatch.setattr(frames_module, "SCAN_SECONDS", -1.0)  # deadline already passed, whatever the clock resolution
+    monkeypatch.setattr(srv, "pick_scenes", frames_module.pick_scenes)  # in this process, where that deadline holds
     result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False})
     assert not result.is_error and len(images(result)) == 3
     out, err = capsys.readouterr()

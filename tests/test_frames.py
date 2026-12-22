@@ -239,7 +239,8 @@ def test_probe_takes_the_track_clock_only_when_it_matches_the_total(
     from av.stream import Disposition
 
     track = SimpleNamespace(
-        type="video", start_time=start, duration=length, time_base=Fraction(*time_base), disposition=Disposition(0)
+        type="video", start_time=start, duration=length, time_base=Fraction(*time_base), disposition=Disposition(0),
+        codec_context=None,
     )
     container = SimpleNamespace(duration=total_us, streams=_Streams([track]))
     monkeypatch.setattr(av, "open", lambda path, **options: nullcontext(container))

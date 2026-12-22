@@ -18,16 +18,18 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from .config import Settings
+from .config import OWN_FILE_S, Settings
 from .frames import open_media, packets, video_stream
 from .locks import LockTimeout, file_lock
 from .log import log
 from .models import ensure_model
+from .reader import load_audio
 
 _LANGUAGE = re.compile(r"^[a-z]{2,3}$")
 SAMPLE_RATE = 16000
 # Bound extra silence from corrupt timestamps to 20 minutes (about 77 MB of float32).
 MAX_PADDING_SAMPLES = 20 * 60 * SAMPLE_RATE
+LENGTH_SLACK_S = 10.0  # sites round the length down, and a sound track often ends a little after the pictures
 # Whisper invents words over music. Measured with the small model in December 2026: real speech
 # had an average log probability between -0.10 and -0.18 per segment, invented text over music
 # between -0.49 and -0.67. Segments below this line are marked as unsure, never dropped.
@@ -259,8 +261,8 @@ def _remember_gpu_unusable(exc: Exception) -> None:
     log(f"GPU not usable ({exc}); using the CPU from now on")
 
 
-def load_audio(media: Path):
-    """The first audio track as 16 kHz mono float32, the input Whisper expects.
+def decode_audio(media: Path, limit_s: float = math.inf):
+    """The first audio track as 16 kHz mono float32, the input Whisper expects. ValueError if it is over `limit_s`.
 
     We decode ourselves instead of handing faster-whisper a path: faster-whisper 1.2.1 opens
     files with av.open(..., metadata_errors=...), which PyAV 19 no longer accepts (TypeError,
@@ -302,6 +304,9 @@ def load_audio(media: Path):
             except av.error.InvalidDataError:
                 continue
             for frame in frames:
+                # Counted, because for some formats the stated length is only an estimate (MP3: from its start).
+                if written / SAMPLE_RATE + frame.samples / max(frame.sample_rate, 1) > limit_s + LENGTH_SLACK_S:
+                    raise _too_long(limit_s)
                 for out in resampler.resample(frame):
                     append(out)
         for out in resampler.resample(None):
@@ -309,6 +314,12 @@ def load_audio(media: Path):
     if not chunks:
         return np.zeros(0, dtype=np.float32)
     return np.concatenate(chunks).astype(np.float32, copy=False)
+
+
+def _too_long(limit_s: float) -> ValueError:
+    most = OWN_FILE_S / 60
+    limit = f"the limit (REEL_LENS_MAX_MINUTES, up to {most:g})" if limit_s < OWN_FILE_S else "the most reel-lens takes"
+    return ValueError(f"the sound is longer than {limit_s / 60:g} minutes, {limit}. Cut the file into parts")
 
 
 def _speech(audio) -> list[tuple[float, float]]:
@@ -622,7 +633,7 @@ def transcribe(media: Path, settings: Settings, language: str | None = None) -> 
 
 def _transcribe(media: Path, settings: Settings, language: str | None, cached_file: Path) -> Transcript:
     started = _clock()
-    audio = load_audio(media)
+    audio = load_audio(media, settings.max_duration_s)
     if len(audio) == 0:
         raise ValueError("The track yielded no audio samples. Check the sound and re-export the recording")
     run_settings = settings

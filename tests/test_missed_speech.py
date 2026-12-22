@@ -50,7 +50,7 @@ class Recogniser:
         self.second = second or (lambda audio: [])
         info = SimpleNamespace(language="en", language_probability=0.86)
         audio = np.zeros(round(seconds * SR), dtype=np.float32)
-        monkeypatch.setattr(tr, "load_audio", lambda media: audio)
+        monkeypatch.setattr(tr, "load_audio", lambda media, limit_s=None: audio)
         monkeypatch.setattr(tr, "_speech", lambda samples: list(speech), raising=False)
         monkeypatch.setattr(tr, "_run", lambda settings, samples, language: (list(first), info))
         monkeypatch.setattr(tr, "_detect_language", self.detect, raising=False)
@@ -265,7 +265,7 @@ def test_loading_the_audio_counts_towards_the_deadline(tmp_path, media, monkeypa
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH)
     audio = tr.load_audio(media)
 
-    def slow_load(media):
+    def slow_load(media, limit_s):
         now[0] += 91.0
         return audio
 

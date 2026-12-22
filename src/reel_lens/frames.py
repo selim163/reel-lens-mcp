@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import errno
 import io
+import os
 import struct
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-
 
 # Part of the picture as fractions of its width and height: (left, top, right, bottom).
 Crop = tuple[float, float, float, float]
@@ -55,9 +56,25 @@ FORMATS_SHOWN = (
 )
 OPEN_OPTIONS = {"format_whitelist": ",".join(CONTAINERS), "protocol_whitelist": "file"}
 
+MAX_PIXELS = 8192 * 8192  # of one picture: 8K has 33 million, 12K VR video 66
+FREE_PIXELS = 4096 * 2304  # up to 4K FFmpeg chooses the number of threads
+THREAD_BYTES = 1 << 30  # for the pictures above that which the decoder's threads work on at the same time
+
 
 class UnsupportedFormat(ValueError):
     """The file is in none of the formats in CONTAINERS (or one of them refused it as invalid)."""
+
+
+class TooMuch(ValueError):
+    """Reading the file takes more memory or time than reel-lens allows, or FFmpeg can't do it at all."""
+
+
+class TooSlow(TooMuch):
+    """The time for the file is up. `frames` are the stills made so far."""
+
+    def __init__(self, text: str, frames: list[Frame] | None = None):
+        super().__init__(text)
+        self.frames = frames or []
 
 
 def open_media(path: Path | str):
@@ -78,6 +95,14 @@ def open_media(path: Path | str):
             f"The file is not in a video or audio format reel-lens opens ({FORMATS_SHOWN}). Files that only "
             "point to further files, such as playlists, are not opened. If the file plays locally, re-export it as MP4."
         ) from exc
+
+
+def read_through(path: Path | str) -> None:
+    """Read a file from its start to its end, as ffmpeg does to merge or repair a download. Raises TooMuch."""
+    with open_media(path) as container:
+        _check_size(video_stream(container))
+        for _ in container.demux():
+            pass
 
 
 @dataclass(frozen=True)
@@ -121,6 +146,7 @@ def probe(path: Path) -> MediaInfo:
     import av
 
     with open_media(path) as container:
+        _check_size(video_stream(container))
         duration = 0.0
         if container.duration:
             duration = container.duration / av.time_base
@@ -150,6 +176,34 @@ def video_stream(container):
     from av.stream import Disposition
 
     return next((s for s in container.streams.video if not s.disposition & Disposition.attached_pic), None)
+
+
+def _check_size(stream) -> None:
+    """Raise TooMuch when the pictures of this video track are larger than MAX_PIXELS."""
+    codec = stream and stream.codec_context  # None for a codec FFmpeg doesn't know: decoding says so
+    if codec and codec.width * codec.height > MAX_PIXELS:
+        raise TooMuch(
+            f"The picture is too large for reel-lens: {codec.width} x {codec.height} pixels. "
+            f"The limit is {MAX_PIXELS / 1e6:.1f} million pixels. Export the video in a smaller size."
+        )
+
+
+def _prepare(stream) -> None:
+    """Let the decoder use several threads, above 4K only a few: each works on pictures of its own. Raises TooMuch."""
+    _check_size(stream)
+    codec = stream.codec_context
+    if codec is None:
+        return
+    stream.thread_type = "AUTO"
+    # Pictures can also grow on the way. Decoders count the padding of a picture, too.
+    codec.options = {"max_pixels": str(MAX_PIXELS + MAX_PIXELS // 8)}
+    pixels = codec.width * codec.height
+    if pixels > FREE_PIXELS:
+        # Decoders whose pictures stand on their own (CineForm, ProRes) keep more beside each of them.
+        pixel_bytes = 8 if getattr(codec.codec, "intra_only", False) else 4
+        if codec.format:
+            pixel_bytes = max(pixel_bytes, codec.format.padded_bits_per_pixel // 8)
+        codec.thread_count = min(max(1, THREAD_BYTES // (pixel_bytes * pixels)), (os.cpu_count() or 1) + 1)
 
 
 def packets(container, stream):
@@ -320,14 +374,16 @@ def _display_image(frame):
 
 def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop | None = None) -> list[Frame]:
     """JPEG stills at the given seconds; `crop` keeps only that part of the picture, at full detail."""
-    import av
+    return list(stills(path, seconds, max_side, crop))
 
-    frames: list[Frame] = []
+
+def stills(path: Path | str, seconds: list[float], max_side: int, crop: Crop | None = None) -> Iterator[Frame]:
+    """The stills of extract_frames, one after the other as they are made."""
     with open_media(path) as container:
         stream = video_stream(container)
         if stream is None:
-            return frames
-        stream.thread_type = "AUTO"
+            return
+        _prepare(stream)
         aspect = float(stream.sample_aspect_ratio or 1)
         if aspect <= 0:
             aspect = 1.0
@@ -336,8 +392,7 @@ def extract_frames(path: Path, seconds: list[float], max_side: int, crop: Crop |
             image = _fit(_display_image(frame), max_side, crop, pixel_aspect)
             buffer = io.BytesIO()
             image.save(buffer, format="JPEG", quality=82, optimize=True)
-            frames.append(Frame(seconds=t, jpeg=buffer.getvalue(), width=image.width, height=image.height))
-    return frames
+            yield Frame(seconds=t, jpeg=buffer.getvalue(), width=image.width, height=image.height)
 
 
 
@@ -438,7 +493,7 @@ def _scan(path: Path, duration: float, count: int) -> list[_Scene]:
         stream = video_stream(container)
         if stream is None:
             return []
-        stream.thread_type = "AUTO"
+        _prepare(stream)
         width, height = stream.codec_context.width or 1920, stream.codec_context.height or 1080
         scale = THUMB / max(width, height)
         size = (max(8, round(width * scale)), max(8, round(height * scale)))
