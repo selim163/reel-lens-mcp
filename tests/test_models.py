@@ -21,7 +21,7 @@ import sys
 import threading
 import time
 from dataclasses import replace
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.error import URLError
 from urllib.parse import urlsplit
 
@@ -222,6 +222,56 @@ def test_unreachable_hub_explains_itself(tmp_path, monkeypatch):
 
 def test_local_model_folder_is_used_as_is(tmp_path):
     assert models.ensure_model(str(tmp_path), tmp_path / "unused") == tmp_path
+
+
+@pytest.mark.parametrize("name", [REPO, "small"])
+def test_the_name_of_a_model_never_means_a_folder(hub, tmp_path, monkeypatch, capsys, name):
+    folder = tmp_path / "project" / name
+    folder.mkdir(parents=True)
+    (folder / "model.bin").write_bytes(b"another one")
+    monkeypatch.chdir(tmp_path / "project")
+    monkeypatch.setattr(models, "repo_for", lambda model: REPO)
+    path = models.ensure_model(name, tmp_path / "models", FAST)
+    assert path == tmp_path / "models" / "Org--tiny-model" and (path / "model.bin").read_bytes() == MODEL_BIN
+    assert f"the folder {name!r} in the working folder is not used" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("start", ["", "~/", "./", "../project/"])
+def test_a_path_to_a_model_of_your_own_still_works(tmp_path, monkeypatch, start):
+    project = tmp_path / "project"
+    (project / "small").mkdir(parents=True)
+    monkeypatch.chdir(project)
+    for home in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(home, str(project))
+    model = start + "small" if start else str(project / "small")
+    assert os.path.samefile(models.ensure_model(model, tmp_path / "unused"), project / "small")
+
+
+@pytest.mark.parametrize(
+    ("model", "is_path"),
+    [
+        ("C:\\models\\mine", True), ("C:/models/mine", True), ("\\models\\mine", True), (".\\mine", True),
+        ("..\\mine", True), ("./mine", True), ("small", False), ("org/name", False), ("models\\mine", False),
+        (".hidden", False), ("...", False), ("", False),
+    ],
+)
+def test_what_counts_as_a_path_on_windows(monkeypatch, model, is_path):
+    class Folder(PureWindowsPath):
+        def expanduser(self):
+            return self
+
+        def is_dir(self):
+            return True
+
+    monkeypatch.setattr(models, "Path", Folder)
+    assert (models.own_model(model) is not None) is is_path
+
+
+def test_unknown_models_name_the_way_to_a_model_of_your_own(hub, tmp_path):
+    with pytest.raises(models.ModelDownloadError, match="needs its full path"):
+        models.ensure_model("models/mine", tmp_path, FAST)
+    with pytest.raises(models.ModelDownloadError, match="or the full path of a folder"):
+        models.ensure_model("mine", tmp_path, FAST)
 
 
 def test_repo_for():

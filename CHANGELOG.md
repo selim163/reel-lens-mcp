@@ -6,6 +6,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Security
+
+- The name of a Whisper model (`small`, `org/name`) never means a folder in the folder reel-lens was started in. To use a model of your own, set `REEL_LENS_WHISPER_MODEL` to its full path, or to a path that starts with `~`, `./` or `../`; a relative path without such a start is no longer taken as a folder.
+
 ## [0.5.2] - 2026-12-22
 
 ### Security

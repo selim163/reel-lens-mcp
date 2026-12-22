@@ -294,8 +294,8 @@ def repo_for(model: str) -> str:
         return known[model]
     if known:
         raise ModelDownloadError(
-            f"Unknown Whisper model {model!r}. Use one of {', '.join(sorted(known))} "
-            "(REEL_LENS_WHISPER_MODEL)."
+            f"Unknown Whisper model {model!r}. Use one of {', '.join(sorted(known))}, or the full path of a "
+            "folder with a model of your own (REEL_LENS_WHISPER_MODEL)."
         )
     return f"Systran/faster-whisper-{model}"
 
@@ -524,7 +524,8 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
                 continue
             if exc.code in REFUSED:
                 raise ModelDownloadError(
-                    f"The Whisper model {repo} does not exist on Hugging Face ({exc.code})."
+                    f"The Whisper model {repo} does not exist on Hugging Face ({exc.code}). A folder with a model of "
+                    "your own needs its full path (REEL_LENS_WHISPER_MODEL)."
                 ) from exc
             if exc.code in RETRY_LATER:
                 patience.wait(exc, f"{repo} file list")
@@ -780,11 +781,25 @@ def _already_there(path: Path, item: ModelFile) -> bool:
     return True
 
 
+def own_model(model: str) -> Path | None:
+    """The user's own model folder, if `model` is a path to one: a full path, or one that starts with ~, ./ or ../.
+
+    A name ("small", "org/name") always means a model from Hugging Face, whatever folder an AI app started
+    reel-lens in.
+    """
+    folder = Path(model).expanduser()
+    if not folder.anchor and not re.match(r"\.\.?[/\\]", model):
+        return None
+    return folder if folder.is_dir() else None
+
+
 def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = None) -> Path:
     """Return a local directory with the faster-whisper model, downloading it if needed."""
-    local = Path(model).expanduser()
-    if local.is_dir():
+    local = own_model(model)
+    if local:
         return local
+    if Path(model).is_dir():
+        _log(f"the folder {model!r} in the working folder is not used as a Whisper model; name one by its full path")
     policy = policy or FetchPolicy()
     repo = repo_for(model)
     target = model_dir(models_root, repo)
