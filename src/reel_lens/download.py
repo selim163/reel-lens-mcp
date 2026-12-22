@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import PYTHON
+from . import PYTHON, addresses
 from .config import Settings
 from .frames import CONTAINERS, FORMATS_SHOWN
 from .locks import LockTimeout, file_lock
@@ -403,6 +403,12 @@ UNSUPPORTED_DOWNLOAD = (
     f"The link gave a file that is not in a video or audio format reel-lens opens ({FORMATS_SHOWN}). Files that "
     "only point to further files, such as playlists, are not opened."
 )
+# How yt-dlp puts it when ffmpeg failed to fetch a stream, not to repair or merge one ("Postprocessing: ...").
+FFMPEG_DOWNLOAD = re.compile(r"(?:ERROR: )?ffmpeg exited with code ")
+UNKNOWN_ENCRYPTION = (
+    "This video comes as a stream that is encrypted in a way reel-lens doesn't read (not AES-128). "
+    "Save the video yourself and use watch_file."
+)
 
 
 class PartCheck:
@@ -550,9 +556,15 @@ def build_options(
         "external_downloader": {"m3u8": "native"},
         # Where ffmpeg still downloads (yt-dlp hands it streams its own downloader cannot read): it stops
         # writing once the file is over the limit (-fs; such a file is never kept, see download()), and a
-        # read that gets no data for SOCKET_TIMEOUT_S fails (-rw_timeout, in microseconds).
+        # read that gets no data for SOCKET_TIMEOUT_S fails (-rw_timeout, in microseconds). It opens HTTP and
+        # HTTPS only (httpproxy, tcp and tls belong to them), through the proxy it gets from addresses.py, and reads no
+        # lists (HLS, DASH) but those of lists_for_a_part.
         "external_downloader_args": {
-            "ffmpeg_i": ["-rw_timeout", str(int(SOCKET_TIMEOUT_S * 1_000_000))],
+            "ffmpeg_i": [
+                *("-rw_timeout", str(int(SOCKET_TIMEOUT_S * 1_000_000))),
+                *("-protocol_whitelist", "http,https,httpproxy,tcp,tls,crypto,data"),
+                *("-format_whitelist", ",".join(CONTAINERS)),
+            ],
             "ffmpeg_o": ["-fs", str(limit + 1)],
         },
         "js_runtimes": js_runtime_options(),
@@ -901,6 +913,8 @@ def cut_bug_report_footer(text: str) -> tuple[str, bool]:
 # What went wrong, in one word, for DownloadError.kind. The message says it in words; these are for
 # counting failures (scripts/video_corpus.py) and for the tests.
 KINDS = (
+    "LOCAL_ADDRESS",
+    "UNCHECKED_PROGRAM",
     "SSL_CERTIFICATE_ERROR",
     "PROXY_ERROR",
     "DNS_ERROR",
@@ -948,6 +962,8 @@ UPDATE_KINDS = {
 NO_UPDATE_KINDS = {
     "SSL_CERTIFICATE_ERROR",
     "PROXY_ERROR",
+    "LOCAL_ADDRESS",
+    "UNCHECKED_PROGRAM",
     "DNS_ERROR",
     "NETWORK_TIMEOUT",
     "CONNECTION_ERROR",
@@ -1065,6 +1081,10 @@ def classify_download_error(message: str, chain: list[BaseException] | tuple = (
     statuses = {getattr(item, "status", None) for item in chain if "HTTPError" in _class_names(item)}
     statuses |= {int(code) for code in HTTP_STATUS.findall(lower)}
     errnos = {getattr(item, "errno", None) for item in chain if isinstance(item, OSError)}
+    if "OwnNetwork" in names:
+        return "LOCAL_ADDRESS"
+    if "OwnConnections" in names:
+        return "UNCHECKED_PROGRAM"
     if names & {"CertificateVerifyError", "SSLCertVerificationError"} or "certificate verify failed" in lower:
         return "SSL_CERTIFICATE_ERROR"
     if "ProxyError" in names or "unable to connect to proxy" in lower or "tunnel connection failed" in lower:
@@ -1428,7 +1448,59 @@ def import_yt_dlp() -> Any:
     os.environ["YTDLP_NO_PLUGINS"] = "1"
     import yt_dlp
 
+    addresses.watch()
     return yt_dlp
+
+
+# The sites yt-dlp has parts cut out at, by the names of its extractors. Named here, because a later yt-dlp, which the
+# Claude Desktop extension takes by itself, may do so for other links too.
+SITES_WITH_PARTS = frozenset({"YoutubeClip", "Digiview", "Omnyfm", "Onsen"})
+
+
+def is_a_part(info: dict[str, Any]) -> bool:
+    """Whether yt-dlp has ffmpeg cut the video out of a longer one."""
+    return bool(info.get("section_start") or info.get("section_end"))
+
+
+def lists_for_a_part(ydl: Any, info: dict[str, Any]) -> bool:
+    """Lets ffmpeg read a list (HLS, DASH) when a part of a video is wanted that the site offers as one. Only ffmpeg can
+    cut a part out, and yt-dlp asks for one at SITES_WITH_PARTS, such as for the clips of YouTube.
+
+    Every other list yt-dlp hands to ffmpeg is HLS with a key method it does not know itself, which any page can have.
+    Returns whether lists are read."""
+    streams = info.get("requested_formats") or [info]
+    if not is_a_part(info) or info.get("extractor_key") not in SITES_WITH_PARTS:
+        return False
+    if not any(str(stream.get("protocol")).startswith(("m3u8", "http_dash")) for stream in streams):
+        return False
+    options = ydl.params["external_downloader_args"]["ffmpeg_i"]
+    options[options.index("-format_whitelist") + 1] = ",".join((*CONTAINERS, "hls", "dash"))
+    return True
+
+
+def open_checked(ydl: Any) -> Callable[..., Any]:
+    """ydl.urlopen, which all of yt-dlp's requests go through, for addresses the rule in addresses.py lets through."""
+    open_url = ydl.urlopen
+
+    def urlopen(request: Any, *args: Any, **kwargs: Any) -> Any:
+        url = str(getattr(request, "url", None) or getattr(request, "full_url", None) or request)
+        try:
+            addresses.check_link(url)
+        except addresses.OwnNetwork as exc:
+            try:
+                from yt_dlp.networking.exceptions import TransportError
+
+                error = TransportError(cause=exc)
+            except (ImportError, TypeError):  # a later yt-dlp may have another form for it
+                raise exc from None
+            raise error from exc
+        events = addresses.events()
+        answer = open_url(request, *args, **kwargs)
+        if url[:4].lower() == "http" and addresses.events() == events:
+            addresses.unseen()
+        return answer
+
+    return urlopen
 
 
 def size_limit_message(limit_mb: int) -> str:
@@ -1612,13 +1684,16 @@ def _download_into(
     tried: list[str] | None = None,
     last: bool = True,
 ) -> VideoMeta:
+    began = time.monotonic()
     check = PartCheck([])
     decryption_failed = False
+    a_part = False  # whether ffmpeg fetches because only a part is wanted, not because of a stream's encryption
     options: dict[str, Any] = {}
     try:
         options = build_options(settings, work, budget, trust)
         with yt_dlp.YoutubeDL(options) as ydl:
             ydl.add_progress_hook(check.progress)
+            ydl.urlopen = open_checked(ydl)
             try:
                 # yt-dlp reads the cookies the first time it needs them, which is the first request.
                 # An error here is a cookie that could not be loaded, not the site asking for a login.
@@ -1655,10 +1730,15 @@ def _download_into(
                     urlopen = ydl.urlopen  # the downloaders read through it; the page was read before
                     ydl.urlopen = lambda *args, **kwargs: read_as_it_arrives(urlopen(*args, **kwargs))
                     check.programs = part_check_programs(ydl)
+                    a_part = is_a_part(info)
+                    lists_for_a_part(ydl, info)
                     budget.start()
                     info = ydl.process_ie_result(info, download=True)
                     final = keep(pick_filepath(info), target_dir, settings, lock, lock_fd)
-    except (yt_dlp.utils.DownloadCancelled, yt_dlp.utils.DownloadError) as exc:
+    except (
+        *(yt_dlp.utils.DownloadCancelled, yt_dlp.utils.DownloadError, yt_dlp.utils.UnavailableVideoError),
+        *(addresses.OwnNetwork, addresses.OwnConnections),
+    ) as exc:
         if check.refused:
             raise DownloadError(check.refused, "UNSUPPORTED_MEDIA") from exc
         if budget.stopped:
@@ -1667,8 +1747,14 @@ def _download_into(
             raise DownloadError(f"The download was cancelled: {exc}") from exc
         chain = failure_chain(exc)
         kind = classify_download_error(str(exc), chain)
+        if kind in ("FFMPEG_ERROR", "UNKNOWN_ERROR") and (refused := addresses.refused_since(began, str(exc))):
+            chain, kind = [refused], "LOCAL_ADDRESS"
         if kind == "SSL_CERTIFICATE_ERROR" and not last:
             raise _Untrusted() from exc
+        if kind in ("LOCAL_ADDRESS", "UNCHECKED_PROGRAM"):
+            raise DownloadError(addresses.explain(chain), kind) from exc
+        if kind == "FFMPEG_ERROR" and not a_part and FFMPEG_DOWNLOAD.match(str(exc)):
+            raise DownloadError(UNKNOWN_ENCRYPTION, "UNSUPPORTED_MEDIA") from exc
         logger = options.get("logger")
         cookies_set = bool(settings.cookies_file or settings.cookies_from_browser)
         explained = explain_download_error(

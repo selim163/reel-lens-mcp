@@ -180,6 +180,7 @@ Defina as variáveis de ambiente no bloco `env` da sua configuração MCP. A ext
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precisão; `int8` é o mais rápido na CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | por exemplo `firefox`, para sites que exigem login. Para ler os cookies do Safari no macOS, o app que inicia o reel-lens pode precisar de acesso total ao disco. |
 | `REEL_LENS_COOKIES_FILE` | – | Caminho para um `cookies.txt` como alternativa |
+| `REEL_LENS_LOCAL_SERVERS` | – | Links para a sua própria rede (roteador, servidor doméstico, este computador) não são abertos. Para assistir a vídeos de um servidor seu, informe aqui o endereço ou o nome dele, por exemplo `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Prazo de retenção em horas. O servidor verifica os arquivos ao iniciar e antes de cada download (`0` os mantém) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Vídeos mais longos são recusados |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Arquivos maiores não são baixados |

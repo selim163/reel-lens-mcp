@@ -184,6 +184,7 @@ Chúng tôi thử một đoạn giọng nói tiếng Đức do máy tính tạo,
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Độ chính xác số học. `int8` nhanh nhất trên CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Ví dụ `firefox` cho các trang yêu cầu đăng nhập. Để đọc cookie Safari trên macOS, ứng dụng khởi chạy reel-lens có thể cần quyền truy cập toàn bộ ổ đĩa. |
 | `REEL_LENS_COOKIES_FILE` | – | Thay vào đó, bạn có thể cung cấp đường dẫn đến tệp `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Các liên kết dẫn vào mạng riêng của bạn (bộ định tuyến, máy chủ tại nhà, chính máy tính này) sẽ không được mở. Để xem video từ máy chủ của riêng bạn, hãy nhập địa chỉ hoặc tên của máy chủ đó vào đây, ví dụ `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Thời hạn lưu tệp tính bằng giờ. Máy chủ kiểm tra khi khởi động và trước mỗi lần tải xuống (`0` để giữ lại) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Từ chối video dài hơn mức này |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Không tải tệp lớn hơn mức này |

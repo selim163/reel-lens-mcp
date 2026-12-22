@@ -180,6 +180,7 @@ MCP 設定の `env` ブロックで環境変数を設定します。Claude Deskt
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | 計算精度。CPU では `int8` が最速 |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例：`firefox`。ログインが必要なサイト向け。macOS で Safari の Cookie を読み取るには、reel-lens を起動するアプリにフルディスクアクセスの許可が必要な場合があります。 |
 | `REEL_LENS_COOKIES_FILE` | – | 代わりに `cookies.txt` へのパスを指定 |
+| `REEL_LENS_LOCAL_SERVERS` | – | 自分のネットワーク内（ルーター、自宅サーバー、このコンピューター）へのリンクは開かない。自分のサーバーの動画を見るには、そのアドレスか名前をここに指定（例: `192.168.1.20`） |
 | `REEL_LENS_KEEP_HOURS` | `24` | サーバー起動時とダウンロード前に古い動画を削除する際の基準時間（時間単位）（`0` で保持） |
 | `REEL_LENS_MAX_MINUTES` | `20` | これより長い動画は拒否 |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | これより大きいファイルはダウンロードしない |

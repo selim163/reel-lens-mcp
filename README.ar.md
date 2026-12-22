@@ -180,6 +180,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | دقة الحساب؛ `int8` هو الأسرع على المعالج |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | مثلًا `firefox`، للمواقع التي تتطلب تسجيل الدخول. لقراءة ملفات تعريف الارتباط في Safari، قد يحتاج التطبيق الذي يشغّل reel-lens إلى إذن الوصول الكامل إلى القرص في macOS. |
 | `REEL_LENS_COOKIES_FILE` | – | مسار ملف `cookies.txt` بديلًا عن ذلك |
+| `REEL_LENS_LOCAL_SERVERS` | – | لا تُفتح الروابط التي تؤدي إلى شبكتك الخاصة (الموجّه، خادم المنزل، هذا الحاسوب). لمشاهدة مقاطع من خادم تملكه، أدخل عنوانه أو اسمه هنا، مثل `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | الحد الزمني بالساعات لتنظيف التنزيلات عند بدء تشغيل الخادم وقبل كل تنزيل (`0` يُبقيها) |
 | `REEL_LENS_MAX_MINUTES` | `20` | تُرفض الفيديوهات الأطول |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | لا تُنزَّل الملفات الأكبر |

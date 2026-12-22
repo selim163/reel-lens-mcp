@@ -180,6 +180,7 @@ Définissez les variables d'environnement dans le bloc `env` de votre configurat
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Précision ; `int8` est le plus rapide sur processeur |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | p. ex. `firefox`, pour les sites qui exigent d'être connecté. Pour lire les cookies de Safari sous macOS, l’application qui lance reel-lens peut avoir besoin de l’accès complet au disque. |
 | `REEL_LENS_COOKIES_FILE` | – | Chemin vers un `cookies.txt` à la place |
+| `REEL_LENS_LOCAL_SERVERS` | – | Les liens vers votre propre réseau (routeur, serveur domestique, cet ordinateur) ne sont pas ouverts. Pour regarder des vidéos depuis votre propre serveur, indiquez ici son adresse ou son nom, par exemple `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Âge limite en heures pour le nettoyage au démarrage et avant chaque téléchargement (`0` les conserve) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Les vidéos plus longues sont refusées |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Les fichiers plus gros ne sont pas téléchargés |

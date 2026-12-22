@@ -184,6 +184,7 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Hesaplama hassasiyeti. CPU'da en hızlı seçenek `int8` |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox`. macOS’te Safari çerezlerini okuyabilmek için reel-lens’i başlatan uygulamanın Tam Disk Erişimi iznine ihtiyacı olabilir. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternatif olarak bir `cookies.txt` dosyasının yolu |
+| `REEL_LENS_LOCAL_SERVERS` | – | Kendi ağınıza (yönlendirici, ev sunucusu, bu bilgisayar) giden bağlantılar açılmaz. Kendi sunucunuzdaki videoları izlemek için buraya adresini veya adını yazın, ör. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Başlangıçta ve her indirmeden önce yapılan temizlik için saat cinsinden dosya yaşı sınırı (`0` ile videolar saklanır) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Daha uzun videolar reddedilir |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Daha büyük dosyalar indirilmez |

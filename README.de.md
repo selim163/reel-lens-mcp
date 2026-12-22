@@ -180,6 +180,7 @@ Umgebungsvariablen setzt du im `env`-Block deiner MCP-Konfiguration. Die Claude-
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Rechengenauigkeit, `int8` ist auf der CPU am schnellsten |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | z. B. `firefox`, wenn eine Seite eine Anmeldung verlangt. Um Safari-Cookies zu lesen, benötigt die App, die reel-lens startet, unter macOS eventuell Festplattenvollzugriff. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternativ Pfad zu einer `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Links in dein eigenes Netz (Router, Heimserver, dieser Computer) werden nicht geöffnet. Für Videos von deinem eigenen Server trägst du hier seine Adresse oder seinen Namen ein, z. B. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Altersgrenze in Stunden für die Bereinigung beim Start und vor Downloads (`0` = behalten) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Längere Videos werden abgelehnt |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Größere Dateien werden nicht geladen |

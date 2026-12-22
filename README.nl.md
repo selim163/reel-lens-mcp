@@ -184,6 +184,7 @@ Stel de omgevingsvariabelen in het blok `env` van je MCP-configuratie in. In de 
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Rekenprecisie. Op de CPU is `int8` het snelst |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Bijvoorbeeld `firefox` voor sites waarop je moet inloggen. Om Safari-cookies te lezen heeft de app die reel-lens start op macOS soms volledige schijftoegang nodig. |
 | `REEL_LENS_COOKIES_FILE` | – | Je kunt ook het pad naar een bestand `cookies.txt` opgeven |
+| `REEL_LENS_LOCAL_SERVERS` | – | Links naar je eigen netwerk (router, thuisserver, deze computer) worden niet geopend. Wil je video's van een eigen server bekijken, vul dan hier het adres of de naam ervan in, bijv. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Ouderdomsgrens in uren voor het opruimen bij het opstarten en vóór elke download (met `0` blijven ze bewaard) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Langere video's worden geweigerd |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Grotere bestanden worden niet gedownload |

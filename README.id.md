@@ -184,6 +184,7 @@ Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda. Ekstensi Clau
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Presisi komputasi. `int8` paling cepat di CPU |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Misalnya `firefox` untuk situs yang mengharuskan Anda masuk. Untuk membaca kuki Safari di macOS, aplikasi yang menjalankan reel-lens mungkin memerlukan izin Akses Disk Penuh. |
 | `REEL_LENS_COOKIES_FILE` | – | Sebagai alternatif, jalur ke berkas `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Tautan ke jaringan Anda sendiri (router, server rumah, komputer ini) tidak dibuka. Untuk menonton video dari server Anda sendiri, isi alamat atau namanya di sini, misalnya `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Batas usia berkas dalam jam untuk pembersihan saat server dimulai dan sebelum mengunduh (`0` untuk menyimpannya) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Video yang lebih panjang ditolak |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Berkas yang lebih besar tidak diunduh |

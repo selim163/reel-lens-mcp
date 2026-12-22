@@ -151,6 +151,8 @@ class NetworkGuard:
         self.attempts: list[str] = []
         for name in PROXY_VARIABLES:
             monkeypatch.delenv(name, raising=False)
+        # The sites of the tests are servers on this computer, which reel-lens opens only if the user allows it.
+        monkeypatch.setenv("REEL_LENS_LOCAL_SERVERS", "127.0.0.0/8 ::1")
         real_connect, real_connect_ex = socket.socket.connect, socket.socket.connect_ex
         real_getaddrinfo = socket.getaddrinfo
         real_gethostbyname, real_gethostbyname_ex = socket.gethostbyname, socket.gethostbyname_ex

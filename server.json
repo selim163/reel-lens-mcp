@@ -61,6 +61,10 @@
           "format": "filepath"
         },
         {
+          "name": "REEL_LENS_LOCAL_SERVERS",
+          "description": "Servers in your own network that links may lead to, by address or name, e.g. 192.168.1.20."
+        },
+        {
           "name": "REEL_LENS_KEEP_HOURS",
           "description": "Downloaded videos are deleted after this many hours (0 keeps them).",
           "format": "number",

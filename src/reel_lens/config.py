@@ -47,6 +47,11 @@ def _optional(name: str) -> str | None:
     return value or None
 
 
+# Servers in the user's own network that links may lead to. Not a part of Settings: addresses.py looks at every
+# connection of the process and reads it itself.
+LOCAL_SERVERS = "REEL_LENS_LOCAL_SERVERS"
+
+
 @dataclass(frozen=True)
 class Settings:
     cache_dir: Path

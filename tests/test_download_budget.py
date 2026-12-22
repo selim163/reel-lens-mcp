@@ -114,7 +114,7 @@ class ByteSite:
         self.pages: dict = {}
         self.done = threading.Event()
         self.lock = threading.Lock()
-        self.key_method: str | None = None  # an #EXT-X-KEY METHOD for every playlist
+        self.fields: dict = {}  # more about every video, such as A_PART
         self.playlist_padding = 0  # bytes of comment lines before the segments of every playlist
         self.hiccups: list[int] = []  # where each /hiccup request started (its Range), in order
         self.spoke_again = False  # a /hiccup request that had gone silent ended before the test did
@@ -256,8 +256,6 @@ def byte_site(tmp_path, monkeypatch):
                 elif kind == "hls":
                     segment, _, count = rest.rpartition("/")
                     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-MEDIA-SEQUENCE:0"]
-                    if site.key_method:
-                        lines.append(f'#EXT-X-KEY:METHOD={site.key_method},URI="{site.url}/sized/16"')
                     lines += ["#" + "x" * 79] * (site.playlist_padding // 80)
                     for i in range(int(count.removesuffix(".m3u8"))):
                         lines += ["#EXTINF:1.0,", f"{site.url}/{segment}?{i}"]
@@ -286,7 +284,7 @@ def byte_site(tmp_path, monkeypatch):
 
         def _real_extract(self, url):
             name = self._match_valid_url(url)["name"]
-            return {"id": name, "title": "A title", "formats": site.pages[name](site.url)}
+            return {"id": name, "title": "A title", "formats": site.pages[name](site.url), **site.fields}
 
     original = yt_dlp.YoutubeDL.add_default_info_extractors
 
@@ -296,6 +294,7 @@ def byte_site(tmp_path, monkeypatch):
         self._ies = {"ByteSite": self._ies.pop("ByteSite"), **self._ies}  # before the generic extractor
 
     monkeypatch.setattr(yt_dlp.YoutubeDL, "add_default_info_extractors", add_default_info_extractors)
+    monkeypatch.setattr(dl, "SITES_WITH_PARTS", dl.SITES_WITH_PARTS | {"ByteSite"})
     yield site
     site.done.set()
     httpd.shutdown()
@@ -303,6 +302,9 @@ def byte_site(tmp_path, monkeypatch):
 
 def fmt(url: str, protocol: str = "https", **fields) -> dict:
     return {"format_id": "f", "url": url, "protocol": protocol, "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", **fields}
+
+
+A_PART = {"section_start": 0, "section_end": 900}  # yt-dlp has ffmpeg cut it out
 
 
 def offer(site: ByteSite, name: str, *formats) -> str:
@@ -474,9 +476,9 @@ def segment(request, byte_site, tmp_path_factory):
 
 
 def test_a_stream_handed_to_ffmpeg_stops_at_the_limit(byte_site, tmp_path, on_disk, segment):
-    """yt-dlp gives a stream its own HLS downloader cannot read to ffmpeg (here: a key method it does not
-    know). ffmpeg stops writing just over the limit (-fs), and such a file is never kept."""
-    byte_site.key_method = "MADE-UP"
+    """yt-dlp gives a stream to ffmpeg when only a part of it is wanted. ffmpeg stops writing just over the limit
+    (-fs), and such a file is never kept."""
+    byte_site.fields = A_PART
     count = LIMIT // segment.stat().st_size + 8
     settings = small(tmp_path)
     assert refused(offer(byte_site, "ff", lambda b: fmt(f"{b}/hls/file/{segment.name}/{count}.m3u8", "m3u8_native")), settings) == SIZE_MESSAGE
@@ -485,7 +487,7 @@ def test_a_stream_handed_to_ffmpeg_stops_at_the_limit(byte_site, tmp_path, on_di
 
 
 def test_a_stream_handed_to_ffmpeg_under_the_limit_is_kept(byte_site, tmp_path, segment):
-    byte_site.key_method = "MADE-UP"
+    byte_site.fields = A_PART
     meta = dl.download(offer(byte_site, "ffok", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native")), small(tmp_path))
     assert 0 < meta.path.stat().st_size <= LIMIT
 
@@ -892,7 +894,7 @@ def test_a_stalled_hls_stream_ends_within_the_deadline(byte_site, tmp_path, shor
 def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch):
     """ffmpeg's own reads have no time limit unless told (-rw_timeout)."""
     monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.3, raising=False)
-    byte_site.key_method = "MADE-UP"  # handed to ffmpeg, see above
+    byte_site.fields = A_PART  # handed to ffmpeg, see above
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "ffstall", lambda b: fmt(f"{b}/hls/stall/2.m3u8", "m3u8_native"))
     outcome, took = in_time(lambda: dl.download(link, settings), 20)
@@ -987,7 +989,7 @@ def test_options_bound_blocks_retries_and_ffmpeg(tmp_path):
     opts = dl.build_options(settings, tmp_path, dl.Budget(3 * MIB, time.monotonic() + 1, 30, MIB))
     assert opts["buffersize"] == dl.BLOCK_BYTES and opts["noresizebuffer"] is True
     assert opts["external_downloader_args"]["ffmpeg_o"] == ["-fs", str(3 * MIB + 1)]
-    assert opts["external_downloader_args"]["ffmpeg_i"] == ["-rw_timeout", str(int(dl.SOCKET_TIMEOUT_S * 1e6))]
+    assert opts["external_downloader_args"]["ffmpeg_i"][:2] == ["-rw_timeout", str(int(dl.SOCKET_TIMEOUT_S * 1e6))]
     assert set(opts["retry_sleep_functions"]) == {"http", "fragment", "extractor"}
 
 

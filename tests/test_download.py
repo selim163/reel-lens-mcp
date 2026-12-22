@@ -1266,6 +1266,7 @@ def media_site(tmp_path, monkeypatch):
         self._ies = {"LocalSite": self._ies.pop("LocalSite"), **self._ies}
 
     monkeypatch.setattr(yt_dlp.YoutubeDL, "add_default_info_extractors", add_default_info_extractors)
+    monkeypatch.setattr(dl, "SITES_WITH_PARTS", dl.SITES_WITH_PARTS | {"LocalSite"})
     yield site
     httpd.shutdown()
 
@@ -2186,7 +2187,8 @@ def _over_stdio(tmp_path: Path, url: str, extra_env: dict[str, str] | None = Non
     from mcp.client.stdio import StdioServerParameters, stdio_client
 
     home = str(tmp_path / "home")
-    env = {"REEL_LENS_CACHE": str(tmp_path / "cache"), "HOME": home, "USERPROFILE": home, **(extra_env or {})}
+    env = {"REEL_LENS_CACHE": str(tmp_path / "cache"), "HOME": home, "USERPROFILE": home}
+    env |= {"REEL_LENS_LOCAL_SERVERS": "127.0.0.1", **(extra_env or {})}
 
     async def run():
         params = StdioServerParameters(command=sys.executable, args=["-m", "reel_lens"], env=env)
@@ -2219,6 +2221,14 @@ def test_over_stdio_a_page_yt_dlp_cannot_use_comes_back_with_the_note(plain_page
     assert "Unsupported URL" in text and "yt-dlp does not know this site" in text
     assert re.search(rf"This yt-dlp is {re.escape(_yt_dlp_version())} {AGE}", text), text
     assert f"uvx --python={dl.PYTHON} --refresh reel-lens-mcp --version" in text
+
+
+def test_over_stdio_a_link_to_this_computer_comes_back_with_the_setting_for_it(plain_page_site, tmp_path):
+    is_error, text = _over_stdio(tmp_path, plain_page_site, {"REEL_LENS_LOCAL_SERVERS": ""})
+
+    assert is_error
+    assert "they can set REEL_LENS_LOCAL_SERVERS to 127.0.0.1 in the MCP server's settings" in text
+    assert "yt-dlp is" not in text and "No video here" not in text
 
 
 def test_over_stdio_a_path_in_the_home_folder_comes_back_with_a_tilde(tmp_path):

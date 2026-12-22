@@ -180,6 +180,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | गणना की सटीकता; CPU पर `int8` सबसे तेज़ है |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | जैसे `firefox`, उन साइटों के लिए जहाँ लॉग इन ज़रूरी है। macOS पर Safari की कुकी पढ़ने के लिए reel-lens शुरू करने वाले ऐप को Full Disk Access की अनुमति देनी पड़ सकती है। |
 | `REEL_LENS_COOKIES_FILE` | – | इसकी जगह `cookies.txt` का पाथ |
+| `REEL_LENS_LOCAL_SERVERS` | – | आपके अपने नेटवर्क (राउटर, होम सर्वर, यह कंप्यूटर) की ओर जाने वाले लिंक नहीं खोले जाते। अपने किसी सर्वर के वीडियो देखने के लिए उसका पता या नाम यहाँ लिखें, जैसे `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | सर्वर शुरू होने पर और डाउनलोड से पहले पुरानी फ़ाइलें हटाने की समय सीमा (घंटों में) (`0` = रखे रहें) |
 | `REEL_LENS_MAX_MINUTES` | `20` | इससे अधिक अवधि वाले वीडियो स्वीकार नहीं किए जाते |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | इससे बड़ी फ़ाइलें डाउनलोड नहीं होतीं |

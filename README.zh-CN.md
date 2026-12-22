@@ -180,6 +180,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | 计算精度；在 CPU 上 `int8` 最快 |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例如 `firefox`，用于需要登录的网站。在 macOS 上读取 Safari 的 Cookie 时，启动 reel-lens 的应用可能需要“完全磁盘访问权限”。 |
 | `REEL_LENS_COOKIES_FILE` | – | 也可以指定一个 `cookies.txt` 的路径 |
+| `REEL_LENS_LOCAL_SERVERS` | – | 指向你自己网络的链接（路由器、家庭服务器、这台电脑）不会被打开。要观看自己服务器上的视频，请在这里填写它的地址或名称，例如 `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | 启动服务器和下载前清理旧视频时使用的时限（小时）（`0` 表示保留） |
 | `REEL_LENS_MAX_MINUTES` | `20` | 更长的视频会被拒绝 |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | 更大的文件不会下载 |

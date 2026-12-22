@@ -184,6 +184,7 @@ Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP. W rozszerzeniu do Cl
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precyzja obliczeń. Na CPU najszybciej działa `int8` |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Np. `firefox` dla serwisów wymagających logowania. Aby odczytać pliki cookie Safari w systemie macOS, aplikacja uruchamiająca reel-lens może potrzebować pełnego dostępu do dysku. |
 | `REEL_LENS_COOKIES_FILE` | – | Zamiast tego możesz podać ścieżkę do pliku `cookies.txt` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Linki do Twojej własnej sieci (router, serwer domowy, ten komputer) nie są otwierane. Aby oglądać filmy z własnego serwera, wpisz tutaj jego adres lub nazwę, np. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Limit wieku plików w godzinach. Serwer sprawdza go przy uruchamianiu i przed każdym pobraniem (`0` zachowuje je bezterminowo) |
 | `REEL_LENS_MAX_MINUTES` | `20` | Dłuższe filmy są odrzucane |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Większe pliki nie są pobierane |

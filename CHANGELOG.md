@@ -8,6 +8,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Security
 
+- reel-lens opens no links into the user's own network (router, home server, the computer itself): not the link itself, not what it redirects to, and no stream or name that leads there. It checks where each connection goes before a request is sent. Behind a proxy or a VPN that looks names up itself, it can only judge the address or name as it is written. To watch videos from a server of your own, name it in the new setting `REEL_LENS_LOCAL_SERVERS`, for example `192.168.1.20`; the message says so. Streams that only another program than ffmpeg could fetch, and HLS streams encrypted with something else than AES-128, are refused with a message.
 - The name of a Whisper model (`small`, `org/name`) never means a folder in the folder reel-lens was started in. To use a model of your own, set `REEL_LENS_WHISPER_MODEL` to its full path, or to a path that starts with `~`, `./` or `../`; a relative path without such a start is no longer taken as a folder.
 
 ## [0.5.2] - 2026-12-22
