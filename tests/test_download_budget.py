@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.request
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -490,6 +491,27 @@ def test_a_stream_handed_to_ffmpeg_under_the_limit_is_kept(byte_site, tmp_path, 
     byte_site.fields = A_PART
     meta = dl.download(offer(byte_site, "ffok", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native")), small(tmp_path))
     assert 0 < meta.path.stat().st_size <= LIMIT
+
+
+def test_a_part_of_a_video_loads_with_the_ffmpeg_reel_lens_brings_along(byte_site, tmp_path, monkeypatch, segment):
+    """Regression: yt-dlp looked for ffmpeg on the PATH only, and said that it is not installed."""
+    import imageio_ffmpeg
+
+    ours = imageio_ffmpeg.get_ffmpeg_exe()
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(dl, "find_ffmpeg", lambda: ours)
+    byte_site.fields = A_PART
+    link = offer(byte_site, "ffown", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native"))
+    assert 0 < dl.download(link, small(tmp_path)).path.stat().st_size <= LIMIT
+
+
+def test_a_yt_dlp_that_can_not_be_told_where_ffmpeg_is_still_downloads(byte_site, tmp_path, monkeypatch, capfd):
+    """The extension takes a new yt-dlp by itself, so a change there must not end every download."""
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+    monkeypatch.setattr(FFmpegPostProcessor, "_ffmpeg_location", SimpleNamespace(get=lambda: None))
+    meta = dl.download(offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000")), small(tmp_path))
+    assert meta.path.stat().st_size == 1000 and "can't be told where ffmpeg is" in capfd.readouterr().err
 
 
 def test_the_last_check_refuses_a_file_over_the_limit_whatever_wrote_it(byte_site, tmp_path, monkeypatch):

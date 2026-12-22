@@ -799,7 +799,8 @@ def test_others_on_this_computer_can_not_use_ffmpegs_way(proxy, password):
 def test_ffmpeg_over_https(https_site, monkeypatch):  # noqa: F811
     monkeypatch.setenv(ad.SETTING, "127.0.0.1")
     for url, code in ((https_site.url, 0), (https_site.url.replace("127.0.0.1", "127.0.0.2"), 1)):
-        command = [dl.find_ffmpeg(), "-i", url, "-frames:v", "1", "-f", "null", "-"]
+        # Newer versions of ffmpeg check certificates unless told, and this site made its own.
+        command = [dl.find_ffmpeg(), "-tls_verify", "0", "-i", url, "-frames:v", "1", "-f", "null", "-"]
         env = dict(dl.os.environ)
         ad._check_program(command[0], command, None, env)
         began = time.monotonic()

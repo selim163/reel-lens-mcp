@@ -162,6 +162,18 @@ def find_ffmpeg() -> str | None:
         return None
 
 
+def tell_where_ffmpeg_is(path: str | None) -> None:
+    """Where yt-dlp asks without its options at hand whether there is an ffmpeg (FFmpegFD.available), it knows only one on
+    the PATH. For that its command line sets this variable (yt-dlp issue 2191), and who uses it as a library has to do
+    so too: with the ffmpeg reel-lens brings along, every part of a longer video ended with "ffmpeg is not installed"."""
+    try:
+        from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+
+        FFmpegPostProcessor._ffmpeg_location.set(path)
+    except Exception as exc:  # a yt-dlp built otherwise loads everything else as before
+        log(f"this yt-dlp can't be told where ffmpeg is ({exc!r}); parts of longer videos may not load")
+
+
 # The certificate lists yt-dlp can check a site's certificate against. "certifi" is Mozilla's list,
 # which yt-dlp uses whenever certifi is installed (yt-dlp[default] installs it), and only that list:
 # the computer's own trusted certificates and SSL_CERT_FILE are then ignored. "system" is this
@@ -1691,6 +1703,7 @@ def _download_into(
     options: dict[str, Any] = {}
     try:
         options = build_options(settings, work, budget, trust)
+        tell_where_ffmpeg_is(options.get("ffmpeg_location"))
         with yt_dlp.YoutubeDL(options) as ydl:
             ydl.add_progress_hook(check.progress)
             ydl.urlopen = open_checked(ydl)
