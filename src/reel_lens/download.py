@@ -24,7 +24,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import PYTHON
-from .config import Settings
+from .config import Settings, is_default_cache_dir
 from .frames import CONTAINERS, FORMATS_SHOWN
 from .locks import LockTimeout, file_lock
 from .log import log
@@ -1244,6 +1244,49 @@ def meta_from_info(info: dict[str, Any], path: Path, source: str) -> VideoMeta:
     )
 
 
+# <extractor>-<id>.<ext>.lock or <extractor>.<digest>.<ext>.lock, as _download_into names them.
+OWN_LOCK = re.compile(r"\w+[-.].+\.\w+\.lock", re.ASCII)
+
+
+def _video_name(path: Path) -> str:
+    """A download's name without its extension, also for its lock file (Youtube-abc.mp4.lock)."""
+    return Path(path.name.removesuffix(".lock")).stem
+
+
+def own_files(settings: Settings) -> tuple[list[Path], list[Path]]:
+    """What reel-lens itself put into the cache's videos folder: downloads with work folders, and lock files.
+
+    REEL_LENS_CACHE can name a folder with a videos folder of the user's in it (the user's profile or a
+    drive on Windows, where Videos and videos are the same folder), and nothing of theirs may be deleted.
+    Every download since 0.5.0 leaves an empty lock file of its name (_download_into), so only a file with
+    one counts there; a merge can change its extension to mp4 (build_options). Other programs' lock files
+    (Cargo.lock, flake.lock) have another name and are not empty. The default cache folder is used by
+    nothing else, so there a file without a lock file is a download of a version before 0.5.0.
+    """
+    folder = settings.cache_dir / "videos"
+    if not folder.is_dir():
+        return [], []
+    only_ours = is_default_cache_dir(settings.cache_dir)
+    downloads, locks, others = [], [], []
+    for item in sorted(folder.iterdir()):
+        try:
+            if item.is_dir():
+                if item.name.startswith(WORK_PREFIX):
+                    downloads.append(item)
+            elif not item.is_file():
+                continue
+            elif OWN_LOCK.fullmatch(item.name) and item.stat().st_size == 0:
+                locks.append(item)
+            else:
+                others.append(item)
+        except OSError as exc:
+            log(f"left {item.name} alone: {exc}")
+    names = {lock.name.removesuffix(".lock") for lock in locks}
+    names |= {f"{_video_name(lock)}.mp4" for lock in locks}
+    downloads += [item for item in others if only_ours or item.name in names]
+    return downloads, locks
+
+
 def cleanup_videos(settings: Settings, now: float | None = None) -> int:
     """Delete downloaded videos older than keep_hours (0 keeps everything). Returns the number removed.
 
@@ -1251,22 +1294,27 @@ def cleanup_videos(settings: Settings, now: float | None = None) -> int:
     """
     if settings.keep_hours <= 0:
         return 0
-    folder = settings.cache_dir / "videos"
-    if not folder.is_dir():
-        return 0
     cutoff = (time.time() if now is None else now) - settings.keep_hours * 3600
     removed = 0
-    for item in folder.iterdir():
+
+    def remove_if_old(item: Path) -> bool:
+        nonlocal removed
         try:
-            if item.is_file() and item.stat().st_mtime < cutoff:
-                item.unlink()
-                removed += 1
-            # The folder of a download whose server was killed: a running one is at most minutes old.
-            elif item.name.startswith(WORK_PREFIX) and item.is_dir() and item.stat().st_mtime < cutoff:
-                shutil.rmtree(item)
-                removed += 1
+            if item.stat().st_mtime >= cutoff:
+                return False
+            # A folder is that of a download whose server was killed: a running one is at most minutes old.
+            shutil.rmtree(item) if item.is_dir() else item.unlink()
         except OSError as exc:
             log(f"could not remove {item.name}: {exc}")
+            return False
+        removed += 1
+        return True
+
+    downloads, locks = own_files(settings)
+    kept = {_video_name(item) for item in downloads if not remove_if_old(item)}
+    for lock in locks:
+        if _video_name(lock) not in kept:  # it marks the video as ours for the next cleanup
+            remove_if_old(lock)
     return removed
 
 

@@ -127,23 +127,116 @@ def test_downloads_keep_their_download_time(tmp_path):
     assert dl.build_options(Settings(cache_dir=tmp_path), tmp_path)["updatetime"] is False
 
 
-def test_cleanup_removes_only_old_videos(tmp_path):
-    import os
-    import time
+def _aged(path, hours=48):
+    path.write_bytes(b"x" if path.suffix != ".lock" else b"")
+    then = time.time() - hours * 3600
+    os.utime(path, (then, then))
+    return path
 
-    folder = tmp_path / "videos"
-    folder.mkdir()
-    old, fresh, partial = folder / "old.mp4", folder / "fresh.mp4", folder / "old.mp4.part"
-    for item in (old, fresh, partial):
-        item.write_bytes(b"x")
-    two_days_ago = time.time() - 48 * 3600
-    os.utime(old, (two_days_ago, two_days_ago))
-    os.utime(partial, (two_days_ago, two_days_ago))
 
-    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=0)) == 0
-    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 2
+def _no_home(self):
+    raise RuntimeError("Could not determine home directory.")
+
+
+def test_cleanup_removes_only_old_videos(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    cache = tmp_path / "reel-lens"  # the default cache folder, where a video needs no lock file
+    folder = cache / "videos"
+    folder.mkdir(parents=True)
+    old, partial = _aged(folder / "old.mp4"), _aged(folder / "old.mp4.part")
+    _aged(folder / "fresh.mp4", hours=0)
+
+    assert dl.cleanup_videos(Settings(cache_dir=cache, keep_hours=0)) == 0
+    assert dl.cleanup_videos(Settings(cache_dir=cache, keep_hours=24)) == 2
+    assert not old.exists() and not partial.exists()
     assert sorted(p.name for p in folder.iterdir()) == ["fresh.mp4"]
     assert dl.cleanup_videos(Settings(cache_dir=tmp_path / "missing")) == 0
+
+
+def test_cleanup_never_removes_the_users_own_videos(tmp_path):
+    """With REEL_LENS_CACHE set to the user's profile (or a drive) on Windows, <cache>/videos is the user's
+    Videos folder, and every start of the server deleted what lay in it for more than a day."""
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    own = [_aged(folder / name) for name in ("Wedding 2019.mp4", "Clip-1.mov", "notes.txt", "desktop.ini")]
+    downloads = [_aged(folder / name) for name in ("Youtube-abc.mp4", "Youtube-abc.mp4.lock")]
+    # Asked for as WebM and merged into MP4: the lock file has the planned name.
+    downloads += [_aged(folder / name) for name in ("Generic.0123.mp4", "Generic.0123.webm.lock")]
+
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == len(downloads)
+    assert sorted(folder.iterdir()) == sorted(own)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["Wedding 2019.mp4", "README.md"],  # the user's own folder happens to be called reel-lens
+        ["Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock", "yarn.lock"],
+        ["Youtube-abc.txt", "Youtube-abc.srt"],  # notes next to a download
+        ["my-app.toml", "my-app.v1.lock"],
+    ],
+)
+def test_cleanup_leaves_files_of_others_alone(tmp_path, names):
+    cache = tmp_path / "reel-lens"
+    folder = cache / "videos"
+    folder.mkdir(parents=True)
+    own = [_aged(folder / name) for name in names]
+    for item in own:
+        item.write_bytes(b"content")
+        os.utime(item, (0, 0))
+    downloads = [_aged(folder / "Youtube-abc.webm"), _aged(folder / "Youtube-abc.webm.lock")]
+    assert dl.cleanup_videos(Settings(cache_dir=cache, keep_hours=24)) == len(downloads)
+    assert sorted(folder.iterdir()) == sorted(own)
+
+
+def test_cleanup_ignores_an_empty_lock_file_of_another_program(tmp_path):
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    own = [_aged(folder / name) for name in ("Wedding 2019.mp4", "Wedding 2019.mp4.lock", "film.mp4", "film.mp4.lock")]
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 0
+    assert sorted(folder.iterdir()) == sorted(own)
+
+
+def test_cleanup_works_without_a_home_folder(tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    monkeypatch.setattr(Path, "expanduser", _no_home)
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    own = _aged(folder / "Wedding 2019.mp4")
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 0
+    assert own.exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a link that cannot be followed")
+def test_one_unreadable_entry_does_not_stop_the_cleanup(tmp_path):
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    os.symlink("x" * 300, folder / "broken.mp4")
+    for name in ("Youtube-abc.mp4", "Youtube-abc.mp4.lock"):
+        _aged(folder / name)
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 2
+
+
+def test_cleanup_keeps_the_lock_file_as_long_as_its_video(tmp_path):
+    """The lock file is a little older than the video. Removed first, it would leave a video that no later
+    cleanup takes for a download."""
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    lock, video = _aged(folder / "Youtube-abc.mp4.lock", hours=24.1), _aged(folder / "Youtube-abc.mp4", hours=23.9)
+    settings = Settings(cache_dir=tmp_path, keep_hours=24)
+    assert dl.cleanup_videos(settings) == 0
+    assert lock.exists() and video.exists()
+    assert dl.cleanup_videos(settings, now=time.time() + 3600) == 2
+    assert list(folder.iterdir()) == []
+
+
+def test_a_real_download_is_removed_from_a_shared_folder(local_site, tmp_path):
+    settings = Settings(cache_dir=tmp_path, keep_hours=24)
+    meta = dl.download(f"{local_site}/reel.mp4", settings)
+    own = meta.path.with_name("Wedding 2019.mp4")
+    own.write_bytes(b"x")
+    assert dl.cleanup_videos(settings, now=time.time() + 25 * 3600) == 2
+    assert list(meta.path.parent.iterdir()) == [own]
 
 
 def test_keep_hours_from_env(monkeypatch, tmp_path):
