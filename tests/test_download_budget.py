@@ -25,6 +25,7 @@ from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
+import brotli
 import pytest
 
 from reel_lens import download as dl
@@ -95,6 +96,8 @@ class ByteSite:
     /stream/<n>   n zero bytes without Content-Length
     /sized/<n>    n zero bytes with Content-Length
     /gzip/<n>     n zero bytes gzip-compressed, Content-Encoding gzip, the compressed Content-Length
+    /br/<n>       the same with brotli
+    /parts/<name>  a file the test put there as gzip in parts of 64 KiB, one after the other
     /slow/<n>     n zero bytes without Content-Length, 16 KiB every 40 ms
     /trickle/<piece>/<pause>        zero bytes without Content-Length, <piece> bytes every <pause> s, no end
     /paced/<n>/<piece>/<pause>      n zero bytes with Content-Length, <piece> bytes every <pause> s
@@ -196,6 +199,15 @@ def byte_site(tmp_path, monkeypatch):
                     self.zeros(int(rest))
                 elif kind == "gzip":
                     body = gzip.compress(bytes(int(rest)))
+                    self.head(len(body), Content_Encoding="gzip")
+                    self.send(body)
+                elif kind == "br":
+                    body = brotli.compress(bytes(int(rest)))
+                    self.head(len(body), Content_Encoding="br")
+                    self.send(body)
+                elif kind == "parts":
+                    data = (root / rest).read_bytes()
+                    body = b"".join(gzip.compress(data[i : i + 65536]) for i in range(0, len(data), 65536))
                     self.head(len(body), Content_Encoding="gzip")
                     self.send(body)
                 elif kind == "slow":
@@ -392,13 +404,24 @@ def test_exactly_the_limit_is_kept_and_one_byte_more_is_not(byte_site, tmp_path,
         assert cache_files(settings) == ["videos"]
 
 
-def test_a_compressed_response_counts_what_it_unpacks_to(byte_site, tmp_path, on_disk):
-    """The site answers gzip despite Accept-Encoding: identity; its Content-Length passes max_filesize."""
+@pytest.mark.parametrize("packed", ["gzip", "br"])
+def test_a_compressed_response_counts_what_it_unpacks_to(byte_site, tmp_path, on_disk, recwarn, packed):
+    """The site answers gzip or brotli despite Accept-Encoding: identity; its Content-Length passes max_filesize."""
     settings = small(tmp_path)
-    assert refused(offer(byte_site, "gz", lambda b: fmt(f"{b}/gzip/{CAP}")), settings) == SIZE_MESSAGE
+    assert refused(offer(byte_site, "gz", lambda b: fmt(f"{b}/{packed}/{CAP}")), settings) == SIZE_MESSAGE
     assert byte_site.total_sent() < 64 * 1024
     assert on_disk() <= LIMIT + BLOCK
     assert cache_files(settings) == ["videos"]
+    # urllib3 warns when the installed brotli can only unpack all of it at once.
+    assert not [str(w.message) for w in recwarn if "brotli" in str(w.message).lower()]
+
+
+def test_gzip_in_several_parts_arrives_whole(byte_site, tmp_path):
+    """urllib3 before 2.8.1 gave some of the parts twice (CVE-2026-141413)."""
+    data = b"\0\0\0\x18ftypmp42".ljust(65536, b"\0") + b"".join(bytes([i]) * 65536 for i in range(1, 6))
+    (byte_site.root / "a.mp4").write_bytes(data)
+    link = offer(byte_site, "parts", lambda b: fmt(f"{b}/parts/a.mp4"))
+    assert dl.download(link, small(tmp_path)).path.read_bytes() == data
 
 
 FRAGMENTED = {

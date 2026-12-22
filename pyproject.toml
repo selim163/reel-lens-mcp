@@ -41,6 +41,10 @@ dependencies = [
     # every MPEG-TS input, which HLS sends (yt-dlp's m3u8 fixup reads it too); 0.8 ships 9.0.2.
     "imageio-ffmpeg>=0.8",
     "pydantic>=2.12",  # server.py imports it; the floor mcp 2.3 requires
+    # yt-dlp[default] brings both. urllib3 2.8.1 fixed CVE-2026-141413 (gzip in several parts). From brotli 1.2 on, urllib3
+    # unpacks it in small steps, as it does gzip.
+    "urllib3>=2.8.1,<3",
+    "brotli>=1.2; implementation_name == 'cpython'",
 ]
 
 [project.optional-dependencies]

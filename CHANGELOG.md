@@ -14,6 +14,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Limits for very large media files, for links and for files of the user's own. reel-lens now reads and decodes each file in a process of its own, which may take up to 4 GB of memory and is stopped when it takes too long: 60 seconds to open a file, 4 minutes for the stills of one call, of which the ones made so far are kept, and for the sound a time that goes by its length. Pictures may have up to 67 million pixels (8K has 33 million, 12K VR video 66). Above a limit the answer says so. A call takes about 0.2 seconds longer than before; other files give the same frames and transcripts.
 - Sound of the user's own files is transcribed up to 240 minutes, sound behind links up to `REEL_LENS_MAX_MINUTES`, also when a downloaded file is opened by its path. Above that the report keeps the frames and says why there is no transcript.
 - The name of a Whisper model (`small`, `org/name`) never means a folder in the folder reel-lens was started in. To use a model of your own, set `REEL_LENS_WHISPER_MODEL` to its full path, or to a path that starts with `~`, `./` or `../`; a relative path without such a start is no longer taken as a folder.
+- reel-lens needs urllib3 2.8.1 or newer, which yt-dlp downloads with: versions 2.6.0 to 2.8.0 can give parts of a gzip answer twice and take all memory with it (CVE-2026-141413, [GHSA-8qhf-47q9-4g2j](https://github.com/urllib3/urllib3/security/advisories/GHSA-8qhf-47q9-4g2j)).
 
 ### Fixed
 
@@ -21,7 +22,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ### Changed
 
-- reel-lens needs PyAV 17.1 and CTranslate2 4.8.2 or newer. New installations have newer ones anyway; `pip` updates older ones in an environment of your own.
+- reel-lens needs PyAV 17.1, CTranslate2 4.8.2 and brotli 1.2 or newer. New installations have newer ones anyway; `pip` updates older ones in an environment of your own.
 
 ## [0.5.2] - 2026-12-22
 
