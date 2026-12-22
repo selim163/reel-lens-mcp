@@ -6,6 +6,12 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
+### Security
+
+- reel-lens looks for ffmpeg, ffprobe, uvx and uv only in the folders `PATH` names, for Deno and Node.js there and in their usual install folders, and starts them by their full path; without an ffmpeg there it uses the one it brings along. On Windows, programs and libraries looked up by a bare name follow the same rule. If you ran `setup chatgpt` before, run it again: it writes the path of uvx into the plugin.
+
 ### Fixed
 
 - A file is transcribed by one call at a time. A second call for the same file (a parallel tool call, Claude Desktop's second server, or the same question asked again after the app stopped waiting) waits up to 15 minutes and takes the first call's transcript from the cache, instead of running Whisper on it a second time and slowing both down.
@@ -13,7 +19,6 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Downloads work behind a proxy, VPN, antivirus program or company network that re-signs HTTPS. yt-dlp checked certificates only against its own list (certifi) and ignored the certificates the computer trusts and `SSL_CERT_FILE`, so every download failed with `certificate verify failed: self-signed certificate in certificate chain`. After such an error reel-lens now tries once more against the computer's certificates, and with `SSL_CERT_FILE` or `SSL_CERT_DIR` set it starts there. Certificate checks are never switched off.
 - Certificate, proxy, DNS, time-out and connection errors no longer end with the advice to update yt-dlp. yt-dlp adds its "please report this issue" sentence to certificate and proxy errors as if they were bugs, and reel-lens took that sentence for a sign of an old yt-dlp. These errors now say what the network did and what helps; YouTube's "confirm you're not a bot" gets its own advice.
 - YouTube's JavaScript challenges are solved with Node.js 22 or newer when Deno is missing (yt-dlp enables only Deno by itself and runs Node.js with its permission model), and both are found in their usual install folders when the app that starts reel-lens has a short `PATH`, as a Mac app started from the Dock does. A missing runtime is named in the error instead of an update of yt-dlp.
-- reel-lens takes ffmpeg, uvx and uv only from the folders `PATH` names and starts them by their full path. On Windows, programs and libraries looked up by a bare name follow the same rule.
 - When a shot appears twice, scene selection can use its shorter appearance to avoid leaving a large gap at the start or end, without sending both frames.
 - For saved WebM and MKV videos without a listed duration, reel-lens can recover the video length from packet times so `frames_at` can reach later moments and `watch_file` can show more than the first frame.
 - Direct video links and embedded video pages with the same filename now have separate cached files. Previously the second link could show the first video.
@@ -28,6 +33,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 - Stills and crops now follow the horizontal or vertical reflection stored in a video's display matrix, including when combined with a quarter turn.
 - Theora videos (`.ogv`) give frames and scenes again with PyAV 16 and newer. libtheora stores a repeated picture as an empty packet, the Ogg reader of FFmpeg 8 (which PyAV 16 brings) hands it on, and FFmpeg's decoder refused it, so `watch_file` and `frames_at` failed with an error instead of returning a single frame. Empty packets are now skipped as FFmpeg's own `ffmpeg` tool skips them, for video and audio in every format, so an empty audio packet in Ogg or NUT no longer ends the transcript either.
 - The cleanup of old downloads deletes only what reel-lens downloaded. With `REEL_LENS_CACHE` set to a folder that has the user's own `videos` folder in it (on Windows the user's profile or a drive with a `Videos` folder), every start of the server deleted the files in that folder that were older than `REEL_LENS_KEEP_HOURS` (24 hours by default). A folder of its own is still the better choice for `REEL_LENS_CACHE`, because downloads land in its `videos` folder. With `REEL_LENS_CACHE` set, videos downloaded by versions before 0.5.0 now stay until you delete them.
+- The project's `uv.lock` and the Claude Desktop extension keep a version of onnxruntime that has Intel Mac wheels (1.23.2) for those computers. Newer ones have none, so `uv sync` failed there. The extension is still not meant for Intel Macs.
 
 ## [0.5.1] - 2026-12-17
 
@@ -180,7 +186,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 - First release: `watch_video`, `watch_file` and `frames_at`, published to PyPI and the official MCP Registry. #5
 
-[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.3.0...v0.4.0

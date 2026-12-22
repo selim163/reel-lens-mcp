@@ -1,6 +1,6 @@
 """reel-lens: a local MCP server that lets Claude watch videos."""
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 
 # The Python that every start command asks uv for: `uvx --python=3.13 reel-lens-mcp`, the ChatGPT
 # plugin, the Claude Desktop extension and the MCP Registry entry. Without it, uv takes the newest
