@@ -496,9 +496,12 @@ def test_a_stream_handed_to_ffmpeg_under_the_limit_is_kept(byte_site, tmp_path, 
 def test_a_part_of_a_video_loads_with_the_ffmpeg_reel_lens_brings_along(byte_site, tmp_path, monkeypatch, segment):
     """Regression: yt-dlp looked for ffmpeg on the PATH only, and said that it is not installed."""
     import imageio_ffmpeg
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 
     ours = imageio_ffmpeg.get_ffmpeg_exe()
     monkeypatch.setenv("PATH", str(tmp_path))
+    # yt-dlp remembers that the computer has one, if a test before this one used it.
+    monkeypatch.setattr(FFmpegPostProcessor, "_version_cache", {None: None})
     monkeypatch.setattr(dl, "find_ffmpeg", lambda: ours)
     byte_site.fields = A_PART
     link = offer(byte_site, "ffown", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native"))
