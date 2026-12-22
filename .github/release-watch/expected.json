@@ -1,7 +1,36 @@
 {
   "immutable_from": "0.5.0",
   "registry_name": "io.github.selim163/reel-lens-mcp",
-  "tag_rulesets": null,
+  "tag_rulesets": {
+    "30146096": {
+      "name": "alle Tags",
+      "target": "tag",
+      "enforcement": "active",
+      "conditions": {
+        "ref_name": {
+          "exclude": [],
+          "include": [
+            "refs/tags/**/*"
+          ]
+        }
+      },
+      "rules": [
+        {
+          "type": "deletion"
+        },
+        {
+          "type": "non_fast_forward"
+        },
+        {
+          "type": "creation"
+        },
+        {
+          "type": "update"
+        }
+      ],
+      "updated_at": "2026-12-21T18:27:13.848Z"
+    }
+  },
   "releases": {
     "0.1.0": {
       "id": 469722929,

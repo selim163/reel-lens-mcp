@@ -480,15 +480,19 @@ def check_unknown(web, expected, version, release, commit, out, folder, pypi, re
             out.append(finding("unknown_verified", version=version))
 
 
-def hours_since(text, now: datetime) -> int | None:
-    """Whole hours from a GitHub time to now; None when it is no time with a zone."""
+def moment(text) -> datetime | None:
+    """A GitHub time as a moment; None when it is no time with a zone."""
     try:
         when = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     except ValueError:
         return None
-    if when.tzinfo is None:
-        return None
-    return int((now - when).total_seconds() // 3600)
+    return when if when.tzinfo is not None else None
+
+
+def hours_since(text, now: datetime) -> int | None:
+    """Whole hours from a GitHub time to now; None when it is no time with a zone."""
+    when = moment(text)
+    return None if when is None else int((now - when).total_seconds() // 3600)
 
 
 def check_pypi(pypi, expected: dict, releases: set[str], out: list) -> None:
@@ -548,7 +552,10 @@ def check_rulesets(web, expected: dict, out: list) -> None:
     for ruleset_id in sorted(set(rulesets) & set(want)):
         have = rulesets[ruleset_id]
         for field in RULESET_FIELDS:
-            if have.get(field) != want[ruleset_id].get(field):
+            now_is, was = have.get(field), want[ruleset_id].get(field)
+            if field == "updated_at":  # GitHub writes one moment in the time zone of the request or the account
+                now_is, was = moment(now_is) or now_is, moment(was) or was
+            if now_is != was:
                 out.append(finding("ruleset_changed", id=ruleset_id, field=field))
         bypass = have.get("current_user_can_bypass")
         if bypass is None:

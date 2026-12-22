@@ -23,8 +23,10 @@ Then it is a note to add it to `expected.json`, and 72 hours after it was publis
 it is there. The proof shows where the files came from, not that the maintainer wanted the release.
 
 To add a release, a pull request puts it under `releases` as the others are: its release id, the
-commit of its tag and the SHA-256 of each file. `tag_rulesets` stays `null` until a tag ruleset
-exists; then its id and fields go there.
+commit of its tag and the SHA-256 of each file. `tag_rulesets` holds each tag
+ruleset by its id, with its fields as GitHub's API gives them (`null` while there is none). After
+the maintainer changes a ruleset, a pull request puts the new fields there; until then every run
+raises an alarm.
 
 ## Issues
 
