@@ -79,7 +79,7 @@ def test_every_readme_starts_reel_lens_with_the_pinned_python():
 def test_docs_say_what_macs_need():
     """Apple silicon needs macOS 14 (PyAV), Intel Macs build cryptography (SUPPORT): every README
     and the guide say so with the same commands."""
-    assert support.SUPPORT[PYTHON]["macOS 13 Apple silicon"] == "builds av"
+    assert support.SUPPORT[PYTHON]["macOS 13 Apple silicon"] == "builds from source"
     assert support.SUPPORT[PYTHON]["macOS Intel"] == "builds cryptography"
     for doc in [*sorted(ROOT.glob("README*.md")), ROOT / "docs" / "clients.md"]:
         text = doc.read_text(encoding="utf-8")
@@ -190,7 +190,7 @@ def test_pinned_python_installs_wherever_any_python_does():
     for cells in support.SUPPORT.values():
         assert all(support.rank(pinned[p]) >= support.rank(cells[p]) for p in support.PLATFORMS)
     assert {p: cell for p, cell in pinned.items() if cell != support.YES} == {
-        "macOS 13 Apple silicon": "builds av",
+        "macOS 13 Apple silicon": "builds from source",  # PyAV, which has wheels there only below its floor
         "macOS Intel": "builds cryptography",
     }
     assert set(support.SUPPORT) == set(support.VERSIONS)

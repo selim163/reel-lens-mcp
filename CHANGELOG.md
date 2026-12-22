@@ -19,6 +19,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 - Parts of a longer video, such as YouTube clips, load on computers without an ffmpeg of their own. reel-lens brings one along, but yt-dlp looked for it in another place, and the answer said that ffmpeg is missing.
 
+### Changed
+
+- reel-lens needs PyAV 17.1 and CTranslate2 4.8.2 or newer. New installations have newer ones anyway; `pip` updates older ones in an environment of your own.
+
 ## [0.5.2] - 2026-12-22
 
 ### Security
