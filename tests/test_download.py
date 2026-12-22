@@ -1,8 +1,10 @@
 import contextlib
+import errno
 import functools
 import hashlib
 import http.server
 import io
+import json
 import os
 import re
 import shutil
@@ -138,18 +140,23 @@ def _no_home(self):
     raise RuntimeError("Could not determine home directory.")
 
 
-def test_cleanup_removes_only_old_videos(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
-    cache = tmp_path / "reel-lens"  # the default cache folder, where a video needs no lock file
-    folder = cache / "videos"
-    folder.mkdir(parents=True)
-    old, partial = _aged(folder / "old.mp4"), _aged(folder / "old.mp4.part")
-    _aged(folder / "fresh.mp4", hours=0)
+def _made(folder, name, hours=48, lock=None):
+    """A finished download as reel-lens leaves it: the video, and its lock file with the proof."""
+    video, lock = _aged(folder / name, hours), folder / (lock or f"{name}.lock")
+    lock.write_bytes(dl._proof(video, video.stat()))
+    os.utime(lock, (video.stat().st_atime, video.stat().st_mtime))
+    return [video, lock]
 
-    assert dl.cleanup_videos(Settings(cache_dir=cache, keep_hours=0)) == 0
-    assert dl.cleanup_videos(Settings(cache_dir=cache, keep_hours=24)) == 2
-    assert not old.exists() and not partial.exists()
-    assert sorted(p.name for p in folder.iterdir()) == ["fresh.mp4"]
+
+def test_cleanup_removes_only_old_videos(tmp_path):
+    folder = tmp_path / "videos"
+    folder.mkdir(parents=True)
+    old, fresh = _made(folder, "Youtube-old.mp4"), _made(folder, "Youtube-fresh.mp4", hours=0)
+
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=0)) == 0
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 2
+    assert not any(item.exists() for item in old)
+    assert sorted(folder.iterdir()) == sorted(fresh)
     assert dl.cleanup_videos(Settings(cache_dir=tmp_path / "missing")) == 0
 
 
@@ -159,12 +166,229 @@ def test_cleanup_never_removes_the_users_own_videos(tmp_path):
     folder = tmp_path / "videos"
     folder.mkdir()
     own = [_aged(folder / name) for name in ("Wedding 2019.mp4", "Clip-1.mov", "notes.txt", "desktop.ini")]
-    downloads = [_aged(folder / name) for name in ("Youtube-abc.mp4", "Youtube-abc.mp4.lock")]
+    downloads = _made(folder, "Youtube-abc.mp4")
     # Asked for as WebM and merged into MP4: the lock file has the planned name.
-    downloads += [_aged(folder / name) for name in ("Generic.0123.mp4", "Generic.0123.webm.lock")]
+    downloads += _made(folder, "Generic.0123.mp4", lock="Generic.0123.webm.lock")
 
     assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == len(downloads)
     assert sorted(folder.iterdir()) == sorted(own)
+
+
+@pytest.mark.parametrize("where", ["cache folder", "videos folder"])
+def test_cleanup_deletes_nothing_behind_a_link_to_the_users_folder(tmp_path, monkeypatch, where):
+    """Regression: in the default cache folder every old file counted as a download, also when the folder was a
+    link to one of the user's, for example on a larger drive."""
+    monkeypatch.delenv("REEL_LENS_CACHE", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "home"))
+    cache, mine = Settings.from_env().cache_dir, tmp_path / "mine"
+    (mine / "videos").mkdir(parents=True)
+    own = [_aged(mine / "videos" / name) for name in ("holiday.mp4", "Cargo.lock", "party-2024.mp4")]
+    link, target = (cache, mine) if where == "cache folder" else (cache / "videos", mine / "videos")
+    link.parent.mkdir(parents=True)
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:  # Windows without the right to make links
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    assert dl.cleanup_videos(Settings.from_env()) == 0
+    assert sorted((mine / "videos").iterdir()) == sorted(own)
+
+
+def test_cleanup_leaves_a_video_next_to_another_programs_empty_lock_file(tmp_path, capsys):
+    """Regression: an empty <name>.lock counted as the sign of a download, but other programs leave the same."""
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    names = ("party-2024.mp4", "party-2024.mp4.lock", "party-2025.mp4", "party-2025.mov.lock")
+    own = [_aged(folder / name) for name in names]
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 0
+    assert sorted(folder.iterdir()) == sorted(own)
+    # Downloads of 0.5.0 and 0.5.1 look the same, so the log says what stays, once.
+    assert "delete them yourself if you don't need them: party-2024.mp4\n" in capsys.readouterr().err
+    dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24))
+    assert capsys.readouterr().err == ""
+
+
+def _renamed(video, lock):
+    """The user keeps the video under another name and copies the lock file along."""
+    lock.with_name("holiday-1.mp4.lock").write_bytes(lock.read_bytes())
+    return video.rename(video.with_name("holiday-1.mp4"))
+
+
+def _replaced(video, lock):
+    """The user's own cut of the video, under the same name, by a program that keeps the date."""
+    info = video.stat()
+    video.write_bytes(b"my own cut")
+    os.utime(video, ns=(info.st_atime_ns, info.st_mtime_ns))
+    return video
+
+
+def _same_size(video, lock):
+    video.write_bytes(bytes(video.stat().st_size))
+    os.utime(video, (0, 0))
+    return video
+
+
+def _linked(video, lock):
+    target = video.parent.parent / "holiday.mp4"
+    shutil.copy2(video, target)
+    video.unlink()
+    video.symlink_to(target)
+    return video
+
+
+def _linked_with_a_proof(video, lock):
+    _linked(video, lock)
+    lock.write_bytes(dl._proof(video, video.lstat()))
+    return video
+
+
+def _linked_lock(video, lock):
+    target = video.parent.parent / "note.txt"
+    target.write_bytes(lock.read_bytes())
+    lock.unlink()
+    lock.symlink_to(target)
+    return video
+
+
+def _other_name(video, lock):
+    """A proof that names a file which its lock file does not belong to."""
+    other = _aged(video.with_name("holiday.mp4"))
+    lock.write_bytes(dl._proof(other, other.stat()))
+    return other
+
+
+def _outside(video, lock):
+    other = _aged(video.parent.parent / video.name)
+    facts = json.loads(dl._proof(video, other.stat())) | {"name": f"../{video.name}"}
+    lock.write_bytes(json.dumps(facts).encode())
+    return other
+
+
+def _damaged(video, lock):
+    lock.write_bytes(lock.read_bytes()[:-5])
+    return video
+
+
+def _without_time(video, lock):
+    facts = json.loads(lock.read_bytes())
+    del facts["mtime_ns"]
+    lock.write_bytes(json.dumps(facts).encode())
+    return video
+
+
+def _emptied(video, lock):
+    lock.write_bytes(b"")
+    return video
+
+
+@pytest.mark.parametrize(
+    "change",
+    [_renamed, _replaced, _same_size, _linked, _linked_with_a_proof, _linked_lock]
+    + [_other_name, _outside, _damaged, _without_time, _emptied],
+    ids=lambda change: change.__name__.strip("_"),
+)
+def test_cleanup_deletes_a_video_only_as_its_proof_describes_it(local_site, tmp_path, change):
+    settings = Settings(cache_dir=tmp_path / "cache", keep_hours=24)
+    video = dl.download(f"{local_site}/reel.mp4", settings).path
+    lock = video.with_name(f"{video.name}.lock")
+    try:
+        own = change(video, lock)
+    except OSError as exc:  # Windows without the right to make links
+        pytest.skip(str(exc))
+    content = own.read_bytes()
+    dl.cleanup_videos(settings, now=time.time() + 25 * 3600)
+    assert own.read_bytes() == content
+
+
+def test_cleanup_knows_its_downloads_by_any_path_to_the_same_folder(local_site, tmp_path):
+    """Two apps can name one cache folder differently, for example through a link."""
+    (tmp_path / "cache").mkdir()
+    try:
+        (tmp_path / "link").symlink_to(tmp_path / "cache", target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(str(exc))
+    dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path / "link"))
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path / "cache"), now=time.time() + 25 * 3600) == 2
+
+
+def test_a_failed_download_keeps_the_proof_of_an_earlier_merged_video(local_site, tmp_path, monkeypatch):
+    """Planned as WebM and merged into MP4, so the next call does not find it and downloads again."""
+    planned = dl.planned_file
+    monkeypatch.setattr(dl, "planned_file", lambda *args: planned(*args).with_suffix(".webm"))
+    video = dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path)).path
+    assert video.suffix == ".mp4" and video.with_suffix(".webm.lock").is_file()
+    with pytest.raises(dl.DownloadError):
+        dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path, max_filesize_mb=0))
+    assert video.is_file()
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path), now=time.time() + 25 * 3600) == 2
+
+
+def test_cleanup_removes_a_video_with_two_lock_files(tmp_path, capsys):
+    """Merged into MP4 from WebM once, and downloaded as MP4 later."""
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    made = _made(folder, "Youtube-abc.mp4", lock="Youtube-abc.webm.lock") + _made(folder, "Youtube-abc.mp4")[1:]
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == len(made)
+    assert capsys.readouterr().err == ""
+
+
+def test_a_work_folder_without_its_proof_is_not_left_behind(local_site, tmp_path, monkeypatch):
+    def full(self, data):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(Path, "write_bytes", full)
+    with pytest.raises(dl.DownloadError, match="No space left on device") as err:
+        dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path))
+    assert err.value.kind == "CACHE_FOLDER_ERROR"
+    assert list((tmp_path / "videos").iterdir()) == []
+
+
+def test_cleanup_deletes_no_copy_of_the_cache(local_site, tmp_path):
+    """The user copied the videos folder to keep it, then points reel-lens there: a copy is the user's file."""
+    video = dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path / "cache")).path
+    shutil.copytree(video.parent, tmp_path / "kept" / "videos")  # keeps the times
+    kept = sorted((tmp_path / "kept" / "videos").iterdir())
+    assert len(kept) == 2
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path / "kept"), now=time.time() + 25 * 3600) == 0
+    assert sorted((tmp_path / "kept" / "videos").iterdir()) == kept
+
+
+@pytest.mark.parametrize("held", [b"pid 4711", b"[1, 2]", b'{"made_by": "someone else"}'])
+def test_a_download_never_writes_into_a_file_of_someone_else(local_site, tmp_path, held):
+    """The lock file's name can already be taken, also by a link to an empty file."""
+    settings = Settings(cache_dir=tmp_path / "cache", keep_hours=24)
+    first = dl.download(f"{local_site}/reel.mp4", settings).path
+    lock = first.with_name(f"{first.name}.lock")
+    first.unlink()
+    lock.write_bytes(held)
+    assert dl.download(f"{local_site}/reel.mp4", settings).path == first
+    assert lock.read_bytes() == held
+    dl.cleanup_videos(settings, now=time.time() + 25 * 3600)
+    assert first.exists() and lock.read_bytes() == held
+
+    first.unlink()
+    lock.unlink()
+    target = tmp_path / "empty.txt"
+    target.write_bytes(b"")
+    try:
+        lock.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(str(exc))
+    dl.download(f"{local_site}/reel.mp4", settings)
+    assert target.read_bytes() == b""
+
+
+def test_a_download_works_when_its_proof_cannot_be_written(local_site, tmp_path, monkeypatch, capsys):
+    def full(fd, length):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "ftruncate", full)
+    settings = Settings(cache_dir=tmp_path, keep_hours=24)
+    video = dl.download(f"{local_site}/reel.mp4", settings).path
+    assert "the cleanup will not delete this video" in capsys.readouterr().err
+    assert dl.cleanup_videos(settings, now=time.time() + 25 * 3600) == 0
+    assert video.is_file()
 
 
 @pytest.mark.parametrize(
@@ -184,7 +408,7 @@ def test_cleanup_leaves_files_of_others_alone(tmp_path, names):
     for item in own:
         item.write_bytes(b"content")
         os.utime(item, (0, 0))
-    downloads = [_aged(folder / "Youtube-abc.webm"), _aged(folder / "Youtube-abc.webm.lock")]
+    downloads = _made(folder, "Youtube-abc.webm")
     assert dl.cleanup_videos(Settings(cache_dir=cache, keep_hours=24)) == len(downloads)
     assert sorted(folder.iterdir()) == sorted(own)
 
@@ -211,9 +435,8 @@ def test_cleanup_works_without_a_home_folder(tmp_path, monkeypatch):
 def test_one_unreadable_entry_does_not_stop_the_cleanup(tmp_path):
     folder = tmp_path / "videos"
     folder.mkdir()
-    os.symlink("x" * 300, folder / "broken.mp4")
-    for name in ("Youtube-abc.mp4", "Youtube-abc.mp4.lock"):
-        _aged(folder / name)
+    os.symlink("x" * 300, folder / "broken-1.mp4.lock")
+    _made(folder, "Youtube-abc.mp4")
     assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 2
 
 
@@ -222,7 +445,9 @@ def test_cleanup_keeps_the_lock_file_as_long_as_its_video(tmp_path):
     cleanup takes for a download."""
     folder = tmp_path / "videos"
     folder.mkdir()
-    lock, video = _aged(folder / "Youtube-abc.mp4.lock", hours=24.1), _aged(folder / "Youtube-abc.mp4", hours=23.9)
+    video, lock = _made(folder, "Youtube-abc.mp4", hours=23.9)
+    then = time.time() - 24.1 * 3600
+    os.utime(lock, (then, then))
     settings = Settings(cache_dir=tmp_path, keep_hours=24)
     assert dl.cleanup_videos(settings) == 0
     assert lock.exists() and video.exists()
@@ -237,6 +462,14 @@ def test_a_real_download_is_removed_from_a_shared_folder(local_site, tmp_path):
     own.write_bytes(b"x")
     assert dl.cleanup_videos(settings, now=time.time() + 25 * 3600) == 2
     assert list(meta.path.parent.iterdir()) == [own]
+
+
+def test_the_lock_file_of_a_failed_download_is_removed(local_site, tmp_path):
+    settings = Settings(cache_dir=tmp_path, keep_hours=24, max_filesize_mb=0)
+    with pytest.raises(dl.DownloadError):
+        dl.download(f"{local_site}/reel.mp4", settings)
+    assert len(list((tmp_path / "videos").iterdir())) == 1
+    assert dl.cleanup_videos(settings, now=time.time() + 25 * 3600) == 1
 
 
 def test_keep_hours_from_env(monkeypatch, tmp_path):

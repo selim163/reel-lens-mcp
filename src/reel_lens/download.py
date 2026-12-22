@@ -11,6 +11,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import sysconfig
@@ -24,7 +25,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from . import PYTHON
-from .config import Settings, is_default_cache_dir
+from .config import Settings
 from .frames import CONTAINERS, FORMATS_SHOWN
 from .locks import LockTimeout, file_lock
 from .log import log
@@ -1246,6 +1247,9 @@ def meta_from_info(info: dict[str, Any], path: Path, source: str) -> VideoMeta:
 
 # <extractor>-<id>.<ext>.lock or <extractor>.<digest>.<ext>.lock, as _download_into names them.
 OWN_LOCK = re.compile(r"\w+[-.].+\.\w+\.lock", re.ASCII)
+# A proof says that reel-lens made a file or folder: JSON, in a video's lock file and in this file of a work folder.
+WORK_PROOF = ".reel-lens"
+PROOF_LIMIT = 256 * 1024  # bytes: a path has at most 32767 characters, and JSON needs at most 6 bytes for one
 
 
 def _video_name(path: Path) -> str:
@@ -1253,38 +1257,107 @@ def _video_name(path: Path) -> str:
     return Path(path.name.removesuffix(".lock")).stem
 
 
-def own_files(settings: Settings) -> tuple[list[Path], list[Path]]:
-    """What reel-lens itself put into the cache's videos folder: downloads with work folders, and lock files.
+def _place(folder: Path) -> str:
+    return os.path.normcase(os.path.realpath(folder))
 
-    REEL_LENS_CACHE can name a folder with a videos folder of the user's in it (the user's profile or a
-    drive on Windows, where Videos and videos are the same folder), and nothing of theirs may be deleted.
-    Every download since 0.5.0 leaves an empty lock file of its name (_download_into), so only a file with
-    one counts there; a merge can change its extension to mp4 (build_options). Other programs' lock files
-    (Cargo.lock, flake.lock) have another name and are not empty. The default cache folder is used by
-    nothing else, so there a file without a lock file is a download of a version before 0.5.0.
+
+def _proof(made: Path, info: os.stat_result | None = None) -> bytes:
+    """The proof for made: its place and, once a video is complete, its size and time."""
+    facts: dict[str, Any] = {"made_by": "reel-lens-mcp", "folder": _place(made.parent), "name": made.name}
+    if info is not None:
+        facts |= {"size": info.st_size, "mtime_ns": info.st_mtime_ns}
+    return json.dumps(facts).encode()
+
+
+def _parse_proof(data: bytes) -> dict[str, Any]:
+    """What a proof says, {} for anything else."""
+    try:
+        facts = json.loads(data)
+    except (ValueError, RecursionError):
+        return {}
+    return facts if isinstance(facts, dict) and facts.get("made_by") == "reel-lens-mcp" else {}
+
+
+def _read_proof(path: Path, place: str) -> dict[str, Any]:
+    """The proof in path if it is one for something in this place, else {}: a copy elsewhere proves nothing."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > PROOF_LIMIT:
+        return {}
+    facts = _parse_proof(path.read_bytes())
+    return facts if facts.get("folder") == place and isinstance(facts.get("name"), str) else {}
+
+
+def _write_proof(lock: Path, fd: int, proof: bytes) -> None:
+    """Put proof into a video's lock file, open as fd, unless that is a link or holds something else.
+
+    Without a proof the video stays until the user deletes it, so an error here does not cost the download.
+    """
+    try:
+        os.lseek(fd, 0, os.SEEK_SET)
+        held = os.read(fd, PROOF_LIMIT)
+        if not stat.S_ISREG(os.lstat(lock).st_mode) or (held and not _parse_proof(held)):
+            log(f"{lock.name} is not from reel-lens, so the cleanup will not delete this video")
+            return
+        os.ftruncate(fd, 0)
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(fd, proof)
+    except OSError as exc:
+        log(f"the cleanup will not delete this video: {exc}")
+
+
+def _as_left(video: Path, facts: dict[str, Any]) -> bool:
+    """Whether video is still the file its proof was written for: not a link, the same size and the same time."""
+    try:
+        info = video.lstat()
+    except OSError:
+        return False
+    written = facts.get("mtime_ns")
+    return (
+        stat.S_ISREG(info.st_mode)
+        and facts.get("size") == info.st_size
+        and isinstance(written, int)
+        and abs(written - info.st_mtime_ns) <= 2_000_000_000  # FAT drives keep times to 2 s
+    )
+
+
+def own_files(settings: Settings) -> tuple[list[Path], list[Path], list[Path]]:
+    """What reel-lens provably put into the cache's videos folder: downloads with work folders, and lock files.
+
+    REEL_LENS_CACHE, or a link in place of the default cache folder, can lead to a folder of the user's (their
+    profile or a drive on Windows, where Videos and videos are the same folder), and nothing of theirs may be
+    deleted. Names prove nothing: other programs also leave empty lock files next to a video. So only what a
+    proof names counts, at the place the proof was written for and as it was left. When in doubt it stays, and
+    so does every download of a version before 0.5.2, because those wrote no proof. The third list is what looks
+    like reel-lens's without a proof: work folders, and files with an empty lock file.
     """
     folder = settings.cache_dir / "videos"
     if not folder.is_dir():
-        return [], []
-    only_ours = is_default_cache_dir(settings.cache_dir)
-    downloads, locks, others = [], [], []
+        return [], [], []
+    place = _place(folder)
+    downloads: list[Path] = []
+    locks: list[Path] = []
+    unproven: list[Path] = []
     for item in sorted(folder.iterdir()):
         try:
-            if item.is_dir():
-                if item.name.startswith(WORK_PREFIX):
-                    downloads.append(item)
-            elif not item.is_file():
-                continue
-            elif OWN_LOCK.fullmatch(item.name) and item.stat().st_size == 0:
-                locks.append(item)
-            else:
-                others.append(item)
+            if item.name.startswith(WORK_PREFIX) and stat.S_ISDIR(item.lstat().st_mode):
+                proof = item / WORK_PROOF
+                ours = proof.is_file() and _read_proof(proof, place).get("name") == item.name
+                (downloads if ours else unproven).append(item)
+            elif OWN_LOCK.fullmatch(item.name):
+                facts = _read_proof(item, place)
+                video = folder / facts.get("name", "")
+                if facts and video.name == facts["name"] and _video_name(video) == _video_name(item):
+                    locks.append(item)
+                    if _as_left(video, facts) and video not in downloads:  # two lock files can name one video
+                        downloads.append(video)
+                elif item.stat().st_size == 0 and item.with_suffix("").is_file():
+                    unproven.append(item.with_suffix(""))
         except OSError as exc:
             log(f"left {item.name} alone: {exc}")
-    names = {lock.name.removesuffix(".lock") for lock in locks}
-    names |= {f"{_video_name(lock)}.mp4" for lock in locks}
-    downloads += [item for item in others if only_ours or item.name in names]
-    return downloads, locks
+    return downloads, locks, unproven
+
+
+_told: set[Path] = set()  # what this server already said it leaves alone
 
 
 def cleanup_videos(settings: Settings, now: float | None = None) -> int:
@@ -1310,7 +1383,14 @@ def cleanup_videos(settings: Settings, now: float | None = None) -> int:
         removed += 1
         return True
 
-    downloads, locks = own_files(settings)
+    downloads, locks, unproven = own_files(settings)
+    if new := [item for item in unproven if item not in _told]:
+        _told.update(new)
+        names = ", ".join(item.name for item in new[:5]) + (", …" if len(new) > 5 else "")
+        log(
+            f"left {len(new)} in {new[0].parent} alone, because nothing proves that reel-lens made them (versions "
+            f"before 0.5.2 left no proof); delete them yourself if you don't need them: {names}"
+        )
     kept = {_video_name(item) for item in downloads if not remove_if_old(item)}
     for lock in locks:
         if _video_name(lock) not in kept:  # it marks the video as ours for the next cleanup
@@ -1403,7 +1483,18 @@ def planned_file(ydl: Any, info: dict[str, Any], folder: Path) -> Path:
     return planned
 
 
-def keep(path: Path | None, target_dir: Path, settings: Settings) -> Path:
+def new_work_folder(target_dir: Path) -> Path:
+    """A folder of its own for one download, with the proof that lets a later cleanup delete it."""
+    work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=target_dir))
+    try:
+        (work / WORK_PROOF).write_bytes(_proof(work))
+    except OSError:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+    return work
+
+
+def keep(path: Path | None, target_dir: Path, settings: Settings, lock: Path, lock_fd: int) -> Path:
     """Move the finished download into the cache and return its new path, unless it is missing or over the limit.
 
     The last check whatever downloaded the file: a downloader the budget did not see, or a merge of
@@ -1417,6 +1508,7 @@ def keep(path: Path | None, target_dir: Path, settings: Settings) -> Path:
     if path.stat().st_size > settings.max_filesize_mb * 1024 * 1024:
         raise DownloadError(size_limit_message(settings.max_filesize_mb), "DOWNLOAD_LIMIT_EXCEEDED")
     final = target_dir / path.name
+    _write_proof(lock, lock_fd, _proof(final, path.stat()))  # before the move, which keeps size and time
     try:
         os.replace(path, final)  # the same folder tree, so the file appears whole or not at all
     except OSError as exc:
@@ -1491,7 +1583,7 @@ def download(url: str, settings: Settings) -> VideoMeta:
         # nothing of a stopped or failed download stays behind: partial files, fragments, .ytdl files, or the
         # video when its audio failed.
         try:
-            work = Path(tempfile.mkdtemp(prefix=WORK_PREFIX, dir=target_dir))
+            work = new_work_folder(target_dir)
         except OSError as exc:
             raise DownloadError(folder_message(target_dir, exc), "CACHE_FOLDER_ERROR") from exc
         try:
@@ -1555,14 +1647,17 @@ def _download_into(
             # write the same .part file and one would fail. After the wait the finished file is
             # there and is not downloaded again. The wait ends with the call's own deadline.
             wait_s = min(VIDEO_LOCK_WAIT_S, max(0.0, budget.deadline - time.monotonic()))
-            with file_lock(target_dir / f"{final.name}.lock", wait_s, "downloading this video"):
+            lock = target_dir / f"{final.name}.lock"
+            with file_lock(lock, wait_s, "downloading this video") as lock_fd:
                 if not final.is_file():
+                    if os.fstat(lock_fd).st_size == 0:  # else it may still prove an earlier merged video
+                        _write_proof(lock, lock_fd, _proof(final))
                     urlopen = ydl.urlopen  # the downloaders read through it; the page was read before
                     ydl.urlopen = lambda *args, **kwargs: read_as_it_arrives(urlopen(*args, **kwargs))
                     check.programs = part_check_programs(ydl)
                     budget.start()
                     info = ydl.process_ie_result(info, download=True)
-                    final = keep(pick_filepath(info), target_dir, settings)
+                    final = keep(pick_filepath(info), target_dir, settings, lock, lock_fd)
     except (yt_dlp.utils.DownloadCancelled, yt_dlp.utils.DownloadError) as exc:
         if check.refused:
             raise DownloadError(check.refused, "UNSUPPORTED_MEDIA") from exc

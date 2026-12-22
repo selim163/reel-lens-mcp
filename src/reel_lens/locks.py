@@ -104,12 +104,13 @@ def _wait_note(what: str) -> None:
 
 
 @contextmanager
-def file_lock(path: Path, timeout_s: float, what: str, *, without_file_locks: bool = True) -> Iterator[None]:
+def file_lock(path: Path, timeout_s: float, what: str, *, without_file_locks: bool = True) -> Iterator[int]:
     """Hold an exclusive lock on path (created if missing) while the block runs.
 
     Waits up to timeout_s for another holder, then raises LockTimeout. The file is left in
     place: deleting it could let a third process lock a new file while a waiter still holds the
     old one. Its time is refreshed on every use, so the cache cleanup only removes unused ones.
+    The block gets the open file, because Windows lets nothing else read or write it meanwhile.
 
     On a drive without file locks the block runs with the lock between this process's threads alone:
     a second process may do the same work again, but the work gets done. Where that is not good enough
@@ -152,7 +153,7 @@ def file_lock(path: Path, timeout_s: float, what: str, *, without_file_locks: bo
                     os.utime(path)
                 except OSError:
                     pass
-                yield
+                yield fd
                 return
             finally:
                 if locked:
