@@ -61,6 +61,17 @@ APP_SEARCH = [*APP_PATH.split(":"), "/usr/local/bin", "/opt/homebrew/bin"]
 # ("Application Support", "Claude Extensions"), and user names often have letters beyond ASCII.
 UNPACK_FOLDER = Path("Claude Extensions") / "reel lens Ä ü"
 
+# Run in the extension's environment: does the process that reads media files (reel_lens/reader.py) start there? If not,
+# the server reads them itself, without the limits, and says so only in its log.
+READS = """
+import contextlib, sys
+from reel_lens import reader
+with contextlib.suppress(Exception):
+    reader.probe("missing.mp4")
+if not reader._works:
+    sys.exit("the process that reads media files does not start here")
+"""
+
 
 def fail(message: str) -> None:
     sys.exit(f"check_mcpb: {message}")
@@ -158,6 +169,9 @@ def start(mcpb: Path, manifest: dict, version: str, wheel: Path | None, like_app
         print(f"check_mcpb: starting {executable} in {cwd}", file=sys.stderr)
         params = StdioServerParameters(command=executable, args=args, env=server_env, cwd=cwd)
         check_listing(*session_info(params, Path(tmp) / "first-start.log"))
+        said = uv_call(executable, ["run", "--directory", str(folder), "python", "-P", "-c", READS], server_env).stderr
+        if "[reel-lens] WARNING" in said:  # from limits.py
+            fail(f"a limit is missing here: {said.strip()[-500:]}")
         newest_age = age_of_newest(folder)
         older, _newest = take_back_yt_dlp(executable, folder, server_env)
         if not run_update_check(executable, folder, server_env, older, newest_age):

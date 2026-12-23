@@ -3,15 +3,14 @@
     python -P -m reel_lens.reader <file>
 
 How much memory a file takes shows only while FFmpeg reads and decodes it, and nothing in the server can stop it
-there. So another process does it. It ends itself when it takes more memory than MOST_BYTES, the server ends it when a
-job takes too long, and it ends with the server. The server sends a line of JSON for each job and gets one back for each
+there. So another process does it, within the limits of limits.py. It also ends itself when it takes more memory than
+MOST_BYTES, the server ends it when a job takes too long, and it ends with the server. The server sends a line of JSON for each job and gets one back for each
 result, followed by the picture or the sound, and one at the end. Where such a process doesn't start, the server reads
 files itself, as it did before there was one. Once one has begun, only its answers count.
 """
 
 from __future__ import annotations
 
-import functools
 import json
 import math
 import os
@@ -21,7 +20,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import asdict
@@ -30,9 +29,9 @@ from typing import Any
 
 from .config import OWN_FILE_S
 from .frames import Crop, Frame, MediaInfo, SceneSelection, TooMuch, TooSlow, UnsupportedFormat
+from .limits import LOOK_SECONDS, MOST_BYTES, NOT_MEASURED, Program, memory, too_large, too_slow
 from .log import log
 
-MOST_BYTES = 4 << 30  # 8K video takes up to 3 GB; the lists of an MP4 of ten hours at 60 pictures a second 0.2 GB
 # How long the server waits, by the clock. Each is far more than the job takes on a slow computer or drive.
 OPEN_SECONDS = 60.0
 SCENES_SECONDS = 30.0  # the search ends itself after frames.SCAN_SECONDS, but not in the middle of a picture
@@ -41,6 +40,11 @@ READ_SECONDS = 600.0
 
 BEGUN = b"begun\n"  # what the process says first, once everything it needs is there
 TOO_LARGE = 77  # exit code; Python and the systems have their own meanings for the low ones
+# Seen when an update, or cleaning uv's cache, took reel-lens away while the app was running.
+NOT_STARTED = (
+    "reel-lens can't start the process that reads media files any more. The file may be fine: restart the app that "
+    "uses reel-lens, then try again."
+)
 KILLED = -9  # what a process ends with that Linux or macOS stopped because the memory ran out
 
 
@@ -137,7 +141,7 @@ class _Reader:
             if not sys.executable:
                 raise FileNotFoundError("Python doesn't say where it is")
             # -P: the working folder must not stand in for a module.
-            self._process = subprocess.Popen(
+            self._process = Program(
                 [sys.executable, "-P", "-m", "reel_lens.reader", path],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,  # never this process's stdout, which carries the MCP protocol
@@ -145,7 +149,7 @@ class _Reader:
             )
         except OSError as exc:
             if _works:
-                raise
+                raise TooMuch(NOT_STARTED) from exc
             raise _NoProcess(repr(exc)) from exc
 
     def do(self, job: str, seconds: float, arguments: tuple) -> Iterator[tuple[Any, bytearray]]:
@@ -205,18 +209,14 @@ class _Reader:
     def _end(self, seconds: float) -> Exception:
         code = self._process.wait()
         if self._late:
-            return TooSlow(
-                f"Reading the file took longer than {seconds:g} seconds. Copy it to a faster drive, or try again "
-                "when the computer is less busy."
-            )
+            return too_slow(seconds)
         if code in (TOO_LARGE, KILLED):
-            return TooMuch(
-                f"The file is too large for reel-lens: reading it takes more than {MOST_BYTES >> 30} GB of memory. "
-                "If it plays locally, re-export it as MP4, in a smaller size."
-            )
+            return too_large()
         if not _works:
             return _NoProcess(f"exit code {code}")
         log(f"the process that read a file ended with exit code {code}")
+        if not self._begun:
+            return TooMuch(NOT_STARTED)
         return TooMuch("FFmpeg can't read this file. If it plays locally, re-export it as MP4.")
 
     def close(self) -> None:
@@ -247,80 +247,15 @@ def _do(path: str, job: str, *arguments) -> Iterator[tuple[Any, bytes]]:
         yield None, decode_audio(path, *arguments).view("uint8")
 
 
-def _memory() -> int:
-    """The most memory this process has held so far, in bytes."""
-    return _meter()()
-
-
-@functools.cache
-def _meter() -> Callable[[], int]:
-    import ctypes
-
-    if sys.platform == "win32":
-        from ctypes import wintypes
-
-        class Counters(ctypes.Structure):
-            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
-                (name, ctypes.c_size_t)
-                for name in (
-                    "PeakWorkingSetSize",
-                    "WorkingSetSize",
-                    "QuotaPeakPagedPoolUsage",
-                    "QuotaPagedPoolUsage",
-                    "QuotaPeakNonPagedPoolUsage",
-                    "QuotaNonPagedPoolUsage",
-                    "PagefileUsage",
-                    "PeakPagefileUsage",
-                )
-            ]
-
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-        read = kernel32.K32GetProcessMemoryInfo
-        read.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
-
-        def windows() -> int:
-            counters = Counters(cb=ctypes.sizeof(Counters))
-            if not read(kernel32.GetCurrentProcess(), counters, counters.cb):
-                raise ctypes.WinError(ctypes.get_last_error())
-            return counters.PeakPagefileUsage
-
-        return windows
-
-    if sys.platform == "linux":
-
-        def linux() -> int:
-            # Not getrusage: a new process starts with the peak of the one that started it, here the server.
-            with open("/proc/self/status", encoding="ascii", errors="replace") as status:
-                return 1024 * sum(int(line.split()[1]) for line in status if line.startswith(("VmHWM:", "VmSwap:")))
-
-        return linux
-
-    import resource
-
-    # macOS compresses memory when it runs short, and ru_maxrss leaves that out. struct rusage_info_v4 in Apple's
-    # sys/resource.h has both together: ri_lifetime_max_phys_footprint, the 31st of its 37 numbers.
-    usage = getattr(ctypes.CDLL(None), "proc_pid_rusage", None) if sys.platform == "darwin" else None
-
-    def others() -> int:
-        numbers = (ctypes.c_uint64 * 37)()
-        if usage and usage(os.getpid(), 4, numbers):
-            numbers[30] = 0
-        held = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
-        return max(held, numbers[30])
-
-    return others
-
-
 def _watch(start: int) -> None:
     while True:
         _check(start)
-        time.sleep(0.02)
+        time.sleep(LOOK_SECONDS)
 
 
 def _check(start: int) -> None:
     """End this process when it has taken more than MOST_BYTES since the start."""
-    if _memory() - start > MOST_BYTES:
+    if memory() - start > MOST_BYTES:
         os._exit(TOO_LARGE)
 
 
@@ -346,9 +281,12 @@ def _move(number: int, mode: str):
 def main(path: str) -> None:
     requests, answers = _move(0, "rb"), _move(1, "wb")
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C in a terminal is for the server
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # NumPy sets aside 40 MB for each, and nothing here needs them
     import av
 
-    start = _memory()
+    start = memory()
+    if not start:
+        log(NOT_MEASURED)
     lines: queue.SimpleQueue = queue.SimpleQueue()
     threading.Thread(target=_watch, args=(start,), daemon=True).start()
     threading.Thread(target=_listen, args=(requests, lines), daemon=True).start()

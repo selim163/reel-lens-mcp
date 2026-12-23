@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from . import PYTHON, addresses
+from . import PYTHON, addresses, limits
 from .config import Settings
-from .frames import CONTAINERS, FORMATS_SHOWN, TooMuch
+from .frames import CONTAINERS, FORMATS_SHOWN, TooMuch, TooSlow
 from .locks import LockTimeout, file_lock
 from .log import log
 from .programs import on_path
@@ -498,19 +498,22 @@ def check_part(programs: list[tuple[str, str]], path: Path) -> str | None:
             command = [program, "-hide_banner", "-nostdin", "-loglevel", "error", *READ_ONLY_CONTAINERS]
             command += ["-i", source, "-t", "0", "-c", "copy", "-f", "null", "-"]
         try:
-            run = subprocess.run(
+            with limits.Program(
                 command,
                 stdin=subprocess.DEVNULL,
-                capture_output=True,  # never this process's stdout, which carries the MCP protocol
-                timeout=PART_CHECK_TIMEOUT_S,
+                stdout=subprocess.PIPE,  # never this process's stdout, which carries the MCP protocol
+                stderr=subprocess.PIPE,
                 creationflags=NO_WINDOW,
-            )
-        except subprocess.TimeoutExpired:
+            ) as run:
+                _, said = run.communicate(timeout=PART_CHECK_TIMEOUT_S)
+        except TooSlow:
             return f"{kind} took longer than {PART_CHECK_TIMEOUT_S:g} s to read the start of the downloaded file."
+        except TooMuch as exc:
+            return str(exc)
         except OSError as exc:
             log(hide_home(f"could not start {kind} to check {path.name}: {exc}"))
             continue
-        text = run.stderr.decode("utf-8", "replace")
+        text = said.decode("utf-8", "replace")
         if "not on whitelist" in text:
             return UNSUPPORTED_DOWNLOAD
         if run.returncode != 0:
@@ -603,8 +606,10 @@ def build_options(
     ffmpeg = find_ffmpeg()
     if ffmpeg:
         opts["ffmpeg_location"] = ffmpeg
-    # Behind PartCheck, which also covers ffprobe (yt-dlp passes no arguments to its ffprobe runs).
+    # Behind PartCheck, which also covers ffprobe (yt-dlp passes no arguments to its ffprobe runs). What ffmpeg writes ends
+    # just over the limit here too, because it can be more than what it reads.
     opts["postprocessor_args"] = {f"{key}+ffmpeg_i": READ_ONLY_CONTAINERS for key in FFMPEG_POSTPROCESSORS}
+    opts["postprocessor_args"] |= {f"{key}+ffmpeg_o": ["-fs", str(limit + 1)] for key in FFMPEG_POSTPROCESSORS}
     if settings.cookies_from_browser:
         opts["cookiesfrombrowser"] = (settings.cookies_from_browser,)
     if settings.cookies_file:
@@ -1483,6 +1488,7 @@ def import_yt_dlp() -> Any:
     import yt_dlp
 
     addresses.watch()
+    limits.watch_yt_dlp()
     return yt_dlp
 
 
@@ -1803,6 +1809,10 @@ def _download_into(
             tried=tried_trust_stores(tried or [trust]) if kind == "SSL_CERTIFICATE_ERROR" else None,
         )
         raise DownloadError(explained, kind) from exc
+    except TooSlow as exc:  # these two are of a program yt-dlp started
+        raise DownloadError(time_limit_message(limits.LONGEST_SECONDS), "DOWNLOAD_LIMIT_EXCEEDED") from exc
+    except TooMuch as exc:
+        raise DownloadError(str(exc), "UNSUPPORTED_MEDIA") from exc
     except LockTimeout as exc:
         raise DownloadError(f"{exc.args[0].capitalize()}. Try again in a minute.", "BUSY") from exc
     return meta_from_info(info, final, url)

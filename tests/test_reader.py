@@ -21,7 +21,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from test_media_limits import call, encode
 
 from reel_lens import download as dl
-from reel_lens import frames, reader
+from reel_lens import frames, limits, reader
 from reel_lens import transcribe as tr
 from reel_lens.frames import TooMuch, TooSlow, UnsupportedFormat
 from reel_lens.reader import KILLED, TOO_LARGE
@@ -35,35 +35,32 @@ def nothing_known(monkeypatch):
 @pytest.fixture
 def processes(monkeypatch):
     """The processes that were started to read a file."""
-    started, original = [], subprocess.Popen
+    started = []
 
-    class Popen(original):
+    class Program(reader.Program):
         def __init__(self, command, **options):
             super().__init__(command, **options)
-            if "reel_lens.reader" in command:
-                started.append(self)
+            started.append(self)
 
-    monkeypatch.setattr(subprocess, "Popen", Popen)
+    monkeypatch.setattr(reader, "Program", Program)
     return started
 
 
 @pytest.fixture
 def instead(monkeypatch):
     """Run other code in the process for a file. It starts with `reader`, `frames`, `os`, `sys` and `time` at hand."""
-    original = subprocess.Popen
+    original = reader.Program
 
     def replace(code):
         code = "import os, sys, time\nfrom reel_lens import frames, reader\n" + textwrap.dedent(code)
         started = []
 
-        class Popen(original):
+        class Program(original):
             def __init__(self, command, **options):
-                if "reel_lens.reader" not in command:
-                    return super().__init__(command, **options)
                 super().__init__([command[0], "-P", "-c", code, command[-1]], **options)
                 started.append(self)
 
-        monkeypatch.setattr(subprocess, "Popen", Popen)
+        monkeypatch.setattr(reader, "Program", Program)
         return started
 
     return replace
@@ -248,12 +245,12 @@ def test_the_process_ends_with_the_server(clip):
     code = """
         import sys
         from reel_lens import reader
-        class Slow(reader.subprocess.Popen):
+        class Slow(reader.Program):
             def __init__(self, command, **options):
                 code = "import sys, time; from reel_lens import frames, reader; "
                 code += "frames.probe = lambda path: (print('at work', file=sys.stderr, flush=True), time.sleep(120)); "
                 super().__init__([command[0], "-P", "-c", code + "reader.main(sys.argv[1])", command[-1]], **options)
-        reader.subprocess.Popen = Slow
+        reader.Program = Slow
         reader.probe(sys.argv[1])
     """
     command = [sys.executable, "-P", "-c", textwrap.dedent(code), str(clip)]
@@ -317,15 +314,38 @@ def test_memory_is_counted_from_the_start_of_the_process_itself():
     held = np.ones(40 << 20)  # 320 MB
     code = """
         from reel_lens import reader
-        before = reader._memory()
+        before = reader.memory()
         kept = bytearray(b"x" * (200 << 20))
-        print(before, reader._memory())
+        print(before, reader.memory())
     """
     command = [sys.executable, "-P", "-c", textwrap.dedent(code)]
     run = subprocess.run(command, capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL)
     before, after = map(int, run.stdout.split())
     assert held[-1] and 1 << 20 < before < 200 << 20
     assert 190 << 20 < after - before < 450 << 20
+
+
+def test_a_system_that_does_not_say_how_much_memory_is_taken_is_named_in_the_log(clip, instead, capfd):
+    instead("reader.memory = lambda: 0; reader.main(sys.argv[1])")
+    assert reader.probe(clip).has_video
+    assert "doesn't say how much memory a program takes" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("starter", [False, True])
+def test_the_system_limits_the_process_too(clip, monkeypatch, starter):
+    """Also when Python is a small program that starts the real one, as in a virtual environment on Windows."""
+    code = "import sys; from reel_lens import frames, reader; reader.memory = lambda: 1; reader.MOST_BYTES = 1 << 60; "
+    code += "frames.probe = lambda path: b'x' * (900 << 20); reader.main(sys.argv[1])"
+    first = "import subprocess, sys; sys.exit(subprocess.call([sys.executable, '-c', *sys.argv[1:]]))"
+
+    class Program(limits.Program):
+        def __init__(self, command, **options):
+            super().__init__([command[0], "-c", *([first] if starter else []), code, command[-1]], **options)
+
+    monkeypatch.setattr(reader, "Program", Program)
+    monkeypatch.setattr(limits, "SYSTEM_BYTES", 600 << 20)
+    with pytest.raises(TooMuch if sys.platform != "darwin" else ValueError):
+        reader.probe(clip)
 
 
 @pytest.mark.parametrize("begun", [True, False])
@@ -425,10 +445,10 @@ def test_once_one_has_begun_the_server_never_reads_a_file(clip, monkeypatch, ins
     assert reader.probe(clip).has_video
     monkeypatch.setattr(reader, "_do", not_in_the_server)
     instead("os._exit(1)")
-    with pytest.raises(TooMuch, match="can't read this file"):
+    with pytest.raises(TooMuch, match="The file may be fine: restart the app"):
         reader.probe(clip)
     monkeypatch.setattr(sys, "executable", os.devnull + "/python")
-    with pytest.raises(OSError):
+    with pytest.raises(TooMuch, match="The file may be fine: restart the app"):
         reader.probe(clip)
 
 

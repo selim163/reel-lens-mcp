@@ -29,6 +29,7 @@ import brotli
 import pytest
 
 from reel_lens import download as dl
+from reel_lens import limits
 from reel_lens.config import Settings
 
 MIB = 1024 * 1024
@@ -538,6 +539,68 @@ def test_a_yt_dlp_that_can_not_be_told_where_ffmpeg_is_still_downloads(byte_site
     monkeypatch.setattr(FFmpegPostProcessor, "_ffmpeg_location", SimpleNamespace(get=lambda: None))
     meta = dl.download(offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000")), small(tmp_path))
     assert meta.path.stat().st_size == 1000 and "can't be told where ffmpeg is" in capfd.readouterr().err
+
+
+# --- the limits for the programs yt-dlp starts (limits.py) ---
+
+
+def two_parts(site: ByteSite, clip: Path, silent_clip: Path) -> str:
+    """A video that comes without its sound, so that yt-dlp has ffmpeg merge the two."""
+    for name, source in (("video.mp4", silent_clip), ("sound.mp4", clip)):
+        (site.root / name).write_bytes(source.read_bytes())
+    video = lambda b: fmt(f"{b}/file/video.mp4", format_id="v", acodec="none")
+    return offer(site, "two", lambda b: fmt(f"{b}/file/sound.mp4", format_id="a", vcodec="none", ext="m4a"), video)
+
+
+def a_part(site: ByteSite, clip: Path, silent_clip: Path) -> str:
+    """A part of a video, which ffmpeg fetches itself."""
+    (site.root / "whole.mp4").write_bytes(clip.read_bytes())
+    site.fields = {"section_start": 0, "section_end": 2}
+    return offer(site, "part", lambda b: fmt(f"{b}/file/whole.mp4"))
+
+
+@pytest.fixture
+def commands(monkeypatch):
+    """The commands of all programs that are started, and in `large` a word of those that take too much memory."""
+    seen = SimpleNamespace(all=[], large=None)
+    original = limits.memory
+
+    def memory(program=None):
+        if program and program.args not in seen.all:
+            seen.all.append(program.args)
+        return 1 << 60 if program and seen.large in program.args else original(program)
+
+    monkeypatch.setattr(limits, "memory", memory)
+    return seen
+
+
+@pytest.mark.parametrize("video", [two_parts, a_part])
+def test_what_ffmpeg_does_for_a_download_has_limits(byte_site, tmp_path, monkeypatch, clip, silent_clip, commands, video):
+    link, settings = video(byte_site, clip, silent_clip), small(tmp_path)
+    commands.large = "-y"  # yt-dlp says that to ffmpeg when it is to write a file
+    with pytest.raises(dl.DownloadError, match="reading it takes more than 4 GB of memory") as caught:
+        dl.download(link, settings)
+    assert caught.value.kind == "UNSUPPORTED_MEDIA" and cache_files(settings) == ["videos"]
+    commands.large = None
+    monkeypatch.setattr(limits, "LONGEST_SECONDS", -1.0)
+    with pytest.raises(dl.DownloadError, match="The download took longer than") as caught:
+        dl.download(link, settings)
+    assert caught.value.kind == "DOWNLOAD_LIMIT_EXCEEDED" and cache_files(settings) == ["videos"]
+
+
+@pytest.mark.parametrize("video", [two_parts, a_part])
+def test_what_ffmpeg_writes_for_a_download_ends_at_the_limit(byte_site, tmp_path, clip, silent_clip, commands, video):
+    assert dl.download(video(byte_site, clip, silent_clip), small(tmp_path)).path.stat().st_size > 0
+    [command] = [command for command in commands.all if "-y" in command]
+    assert command[command.index("-fs") + 1] == str(LIMIT + 1)
+
+
+@pytest.mark.parametrize("name", ["ffmpeg", "ffprobe"])
+def test_the_check_of_a_download_has_limits(clip, name, commands):
+    """The ffmpeg on the computer can be of another version than PyAV's and take more for the same file."""
+    commands.large = "error"
+    if program := dl.find_ffmpeg() if name == "ffmpeg" else shutil.which(name):
+        assert "more than 4 GB of memory" in dl.check_part([(name, program)], clip)
 
 
 def test_the_last_check_refuses_a_file_over_the_limit_whatever_wrote_it(byte_site, tmp_path, monkeypatch):

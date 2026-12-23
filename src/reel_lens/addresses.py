@@ -35,6 +35,7 @@ from pathlib import PureWindowsPath
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+from . import limits
 from .config import LOCAL_SERVERS as SETTING
 from .log import log
 
@@ -289,8 +290,12 @@ def _watch(event: str, args: tuple[Any, ...]) -> None:
         host = asked[1].decode("latin-1") if asked else getattr(connection, "_tunnel_host", None) or connection.host
         if _in_yt_dlp():
             _noted(check_name, str(host))
-    elif event == "subprocess.Popen" and _in_yt_dlp() and not _off():
-        _check_program(*args)
+    elif event == "subprocess.Popen" and _in_yt_dlp():
+        executable, command = limits.without_shell(*args[:2])
+        if not limits.starting():
+            limits.tell_once("WARNING: yt-dlp started a program without the limits for memory and time")
+        if not _off():
+            _check_program(executable, command, *args[2:])
 
 
 def _check_program(executable: Any, args: Any, cwd: Any, env: Any) -> None:

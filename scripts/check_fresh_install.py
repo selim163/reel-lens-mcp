@@ -17,7 +17,9 @@ do, so a build there would hide what users get. `--from <wheel>`
 installs this commit's code in place of the PyPI release. In that environment it loads the native
 libraries (PyAV, CTranslate2, onnxruntime) and writes a two-second clip, then starts the server,
 lists the tools and calls `watch_file` (without transcript) and `frames_at` on the clip over MCP
-stdio. It reports which Python uv downloaded. `--python-request` replaces the Python the command
+stdio. It fails when the server's log says that it had to read the clip itself or can't limit the
+memory of a program (limits.py): the tools work without that too, so nobody would notice. It reports
+which Python uv downloaded. `--python-request` replaces the Python the command
 asks for, for platforms that need another one. `--may-build <package>` allows building that
 package from source (and no other), for platforms where no wheels exist (Intel Macs:
 cryptography); the output then shows what was built. `--expect-python <platform>` fails unless
@@ -142,6 +144,13 @@ def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, 
     return built_packages(result.stderr)
 
 
+def check_log(text: str) -> None:
+    """Fail when a limit is missing on this system. The answers don't show it."""
+    said = [line for line in text.splitlines() if "no process of its own" in line or "[reel-lens] WARNING" in line]
+    if said:
+        fail(f"a limit is missing here: {' '.join(said)}")
+
+
 def start(command: list[str], env: dict[str, str], cwd: Path, clip: Path) -> tuple[list[str], dict[str, object]]:
     """Tool names, and per tool call the number of images, or the error text if it failed."""
     import anyio
@@ -154,9 +163,11 @@ def start(command: list[str], env: dict[str, str], cwd: Path, clip: Path) -> tup
         "frames_at": {"path": str(clip), "seconds": [0.5, 1.5]},
     }
 
+    log = cwd / "server.log"
+
     async def run() -> tuple[list[str], dict[str, object]]:
-        with anyio.fail_after(START_TIMEOUT_S):
-            async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        with anyio.fail_after(START_TIMEOUT_S), log.open("w", encoding="utf-8") as err:
+            async with stdio_client(params, errlog=err) as (read, write), ClientSession(read, write) as session:
                 await session.initialize()
                 names = sorted(tool.name for tool in (await session.list_tools()).tools)
                 images: dict[str, object] = {}
@@ -168,7 +179,13 @@ def start(command: list[str], env: dict[str, str], cwd: Path, clip: Path) -> tup
                         images[name] = sum(1 for c in result.content if c.type == "image")
                 return names, images
 
-    return anyio.run(run)
+    try:
+        found = anyio.run(run)
+    finally:
+        said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        sys.stderr.write(said)
+    check_log(said)
+    return found
 
 
 def main() -> None:

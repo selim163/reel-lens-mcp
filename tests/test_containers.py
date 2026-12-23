@@ -25,7 +25,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from conftest import make_video
 from reel_lens import download as dl
-from reel_lens import frames
+from reel_lens import frames, limits
 from reel_lens import server as srv
 from reel_lens.config import Settings
 
@@ -288,12 +288,20 @@ def test_the_part_check_lets_media_through_and_stops_lists(canary_dir, tmp_path,
     assert "could not read junk.mp4" in capsys.readouterr().err
 
 
-def test_the_part_check_stops_when_ffmpeg_does_not_answer(clip, monkeypatch):
-    def slow(command, **kwargs):
-        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+def stand_in(monkeypatch, code):
+    """Let Python run code(command) in the place of every program that is started."""
 
-    monkeypatch.setattr(dl.subprocess, "run", slow)
-    assert "took longer than" in dl.check_part([("ffmpeg", "ffmpeg")], clip)
+    class Program(limits.Program):
+        def __init__(self, command, **options):
+            super().__init__([sys.executable, "-c", code(command)], **options)
+
+    monkeypatch.setattr(limits, "Program", Program)
+
+
+def test_the_part_check_stops_when_ffmpeg_does_not_answer(clip, monkeypatch):
+    stand_in(monkeypatch, lambda command: "import time; time.sleep(600)")
+    monkeypatch.setattr(dl, "PART_CHECK_TIMEOUT_S", 0.5)
+    assert "ffmpeg took longer than 0.5 s" in dl.check_part([("ffmpeg", "ffmpeg")], clip)
 
 
 @pytest.mark.parametrize("refusing", [None, 0, 1])
@@ -302,13 +310,13 @@ def test_the_part_check_asks_every_program(clip, monkeypatch, refusing):
     programs = [("ffmpeg", "ffmpeg-of-one-build"), ("ffprobe", "ffprobe-of-another")]
     asked = []
 
-    def run(command, **kwargs):
+    def code(command):
         asked.append(command)
         if refusing is not None and command[0] == programs[refusing][1]:
-            return subprocess.CompletedProcess(command, 234, b"", b"Format not on whitelist 'mov,...'\n")
-        return subprocess.CompletedProcess(command, 0, b"mov,mp4,m4a,3gp,3g2,mj2\n", b"")
+            return "import sys; sys.exit(\"Format not on whitelist 'mov,...'\")"
+        return "print('mov,mp4,m4a,3gp,3g2,mj2')"
 
-    monkeypatch.setattr(dl.subprocess, "run", run)
+    stand_in(monkeypatch, code)
     expected = None if refusing is None else dl.UNSUPPORTED_DOWNLOAD
     assert dl.check_part(programs, clip) == expected
     last = len(programs) if refusing is None else refusing + 1
@@ -345,8 +353,9 @@ def test_every_ffmpeg_postprocessor_of_yt_dlp_reads_only_the_listed_formats(tmp_
         if name.startswith("FFmpeg") and name.endswith("PP") and name != "FFmpegVideoConvertorPP"
     }
     assert used == set(dl.FFMPEG_POSTPROCESSORS)
-    args = dl.build_options(Settings(cache_dir=tmp_path), tmp_path)["postprocessor_args"]
-    assert args == {f"{key}+ffmpeg_i": dl.READ_ONLY_CONTAINERS for key in used}
+    args = dl.build_options(Settings(cache_dir=tmp_path, max_filesize_mb=2), tmp_path)["postprocessor_args"]
+    stops = {f"{key}+ffmpeg_o": ["-fs", str(2 * 1024 * 1024 + 1)] for key in used}
+    assert args == {f"{key}+ffmpeg_i": dl.READ_ONLY_CONTAINERS for key in used} | stops
 
 
 # --- downloads end to end, on 127.0.0.1 ---
