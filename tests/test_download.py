@@ -2251,3 +2251,101 @@ def test_over_stdio_a_browser_setting_with_a_capital_comes_back_with_the_list_of
     assert 'unsupported browser: "Chrome"' in text
     assert "must be exactly one of brave, chrome, chromium, edge, opera, vivaldi, whale, firefox, safari" in text
     assert "in lowercase, without a profile" in text
+
+
+def test_camtasia_pages_with_the_same_basename_keep_their_own_clips(media_site, tmp_path, clip, silent_clip):
+    """yt-dlp's CamtasiaEmbedIE still calls Element.getchildren() (removed in Python 3.9), so media_site supplies
+    the extracted entries with extractor_key='CamtasiaEmbed'."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    for name, source in [("first", clip), ("second", silent_clip)]:
+        media_site.put(f"{name}.mp4", source)
+        media_site.pages[name] = lambda ie, base, file=f"{name}.mp4": {
+            "id": "clip",
+            "title": "Lesson",
+            "url": f"{base}/{file}",
+            "ext": "mp4",
+            "extractor": "CamtasiaEmbed",
+            "extractor_key": "CamtasiaEmbed",
+        }
+
+    first = dl.download(media_site.page("first"), settings)
+    second = dl.download(media_site.page("second"), settings)
+    assert first.site == second.site == "CamtasiaEmbed"
+    assert first.video_id == second.video_id == "clip"
+    assert first.path.read_bytes() == clip.read_bytes()
+    assert second.path.read_bytes() == silent_clip.read_bytes()
+    assert first.path != second.path
+
+
+def test_wordpress_playlist_pages_with_the_same_basename_keep_their_own_clips(local_site, tmp_path, clip, silent_clip):
+    root = tmp_path / "site"
+    settings = Settings(cache_dir=tmp_path / "cache")
+    for name, source in [("first", clip), ("second", silent_clip)]:
+        folder = root / name
+        folder.mkdir()
+        shutil.copy(source, folder / "clip.mp4")
+        payload = json.dumps({"tracks": [{"src": f"{local_site}/{name}/clip.mp4", "title": "Clip"}]})
+        (folder / "page.html").write_text(
+            f'<html><script type="application/json" class="wp-playlist-script">{payload}</script></html>',
+            encoding="utf-8",
+        )
+
+    first = dl.download(f"{local_site}/first/page.html", settings)
+    second = dl.download(f"{local_site}/second/page.html", settings)
+    assert first.site == second.site == "WordpressPlaylistEmbed"
+    assert first.video_id == second.video_id == "clip"
+    assert first.path.read_bytes() == clip.read_bytes()
+    assert second.path.read_bytes() == silent_clip.read_bytes()
+    assert first.path != second.path
+
+
+def test_wordpress_mini_audio_player_pages_with_the_same_basename_keep_their_own_clips(
+    local_site, tmp_path, clip, silent_clip
+):
+    root = tmp_path / "site"
+    settings = Settings(cache_dir=tmp_path / "cache")
+    for name, source in [("first", clip), ("second", silent_clip)]:
+        folder = root / name
+        folder.mkdir()
+        shutil.copy(source, folder / "clip.mp4")
+        (folder / "page.html").write_text(
+            "<html><script>function initializeMiniAudioPlayer(){ "
+            'jQuery("a[href*=\'.mp4\']").mb_miniPlayer(); }</script>'
+            f'<a href="{local_site}/{name}/clip.mp4">Clip</a></html>',
+            encoding="utf-8",
+        )
+
+    first = dl.download(f"{local_site}/first/page.html", settings)
+    second = dl.download(f"{local_site}/second/page.html", settings)
+    assert first.site == second.site == "WordpressMiniAudioPlayerEmbed"
+    assert first.video_id == second.video_id == "clip"
+    assert first.path.read_bytes() == clip.read_bytes()
+    assert second.path.read_bytes() == silent_clip.read_bytes()
+    assert first.path != second.path
+
+
+def test_rtmp_pages_with_the_same_basename_keep_their_own_clips(media_site, tmp_path, monkeypatch, clip, silent_clip):
+    from yt_dlp.downloader.rtmp import RtmpFD
+
+    sources = {"rtmp://example.com/first/clip": clip, "rtmp://example.com/second/clip": silent_clip}
+
+    def fake_rtmp(self, filename, info_dict):
+        shutil.copy(sources[info_dict["url"]], filename)
+        self._hook_progress(
+            {"status": "finished", "filename": filename, "downloaded_bytes": Path(filename).stat().st_size},
+            info_dict,
+        )
+        return True
+
+    monkeypatch.setattr(RtmpFD, "real_download", fake_rtmp)
+    media_site.pages["first"] = lambda ie, base: ie.url_result("rtmp://example.com/first/clip")
+    media_site.pages["second"] = lambda ie, base: ie.url_result("rtmp://example.com/second/clip")
+    settings = Settings(cache_dir=tmp_path / "cache")
+
+    first = dl.download(media_site.page("first"), settings)
+    second = dl.download(media_site.page("second"), settings)
+    assert first.site == second.site == "Rtmp"
+    assert first.video_id == second.video_id == "clip"
+    assert first.path.read_bytes() == clip.read_bytes()
+    assert second.path.read_bytes() == silent_clip.read_bytes()
+    assert first.path != second.path
