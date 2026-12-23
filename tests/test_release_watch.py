@@ -264,10 +264,10 @@ def alarms(findings) -> list[str]:
 
 def test_expected_lists_the_releases_as_measured():
     """Measured through the GitHub API and PyPI (0.1.0 to 0.5.0 on 2026-12-16, 0.5.1 on 2026-12-17,
-    0.5.2 on 2026-12-22): wheel and sdist each, the extension since 0.4.0, the SBOM since 0.5.0,
-    every wheel and sdist the same on PyPI, tags pointing to the commits below."""
+    0.5.2 on 2026-12-22, 0.5.3 on 2026-12-23): wheel and sdist each, the extension since 0.4.0, the SBOM
+    since 0.5.0, every wheel and sdist the same on PyPI, tags pointing to the commits below."""
     releases = EXPECTED["releases"]
-    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.5.1", "0.5.2"]
+    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.5.1", "0.5.2", "0.5.3"]
     for version, want in releases.items():
         assert watch.VALUE["commit"].fullmatch(want["commit"])
         assert watch.pypi_names(version) <= set(want["files"]) <= watch.release_files(version)
@@ -290,6 +290,11 @@ def test_expected_lists_the_releases_as_measured():
     assert releases["0.5.2"]["commit"] == "85f7a29e131180d459d50d7e656afd091d479517"
     assert releases["0.5.2"]["files"]["reel_lens_mcp-0.5.2-py3-none-any.whl"] == (
         "f727a524e8009644650f03f381f28bf14bdf66cbb6356fe97257731a1290440c")
+    assert set(releases["0.5.3"]["files"]) == watch.release_files("0.5.3")
+    assert releases["0.5.3"]["id"] == 494945339
+    assert releases["0.5.3"]["commit"] == "1a13c2c03b35720fc90dd4ab12e5886497c70849"
+    assert releases["0.5.3"]["files"]["reel_lens_mcp-0.5.3-py3-none-any.whl"] == (
+        "688b3743e1b2cdf517a70c3fbb692284290c038395afedbed7fae6f4e105b838")
 
 
 def test_expected_names_this_repositorys_registry_entry_and_0_5_0_as_the_first_immutable_release():
