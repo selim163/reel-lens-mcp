@@ -97,6 +97,7 @@ reel-lens runs on Windows x64, Windows on ARM (from version 0.5.0), Linux x64 an
 | Visual Studio | `%USERPROFILE%\.mcp.json` | JSON, `servers` |
 | Windsurf (Devin Desktop) | `mcp_config.json` | JSON, `mcpServers` |
 | Gemini CLI | `gemini mcp add` or `~/.gemini/settings.json` | JSON, `mcpServers` |
+| Antigravity | `~/.gemini/config/mcp_config.json` or `agy mcp add` | JSON, `mcpServers` |
 | Qwen Code | `qwen mcp add` or `~/.qwen/settings.json` | JSON, `mcpServers` |
 | JetBrains AI Assistant, Junie | Settings dialog, `~/.junie/mcp/mcp.json` | JSON, `mcpServers` |
 | Zed | `settings.json` | JSON, `context_servers` |
@@ -345,6 +346,34 @@ Without `--scope user` the server goes into the current project only (`.gemini/s
 Gemini CLI waits up to 10 minutes per request, which is enough for long videos. `/mcp` inside Gemini CLI shows whether reel-lens is connected.
 
 Sources: [MCP servers with Gemini CLI](https://geminicli.com/docs/tools/mcp-server), [CLI cheatsheet](https://geminicli.com/docs/cli/cli-reference)
+
+## Antigravity
+
+Antigravity App, Antigravity CLI and Antigravity IDE read `~/.gemini/config/mcp_config.json` for all projects (or `.agents/mcp_config.json` for one workspace; the Antigravity SDK does not load these files automatically). Antigravity stops a tool call after 3 minutes by default (and waits up to 5 minutes to connect), so set `timeoutSeconds` to `600` (10 minutes for both):
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["--python=3.13", "reel-lens-mcp"],
+      "timeoutSeconds": 600
+    }
+  }
+}
+```
+
+Or add reel-lens from the terminal with Antigravity CLI:
+
+```sh
+agy mcp add reel-lens -- uvx --python=3.13 reel-lens-mcp
+```
+
+`agy mcp add` writes to `~/.gemini/config/mcp_config.json`, but it does not set `timeoutSeconds`: add `"timeoutSeconds": 600` to the entry in that file if long videos need more than 3 minutes.
+
+`agy mcp list` or `/mcp` in Antigravity CLI shows whether reel-lens is connected. In the Antigravity App, manage servers under Plugins → Installed → MCP Servers (switch Settings → General → Interface Layout to Software Engineering if you use the Knowledge Work layout, which hides that section); in Antigravity IDE, open `…` at the top of the agent side panel → MCP Servers → Manage MCP Servers (View raw config opens `mcp_config.json`).
+
+Source: [Model Context Protocol (MCP)](https://antigravity.google/docs/mcp)
 
 ## Qwen Code
 
