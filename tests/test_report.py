@@ -9,6 +9,8 @@ from reel_lens.download import VideoMeta
 from reel_lens.frames import Frame, MediaInfo
 from reel_lens.report import CAPTION_LIMIT, moments, render, timestamp
 from reel_lens.transcribe import Segment, Transcript
+from reel_lens.report import FIELD_LIMIT, MISSED_LISTED
+from reel_lens.transcribe import Missed
 
 
 def test_timestamp():
@@ -500,3 +502,41 @@ def test_no_text_of_a_third_party_brings_control_characters_into_the_result(titl
     text = render(source="s", media=MediaInfo(5.0, True, True), frames=[], meta=meta, transcript=transcript)
     text.encode("utf-8")
     assert not _controls_left(text) - {"\t"}
+
+
+def test_caption_is_cut_only_beyond_caption_limit():
+    caption = "c" * CAPTION_LIMIT
+    for value, expected in [(caption, caption), (caption + "x", caption + " […]")]:
+        meta = VideoMeta(path=Path(), source="s", caption=value)
+        text = render(source="s", media=MediaInfo(5, True, False), frames=[], meta=meta)
+        assert f"Caption:\n{expected}\n" in text
+
+
+def test_title_is_cut_only_beyond_field_limit():
+    title = "t" * FIELD_LIMIT
+    for value, expected in [(title, title), (title + "x", title + " […]")]:
+        meta = VideoMeta(path=Path(), source="s", title=value)
+        text = render(source="s", media=MediaInfo(5, True, False), frames=[], meta=meta)
+        assert f"Title: {expected}" in text.splitlines()
+
+
+def test_music_note_starts_at_half_the_transcript_time():
+    for end, expect_music in [(5.0, True), (4.99, False)]:
+        segments = [
+            Segment(0, 2, "first", unsure=True),
+            Segment(2, end, "second", unsure=True),
+            Segment(end, 10, "clear"),
+        ]
+        transcript = Transcript("en", None, "small", segments)
+        text = render(source="s", media=MediaInfo(12, True, True), frames=[], transcript=transcript)
+        assert ("probably has music" in text) == expect_music
+
+
+def test_missed_note_counts_only_places_beyond_the_list_limit():
+    missed = [Missed(2 * i, 2 * i + 1) for i in range(MISSED_LISTED + 1)]
+    listed = ", ".join(f"{timestamp(m.start)}–{timestamp(m.end)}" for m in missed[:-1])
+    media = MediaInfo(missed[-1].end, True, True)
+    for places, suffix in [(missed[:-1], ""), (missed, ", 1 more")]:
+        transcript = Transcript("en", None, "small", [], missed=places)
+        text = render(source="s", media=media, frames=[], transcript=transcript)
+        assert f"no text for speech at {listed}{suffix}:" in text
