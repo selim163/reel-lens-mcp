@@ -2283,7 +2283,7 @@ def test_wordpress_playlist_pages_with_the_same_basename_keep_their_own_clips(lo
     for name, source in [("first", clip), ("second", silent_clip)]:
         folder = root / name
         folder.mkdir()
-        shutil.copy(source, folder / "clip.mp4")
+        (folder / "clip.mp4").write_bytes(source.read_bytes())
         payload = json.dumps({"tracks": [{"src": f"{local_site}/{name}/clip.mp4", "title": "Clip"}]})
         (folder / "page.html").write_text(
             f'<html><script type="application/json" class="wp-playlist-script">{payload}</script></html>',
@@ -2307,7 +2307,7 @@ def test_wordpress_mini_audio_player_pages_with_the_same_basename_keep_their_own
     for name, source in [("first", clip), ("second", silent_clip)]:
         folder = root / name
         folder.mkdir()
-        shutil.copy(source, folder / "clip.mp4")
+        (folder / "clip.mp4").write_bytes(source.read_bytes())
         (folder / "page.html").write_text(
             "<html><script>function initializeMiniAudioPlayer(){ "
             'jQuery("a[href*=\'.mp4\']").mb_miniPlayer(); }</script>'
@@ -2330,7 +2330,7 @@ def test_rtmp_pages_with_the_same_basename_keep_their_own_clips(media_site, tmp_
     sources = {"rtmp://example.com/first/clip": clip, "rtmp://example.com/second/clip": silent_clip}
 
     def fake_rtmp(self, filename, info_dict):
-        shutil.copy(sources[info_dict["url"]], filename)
+        media_site.put(filename, sources[info_dict["url"]])  # an absolute path, so it lands right there
         self._hook_progress(
             {"status": "finished", "filename": filename, "downloaded_bytes": Path(filename).stat().st_size},
             info_dict,
