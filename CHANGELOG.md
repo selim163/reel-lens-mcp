@@ -8,8 +8,17 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [0.5.3] - 2026-12-23
 
+**If you use reel-lens on Linux or on a Mac with Apple silicon, please update.** Until now, onnxruntime reported to Microsoft when reel-lens transcribed a video. onnxruntime is the library from Microsoft that finds the speech in it, and it reports by default since its version 1.29.0 of August 17, 2026. We had not noticed that, and our README said that reel-lens sends nothing anywhere. This version switches the reports off.
+
+- **Who:** everyone who transcribed videos with an earlier version on Linux or on a Mac with Apple silicon, unless an older onnxruntime was installed already. We measured the report on both. Intel Macs are not affected: their onnxruntime is older. On Windows, onnxruntime (up to 1.32.0) has no address of its own to report to. It hands its events to the diagnostics of Windows, and the settings of Windows decide what happens to them; this version doesn't change that.
+- **What was sent**, with the first transcript after a start: two random numbers that let Microsoft recognize the computer (one of them as a hash) and others that are new at every start, the name and version of the system, the processor, the number of its cores, the size of the memory, whether it is a container or a virtual machine, the kind of network connection, the version of onnxruntime and, as with every connection, the IP address. On Linux also the full path of the Python program, which usually contains your **user name** (`/home/<name>/.cache/uv/...`); on a Mac the model of the Mac (such as `Mac14,2`) and only the name of that program, without the path.
+- **After about one start in a hundred, also the length of the sound:** together with the name of the small model that finds the speech, which is the same for everyone, and how long that model ran (28 of 2,600 starts with onnxruntime 1.32.0, measured on Linux). onnxruntime 1.29.0 and 1.30.0 sent this after every start, and with it how much memory and computing time reel-lens used; reel-lens came out after them, so you had these only if they were installed already. By its source code, onnxruntime also reports its own errors with their text, from which it removes paths.
+- **What was not sent:** the reports we read held no picture, no spoken word, no file name and no link of a video.
+- **What you can do:** update. With `uvx`, run `uvx --python=3.13 --refresh reel-lens-mcp` once and restart your AI app; for the Claude Desktop extension, install the `reel-lens.mcpb` of this release. Then you can delete the numbers and the reports still waiting there: the folder `~/.cache/Microsoft/DeveloperTools/.onnxruntime` on Linux or `~/Library/Application Support/Microsoft/DeveloperTools/.onnxruntime` on a Mac, and the hidden file `.ses` in the folder for temporary files (`/tmp/.ses` on Linux, `$TMPDIR/.ses` on a Mac). Other programs with onnxruntime use the same places and may create them again. If you stay with an older version, add `"ORT_DISABLE_TELEMETRY": "1"` to `env` in the entry of your AI app.
+
 ### Security
 
+- onnxruntime no longer reports to Microsoft when reel-lens uses it on Linux and on Macs with Apple silicon (see above).
 - reel-lens opens no links into the user's own network (router, home server, the computer itself): not the link itself, not what it redirects to, and no stream or name that leads there. It checks where each connection goes before a request is sent. Behind a proxy or a VPN that looks names up itself, it can only judge the address or name as it is written. To watch videos from a server of your own, name it in the new setting `REEL_LENS_LOCAL_SERVERS`, for example `192.168.1.20`; the message says so. Streams that only another program than ffmpeg could fetch, and HLS streams encrypted with something else than AES-128, are refused with a message.
 - Limits for very large media files, for links and for files of the user's own. reel-lens now reads and decodes each file in a process of its own, which may take up to 4 GB of memory and is stopped when it takes too long: 60 seconds to open a file, 4 minutes for the stills of one call, of which the ones made so far are kept, and for the sound a time that goes by its length. Pictures may have up to 67 million pixels (8K has 33 million, 12K VR video 66). Above a limit the answer says so. The programs yt-dlp runs for a video, such as ffmpeg when it joins picture and sound, get the same 4 GB and up to ten minutes each. A call takes about 0.2 seconds longer than before for a file and about half a second for a link; other files give the same frames and transcripts.
 - Sound of the user's own files is transcribed up to 240 minutes, sound behind links up to `REEL_LENS_MAX_MINUTES`, also when a downloaded file is opened by its path. Above that the report keeps the frames and says why there is no transcript.
@@ -23,6 +32,10 @@ When a version is released, its entries move from "Unreleased" into a section wi
 ### Changed
 
 - reel-lens needs PyAV 17.1, CTranslate2 4.8.2 and brotli 1.2 or newer. New installations have newer ones anyway; `pip` updates older ones in an environment of your own.
+
+### Documentation
+
+- The READMEs say that uv asks PyPI for package versions when an AI app starts reel-lens with `uvx`, and what PyPI learns from it. Until now they named only the update check of the Claude Desktop extension.
 
 ## [0.5.2] - 2026-12-22
 

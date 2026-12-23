@@ -1,5 +1,16 @@
 """reel-lens: a local MCP server that lets Claude watch videos."""
 
+import os
+
+# onnxruntime, which faster-whisper finds speech with, reports to Microsoft from version 1.29 on
+# (measured on Linux and on a Mac with Apple silicon): what computer it is, two numbers to
+# recognize it by, at times how long the sound was and, on Linux, the path of the Python program,
+# which usually names the user. It reads this variable once, when it is loaded, so it stands here:
+# this file runs before any other part of reel-lens, in every process, and the programs they start
+# inherit it. It is set whatever the user's environment says. tests/test_telemetry.py checks it
+# where CI would hide the reports.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+
 __version__ = "0.5.3"
 
 # The Python that every start command asks uv for: `uvx --python=3.13 reel-lens-mcp`, the ChatGPT

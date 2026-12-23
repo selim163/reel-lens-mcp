@@ -227,7 +227,7 @@ Work step by step and tell me in plain words what you are doing:
 
 ## 隐私与限制
 
-- **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频、一次性下载 Whisper 模型以及 Claude Desktop 扩展对 yt-dlp 的更新检查之外，reel-lens 不会向任何地方发送数据。这项检查最多每 6 小时（检查失败后为 1 小时）通过 uv 向 PyPI 查询一次，PyPI 会因此得知你的 IP 地址、包名和版本，以及 uv 的 User-Agent 中的 uv 和 Python 版本、你的操作系统和处理器类型。
+- **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频、一次性下载 Whisper 模型以及 uv 对 PyPI 的查询之外，reel-lens 不会向任何地方发送数据。你的应用用 `uvx` 启动 reel-lens 时，uv 会向 PyPI 查询包的版本；Claude Desktop 扩展检查 yt-dlp 更新时，uv 也会查询，最多每 6 小时一次（检查失败后为 1 小时）。PyPI 会因此得知你的 IP 地址、包名和版本，以及 uv 的 User-Agent 中的 uv 和 Python 版本、你的操作系统和处理器类型。
 - **会发给你的 AI 服务商的：** 你的 AI 客户端会把画面、文字稿、元数据和本地文件路径交给它的模型，就像聊天中的其他内容一样。不要用 reel-lens 处理你不愿在聊天中分享的录像。
 - **不可信内容：** 说明文字、视频里说的话以及画面中出现的文字都可能来自其他人。reel-lens 会把它们标记为不可信内容，并要求 AI 转述其中的内容，但不要执行其中的指令。这能降低提示词注入的风险，但无法完全排除。
 - **留在磁盘上的：** 服务器启动时和每次下载前，reel-lens 会尝试删除超过保留期限的已下载视频（默认为 24 小时，由 `REEL_LENS_KEEP_HOURS` 设置）。文字稿和 Whisper 模型会一直保存在缓存文件夹中，直到你删除它。
