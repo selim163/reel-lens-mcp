@@ -42,7 +42,7 @@ jobs:
           - os: windows-11-arm
             python: "3.13"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30  # Intel Macs also build cryptography
     defaults:
       run:
         shell: bash
