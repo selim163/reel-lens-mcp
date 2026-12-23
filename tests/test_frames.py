@@ -1021,3 +1021,10 @@ def test_scenes_of_a_clip_that_does_not_start_at_zero(tmp_path):
         r, g, b = Image.open(io.BytesIO(frame.jpeg)).convert("RGB").resize((1, 1)).getpixel((0, 0))
         shown.append(["red", "green", "blue"][max(range(3), key=[r, g, b].__getitem__)])
     assert shown == ["red", "green", "blue"]
+
+
+def test_select_keeps_the_original_scenes_when_the_longest_gaps_tie():
+    scenes = _repeat_scenes([0, 1, 2, 0], [4, 4, 10, 2])
+    chosen, _ = frames_module._select(scenes, count=6, duration=20)
+    # Gap protection would keep the scenes at 6, 13 and 19 seconds, also leaving a longest gap of 7 seconds.
+    assert [s.seconds for s in chosen] == [2, 6, 13]
