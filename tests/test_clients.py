@@ -47,6 +47,7 @@ REQUIRED_APPS = [
     "VS Code",
     "Windsurf",
     "Gemini CLI",
+    "Antigravity",
     "JetBrains",
     "LM Studio",
     "Zed",
@@ -93,6 +94,8 @@ SHAPES: dict[str, list[Shape]] = {
     "Visual Studio": [Shape(path=("servers",), fields=STDIO)],
     "Windsurf (Devin Desktop)": [PLAIN],
     "Gemini CLI": [PLAIN],
+    # seconds, for the connection and for each tool call; defaults 300 and 180
+    "Antigravity": [Shape(timeouts=((("mcpServers", NAME, "timeoutSeconds"), 600, None),))],
     "JetBrains IDEs (AI Assistant and Junie)": [
         PLAIN,
         # Junie: milliseconds from 1000 to 3600000; anything else falls back to 60 s
@@ -130,7 +133,7 @@ SHAPES: dict[str, list[Shape]] = {
 }
 
 # How each CLI's `mcp add` takes the command, from the vendor pages linked in the guide.
-AFTER_DASHES = {"claude", "codex", "copilot", "cline", "opencode"}  # NAME [options] -- uvx …
+AFTER_DASHES = {"claude", "codex", "copilot", "cline", "opencode", "agy"}  # NAME [options] -- uvx …
 # [options] NAME uvx -- --python=3.13 reel-lens-mcp: server arguments that start with a dash go
 # after --, as Gemini CLI's own example shows (`gemini mcp add python-server python server.py --
 # --server-arg my-value`); Qwen Code uses the same parser.
