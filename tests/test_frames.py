@@ -1321,6 +1321,13 @@ def test_repeat_choices(labels, lengths, budget, expected):
     assert [s.seconds for s in chosen] == [scenes[i].seconds for i in expected]
 
 
+def test_select_can_drop_a_scene_when_the_gap_is_exactly_two_slots():
+    scenes = _repeat_scenes(range(6), [2, 14, 2, 14, 4, 4])
+    chosen, _ = frames_module._select(scenes, count=5, duration=40)
+    # Dropping the scene at 17 seconds leaves a gap from 9 to 25 seconds, exactly two 8-second slots.
+    assert [s.seconds for s in chosen] == [1, 9, 25, 34, 38]
+
+
 def _longest_gap(times, duration):
     edges = [0, *times, duration]
     return max(b - a for a, b in zip(edges, edges[1:]))
