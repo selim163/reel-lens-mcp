@@ -93,6 +93,8 @@ SHAPES: dict[str, list[Shape]] = {
     ],
     "Visual Studio": [Shape(path=("servers",), fields=STDIO)],
     "Windsurf (Devin Desktop)": [PLAIN],
+    # milliseconds as text: TRAE takes both times from env
+    "TRAE": [Shape(fields=(("env", {"START_MCP_TIMEOUT_MS": "120000", "RUN_MCP_TIMEOUT_MS": "600000"}),))],
     "Gemini CLI": [PLAIN],
     # seconds, for the connection and for each tool call; defaults 300 and 180
     "Antigravity": [Shape(timeouts=((("mcpServers", NAME, "timeoutSeconds"), 600, None),))],
@@ -102,7 +104,10 @@ SHAPES: dict[str, list[Shape]] = {
         Shape(timeouts=((("mcpServers", NAME, "timeout"), 600_000, 3_600_000),)),
     ],
     "Zed": [  # seconds, default 60, capped at 600
-        Shape(path=("context_servers",), timeouts=((("context_server_timeout",), 600, 600),))
+        Shape(
+            path=("context_servers",),
+            timeouts=((("context_servers", NAME, "timeout"), 600, 600),),
+        )
     ],
     "Cline and Roo Code": [
         Shape(fields=(("disabled", False),)),
@@ -112,6 +117,7 @@ SHAPES: dict[str, list[Shape]] = {
     "Continue": [Shape(listed=True, fields=STDIO)],
     "LM Studio": [PLAIN],
     "AnythingLLM": [PLAIN],
+    "Cherry Studio": [Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, None),))],  # seconds; defaults to 60
     "Goose": [  # timeout in seconds
         Shape(
             path=("extensions",),

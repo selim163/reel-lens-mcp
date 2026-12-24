@@ -20,7 +20,7 @@ Check whether both tools ran and whether the word matches. If the app gets metad
 - [Which computers work](#which-computers-work)
 - [When reel-lens doesn't connect](#when-reel-lens-doesnt-connect)
 - [Overview](#overview)
-- Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [Gemini CLI](#gemini-cli) · [Antigravity](#antigravity) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline and Roo Code](#cline-and-roo-code) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Goose](#goose) · [OpenCode](#opencode) · [Kilo Code](#kilo-code) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp) · [Factory Droid](#factory-droid) · [Amp](#amp)
+- Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [TRAE](#trae) · [Gemini CLI](#gemini-cli) · [Antigravity](#antigravity) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline and Roo Code](#cline-and-roo-code) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Cherry Studio](#cherry-studio) · [Goose](#goose) · [OpenCode](#opencode) · [Kilo Code](#kilo-code) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp) · [Factory Droid](#factory-droid) · [Amp](#amp)
 
 ## Before you start
 
@@ -629,7 +629,7 @@ Settings → MCP → MCP Servers → Add → Import from JSON. Paste the block b
 
 `timeout` is in seconds; without it, a tool call stops after 60 seconds. For starting the server, Cherry Studio always waits at least 3 minutes.
 
-After importing, enable the server and wait for its status to turn healthy. If the connection fails, check the server log. Servers aren't bound to an Agent automatically: once reel-lens is running, open Work → the Agent's menu → Edit → MCP and enable it there.
+Then enable the server and wait until its status is healthy; if the connection fails, its log shows why. Cherry Studio gives a server to no Agent on its own: open Work → the Agent's menu → Edit → MCP and enable reel-lens there.
 
 Source: [MCP and External Tools](https://www.cherryai.com/docs/en/advanced-basic/extensions/mcp)
 
