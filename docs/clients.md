@@ -210,6 +210,14 @@ It adds reel-lens to your personal plugins: a plugin folder `~/.codex/plugins/re
 
 Then restart the ChatGPT desktop app, open Plugins → Personal, select reel-lens and the plus button to install it, and start a new Codex chat or a Work chat that runs locally. `--dry-run` shows what would change and writes nothing; `--remove` takes reel-lens out again (uninstall it in the app too: Plugins → Installed → reel-lens → Uninstall plugin). After an update of reel-lens, run the command again and restart the app. Plugins work in the desktop app and in the Codex CLI (`/plugins`), not in the Codex IDE extension: there, add reel-lens by hand. The command is not tested in the app by us yet.
 
+**Using only the Codex CLI?** Run `uvx --python=3.13 reel-lens-mcp@latest setup chatgpt`, then `codex plugin add reel-lens@personal-plugins` to install the plugin. You don't need to edit `config.toml`.
+
+The part after `@` names your personal marketplace. Setup uses `personal-plugins` for a new marketplace file and keeps the name in an existing file. Check the `Marketplace:` line in the setup output. If it shows a different name, Codex won't find `reel-lens@personal-plugins`. Put the name shown there after `@` in both the add and remove commands.
+
+In tests with Codex CLI 0.180.0 on Linux, `codex plugin list` showed reel-lens as `installed, enabled` after installation. `codex mcp get reel-lens` showed `startup_timeout_sec` of 120 and `tool_timeout_sec` of 600. We didn't try watching a video this way or running these commands on Windows or macOS.
+
+After a reel-lens update, run setup again, then repeat the install command. Codex keeps its old copy of the plugin until you run both. To uninstall, run `codex plugin remove reel-lens@personal-plugins` to remove the plugin from Codex, then rerun setup with `--remove` to delete the files.
+
 If you also add reel-lens by hand, its tools show up twice; the command warns when it finds such an entry in `config.toml`.
 
 **By hand.** The desktop app, the Codex CLI and the Codex IDE extension share one configuration file, `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`). Add reel-lens once and it is there in all of them.

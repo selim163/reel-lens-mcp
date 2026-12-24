@@ -396,6 +396,15 @@ def test_commands_in_the_text_ask_for_the_tested_python():
             assert re.search(rf"\buvx {re.escape(PYTHON_ARG)} ", code), code
 
 
+def test_codex_plugin_commands_match_the_installer():
+    from reel_lens.installer import PERSONAL_MARKETPLACE, PLUGIN_NAME
+
+    section = sections()["ChatGPT desktop app and Codex"]
+    commands = re.findall(r"\bcodex plugin (?:add|remove)\b[^`\n]*", section)
+    target = f"{PLUGIN_NAME}@{PERSONAL_MARKETPLACE['name']}"
+    assert set(commands) == {f"codex plugin add {target}", f"codex plugin remove {target}"}
+
+
 def test_readme_shows_the_same_setup_command():
     """"Install in one command" in the README repeats the command; tests/test_docs.py keeps the
     translations' code blocks equal to the English one, this keeps that one equal to the guide."""
