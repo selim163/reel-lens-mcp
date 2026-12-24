@@ -111,6 +111,8 @@ reel-lens runs on Windows x64, Windows on ARM (from version 0.5.0), Linux x64 an
 | Kilo Code | `kilo mcp add` or `kilo.jsonc` | JSON, `mcp` |
 | Kiro | `~/.kiro/settings/mcp.json` | JSON, `mcpServers` |
 | Warp | Settings → Agents → MCP servers | JSON, `mcpServers` |
+| Factory Droid | `droid mcp add` or `~/.factory/mcp.json` | JSON, `mcpServers` |
+| Amp | `amp mcp add` or `~/.config/amp/settings.json` | JSON, `amp.mcpServers` |
 
 ## Claude Code
 
@@ -673,6 +675,55 @@ Settings → Agents → MCP servers → + Add. Paste:
 Warp starts the server and lists it as running. You can also put the same block into `~/.warp/.mcp.json`; Warp starts servers from that file on its own.
 
 Source: [Model Context Protocol (MCP) in Warp](https://docs.warp.dev/agents/capabilities/mcp)
+
+## Factory Droid
+
+```sh
+droid mcp add reel-lens -- uvx --python=3.13 reel-lens-mcp
+```
+
+This writes to `~/.factory/mcp.json` for all projects; `.factory/mcp.json` in a project root is for a single project. Droid waits 30 seconds for a local server to start when nothing is set. To give reel-lens 2 minutes to start and 10 minutes per tool call, set `connectTimeout` and `timeout` (in milliseconds) in the file:
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "type": "stdio",
+      "command": "uvx",
+      "args": ["--python=3.13", "reel-lens-mcp"],
+      "connectTimeout": 120000,
+      "timeout": 600000
+    }
+  }
+}
+```
+
+Droid reloads automatically when `mcp.json` changes. Check whether reel-lens is connected with `droid mcp list` in the terminal or `/mcp` inside Droid.
+
+Source: [Model Context Protocol (MCP)](https://docs.factory.ai/cli/configuration/mcp)
+
+## Amp
+
+```sh
+amp mcp add reel-lens -- uvx --python=3.13 reel-lens-mcp
+```
+
+This writes to `~/.config/amp/settings.json` under `amp.mcpServers`:
+
+```json
+{
+  "amp.mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["--python=3.13", "reel-lens-mcp"]
+    }
+  }
+}
+```
+
+An orb runs on a separate machine and does not read `~/.config/amp/settings.json` on your computer. A server in a project's `.amp/settings.json` requires approval before it runs, at the CLI prompt or with `amp mcp approve reel-lens`; servers in `~/.config/amp/settings.json` do not. Check the server's state with `amp mcp doctor`.
+
+Source: [MCP](https://ampcode.com/docs/customize/mcp)
 
 ## Your app is missing?
 
