@@ -264,6 +264,43 @@ def test_support_check_reports_new_and_lost_wheels():
     ]
 
 
+def test_support_compile_stops_on_uv_errors_other_than_no_solution(monkeypatch):
+    platform = "Linux ARM64"
+    result = types.SimpleNamespace(returncode=1, stdout="", stderr="No solution found when resolving dependencies")
+    monkeypatch.setattr(support.subprocess, "run", lambda *args, **kwargs: result)
+    assert support._compile(PYTHON, platform) is None
+
+    result.stderr = "Network is unreachable"
+    with pytest.raises(SystemExit) as error:
+        support._compile(PYTHON, platform)
+    assert f"uv failed for {PYTHON} on {platform}" in str(error.value)
+    assert result.stderr in str(error.value)
+
+    result.returncode = 0
+    result.stderr = ""
+    result.stdout = "av==19.0.2\nmcp==2.3.0\n"
+    assert support._compile(PYTHON, platform) == {"av": "19.0.2", "mcp": "2.3.0"}
+
+
+def test_support_check_fails_only_on_changes_and_reports_them_in_both_places(tmp_path, monkeypatch, capsys):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    measured = {version: dict(row) for version, row in support.SUPPORT.items()}
+    monkeypatch.setattr(support, "measure", lambda: measured)
+
+    support.main()
+    for text in (capsys.readouterr().out, summary.read_text(encoding="utf-8")):
+        assert "Same as SUPPORT" in text
+
+    summary.write_text("", encoding="utf-8")
+    measured[PYTHON]["Linux ARM64"] = support.NO
+    with pytest.raises(SystemExit, match="the dependencies changed"):
+        support.main()
+    for text in (capsys.readouterr().out, summary.read_text(encoding="utf-8")):
+        assert f"Python {PYTHON} on Linux ARM64: no (was yes)" in text
+        assert "Same as SUPPORT" not in text
+
+
 def test_support_table_marks_the_pinned_python():
     rows = support.table(dict(support.SUPPORT), PYTHON).splitlines()
     assert len(rows) == 2 + len(support.VERSIONS)
