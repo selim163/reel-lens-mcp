@@ -94,22 +94,24 @@ First check in your app whether reel-lens is connected and why it stopped.
 |---|---|---|
 | Claude Code | `claude mcp list` | `claude mcp get reel-lens` (in the `Issue:` line) |
 | Claude Desktop | Settings → Desktop app → Manage next to Extensions → Local MCP servers (older layout: Settings → Developer → This computer) | Logs in that same place (`mcp.log` for connections, `mcp-server-reel-lens.log` for errors) |
-| Cursor | Customize → MCPs (and the tools list at the top of the chat panel) | Output panel (Cmd+Shift+U or Ctrl+Shift+U on macOS, Ctrl+Shift+U on Windows and Linux) → MCP Logs |
+| Cursor | Customize → MCPs (and the tools list at the top of the chat panel) | Output panel → MCP Logs |
 | VS Code | Open Customizations in the Chat title bar (or Chat: Open Customizations from the Command Palette) → MCP Servers, or MCP: List Servers | In MCP Servers, open the server's ... menu → Show Output (or MCP: List Servers → select reel-lens → Show Output) |
 | Gemini CLI | `gemini mcp list` | Not shown |
 | Qwen Code | `qwen mcp list` | `qwen mcp list` |
 | OpenCode | `opencode mcp list` | `opencode mcp list` |
+| Kilo Code (CLI) | `kilo mcp list` | `kilo mcp list` |
+| Factory Droid | `droid mcp list` | `droid mcp list`, under "Issues" |
 
 Then look up the message:
 
 | Message | What it means | What helps |
 |---|---|---|
-| `spawn uvx ENOENT` or `Executable not found in $PATH: "uvx"` | The app can't find `uvx`. | Use the full path to `uvx`, see [Before you start](#before-you-start). If your terminal doesn't find `uvx` either, uv is not installed. |
-| `Connection closed`, `CONNECTION_CLOSED` or `MCP error -32000` | `uvx` started and stopped again, and most apps don't pass on why. | Run the download command from [Before you start](#before-you-start) in a terminal; its last lines show the reason. |
+| `spawn uvx ENOENT`, `Executable not found in $PATH: "uvx"` or `MCP server executable not found` | The app can't find `uvx`. | Use the full path to `uvx`, see [Before you start](#before-you-start). If your terminal doesn't find `uvx` either, uv is not installed. |
+| `Connection closed`, `CONNECTION_CLOSED`, `MCP error -32000` or `Failed to connect to MCP server` | `uvx` started and stopped again, and most apps don't pass on why. | Run the download command from [Before you start](#before-you-start) in a terminal; its last lines show the reason. |
 | `timed out after 30000ms` (or another number) | The app gave up waiting, usually during the first download. | Run the download command from [Before you start](#before-you-start) once, wait until it ends, then start the app again. |
 | `Not checked (folder not trusted; run claude here)` (Claude Code) or `Disabled` (Gemini CLI) | You haven't trusted this folder yet, so the app starts no servers in it. | Start `claude` or `gemini` in that folder and confirm that you trust it. |
 
-We caused these errors on purpose and read the messages in Claude Code 2.1.357, Gemini CLI 0.74.1, Qwen Code 0.31.0 and OpenCode 1.19.6 on Linux; the rows for Claude Desktop, Cursor and VS Code follow the vendors' pages.
+We caused these errors on purpose and read the messages in Claude Code 2.1.357, Gemini CLI 0.74.1, Qwen Code 0.31.0, OpenCode 1.19.6, Kilo CLI 7.11.3 and Droid 1.40.0 on Linux; the rows for Claude Desktop, Cursor and VS Code follow the vendors' pages.
 
 Sources: [Getting Started with Local MCP Servers on Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), [MCP integrations](https://cursor.com/help/customization/mcp), [Manage and troubleshoot MCP servers](https://code.visualstudio.com/docs/agents/run/manage-mcp-servers)
 
