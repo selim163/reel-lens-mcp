@@ -126,6 +126,7 @@ Sources: [Getting Started with Local MCP Servers on Claude Desktop](https://supp
 | GitHub Copilot (VS Code, Copilot CLI) | `~/.copilot/mcp-config.json` or `copilot mcp add` | JSON, `mcpServers` |
 | Visual Studio | `%USERPROFILE%\.mcp.json` | JSON, `servers` |
 | Windsurf (Devin Desktop) | `mcp_config.json` | JSON, `mcpServers` |
+| TRAE | Settings → MCP or `.trae/mcp.json` | JSON, `mcpServers` |
 | Gemini CLI | `gemini mcp add` or `~/.gemini/settings.json` | JSON, `mcpServers` |
 | Antigravity | `~/.gemini/config/mcp_config.json` or `agy mcp add` | JSON, `mcpServers` |
 | Qwen Code | `qwen mcp add` or `~/.qwen/settings.json` | JSON, `mcpServers` |
@@ -136,6 +137,7 @@ Sources: [Getting Started with Local MCP Servers on Claude Desktop](https://supp
 | LM Studio | `~/.lmstudio/mcp.json` | JSON, `mcpServers` |
 | Jan | Settings → MCP Servers | form |
 | AnythingLLM | `anythingllm_mcp_servers.json` | JSON, `mcpServers` |
+| Cherry Studio | Settings → MCP → MCP Servers | JSON, `mcpServers` |
 | Goose | `goose configure` or `config.yaml` | YAML, `extensions` |
 | OpenCode | `opencode mcp add` or `opencode.json` | JSON, `mcp.servers` |
 | Kilo Code | `kilo mcp add` or `kilo.jsonc` | JSON, `mcp` |
@@ -356,6 +358,31 @@ Windsurf is now called Devin Desktop. In the Cascade panel, open the … menu an
 Save, then press the refresh button in the MCP list.
 
 Sources: [Cascade MCP integration](https://docs.devin.ai/windsurf/plugins/cascade/mcp), [MCP servers in Devin Desktop](https://docs.windsurf.com/windsurf/cascade/mcp)
+
+## TRAE
+
+In the IDE or Agent window, go to Settings → MCP. In the Agent window, select Local as the runtime environment: reel-lens runs on your computer, so it works in local and worktree tasks, not cloud tasks. Click Add → Create Manually, paste the block below and click Confirm:
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["--python=3.13", "reel-lens-mcp"],
+      "env": {
+        "START_MCP_TIMEOUT_MS": "120000",
+        "RUN_MCP_TIMEOUT_MS": "600000"
+      }
+    }
+  }
+}
+```
+
+Both timeout values in `env` are in milliseconds as strings (2 minutes to start, 10 minutes per tool call). If you replace `uvx` with its full path, `command` must not contain spaces, or parsing errors occur.
+
+For a single project only, go to Settings → MCP in the IDE window, switch on Enable Project MCP, confirm in the popup, and save the same block in `.trae/mcp.json` under the project root.
+
+Source: [Add MCP servers](https://docs.trae.ai/ide/add-mcp-servers)
 
 ## Gemini CLI
 
@@ -581,6 +608,28 @@ Open the Agent Skills page once, so AnythingLLM creates `plugins/anythingllm_mcp
 Then click Refresh on the Agent Skills page. AnythingLLM uses MCP tools in agent chats.
 
 Sources: [MCP compatibility](https://docs.anythingllm.com/mcp-compatibility/overview), [MCP on AnythingLLM Desktop](https://docs.anythingllm.com/mcp-compatibility/desktop)
+
+## Cherry Studio
+
+Settings → MCP → MCP Servers → Add → Import from JSON. Paste the block below and confirm:
+
+```json
+{
+  "mcpServers": {
+    "reel-lens": {
+      "command": "uvx",
+      "args": ["--python=3.13", "reel-lens-mcp"],
+      "timeout": 600
+    }
+  }
+}
+```
+
+`timeout` is in seconds; without it, a tool call stops after 60 seconds. For starting the server, Cherry Studio always waits at least 3 minutes.
+
+After importing, enable the server and wait for its status to turn healthy. If the connection fails, check the server log. Servers aren't bound to an Agent automatically: once reel-lens is running, open Work → the Agent's menu → Edit → MCP and enable it there.
+
+Source: [MCP and External Tools](https://www.cherryai.com/docs/en/advanced-basic/extensions/mcp)
 
 ## Goose
 
