@@ -108,6 +108,7 @@ reel-lens runs on Windows x64, Windows on ARM (from version 0.5.0), Linux x64 an
 | AnythingLLM | `anythingllm_mcp_servers.json` | JSON, `mcpServers` |
 | Goose | `goose configure` or `config.yaml` | YAML, `extensions` |
 | OpenCode | `opencode mcp add` or `opencode.json` | JSON, `mcp.servers` |
+| Kilo Code | `kilo mcp add` or `kilo.jsonc` | JSON, `mcp` |
 | Kiro | `~/.kiro/settings/mcp.json` | JSON, `mcpServers` |
 | Warp | Settings → Agents → MCP servers | JSON, `mcpServers` |
 
@@ -595,7 +596,40 @@ Without `--global` it goes into the current project only. `opencode mcp list` sh
 
 This is the current format. Older versions put the server directly under `mcp`, without `servers`.
 
+The npm package `opencode-ai` still installs OpenCode 1 (tried with 1.19.6), where `opencode mcp add` has no `--global` option, so the command above only prints its help and adds nothing. Without `--global`, OpenCode 1 writes the entry to your global configuration.
+
 Source: [MCP servers](https://opencode.ai/docs/mcp-servers/)
+
+## Kilo Code
+
+The VS Code extension and the CLI read `~/.config/kilo/kilo.jsonc` (or `~/.config/kilo/kilo.json`) for all projects, and `kilo.jsonc` (or `kilo.json`) in your project root or `.kilo/kilo.jsonc` (or `.kilo/kilo.json`) for one project. Project settings take precedence over global ones. Kilo Code puts MCP servers under `mcp` instead of `mcpServers`:
+
+```json
+{
+  "mcp": {
+    "reel-lens": {
+      "type": "local",
+      "command": ["uvx", "--python=3.13", "reel-lens-mcp"],
+      "enabled": true,
+      "timeout": 600000
+    }
+  }
+}
+```
+
+Kilo Code stops waiting after 10 seconds by default for local servers (15 seconds for remote servers), so `timeout` is set to 600000 milliseconds (10 minutes).
+
+In the terminal, you can also run (not on the documentation page; tried with Kilo CLI 7.11.3):
+
+```sh
+kilo mcp add reel-lens -- uvx --python=3.13 reel-lens-mcp
+```
+
+This writes the entry to the global file without a `timeout`, so add `"timeout": 600000` to that file afterwards.
+
+Check whether reel-lens is connected with `kilo mcp list` in the terminal (tried with Kilo CLI 7.11.3). In VS Code, review the server status under Settings → Agent Behaviour → MCP Servers.
+
+Source: [Using MCP in Kilo Code](https://kilo.ai/docs/automate/mcp/using-in-kilo-code)
 
 ## Kiro and Amazon Q Developer
 
