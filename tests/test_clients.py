@@ -138,10 +138,22 @@ SHAPES: dict[str, list[Shape]] = {
     ],
     "Kiro and Amazon Q Developer": [Shape(fields=(("disabled", False),))],
     "Warp": [PLAIN],
+    "Factory Droid": [  # milliseconds; connectTimeout defaults to 30000
+        Shape(
+            fields=STDIO,
+            timeouts=(
+                (("mcpServers", NAME, "connectTimeout"), 60_000, None),
+                (("mcpServers", NAME, "timeout"), 600_000, None),
+            ),
+        )
+    ],
+    "Amp": [Shape(path=("amp.mcpServers",))],
 }
 
 # How each CLI's `mcp add` takes the command, from the vendor pages linked in the guide.
-AFTER_DASHES = {"claude", "codex", "copilot", "cline", "opencode", "agy", "kilo"}  # NAME [options] -- uvx …
+AFTER_DASHES = {  # NAME [options] -- uvx …
+    "agy", "amp", "claude", "cline", "codex", "copilot", "droid", "kilo", "opencode"
+}
 # [options] NAME uvx -- --python=3.13 reel-lens-mcp: server arguments that start with a dash go
 # after --, as Gemini CLI's own example shows (`gemini mcp add python-server python server.py --
 # --server-arg my-value`); Qwen Code uses the same parser.
