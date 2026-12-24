@@ -18,6 +18,7 @@ Check whether both tools ran and whether the word matches. If the app gets metad
 
 - [Before you start](#before-you-start)
 - [Which computers work](#which-computers-work)
+- [When reel-lens doesn't connect](#when-reel-lens-doesnt-connect)
 - [Overview](#overview)
 - Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [Gemini CLI](#gemini-cli) · [Antigravity](#antigravity) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline and Roo Code](#cline-and-roo-code) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Goose](#goose) · [OpenCode](#opencode) · [Kilo Code](#kilo-code) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp) · [Factory Droid](#factory-droid) · [Amp](#amp)
 
@@ -84,6 +85,33 @@ reel-lens runs on Windows x64, Windows on ARM (from version 0.5.0), Linux x64 an
 | Linux ARM64, glibc 2.28 or newer | should work | should work | resolved only |
 
 "Should work" and "resolved only" mean that uv 0.13.13 found packages for that computer, but reel-lens wasn't run there. "(resolved)" after a reason means that uv's resolution showed it, also without running reel-lens there. Resolving means `uv pip compile` for `uvx`, and for the extension its own lock followed by `uv sync --dry-run`. With glibc 2.17, uv finds no onnxruntime for Python 3.13; glibc versions between 2.17 and 2.28 weren't checked. The extension picks one version of each package for every computer, the newest, while `uvx` picks, for each package, the newest version that can be installed on your computer. That is why Intel Macs get onnxruntime through `uvx` but not through the extension. Python 3.14 doesn't work on Intel Macs or on macOS 13 and older (onnxruntime has no packages for it there), and Python 3.15 doesn't work anywhere yet, which is why every command here asks for 3.13.
+
+## When reel-lens doesn't connect
+
+First check in your app whether reel-lens is connected and why it stopped.
+
+| App | Where it shows whether reel-lens is connected | Where it shows the reason |
+|---|---|---|
+| Claude Code | `claude mcp list` | `claude mcp get reel-lens` (in the `Issue:` line) |
+| Claude Desktop | Settings → Desktop app → Manage next to Extensions → Local MCP servers (older layout: Settings → Developer → This computer) | Logs in that same place (`mcp.log` for connections, `mcp-server-reel-lens.log` for errors) |
+| Cursor | Customize → MCPs (and the tools list at the top of the chat panel) | Output panel (Cmd+Shift+U or Ctrl+Shift+U on macOS, Ctrl+Shift+U on Windows and Linux) → MCP Logs |
+| VS Code | Open Customizations in the Chat title bar (or Chat: Open Customizations from the Command Palette) → MCP Servers, or MCP: List Servers | In MCP Servers, open the server's ... menu → Show Output (or MCP: List Servers → select reel-lens → Show Output) |
+| Gemini CLI | `gemini mcp list` | Not shown |
+| Qwen Code | `qwen mcp list` | `qwen mcp list` |
+| OpenCode | `opencode mcp list` | `opencode mcp list` |
+
+Then look up the message:
+
+| Message | What it means | What helps |
+|---|---|---|
+| `spawn uvx ENOENT` or `Executable not found in $PATH: "uvx"` | The app can't find `uvx`. | Use the full path to `uvx`, see [Before you start](#before-you-start). If your terminal doesn't find `uvx` either, uv is not installed. |
+| `Connection closed`, `CONNECTION_CLOSED` or `MCP error -32000` | `uvx` started and stopped again, and most apps don't pass on why. | Run the download command from [Before you start](#before-you-start) in a terminal; its last lines show the reason. |
+| `timed out after 30000ms` (or another number) | The app gave up waiting, usually during the first download. | Run the download command from [Before you start](#before-you-start) once, wait until it ends, then start the app again. |
+| `Not checked (folder not trusted; run claude here)` (Claude Code) or `Disabled` (Gemini CLI) | You haven't trusted this folder yet, so the app starts no servers in it. | Start `claude` or `gemini` in that folder and confirm that you trust it. |
+
+We caused these errors on purpose and read the messages in Claude Code 2.1.357, Gemini CLI 0.74.1, Qwen Code 0.31.0 and OpenCode 1.19.6 on Linux; the rows for Claude Desktop, Cursor and VS Code follow the vendors' pages.
+
+Sources: [Getting Started with Local MCP Servers on Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), [MCP integrations](https://cursor.com/help/customization/mcp), [Manage and troubleshoot MCP servers](https://code.visualstudio.com/docs/agents/run/manage-mcp-servers)
 
 ## Overview
 
