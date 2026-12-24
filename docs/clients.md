@@ -342,7 +342,9 @@ Source: [Use MCP servers in Visual Studio](https://learn.microsoft.com/en-us/vis
 
 ## Windsurf (Devin Desktop)
 
-Windsurf is now called Devin Desktop. In the Cascade panel, open the … menu and select Open MCP config file in the MCPs section. That opens the right `mcp_config.json` (by default `~/.config/devin/mcp_config.json` on macOS and Linux, `%APPDATA%\devin\mcp_config.json` on Windows). Use the file this action opens: `~/.codeium/windsurf/mcp_config.json` is a separate file that only the editor's MCP discovery reads. Add:
+Windsurf is now called Devin Desktop. Open Customize in the Agents window, select MCPs, pick This computer under Install MCPs for, and open the config file. In the older Cascade panel, open the … menu and select Open MCP config file in the MCPs section.
+
+Either way opens `mcp_config.json` (by default `~/.config/devin/mcp_config.json` on macOS and Linux, `%APPDATA%\devin\mcp_config.json` on Windows). Use the file the app opens: `~/.codeium/windsurf/mcp_config.json` is a separate file that only the editor's MCP discovery reads. Add:
 
 ```json
 {
@@ -355,9 +357,9 @@ Windsurf is now called Devin Desktop. In the Cascade panel, open the … menu an
 }
 ```
 
-Save, then press the refresh button in the MCP list.
+Save, then refresh the list under Customize → MCPs (or press the refresh button in Cascade's MCP list). By default, the agent asks for approval before calling an MCP tool.
 
-Sources: [Cascade MCP integration](https://docs.devin.ai/windsurf/plugins/cascade/mcp), [MCP servers in Devin Desktop](https://docs.windsurf.com/windsurf/cascade/mcp)
+Sources: [Devin Local Customizations](https://docs.windsurf.com/windsurf/cascade/mcp), [Windsurf Cascade MCP Configuration](https://docs.devin.ai/windsurf/plugins/cascade/mcp)
 
 ## TRAE
 
@@ -478,22 +480,22 @@ Sources: [AI Assistant: Model Context Protocol](https://www.jetbrains.com/help/a
 
 ## Zed
 
-Settings → AI → MCP Servers → Add Server → Add Local Server, or add it to your `settings.json` yourself (`zed: open settings file`). Zed calls MCP servers context servers. It waits 60 seconds per request by default; 600 is the maximum:
+Settings → AI → MCP Servers → Add Server → Add Local Server, or add it to your `settings.json` yourself (`zed: open settings file`). Zed calls MCP servers context servers. `timeout` sets the limit in seconds for MCP requests, including tool calls, for this server only (default 60, capped at 600):
 
 ```json
 {
-  "context_server_timeout": 600,
   "context_servers": {
     "reel-lens": {
       "command": "uvx",
       "args": ["--python=3.13", "reel-lens-mcp"],
-      "env": {}
+      "env": {},
+      "timeout": 600
     }
   }
 }
 ```
 
-Merge both keys into the settings you already have. A green dot next to reel-lens under Settings → AI → MCP Servers means it is running.
+Merge `context_servers` into the settings you already have. A green dot next to reel-lens under Settings → AI → MCP Servers means it is running.
 
 Sources: [Model Context Protocol in Zed](https://zed.dev/docs/ai/mcp), [All settings: context servers](https://zed.dev/docs/reference/all-settings)
 
@@ -650,7 +652,7 @@ extensions:
     timeout: 600
 ```
 
-Sources: [Using extensions](https://block.github.io/goose/docs/getting-started/using-extensions), [Configuration files](https://block.github.io/goose/docs/guides/config-files)
+Sources: [Using extensions](https://goose-docs.ai/docs/getting-started/using-extensions), [Configuration files](https://goose-docs.ai/docs/guides/config-files)
 
 ## OpenCode
 
@@ -731,8 +733,10 @@ Run Kiro: Open user MCP config (JSON) from the Command Palette. That opens `~/.k
 Kiro reconnects when you save. Kiro CLI, the successor of the Amazon Q Developer CLI, reads the same file and can add it for you:
 
 ```sh
-kiro-cli mcp add --name reel-lens --command uvx --args --python=3.13 --args reel-lens-mcp --scope global
+kiro-cli mcp add --name reel-lens --command uvx --args --python=3.13 --args reel-lens-mcp --timeout 120000 --scope global
 ```
+
+`--timeout 120000` sets the launch timeout in milliseconds (two minutes), giving the first start time to download reel-lens.
 
 Sources: [MCP configuration](https://kiro.dev/docs/mcp/configuration/), [CLI commands](https://kiro.dev/docs/reference/cli-commands)
 
