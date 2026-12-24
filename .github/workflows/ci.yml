@@ -53,7 +53,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install uv==0.13.13
+      - run: python -m pip install uv==0.14.0
       - name: Set the time zone
         # Python 3.11 runs in UTC like the runners, the others in Berlin time, a zone with daylight
         # saving time: a bug in reading Retry-After dates (#27) showed only outside UTC.
@@ -122,7 +122,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - run: python -m pip install uv==0.13.13
+      - run: python -m pip install uv==0.14.0
       - run: python scripts/ci_install.py --lowest
       - run: python scripts/ci_tests.py --minutes 30
 
@@ -145,7 +145,7 @@ jobs:
           sudo python3 scripts/ci_apt.py espeak-ng
           sudo apt-get install -y --no-install-recommends espeak-ng --no-download
           espeak-ng --version
-      - run: python -m pip install uv==0.13.13
+      - run: python -m pip install uv==0.14.0
       - run: python scripts/ci_install.py
       - name: Keep the Whisper model between runs
         # Hugging Face rate-limits the runners' shared addresses, so the model comes from Hugging
@@ -202,7 +202,7 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "msiexec exited with $($install.ExitCode)" }
           Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:ProgramFiles 'eSpeak NG')
       - run: espeak-ng --version
-      - run: python -m pip install uv==0.13.13
+      - run: python -m pip install uv==0.14.0
       - run: python scripts/ci_install.py --expect-platform "$EXPECT_PLATFORM"
         env:
           EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || 'win-amd64' }}
@@ -289,7 +289,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - run: python -m pip install check-jsonschema==0.40.0 uv==0.13.13 dist/*.whl
+      - run: python -m pip install check-jsonschema==0.40.0 uv==0.14.0 dist/*.whl
       - name: Validate the manifest against the MCPB schema
         run: check-jsonschema --schemafile "$MCPB_SCHEMA" extension/manifest.json
       - name: Pack the extension
@@ -357,7 +357,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - run: python -m pip install uv==0.13.13 # the check's MCP client runs in the installed environment
+      - run: python -m pip install uv==0.14.0 # the check's MCP client runs in the installed environment
       - name: Start the documented command on a computer without Python
         run: >-
           python scripts/check_fresh_install.py dist/*.whl
@@ -391,7 +391,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install zizmor==1.33.1 uv==0.13.13
+      - run: python -m pip install zizmor==1.33.1 uv==0.14.0
       - name: Check the workflows and the Dependabot config
         run: zizmor --offline --strict-collection --format plain .
       - name: Check that uv.lock matches pyproject.toml
@@ -424,5 +424,5 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install uv==0.13.13
+      - run: python -m pip install uv==0.14.0
       - run: uv run --locked --extra dev python -m pytest -q .github/gate/test_gate.py .github/gemini-review/test_review.py
