@@ -3,7 +3,10 @@ name: Python support
 # Which Python versions the dependencies install on, per platform (scripts/check_python_support.py).
 # Weekly, because it follows what other projects publish on PyPI: it fails when a dependency gains
 # or loses wheels, for example once onnxruntime ships wheels for Python 3.15, so raising the pinned
-# Python (reel_lens.PYTHON) isn't forgotten. Not part of CI, so news on PyPI never blocks a merge.
+# Python (reel_lens.PYTHON) isn't forgotten. Job lock: uv.lock must not be behind in the packages
+# Dependabot can't update (scripts/check_lock.py: those locked at several versions, and yt-dlp);
+# it also runs for a pull request that changes uv.lock, so an update shows that it caught up.
+# Not part of CI, so news on PyPI never blocks a merge.
 
 on:
   schedule:
@@ -12,8 +15,10 @@ on:
   pull_request:
     paths:
       - pyproject.toml
+      - uv.lock
       - src/reel_lens/__init__.py
       - scripts/check_python_support.py
+      - scripts/check_lock.py
       - .github/workflows/python-support.yml
 
 permissions:
@@ -33,3 +38,17 @@ jobs:
       - run: python -m pip install uv==0.13.13
       - name: Resolve the dependencies for every Python and platform
         run: python scripts/check_python_support.py
+
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install uv==0.13.13
+      - name: Check that uv.lock is not behind where Dependabot can't update it
+        run: python scripts/check_lock.py fresh

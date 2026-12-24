@@ -284,8 +284,8 @@ def test_the_audit_leaves_out_only_judged_advisories():
     add it again only if the audit still needs it."""
     left_out = "".join(f" --ignore-vuln {advisory}" for advisory in AUDIT_EXCEPTIONS)
     assert [line.strip() for line in runs(CI["jobs"]["security"]).splitlines() if "pip-audit" in line] == [
-        'uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip'
-        f" --progress-spinner off{left_out}"
+        'uvx --python 3.13 pip-audit==2.10.1 -r "$requirements" --require-hashes --disable-pip'
+        f" --progress-spinner off --strict{left_out}"
     ]
     assert [f.name for f in workflow_files() if "--ignore-vuln" in f.read_text(encoding="utf-8")] == ["ci.yml"]
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
