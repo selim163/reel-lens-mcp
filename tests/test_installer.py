@@ -190,6 +190,20 @@ def test_interrupted_refresh_never_discards_the_previous_plugin(home, monkeypatc
     assert all_files(folder) == previous
 
 
+def test_setup_reports_the_new_or_existing_marketplace_name(home, capsys):
+    path = marketplace(home)
+
+    def marketplace_line():
+        assert setup() == 0
+        lines = (line.removeprefix("[reel-lens] ") for line in capsys.readouterr().err.splitlines())
+        (message,) = [line for line in lines if line.startswith("Marketplace:")]
+        return message
+
+    assert marketplace_line().endswith('("personal-plugins")')
+    path.write_text('{"name": "custom-plugins", "plugins": []}', encoding="utf-8")
+    assert marketplace_line().endswith('("custom-plugins")')
+
+
 def test_running_setup_again_refreshes_without_duplicates(home):
     assert setup() == 0
     first = all_files(plugin(home))
