@@ -19,7 +19,7 @@ Check whether both tools ran and whether the word matches. If the app gets metad
 - [Before you start](#before-you-start)
 - [Which computers work](#which-computers-work)
 - [Overview](#overview)
-- Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [Gemini CLI](#gemini-cli) · [Antigravity](#antigravity) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline and Roo Code](#cline-and-roo-code) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Goose](#goose) · [OpenCode](#opencode) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp)
+- Apps: [Claude Code](#claude-code) · [Claude Desktop](#claude-desktop) · [ChatGPT desktop app and Codex](#chatgpt-desktop-app-and-codex) · [ChatGPT in the browser](#chatgpt-in-the-browser-and-on-the-phone) · [Cursor](#cursor) · [GitHub Copilot in VS Code and Copilot CLI](#github-copilot-in-vs-code-and-copilot-cli) · [Visual Studio](#visual-studio) · [Windsurf](#windsurf-devin-desktop) · [Gemini CLI](#gemini-cli) · [Antigravity](#antigravity) · [Qwen Code](#qwen-code) · [JetBrains IDEs](#jetbrains-ides-ai-assistant-and-junie) · [Zed](#zed) · [Cline and Roo Code](#cline-and-roo-code) · [Continue](#continue) · [LM Studio](#lm-studio) · [Jan](#jan) · [AnythingLLM](#anythingllm) · [Goose](#goose) · [OpenCode](#opencode) · [Kilo Code](#kilo-code) · [Kiro](#kiro-and-amazon-q-developer) · [Warp](#warp)
 
 ## Before you start
 
@@ -617,7 +617,7 @@ The VS Code extension and the CLI read `~/.config/kilo/kilo.jsonc` (or `~/.confi
 }
 ```
 
-Kilo Code stops waiting after 10 seconds by default for local servers (15 seconds for remote servers), so `timeout` is set to 600000 milliseconds (10 minutes).
+Without `timeout`, Kilo Code stops waiting after 30 seconds. The value is in milliseconds: 600000 is 10 minutes.
 
 In the terminal, you can also run (not on the documentation page; tried with Kilo CLI 7.11.3):
 
