@@ -486,6 +486,17 @@ def test_a_release_run_restores_no_cache():
     for name, workflow in (("release.yml", release), ("gate.yml", load_workflow("gate.yml"))):
         for job_id, job in workflow["jobs"].items():
             assert not [s for s in job.get("steps", []) if "actions/cache" in s.get("uses", "")], (name, job_id)
+    # An action can bring a cache of its own, as setup-python does with `cache`. So these runs use
+    # only the actions named here; look for a cache in a new one before it joins them.
+    known = {"cache", "cache/restore", "cache/save", "checkout", "setup-python", "upload-artifact", "download-artifact"}
+    known = {f"actions/{name}" for name in (*known, "attest", "create-github-app-token")}
+    known |= {"pypa/gh-action-pypi-publish", "sigstore/cosign-installer"}
+    for name, workflow in (("ci.yml", CI), ("release.yml", release), ("gate.yml", load_workflow("gate.yml"))):
+        for job_id, job in workflow["jobs"].items():
+            for step in job.get("steps", []):
+                action = step.get("uses", "").partition("@")[0]
+                assert not action or action in known, (name, job_id, action)
+                assert action != "actions/setup-python" or "cache" not in step.get("with", {}), (name, job_id)
 
 
 def test_source_builds_retry_a_failed_crate_download_for_about_a_minute():
