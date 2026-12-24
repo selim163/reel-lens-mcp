@@ -57,7 +57,7 @@ jobs:
       - name: SBOM (CycloneDX) of the locked dependencies in uv.lock
         # uv calls this export experimental; the preview flag only silences that warning.
         run: |
-          python -m pip install uv==0.13.13
+          python -m pip install uv==0.14.0
           uv export --quiet --frozen --preview-features sbom-export --format cyclonedx1.5 --output-file "release/reel-lens-mcp-${TAG#v}-sbom.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
