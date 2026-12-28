@@ -471,11 +471,11 @@ def test_results_from_other_clips_or_settings_are_not_compared():
     other["cases"]["a"]["by_scene"] = 0
     with pytest.raises(bench.NotComparable, match="different number of clips in a"):
         bench.compare(base, other)
-    for slow in (base, other):  # a scan that ran out of time, in either result
-        base, other = _result(a=("higher", 0.5)), _result(a=("higher", 0.5))
-        (base if slow is base else other)["cases"]["a"]["timeouts"] = 1
+    for slow in (0, 1):  # a scan that ran out of time, in either result
+        results = [_result(a=("higher", 0.5)), _result(a=("higher", 0.5))]
+        results[slow]["cases"]["a"]["timeouts"] = 1
         with pytest.raises(bench.NotComparable, match="run out of time in a"):
-            bench.compare(base, other)
+            bench.compare(*results)
 
 
 def test_a_scan_that_runs_out_of_time_stops_the_comparison(quick, monkeypatch, capsys):
