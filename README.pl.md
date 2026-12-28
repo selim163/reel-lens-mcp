@@ -61,7 +61,7 @@ Cursor (również wymaga uv): kliknij przycisk, a potem potwierdź instalację w
 
 Dla VS Code nie ma tu przycisku: jego link instalacyjny nie potrafi ustawić dłuższego limitu czasu na wywołanie narzędzia, a takiego limitu reel-lens potrzebuje w Copilocie. Skorzystaj więc z [kroków dla Copilota](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (po angielsku). Inne aplikacje skonfigurujesz według [instrukcji konfiguracji](docs/clients.md) (po angielsku).
 
-## Działa z
+## Z czym działa
 
 **Przetestowaliśmy** (Windows 11, grudzień 2026) TikToka, rolki na Instagramie, YouTube i X. W każdym serwisie sprawdziliśmy pobieranie, wyodrębnianie kadrów i transkrypcję.
 
@@ -69,7 +69,7 @@ Dla VS Code nie ma tu przycisku: jego link instalacyjny nie potrafi ustawić dł
 
 Możesz też korzystać z plików wideo i dźwiękowych na komputerze (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac i innych).
 
-**Aplikacje AI:** przetestowano w Claude Code i Claude Desktop (Windows 11). Z reel-lens może korzystać każda aplikacja, która potrafi uruchomić lokalny serwer MCP. [Instrukcja konfiguracji](docs/clients.md) (po angielsku) opisuje około 20 z nich, w tym aplikację ChatGPT na komputer (Codex), Cursor, GitHub Copilot w VS Code, Gemini CLI, Windsurf, Zed i LM Studio. W już połączonym czacie aplikacji Codex na komputerze z systemem Windows odczytaliśmy komunikat o błędzie widoczny w lokalnym nagraniu w chwili 0:02. Fragment obrazu uzyskaliśmy za pomocą `frames_at`. Pozostałe konfiguracje opierają się na dokumentacji producentów i czekają na testy.
+**Aplikacje AI:** przetestowano w Claude Code i Claude Desktop (Windows 11). Z reel-lens może korzystać każda aplikacja, która potrafi uruchomić lokalny serwer MCP. [Instrukcja konfiguracji](docs/clients.md) (po angielsku) opisuje około 20 z nich, w tym aplikację ChatGPT na komputer (Codex), Cursor, GitHub Copilot w VS Code, Gemini CLI, Windsurf, Zed i LM Studio. W już połączonym czacie aplikacji Codex na komputerze z systemem Windows odczytaliśmy komunikat o błędzie widoczny w lokalnym nagraniu w chwili 0:02. Fragment obrazu uzyskaliśmy za pomocą `frames_at`. Pozostałe konfiguracje opierają się na dokumentacji producentów i pozostają nieprzetestowane.
 
 <a name="quick-start"></a>
 
@@ -175,7 +175,7 @@ Pomiary wykonano na jednym komputerze z Windows 11, wyłącznie na CPU, z domyś
 | Film z serwisu X, 41 s | 2–4 s | 4 s |
 | Film z YouTube, 9 min 38 s (1080p) | 51 s | 130 s |
 
-W teście użyliśmy 53 s syntetycznej mowy w języku niemieckim, najpierw bez zakłóceń, a następnie z głośnym szumem. Model `small` błędnie rozpoznał odpowiednio 0% i 4% słów, a `medium` 1% i 3%. Przetwarzanie z użyciem modelu `medium` trwało 2,5 raza tak długo jak w przypadku mniejszego modelu. Do pobrania jest 1,5 GB zamiast 480 MB. Dlatego domyślnie używamy `small`. W przypadku dialektów, szybkiej mowy lub zaszumionych nagrań wypróbuj `medium`.
+W teście użyliśmy 53 s syntetycznej mowy w języku niemieckim, najpierw bez zakłóceń, a następnie z głośnym szumem. Model `small` błędnie rozpoznał odpowiednio 0% i 4% słów, a `medium` 1% i 3%. Przetwarzanie z użyciem modelu `medium` trwało 2,5 raza dłużej niż w przypadku mniejszego modelu. Do pobrania jest 1,5 GB zamiast 480 MB. Dlatego domyślnie używamy `small`. W przypadku dialektów, szybkiej mowy lub zaszumionych nagrań wypróbuj `medium`.
 
 <a name="configuration"></a>
 
@@ -213,7 +213,7 @@ Przykład:
 
 **"login required" / "rate-limit" (Instagram, X, Reddit, …)** Jeśli pojawi się błąd HTTP 429 lub przekroczysz limit żądań, odczekaj chwilę przed kolejną próbą. Wykonaj poniższe kroki tylko wtedy, gdy serwis wymaga zalogowania.
 
-Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. W systemie Windows yt-dlp często nie może odczytać ciasteczek Chrome. Możesz też samodzielnie zapisać film i użyć `watch_file`. Ciasteczka umożliwiają dostęp do konta. Nigdy nie udostępniaj pliku `cookies.txt` ani nie dodawaj go do commitu.
+Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. W systemie Windows yt-dlp często nie może odczytać plików cookie Chrome. Możesz też samodzielnie zapisać film i użyć `watch_file`. Pliki cookie umożliwiają dostęp do konta. Nigdy nie udostępniaj pliku `cookies.txt` ani nie dodawaj go do commitu.
 
 **Serwis nagle przestał działać.** Serwisy często się zmieniają, a yt-dlp szybko się do nich dostosowuje. Jeśli używasz uvx, uruchom raz `uvx --python=3.13 --refresh reel-lens-mcp`, aby pobrać najnowszą wersję.
 
@@ -227,7 +227,7 @@ Zaloguj się w serwisie w Firefoksie i ustaw `REEL_LENS_COOKIES_FROM_BROWSER=fir
 
 **Transkrypcja nie ma sensu.** Gdy słychać tylko muzykę, Whisper czasami wymyśla słowa. reel-lens oznacza takie wiersze jako `(unsure)` i prosi Claude'a, by opierał się na kadrach i opisie wpisu.
 
-**Brakuje części wypowiedzi.** Whisper słyszy jeden język na film i może pominąć drugi język albo dialekt. reel-lens znajduje mowę bez tekstu, transkrybuje ją ponownie w języku, który tam słyszy, i oznacza te wiersze, na przykład `(de?)`: są przybliżone i mogą być błędne, a dialekt wychodzi jako język standardowy. Mowa, która nadal nie ma tekstu, zostaje odnotowana w raporcie, żeby Claude powiedział, że jej brakuje, zamiast zgadywać. W filmach dłuższych niż 10 minut taka mowa jest tylko odnotowywana, o ile trwa co najmniej 5 sekund, i nie jest ponownie transkrybowana, bo na procesorze sama transkrypcja trwa już około 2 minut. Sprawdzanie trwa po transkrypcji najwyżej około 90 sekund; jeśli na wolnym komputerze to nie wystarczy, raport podaje, ile miejsc nie sprawdzono.
+**Brakuje części wypowiedzi.** Whisper słyszy jeden język na film i może pominąć drugi język albo dialekt. reel-lens znajduje mowę bez tekstu, transkrybuje ją ponownie w języku, który tam słyszy, i oznacza te wiersze, na przykład `(de?)`: są przybliżone i mogą być błędne, a dialekt wychodzi jako język standardowy. Mowa, która nadal nie ma tekstu, zostaje odnotowana w raporcie, żeby Claude powiedział, że jej brakuje, zamiast zgadywać. W filmach dłuższych niż 10 minut taka mowa jest tylko odnotowywana, o ile trwa co najmniej 5 sekund, i nie jest ponownie transkrybowana, bo na procesorze sama transkrypcja trwa już około 2 minut. Sprawdzanie trwa po transkrypcji najwyżej około 90 sekund; jeśli na wolnym komputerze to nie wystarczy, raport podaje, ilu miejsc nie sprawdzono.
 
 ## Jak to działa?
 

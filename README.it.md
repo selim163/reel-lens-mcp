@@ -26,7 +26,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 ## Cosa puoi farci
 
 - 🛠️ **Realizzare ciò che mostra un video:** incolla la demo di un'app o un tutorial di programmazione e chiedi *"Guarda questo video e creami la stessa app."* Claude vede cosa succede sullo schermo e può ingrandire il codice.
-- 🐞 **Trasformare una registrazione dello schermo in una segnalazione di bug:** i passaggi per riprodurre il problema con i minutaggi e ogni messaggio di errore parola per parola.
+- 🐞 **Trasformare una registrazione dello schermo in una segnalazione di bug:** i passaggi per riprodurre il problema con i riferimenti temporali e ogni messaggio di errore parola per parola.
 - 🍳 **Estrarre ciò che serve da un reel:** una ricetta con le dosi, un programma di allenamento, un riassunto, una traduzione o una verifica dei fatti.
 
 [Esempi di prompt da copiare per i tuoi video (in inglese)](docs/examples.md)
@@ -77,7 +77,7 @@ Funzionano anche i file video e audio sul tuo computer (mp4, mov, mkv, webm, avi
 
 Ti serve [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg è incluso in reel-lens.
 
-Su un Mac con Apple silicon serve macOS 14 o successivo. Su un Mac Intel esegui prima `xcode-select --install` e `brew install openssl@3 rust`: uv compila lì un pacchetto (cryptography) dai sorgenti, e al primo avvio ci vogliono alcuni minuti.
+Su un Mac con Apple silicon serve macOS 14 o successivo. Su un Mac Intel esegui prima `xcode-select --install` e `brew install openssl@3 rust`: uv compila poi un pacchetto (cryptography) dai sorgenti, e al primo avvio ci vogliono alcuni minuti.
 
 Per YouTube puoi anche installare [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) oppure Node.js 22 o successivo. yt-dlp lo usa per risolvere le verifiche JavaScript di YouTube. Senza nessuno dei due, YouTube funziona ancora, ma i formati video disponibili sono meno numerosi e il team di yt-dlp prevede ulteriori limitazioni. Gli altri siti non ne hanno bisogno.
 
@@ -87,7 +87,7 @@ Per YouTube puoi anche installare [Deno](https://deno.com) (Windows: `winget ins
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Estensione per Claude Desktop** — Installa prima uv (vedi sopra). Claude Desktop lo usa per avviare reel-lens. Poi scarica [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e fai doppio clic sul file oppure trascinalo nella finestra di Claude Desktop. Puoi anche scegliere Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop mostra reel-lens con la sua icona e chiede conferma prima di installarlo. Le impostazioni della sezione [Configurazione](#configuration) compaiono in un modulo. L'estensione tiene aggiornato yt-dlp da sola: al massimo ogni 6 ore (un'ora dopo un controllo non riuscito) chiede a PyPI in background se c'è uno yt-dlp più recente uscito da almeno un giorno, e passa a quello al successivo avvio di Claude Desktop. Scegli l'estensione oppure il file di configurazione descritto sotto. Se usi entrambi, ogni strumento apparirà due volte. L'estensione non funziona sui Mac Intel: installa i pacchetti più recenti per il riconoscimento vocale, che non hanno build per questi computer (verificato risolvendo le dipendenze, non provato su un Mac Intel). Lì usa il file di configurazione, come descritto nella sezione [su quali computer funziona](docs/clients.md#which-computers-work).
+**Estensione per Claude Desktop** — Installa prima uv (vedi sopra). Claude Desktop lo usa per avviare reel-lens. Poi scarica [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) e fai doppio clic sul file oppure trascinalo nella finestra di Claude Desktop. Puoi anche scegliere Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop mostra reel-lens con la sua icona e chiede conferma prima di installarlo. Le impostazioni della sezione [Configurazione](#configuration) compaiono in un modulo. L'estensione tiene aggiornato yt-dlp da sola: al massimo ogni 6 ore (un'ora dopo un controllo non riuscito) chiede a PyPI in background se c'è una versione più recente di yt-dlp uscita da almeno un giorno, e passa a quella al successivo avvio di Claude Desktop. Scegli l'estensione oppure il file di configurazione descritto sotto. Se usi entrambi, ogni strumento apparirà due volte. L'estensione non funziona sui Mac Intel: installa i pacchetti più recenti per il riconoscimento vocale, che non hanno build per questi computer (verificato risolvendo le dipendenze, non provato su un Mac Intel). Su quei Mac usa il file di configurazione, come descritto nella sezione [su quali computer funziona](docs/clients.md#which-computers-work).
 
 **Claude Desktop con il file di configurazione** — aggiungi quanto segue a `claude_desktop_config.json` (Settings → Developer → Edit Config) e riavvia Claude Desktop.
 
@@ -221,13 +221,13 @@ Accedi al sito da Firefox e imposta `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Su
 
 **yt-dlp segnala che manca un runtime JavaScript (YouTube).** Installa [Deno](https://deno.com) oppure Node.js 22 o successivo e riavvia il client MCP in modo che trovi `deno` o `node`; reel-lens li cerca anche nelle loro cartelle di installazione abituali.
 
-**`certificate verify failed`** Un proxy, una VPN, un antivirus o la rete aziendale firma di nuovo il traffico HTTPS con un proprio certificato. reel-lens allora controlla il certificato anche con quelli di cui il computer si fida; non disattiva mai il controllo. Se fallisce anche questo, procurati il certificato radice della rete come file `.pem` e imposta `SSL_CERT_FILE` sul suo percorso, nel blocco `env` della configurazione MCP.
+**`certificate verify failed`** Un proxy, una VPN, un antivirus o la rete aziendale firma di nuovo il traffico HTTPS con un proprio certificato. reel-lens allora controlla il certificato anche rispetto a quelli di cui il computer si fida; non disattiva mai il controllo. Se fallisce anche questo, procurati il certificato radice della rete come file `.pem` e imposta `SSL_CERT_FILE` sul suo percorso, nel blocco `env` della configurazione MCP.
 
 **La trascrizione è lenta.** Usa `REEL_LENS_WHISPER_MODEL=base` oppure una GPU NVIDIA con `REEL_LENS_WHISPER_DEVICE=cuda` (servono le librerie CUDA 12 e cuDNN 9 di NVIDIA).
 
 **La trascrizione non ha senso.** Quando c'è solo musica senza parlato, a volte Whisper inventa parole. reel-lens contrassegna queste righe con `(unsure)` e chiede a Claude di basarsi sui fotogrammi e sulla descrizione del post.
 
-**Manca una parte del parlato.** Whisper sente una sola lingua per video e può tralasciare una seconda lingua o un dialetto. reel-lens trova il parlato senza testo, lo trascrive di nuovo nella lingua che sente in quel punto e segna quelle righe, per esempio con `(de?)`: sono approssimative e possono essere sbagliate, e un dialetto esce come lingua standard. Il parlato che resta senza testo viene indicato, così Claude dice che manca invece di tirare a indovinare. Nei video più lunghi di 10 minuti questo parlato viene solo indicato, se dura almeno 5 secondi, e non trascritto di nuovo, perché su una CPU la sola trascrizione richiede già circa 2 minuti. Il controllo dura al massimo circa 90 secondi dopo la trascrizione; se su un computer lento non bastano, il resoconto dice quanti punti non sono stati controllati.
+**Manca una parte del parlato.** Whisper sente una sola lingua per video e può tralasciare una seconda lingua o un dialetto. reel-lens trova il parlato senza testo, lo trascrive di nuovo nella lingua che sente in quel punto e segna quelle righe, per esempio con `(de?)`: sono approssimative e possono essere sbagliate, e un dialetto viene trascritto in lingua standard. Il parlato che resta senza testo viene indicato, così Claude dice che manca invece di tirare a indovinare. Nei video più lunghi di 10 minuti questo parlato viene solo indicato, se dura almeno 5 secondi, e non trascritto di nuovo, perché su una CPU la sola trascrizione richiede già circa 2 minuti. Il controllo dura al massimo circa 90 secondi dopo la trascrizione; se su un computer lento non bastano, il resoconto dice quanti punti non sono stati controllati.
 
 ## Come funziona
 

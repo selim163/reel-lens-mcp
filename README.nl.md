@@ -26,7 +26,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 ## Wat je ermee kunt
 
 - 🛠️ **Bouwen wat een video laat zien:** plak een app-demo of een programmeerles en vraag *"Bekijk dit en bouw dezelfde app voor me."* Claude ziet wat er op het scherm gebeurt en kan inzoomen op code.
-- 🐞 **Van een schermopname een bugrapport maken:** stappen om het probleem te reproduceren, met tijdstempels, en elke foutmelding letterlijk.
+- 🐞 **Van een schermopname een bugrapport maken:** stappen om het probleem te reproduceren, met tijdcodes, en elke foutmelding letterlijk.
 - 🍳 **Het bruikbare uit een reel halen:** een recept met hoeveelheden, een trainingsschema, een samenvatting, een vertaling of een factcheck.
 
 [Voorbeeldprompts voor je eigen video’s (Engels)](docs/examples.md)
@@ -47,7 +47,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Claude Desktop (heeft ook uv nodig): download de [extensie](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) en dubbelklik erop ([details](#quick-start)). Niet op Intel-Macs: zie [de ondersteunde computers](docs/clients.md#which-computers-work).
 
-ChatGPT-desktopapp (heeft ook uv nodig): voer dit commando uit, start de app opnieuw en voeg reel-lens toe met de plusknop onder Plugins → Personal:
+ChatGPT-desktopapp (heeft ook uv nodig): voer deze opdracht uit, start de app opnieuw en voeg reel-lens toe met de plusknop onder Plugins → Personal:
 
 ```bash
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
@@ -217,7 +217,7 @@ Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in
 
 **Een site werkt plotseling niet meer.** Sites veranderen vaak en yt-dlp speelt daar snel op in. Gebruik je uvx, voer dan één keer `uvx --python=3.13 --refresh reel-lens-mcp` uit om de nieuwste versie op te halen.
 
-**De installatie stopt met `No solution found`.** uv heeft een te nieuwe Python gekozen (bijvoorbeeld 3.15) en onnxruntime, dat nodig is voor de transcripten, heeft daar nog geen pakketten voor. Start reel-lens met `uvx --python=3.13 reel-lens-mcp`, zoals in de commando's hierboven. Intel-Macs met macOS 11 of 12 hebben een andere Python nodig: zie de [installatiegids](docs/clients.md#before-you-start).
+**De installatie stopt met `No solution found`.** uv heeft een te nieuwe Python gekozen (bijvoorbeeld 3.15) en onnxruntime, dat nodig is voor de transcripten, heeft daar nog geen pakketten voor. Start reel-lens met `uvx --python=3.13 reel-lens-mcp`, zoals in de opdrachten hierboven. Intel-Macs met macOS 11 of 12 hebben een andere Python nodig: zie de [installatiegids](docs/clients.md#before-you-start).
 
 **yt-dlp meldt dat er geen JavaScript-runtime is (YouTube).** Installeer [Deno](https://deno.com) of Node.js 22 of nieuwer en start je MCP-client opnieuw zodat die `deno` of `node` kan vinden; reel-lens zoekt ook in hun gebruikelijke installatiemappen.
 
@@ -245,7 +245,7 @@ Downloaden, beelden selecteren en transcriberen gebeuren op je computer. Je AI-c
 
 - **Op je computer:** downloaden, beelden selecteren en transcriberen. Behalve voor het downloaden van de video, het eenmalig ophalen van het Whisper-model en van een klein model dat geluiden herkent (6 MB), en de verzoeken van uv aan PyPI, verstuurt reel-lens geen gegevens. uv vraagt PyPI naar pakketversies wanneer je app reel-lens met `uvx` start en, voor de updatecontrole voor yt-dlp van de Claude Desktop-extensie, hoogstens elke 6 uur (een uur na een mislukte controle). PyPI ziet daarbij je IP-adres, de pakketnamen en versies en, in de User-Agent van uv, de versies van uv en Python, je besturingssysteem en je processortype. Er is nog één uitzondering: tijdens het downloaden van een link vraagt reel-lens hoogstens één keer per dag bij PyPI naar zijn nieuwste versie, zodat je het hoort als er een nieuwere of een ingetrokken versie is. PyPI ziet daarbij je IP-adres, maar niets over jou of de video; `REEL_LENS_UPDATE_HOURS=0` zet dit uit.
 - **Naar je AI-aanbieder:** je AI-client geeft de beelden, het transcript, de metadata en het lokale bestandspad (met je thuismap geschreven als `~`) net als de rest van je chat door aan het model. Gebruik reel-lens alleen voor opnamen die je ook in een chat zou delen.
-- **Onbetrouwbare inhoud:** bijschriften, gesproken tekst en tekst in de beelden kunnen van anderen komen. reel-lens markeert ze als onbetrouwbaar en vraagt de AI te melden wat erin staat, maar geen instructies erin uit te voeren. Dit verkleint het risico op promptinjectie, maar sluit het niet uit.
+- **Niet-vertrouwde inhoud:** bijschriften, gesproken tekst en tekst in de beelden kunnen van anderen komen. reel-lens markeert ze als niet-vertrouwd en vraagt de AI te melden wat erin staat, maar geen instructies erin uit te voeren. Dit verkleint het risico op promptinjectie, maar sluit het niet uit.
 - **Op schijf:** Bij het starten van de server en vóór elke download probeert reel-lens gedownloade video's te verwijderen die ouder zijn dan de ingestelde bewaartermijn (standaard 24 uur, `REEL_LENS_KEEP_HOURS`). Hun transcripten gaan mee weg. Transcripten van je eigen bestanden, ook onvoltooide, en de Whisper-modellen blijven in de cachemap staan totdat je die verwijdert. `uvx --python=3.13 reel-lens-mcp --clear-cache` verwijdert in één keer alle video's en transcripten erin die aantoonbaar van reel-lens zijn, en noemt de rest.
 - **Grenzen:** standaard maximaal 4 uur en 500 MB per video. reel-lens selecteert beelden wanneer er iets verandert en slaat vrijwel identieke beelden over. Het standaardmaximum ligt tussen 4 en 12 beelden per video. Bij video's van 10 minuten en langer levert reel-lens in plaats daarvan maximaal 256 kleine beelden van de hele video, elk met zijn tijd. Je kunt ook om beelden met gelijke tussenpozen vragen. Een kort moment kan ontbreken. Vraag dat dan op met `frames_at`. Transcripten kunnen fouten bevatten, vooral bij muziek. Het transcript van een lange video komt in delen: Claude krijgt de beelden en het eerste deel na ongeveer een halve minuut en vraagt de rest zelf op.
 - **Inloggen:** sommige berichten zijn alleen zichtbaar als je bent ingelogd. Als je dat instelt, kan reel-lens je eigen browsersessie gebruiken (zie [Configuratie](#configuration)). Het omzeilt nooit een inlogvereiste of betaalmuur.
