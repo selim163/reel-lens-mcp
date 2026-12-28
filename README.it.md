@@ -151,7 +151,7 @@ Esempi di prompt:
 - *"Scrivi la ricetta di questo Short indicando le dosi."*
 - *"Mostrami di nuovo la scena a 0:42. Cosa c'è scritto sullo schermo?"*
 
-**Anteprima rapida senza trascrizione.** Per le registrazioni dello schermo o le clip senza parlato, chiedi solo qualche fotogramma, ad esempio *«Guarda C:\Videos\bug.mp4 usando 6 fotogrammi, senza trascrizione»*. La risposta arriva in pochi secondi perché Whisper non viene avviato.
+**Anteprima rapida senza trascrizione.** Per le registrazioni dello schermo o le clip senza parlato, chiedi solo qualche fotogramma, senza trascrizione, ad esempio *«Guarda C:\Videos\bug.mp4 usando 6 fotogrammi, senza trascrizione»*. La risposta arriva in pochi secondi perché Whisper non viene avviato.
 
 **Solo le parole.** Per conferenze, podcast e interviste, chiedi la trascrizione senza fotogrammi. reel-lens scarica allora soltanto l'audio, se il sito lo offre separatamente.
 
