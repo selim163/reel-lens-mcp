@@ -187,7 +187,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | 例如 `firefox`，用于需要登录的网站。在 macOS 上读取 Safari 的 Cookie 时，启动 reel-lens 的应用可能需要“完全磁盘访问权限”。 |
 | `REEL_LENS_COOKIES_FILE` | – | 也可以指定一个 `cookies.txt` 的路径 |
 | `REEL_LENS_LOCAL_SERVERS` | – | 指向你自己网络的链接（路由器、家庭服务器、这台电脑）不会被打开。要观看自己服务器上的视频，请在这里填写它的地址或名称，例如 `192.168.1.20` |
-| `REEL_LENS_KEEP_HOURS` | `24` | 启动服务器和下载前清理旧视频时使用的时限（小时）（`0` 表示保留） |
+| `REEL_LENS_KEEP_HOURS` | `24` | 启动服务器和下载前清理已下载视频时使用的时限（小时）（`0` 表示保留） |
 | `REEL_LENS_UPDATE_HOURS` | `24` | 下载链接时，reel-lens 每隔多少小时可以向 PyPI 查询一次自己的最新版本（`0` 表示从不） |
 | `REEL_LENS_MAX_MINUTES` | `240` | 链接中更长的视频会被拒绝；对于你自己的文件，转写覆盖开头的这么多分钟（至少 720） |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | 更大的文件不会下载 |

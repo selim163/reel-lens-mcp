@@ -155,7 +155,7 @@ Ideas de peticiones:
 
 **Cuando un sitio niega una parte:** si solo llega el sonido o solo la imagen, reel-lens trabaja con esa parte y añade los subtítulos o las pequeñas imágenes de vista previa del sitio, si existen. La respuesta se marca entonces como resultado parcial e indica qué falta.
 
-**Cuando un vídeo ya tiene subtítulos:** a partir de 10 minutos, reel-lens los compara con el sonido en algunos puntos y solo los usa como transcripción si encajan ahí, lo que es mucho más rápido que transcribir. Si no, transcribe el sonido por sí mismo. La respuesta indica la fuente, y siempre puedes pedir la transcripción propia de reel-lens.
+**Cuando un vídeo ya tiene subtítulos:** si dura 10 minutos o más, reel-lens los compara con el sonido en algunos puntos y solo los usa como transcripción si encajan ahí, lo que es mucho más rápido que transcribir. Si no, transcribe el sonido por sí mismo. La respuesta indica la fuente, y siempre puedes pedir la transcripción propia de reel-lens.
 
 **Informes de errores a partir de grabaciones de pantalla:** el prompt `bug_report` convierte una grabación de pantalla en un informe de error: pasos para reproducirlo con marcas de tiempo, comportamiento esperado y real, y cada mensaje de error visible palabra por palabra. Se le pide a Claude que amplíe la imagen para leer texto pequeño y que sustituya contraseñas, direcciones de correo y otros datos privados por `[redacted]`. En Claude Code, escribe `/mcp__reel-lens__bug_report`; otras aplicaciones compatibles con prompts MCP lo muestran bajo reel-lens. Si no admiten prompts, basta con pedir: *«Convierte esta grabación de pantalla en un informe de error: C:\Users\me\Videos\bug.mp4»*.
 
@@ -187,7 +187,7 @@ Define las variables de entorno en el bloque `env` de tu configuración MCP. La 
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | p. ej. `firefox`, para sitios que exigen iniciar sesión. Para leer las cookies de Safari en macOS, la aplicación que inicia reel-lens puede necesitar acceso total al disco. |
 | `REEL_LENS_COOKIES_FILE` | – | Ruta a un `cookies.txt` como alternativa |
 | `REEL_LENS_LOCAL_SERVERS` | – | Los enlaces a tu propia red (router, servidor doméstico, este ordenador) no se abren. Para ver vídeos de un servidor tuyo, pon aquí su dirección o su nombre, p. ej. `192.168.1.20` |
-| `REEL_LENS_KEEP_HOURS` | `24` | Antigüedad límite en horas para la limpieza al iniciar el servidor y antes de cada descarga (`0` los conserva) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Antigüedad límite en horas para la limpieza de los vídeos descargados, al iniciar el servidor y antes de cada descarga (`0` los conserva) |
 | `REEL_LENS_UPDATE_HOURS` | `24` | Cada cuántas horas puede reel-lens preguntar a PyPI por su versión más reciente mientras descarga un enlace (`0` = nunca) |
 | `REEL_LENS_MAX_MINUTES` | `240` | Los vídeos de enlaces más largos se rechazan; en tus propios archivos, la transcripción abarca estos minutos (720 como mínimo) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Los archivos más grandes no se descargan |
@@ -221,7 +221,7 @@ Inicia sesión en el sitio con Firefox y define `REEL_LENS_COOKIES_FROM_BROWSER=
 
 **La transcripción no tiene sentido** Con música sin voz, Whisper a veces inventa palabras. reel-lens marca esas líneas como `(unsure)` y le dice a Claude que se fíe de los fotogramas y de la descripción.
 
-**Falta parte de lo que se dice** Whisper oye un idioma por vídeo y puede omitir un segundo idioma o un dialecto. reel-lens detecta el habla sin texto, la vuelve a transcribir en el idioma que oye ahí y marca esas líneas, por ejemplo con `(de?)`: son aproximadas y pueden ser erróneas, y un dialecto sale como lengua estándar. El habla que sigue sin texto se señala, para que Claude diga que falta en lugar de adivinar. En los vídeos de más de 10 minutos esa habla solo se señala, a partir de 5 segundos, y no se vuelve a transcribir, porque en una CPU solo la transcripción ya tarda unos 2 minutos. La comprobación dura como máximo unos 90 segundos después de la transcripción; si en un ordenador lento no basta, el informe dice cuántos puntos no se comprobaron.
+**Falta parte de lo que se dice** Whisper oye un idioma por vídeo y puede omitir un segundo idioma o un dialecto. reel-lens detecta el habla sin texto, la vuelve a transcribir en el idioma que oye ahí y marca esas líneas, por ejemplo con `(de?)`: son aproximadas y pueden ser erróneas, y un dialecto sale como lengua estándar. El habla que sigue sin texto se señala, para que Claude diga que falta en lugar de adivinar. En los vídeos de más de 10 minutos esa habla solo se señala, si dura 5 segundos o más, y no se vuelve a transcribir, porque en una CPU solo la transcripción ya tarda unos 2 minutos. La comprobación dura como máximo unos 90 segundos después de la transcripción; si en un ordenador lento no basta, el informe dice cuántos puntos no se comprobaron.
 
 ## Cómo funciona
 
