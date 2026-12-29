@@ -1,7 +1,7 @@
 name: Measure decoders
 
-# Takes stills from small videos again and again, with several decoders at a time and with one, and counts how the
-# processes end. Only for this branch, reads only.
+# Takes stills from small videos again and again, with several decoders at a time and with one, with much and with little
+# memory, and counts how the processes end. Only for this branch, reads only.
 on:
   push:
     branches: [claude/measure-decoders]
@@ -15,13 +15,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: windows-11-arm, part: 1}
-          - {os: windows-11-arm, part: 2}
-          - {os: windows-11-arm, part: 3}
-          - {os: windows-latest, part: 1}
-          - {os: ubuntu-24.04-arm, part: 1}
+          - {os: windows-11-arm, what: memory, part: 1}
+          - {os: windows-latest, what: memory, part: 1}
+          - {os: windows-11-arm, what: suite, part: 1}
+          - {os: windows-11-arm, what: suite, part: 2}
+          - {os: windows-11-arm, what: suite, part: 3}
+          - {os: windows-11-arm, what: suite, part: 4}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -34,6 +35,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_timezone.py Europe/Berlin
       - run: python scripts/ci_install.py
       - name: Write the scripts
         run: |
@@ -147,10 +149,12 @@ jobs:
               else:
                   main(sys.argv[1], float(sys.argv[2]), int(sys.argv[3]))
           END_OF_PROBE
-          cat > "$RUNNER_TEMP/m/tests.py" <<'END_OF_TESTS'
-          """The test in which it happened, again and again, as CI runs it: tests.py <seconds> <processes at a time> [one]"""
+          cat > "$RUNNER_TEMP/m/tight.py" <<'END_OF_TIGHT'
+          """Stills with little memory left: tight.py <seconds> <processes at a time>. Several decoders and one, in turns."""
           import collections
+          import ctypes
           import os
+          import re
           import subprocess
           import sys
           import tempfile
@@ -158,33 +162,169 @@ jobs:
           from concurrent.futures import ThreadPoolExecutor
           from pathlib import Path
 
-          seconds, at_once, one = float(sys.argv[1]), int(sys.argv[2]), sys.argv[3:]
-          folder = Path(tempfile.mkdtemp())
-          (folder / "only_one.py").write_text("from reel_lens import frames\nframes.DECODERS = 1\n")
-          until, ends, shown = time.monotonic() + seconds, collections.Counter(), []
+          MOMENTS = [0.4 + n * 0.55 for n in range(7)]
 
 
-          def again(number):
-              n = 0
-              while time.monotonic() < until:
-                  n += 1
-                  environment = {**os.environ, "PYTHONPATH": str(folder), "COVERAGE_FILE": str(folder / f"c-{number}-{n}")}
-                  did = subprocess.run(
-                      [sys.executable, "-m", "coverage", "run", "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                       *(["-p", "only_one"] if one else []), f"--basetemp={folder / f't-{number}'}", "-k", "asking_for_a_time_on",
-                       "tests/test_sheets.py"],
-                      capture_output=True, text=True, errors="replace", env=environment)
-                  end = hex(did.returncode & 0xFFFFFFFF)
-                  ends[end] += 1
-                  if did.returncode:
-                      shown.append(f"--- {end}\n{did.stdout[-1500:]}\n{did.stderr[:3500]}")
+          def leave(room):
+              """No more than `room` bytes on top of what this process has now."""
+              if os.name != "nt":
+                  import resource
+
+                  now = int(open("/proc/self/status").read().split("VmData:")[1].split()[0]) * 1024
+                  resource.setrlimit(resource.RLIMIT_DATA, (now + room, now + room))
+                  return
+              from ctypes import wintypes as w
+
+              class Counters(ctypes.Structure):
+                  _fields_ = [("cb", w.DWORD), ("faults", w.DWORD)] + [(n, ctypes.c_size_t) for n in "abcdefgh"] + [("private", ctypes.c_size_t)]
+
+              class Basic(ctypes.Structure):
+                  _fields_ = [("p", ctypes.c_int64), ("j", ctypes.c_int64), ("flags", w.DWORD), ("low", ctypes.c_size_t),
+                              ("high", ctypes.c_size_t), ("active", w.DWORD), ("affinity", ctypes.c_size_t), ("priority", w.DWORD),
+                              ("scheduling", w.DWORD)]
+
+              class Limits(ctypes.Structure):
+                  _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6), ("process", ctypes.c_size_t), ("job", ctypes.c_size_t),
+                              ("peak", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]
+
+              k = ctypes.WinDLL("kernel32", use_last_error=True)
+              k.GetCurrentProcess.restype = k.CreateJobObjectW.restype = w.HANDLE
+              k.K32GetProcessMemoryInfo.argtypes = [w.HANDLE, ctypes.c_void_p, w.DWORD]
+              k.SetInformationJobObject.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD]
+              k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+              counters = Counters()
+              counters.cb = ctypes.sizeof(counters)
+              assert k.K32GetProcessMemoryInfo(k.GetCurrentProcess(), ctypes.byref(counters), counters.cb), ctypes.get_last_error()
+              limits = Limits()
+              limits.basic.flags, limits.process = 0x100, counters.private + room
+              job = k.CreateJobObjectW(None, None)
+              assert k.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)), ctypes.get_last_error()
+              assert k.AssignProcessToJobObject(job, k.GetCurrentProcess()), ctypes.get_last_error()
 
 
-          with ThreadPoolExecutor(at_once) as pool:
-              list(pool.map(again, range(at_once)))
-          print(f"\n== the test itself{', one decoder' if one else ''}: {dict(ends)}")
-          print("\n".join(shown[:5]), flush=True)
-          END_OF_TESTS
+          def work(way, path, room):
+              import faulthandler
+
+              faulthandler.enable(all_threads=True)
+              from reel_lens import frames
+
+              if way == "one":
+                  frames.DECODERS = 1
+              frames.extract_frames(Path(path), MOMENTS, 320)
+              leave(int(room) << 10)
+              ends = collections.Counter()
+              for _ in range(25):
+                  try:
+                      ends[len(frames.extract_frames(Path(path), MOMENTS, 320))] += 1
+                  except Exception as exc:
+                      ends[type(exc).__name__] += 1
+              print(dict(ends), flush=True)
+
+
+          def main(seconds, at_once):
+              sys.path.insert(0, "tests")
+              import test_frames as t
+
+              folder = Path(tempfile.mkdtemp())
+              videos = [t._numbered_clip(folder / "mpeg2.mpg", t.MPEG2, 0), t._numbered_clip(folder / "h264.mp4", t.GOP, 0)]
+              until, number = time.monotonic() + seconds, iter(range(10**9))
+              ends, places, shown = collections.Counter(), collections.Counter(), []
+
+              def one(_):
+                  while time.monotonic() < until:
+                      n = next(number)
+                      way, video, room = ("many", "one")[n % 2], videos[n // 2 % 2], 1000 + 700 * (n // 4 % 120)
+                      try:
+                          did = subprocess.run([sys.executable, __file__, "work", way, str(video), str(room)], capture_output=True,
+                                               text=True, errors="replace", timeout=15)
+                      except subprocess.TimeoutExpired:
+                          ends[way, "hangs"] += 1
+                          continue
+                      end = hex(did.returncode & 0xFFFFFFFF)
+                      ends[way, "ends well" if not did.returncode else "error" if did.returncode == 1 else "crash " + end] += 1
+                      if did.returncode not in (0, 1):
+                          current = did.stderr.split("Current thread", 1)[-1] if "Current thread" in did.stderr else ""
+                          top = re.findall(r'File ".*?([\w.]+)", line (\d+) in (\w+)', current)
+                          places[way, end, "/".join(f"{f}:{n} {w}" for f, n, w in top[:2]) or did.stderr[:60]] += 1
+                      if did.returncode and len(shown) < 4:
+                          shown.append(f"--- {way} {video.name} {room} KB {end}\n{did.stderr[:1800]}")
+
+              with ThreadPoolExecutor(at_once) as pool:
+                  list(pool.map(one, range(at_once)))
+              print("\n== little memory:")
+              for key in sorted(ends):
+                  print("  ", *key, ends[key])
+              for key, count in places.most_common(20):
+                  print("     ", count, *key)
+              print("\n".join(shown), flush=True)
+
+
+          if __name__ == "__main__":
+              if sys.argv[1] == "work":
+                  work(*sys.argv[2:])
+              else:
+                  main(float(sys.argv[1]), int(sys.argv[2]))
+          END_OF_TIGHT
+          cat > "$RUNNER_TEMP/m/suite.py" <<'END_OF_SUITE'
+          """The whole suite as in CI, again and again, and the least free memory meanwhile: suite.py <seconds>"""
+          import ctypes
+          import subprocess
+          import sys
+          import threading
+          import time
+
+
+          class Memory(ctypes.Structure):
+              _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                  (n, ctypes.c_ulonglong) for n in ("ram", "ram_free", "commit", "commit_free", "space", "space_free", "more")]
+
+
+          def free():
+              m = Memory()
+              m.size = ctypes.sizeof(m)
+              ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+              return m
+
+
+          m = free()
+          print(f"memory {m.ram >> 20} MB, free {m.ram_free >> 20} MB, to be had {m.commit_free >> 20} of {m.commit >> 20} MB", flush=True)
+          until, n = time.monotonic() + float(sys.argv[1]), 0
+          while time.monotonic() < until:
+              n += 1
+              seen, over, began = [], threading.Event(), time.monotonic()
+
+              def watch():
+                  while not over.wait(0.02):
+                      m = free()
+                      seen.append((m.commit_free >> 20, m.ram_free >> 20, round(time.monotonic() - began, 1)))
+
+              watcher = threading.Thread(target=watch)
+              watcher.start()
+              did = subprocess.run([sys.executable, "scripts/ci_tests.py", "--coverage", "--minutes", "15"], capture_output=True,
+                                   text=True, errors="replace")
+              over.set()
+              watcher.join()
+              print(f"\n== run {n}: exit {did.returncode}, {time.monotonic() - began:.0f} s; least memory to be had {min(seen)[:1]} MB at "
+                    f"{min(seen)[2]} s, least free {min((b, c) for _, b, c in seen)}")
+              lines = did.stdout.splitlines()
+              print("\n".join(x for x in lines if x.startswith(("ci_tests", "FAILED", "ERROR")) or "=== tests" in x and "passed" not in x))
+              for at, line in enumerate(lines):
+                  if "fatal exception" in line.lower() or "Fatal Python" in line:
+                      print("\n".join(lines[max(at - 3, 0) : at + 45]))
+              print(end="", flush=True)
+          END_OF_SUITE
+          cat > "$RUNNER_TEMP/m/crash.py" <<'END_OF_CRASH'
+          """How a process ends that reads a wrong address, in the first thread, in another one, and where a dump lands."""
+          import subprocess
+          import sys
+          for where, code in {
+              "first thread": "import ctypes, faulthandler; faulthandler.enable(); ctypes.string_at(0)",
+              "other thread": "import ctypes, faulthandler, threading, time; faulthandler.enable(); "
+                              "threading.Thread(target=ctypes.string_at, args=(0,)).start(); time.sleep(5)",
+              "abort": "import os; os.abort()",
+          }.items():
+              print(where, hex(subprocess.run([sys.executable, "-c", code], capture_output=True).returncode & 0xFFFFFFFF), flush=True)
+          END_OF_CRASH
           cat > "$RUNNER_TEMP/m/dumps.py" <<'END_OF_DUMPS'
           """What small memory dumps of crashed programs say: the error, the module and place, the callers. Nothing else is printed."""
           import struct
@@ -271,26 +411,35 @@ jobs:
           print(len(list(Path(sys.argv[1]).glob("*.dmp"))), "dumps")
           END_OF_DUMPS
       - name: Keep small dumps of crashed programs
-        if: runner.os == 'Windows'
         run: |
           key='HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\python.exe'
           export MSYS_NO_PATHCONV=1
           reg add "$key" /v DumpFolder /t REG_EXPAND_SZ /d "$(cygpath -w "$RUNNER_TEMP/dumps")" /f
           reg add "$key" /v DumpType /t REG_DWORD /d 1 /f
           reg add "$key" /v DumpCount /t REG_DWORD /d 20 /f
-          ls "/c/Program Files (x86)/Windows Kits/10/Debuggers" || true
-      - name: The test itself, several decoders
-        run: python "$RUNNER_TEMP/m/tests.py" 150 4
-      - name: The stills, several decoders
-        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" many 150 4
-      - name: The test itself, one decoder
-        run: python "$RUNNER_TEMP/m/tests.py" 150 4 one
-      - name: The stills, one decoder
-        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" one 150 4
-      - name: The stills, several decoders, opened in turn
-        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" turns 150 4
-      - name: Only opening, in four threads
-        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" open 100 4
+      - name: How a crash looks here
+        run: |
+          python "$RUNNER_TEMP/m/crash.py"
+          sleep 5
+          python "$RUNNER_TEMP/m/dumps.py" "$RUNNER_TEMP/dumps"
+          rm -f "$RUNNER_TEMP"/dumps/*
+      - name: Little memory, several decoders and one
+        if: matrix.what == 'memory'
+        run: PYTHONPATH=src python "$RUNNER_TEMP/m/tight.py" 420 4
+      - name: Where it happened with little memory
+        if: matrix.what == 'memory'
+        run: |
+          python "$RUNNER_TEMP/m/dumps.py" "$RUNNER_TEMP/dumps"
+          rm -f "$RUNNER_TEMP"/dumps/*
+      - name: Much memory, several decoders
+        if: matrix.what == 'memory'
+        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" many 240 4
+      - name: Much memory, one decoder
+        if: matrix.what == 'memory'
+        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" one 240 4
+      - name: The whole suite
+        if: matrix.what == 'suite'
+        run: python "$RUNNER_TEMP/m/suite.py" 1200
       - name: Where it happened
-        if: always() && runner.os == 'Windows'
+        if: always()
         run: python "$RUNNER_TEMP/m/dumps.py" "$RUNNER_TEMP/dumps"
