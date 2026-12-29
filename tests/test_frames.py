@@ -806,7 +806,7 @@ def test_the_last_picture_of_a_video_cut_short_on_a_phone(tmp_path, last):
 
 
 @pytest.mark.parametrize("name", ["a.mp4", "a.mov", "a.mkv", "a.nut", "a.flv", "a.ts", "a.mpg"])
-def test_sound_before_the_first_picture_counts_for_every_time(tmp_path, name):
+def test_sound_before_the_first_picture_counts_for_every_time(tmp_path, name, time_enough):
     """The sound starts 1.7 s before the picture. Players and the duration count from the sound, but frames and
     scenes counted from the first picture, so frames_at gave the picture 1.7 s after the moment asked for."""
     from reel_lens.transcribe import SAMPLE_RATE, load_audio
@@ -888,7 +888,7 @@ def _two_programs(path, clock, other, with_sound=True):
 
 
 @pytest.mark.parametrize(("clock", "other"), [(3500, 0), (2, 0), (0.4, 0), (0, 3500)])
-def test_the_clock_of_another_tv_program_does_not_count(tmp_path, clock, other):
+def test_the_clock_of_another_tv_program_does_not_count(tmp_path, clock, other, time_enough):
     """FFmpeg takes the earliest start of all programs for the start of the file. Counted from there, a program
     whose clock is ahead gave one frame, at 58:20 in a video of a few seconds, and no transcript."""
     from reel_lens.transcribe import SAMPLE_RATE, load_audio
@@ -1097,7 +1097,7 @@ def test_theora_keeps_the_pictures_it_repeats(tmp_path):
     assert [_dominant(f.jpeg) for f in extract_frames(path, selection.times, 64)] == ["red", "blue"]
 
 
-def test_empty_packets_of_any_codec_show_the_frame_before(tmp_path, clip):
+def test_empty_packets_of_any_codec_show_the_frame_before(tmp_path, clip, time_enough):
     """NUT keeps empty packets of any codec. Skipping one gives the frames a file without that packet gives."""
     from conftest import empty_packets, with_empty_packets
 

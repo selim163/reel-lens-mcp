@@ -100,8 +100,9 @@ def test_the_results_are_those_of_the_same_work_in_the_server(clip, silent_clip)
         for crop in (None, (0.1, 0.25, 0.5, 1.0)):
             made = reader.extract_frames(path, times, 100, crop)
             assert made == frames.extract_frames(path, times, 100, crop) and len(made) == 5
-        found = reader.pick_scenes(path, info.duration, 3)
-        assert found == frames.pick_scenes(path, info.duration, 3)
+        # With time enough: a computer can be so slow that one of the two sees only a part (in CI on a Mac once).
+        found = reader.pick_scenes(path, info.duration, 3, 20.0)
+        assert found == frames.pick_scenes(path, info.duration, 3, 20.0) and found.coarse is None
         for stated in (info.duration, 60.0):  # the second as if the file had been cut short
             ends = cut_short.data_ends(path, stated)
             assert reader.data_ends(path, stated) == ends and (ends is None) == (stated < 60)
@@ -173,7 +174,7 @@ def test_an_unexpected_error_is_named(clip, instead):
         reader.probe(clip)
 
 
-def test_stills_made_before_the_time_is_up_are_kept(clip, cache_env, monkeypatch, instead):
+def test_stills_made_before_the_time_is_up_are_kept(clip, cache_env, monkeypatch, instead, time_enough):
     slow = """
         def stills(path, seconds, max_side, crop=None, original=frames.stills):
             for number, frame in enumerate(original(path, seconds, max_side, crop)):
@@ -374,7 +375,7 @@ def that_said(monkeypatch):
     return begin
 
 
-def test_the_process_answers_as_the_server_reads_it(clip, monkeypatch, left, that_said):
+def test_the_process_answers_as_the_server_reads_it(clip, monkeypatch, left, that_said, time_enough):
     asked = [
         ["probe"],
         ["pick_scenes", 4.0, 3],

@@ -299,7 +299,7 @@ def test_cover_art_is_not_a_seekable_frame(tmp_path, cache_env):
     assert srv.pick_scenes(path, 1.5, 2) is None
 
 
-def test_cover_art_before_video_keeps_the_real_frames(clip, tmp_path, cache_env, monkeypatch):
+def test_cover_art_before_video_keeps_the_real_frames(clip, tmp_path, cache_env, monkeypatch, time_enough):
     from contextlib import contextmanager
     from types import SimpleNamespace
 
@@ -557,7 +557,7 @@ def _colour(image_block) -> str:
     return "red" if r > b else "blue"
 
 
-def test_watch_file_picks_one_frame_per_scene_by_default(clip, cache_env):
+def test_watch_file_picks_one_frame_per_scene_by_default(clip, cache_env, time_enough):
     """The clip is red, then blue: two scenes, so two frames although four would fit."""
     result = call("watch_file", {"path": str(clip), "transcribe": False})
     assert not result.is_error
@@ -2274,7 +2274,7 @@ def test_the_time_of_an_older_picture_does_not_call_the_video_damaged(tmp_path, 
 
 
 @pytest.mark.parametrize("tool", ["watch_file", "watch_video"])
-def test_evenly_spaced_frames_name_the_time_of_an_older_picture(tmp_path, cache_env, monkeypatch, tool):
+def test_evenly_spaced_frames_name_the_time_of_an_older_picture(tmp_path, cache_env, monkeypatch, tool, time_enough):
     """Regression: the frames of watch_video and watch_file did the same, where they are not picked by scene."""
     path = _pictures_at(tmp_path / "a.mp4", [*range(30), *range(70, 100)])
     monkeypatch.setattr(srv, "download", lambda *args: srv.VideoMeta(path=path, source="local fixture"))

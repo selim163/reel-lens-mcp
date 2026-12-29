@@ -202,15 +202,18 @@ def byte_site(tmp_path, monkeypatch):
                 site.sent[self.path] = site.sent.get(self.path, 0) + len(data)
             self.wfile.write(data)
 
-        def zeros(self, n: int, pause: float = 0.0, piece: int = 64 * 1024) -> None:
+        def zeros(self, n: int, pause: float = 0.0, piece: int = 64 * 1024) -> float:
+            """Returns when the last piece was sent, before its pause."""
+            sent = time.perf_counter()  # not monotonic(): 15.6 ms steps on Windows before Python 3.13
             while n > 0 and not site.done.is_set():
                 self.send(bytes(min(n, piece)))
+                self.wfile.flush()
                 n -= piece
+                sent = time.perf_counter()
                 if pause:
-                    self.wfile.flush()
-                    due = time.perf_counter() + pause  # not monotonic(): 15.6 ms steps on Windows before Python 3.13
                     time.sleep(pause)
-                    site.late = max(site.late, time.perf_counter() - due)
+                    site.late = max(site.late, time.perf_counter() - (sent + pause))
+            return sent
 
         def head(self, length: int | None = None, **headers) -> None:
             self.send_response(200)
@@ -276,9 +279,7 @@ def byte_site(tmp_path, monkeypatch):
                         self.zeros(int(size) - start, pause=pause, piece=int(piece))
                     else:
                         self.head(int(size))
-                        self.zeros(int(at), pause=pause, piece=int(piece))
-                        self.wfile.flush()
-                        site.last_piece = time.perf_counter() - pause
+                        site.last_piece = self.zeros(int(at), pause=pause, piece=int(piece))
                         site.done.wait(60)  # no timer: one could run out before a read that was held up timed out
                         site.spoke_again |= not site.done.is_set()
                 elif kind == "cut":
@@ -1543,16 +1544,31 @@ def test_the_site_measures_how_late_each_piece_comes(byte_site, monkeypatch):
 
 
 def test_the_site_notices_when_reel_lens_asks_late_for_the_rest(byte_site, monkeypatch):
-    """Then the process that downloads was held up, which the heartbeat doesn't see."""
-    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.05)
-    monkeypatch.setattr(dl, "RETRY_PAUSE_S", 0.05)
-    link = f"{byte_site.url}/hiccup/2000/1000/0.01/1000"
+    """Then the process that downloads was held up, which the heartbeat doesn't see. On a clock this test moves:
+    what counts is the time since the last piece was sent, also when the page's pause after it takes longer than
+    asked (in CI on a Mac 0.01 s once took 0.08 s)."""
+    now = [100.0]
+    sleep = time.sleep
+
+    def paused(s: float) -> None:  # only the page's pauses pass on this test's clock; every other sleep is real
+        if s == 0.0101:
+            now[0] += 0.08
+        else:
+            sleep(s)
+
+    monkeypatch.setattr(time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(time, "sleep", paused)
+    link = f"{byte_site.url}/hiccup/2000/1000/0.0101/1000"
     with urllib.request.urlopen(link, timeout=10) as answer:
         assert len(answer.read(1000)) == 1000
-        time.sleep(0.5)
+        ends = time.monotonic() + 10
+        while not byte_site.last_piece and time.monotonic() < ends:
+            sleep(0.01)
+        assert byte_site.last_piece == 100.0
+        now[0] += dl.SOCKET_TIMEOUT_S + dl.RETRY_PAUSE_S + 0.5
         with urllib.request.urlopen(urllib.request.Request(link, headers={"Range": "bytes=1000-"}), timeout=10) as rest:
             assert len(rest.read()) == 1000
-    assert byte_site.late > 0.35
+    assert byte_site.late == pytest.approx(0.08 + 0.5)
 
 
 def test_the_heartbeat_measures_how_long_the_process_stood_still():
@@ -1949,7 +1965,7 @@ def test_a_site_that_drips_does_not_hold_the_call(byte_site, tmp_path, monkeypat
     answer or a page is read."""
     from yt_dlp.networking.common import _REQUEST_HANDLERS
 
-    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 3)  # nine calls at once hold each other up
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 20)  # longer than all of it may take: the site may be held up too
     if client == "urllib":  # what yt-dlp takes where the package requests is missing
         monkeypatch.delitem(_REQUEST_HANDLERS, "Requests")
     settings = Settings(cache_dir=tmp_path / "cache")

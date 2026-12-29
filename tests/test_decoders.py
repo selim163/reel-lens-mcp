@@ -68,7 +68,7 @@ def _seen(samples):
 
 @pytest.mark.parametrize("large", [False, True], ids=["all frames", "frames left out"])
 @pytest.mark.parametrize("name", KINDS)
-def test_the_samples_are_the_same_as_in_one_go(tmp_path, monkeypatch, name, large):
+def test_the_samples_are_the_same_as_in_one_go(tmp_path, monkeypatch, name, large, time_enough):
     path = _encode(tmp_path / name, *KINDS[name])
     if large:
         monkeypatch.setattr(frames, "FULL_SCAN_PIXELS", 0)
@@ -197,7 +197,7 @@ def _give_up(monkeypatch, moment: float):
 
 
 @pytest.mark.parametrize("moment", [0.0, 5.0, 11.0])
-def test_a_damaged_place_does_not_end_the_search_for_scenes(tmp_path, monkeypatch, moment):
+def test_a_damaged_place_does_not_end_the_search_for_scenes(tmp_path, monkeypatch, moment, time_enough):
     path = _encode(tmp_path / "clip.mp4", *KINDS["h264.mp4"])
     duration = probe(path).duration
     scenes, seen = frames.pick_scenes(path, duration, 4), _seen(frames._scan(path, duration).fine)
@@ -224,7 +224,7 @@ def test_a_file_damaged_at_many_moments_gets_no_decoder_for_each(tmp_path, monke
 
 
 @pytest.mark.parametrize("name", ["refresh.mp4", "refresh.mkv"])
-def test_a_video_without_whole_pictures_is_decoded_in_one_go(tmp_path, monkeypatch, name):
+def test_a_video_without_whole_pictures_is_decoded_in_one_go(tmp_path, monkeypatch, name, time_enough):
     """With gradual refresh the decoder gives no picture until some packets after a "keyframe"."""
     path = _encode(tmp_path / name, "libx264", {"x264-params": "intra-refresh=1:keyint=20"})
     scans, scan = [], frames._scan_with
@@ -236,7 +236,7 @@ def test_a_video_without_whole_pictures_is_decoded_in_one_go(tmp_path, monkeypat
     assert _seen(found.fine) == _seen(frames._scan(path, duration).fine) and len(found.fine) > 40
 
 
-def test_a_part_without_any_picture_makes_it_one_go(tmp_path, monkeypatch):
+def test_a_part_without_any_picture_makes_it_one_go(tmp_path, monkeypatch, time_enough):
     path = _encode(tmp_path / "clip.mp4", *KINDS["h264.mp4"])
     decode, duration = frames.decode_frames, probe(path).duration
     monkeypatch.setattr(frames, "decode_frames", lambda *a, **k: iter(()) if len(a) > 2 else decode(*a, **k))  # after a seek
@@ -277,7 +277,7 @@ def test_every_part_is_opened_at_its_own_keyframe(tmp_path):
     assert len(pieces) > 2 and pieces[0].seek is None and {piece.seek for piece in pieces[1:]} <= keyframes
 
 
-def test_a_video_whose_first_keyframe_comes_late_is_waited_for(tmp_path, monkeypatch):
+def test_a_video_whose_first_keyframe_comes_late_is_waited_for(tmp_path, monkeypatch, time_enough):
     """Cut out of a recording between two keyframes: more packets without a picture than a decoder holds back."""
     import av
 

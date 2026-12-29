@@ -18,8 +18,10 @@ The pull request's first CI run had six red jobs, the second three (the third: `
   - `test_never_more_at_a_time_than_asked_for` gave the parts 0.02 s to overlap. The first ones wait for each other now.
   - `test_no_part_begins_after_an_error_or_the_end` and `test_nobody_asking_ends_all_runs_at_once` have the other parts wait until the end was asked for.
   - `test_the_heartbeat_runs_beside_the_site` counts the time its own process computes, not the time other programs took.
-  - `test_a_site_that_drips_does_not_hold_the_call` allowed 4 s for all but the waiting, for nine calls at once. On a slow computer that is as long as nine plain downloads now.
+  - `test_a_site_that_drips_does_not_hold_the_call` allowed 4 s for all but the waiting, for nine calls at once. On a slow computer that is as long as nine plain downloads now. Its site may be silent for 20 s, not 3: next to twenty busy programs its thread once got no turn for that long, and the message was that of a silent site.
   - `_scenes` in `tests/test_frames.py` and three tests in `tests/test_sheets.py` give the search for scenes more time than the 3 s it has. The tests of that limit keep it.
+  - `test_the_results_are_those_of_the_same_work_in_the_server` compared two searches of 3 s each. On macOS (Intel, 3.12) one of them had seen four pictures when its time was over. It has 60 s now, and so do 34 more tests of what the search or the looks for the sheets find (`time_enough`, moved to `tests/conftest.py`).
+  - `test_the_site_notices_when_reel_lens_asks_late_for_the_rest` left 0.04 s for a pause of the test's site that took 0.07 s too long on macOS (Intel, 3.11). The site notes the moment it sent the last piece, before the pause, and the test runs on a clock of its own.
 
 ## Measured
 
@@ -32,6 +34,8 @@ Linux, 4 cores, unless it says otherwise.
 - The second CI run: `lowest` on Linux passed, and so did the first four tests on Windows and macOS.
 
 - The third CI run: `lowest` on Windows came to its end, green after 9:42 minutes.
+- The fourth: 37 of 39 checks passed, all of them on Windows and Linux; the two last tests above were red. Then with 0.02 s instead of 3 s for the search and 0.05 s instead of 4 s for the looks: the old test fails with the same times as on macOS, and of the whole suite only six tests fail, and these are about the limits: five put the clock forward themselves, one asks for a full HD video in time.
+- With every wait of Python (`time.sleep`, the limits of locks and events) 0.07 s longer, as that pause on macOS, and with one in ten: `test_download_budget.py`, `test_reader.py`, `test_streams.py` and `test_transcript_later.py` pass.
 
 ## Open
 
