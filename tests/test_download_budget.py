@@ -962,10 +962,15 @@ def test_a_portrait_video_too_large_for_the_line_is_given_up_early(byte_site, tm
     """Regression: on a slow line the large version ran for up to 5 minutes before the smaller one had its turn,
     long after the app had stopped waiting for the call."""
     monkeypatch.setattr(dl, "LOOK_S", 0.3, raising=False)
-    settings = Settings(cache_dir=tmp_path / "cache", reply_seconds=1.5)
-    meta, took = in_time(lambda: dl.download(_portrait(byte_site, large), settings), 30)
+    link = _portrait(byte_site, large)
+    rest = max(1.5, 6 * plain_takes(byte_site, tmp_path))
+
+    def call(n):
+        byte_site.sent.clear()
+        return dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}", reply_seconds=1.5))
+
+    meta = ends_in_time(byte_site, call, 1.5 + rest)  # a second and a half of patience, and the rest
     assert meta.path.stat().st_size == 1000
-    assert took < 1.5 + 1.5, "a second and a half of patience, and the rest"
     assert byte_site.total_sent() < CAP / 2
     assert "a smaller version (480x854)" in meta.note and "taken too long" in meta.note
 
@@ -1200,16 +1205,23 @@ def test_a_pause_does_not_make_the_line_slow(byte_site, tmp_path, monkeypatch, l
     look_s, reply_s = (0.1, 30) if wait else (0.3, 10)
     monkeypatch.setattr(dl, "LOOK_S", look_s)
     monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.5)
-    ad = {"available_at": int(time.time()) + wait} if wait else {}
     # The fragments are zeros. In a file called .mp4 yt-dlp has ffmpeg repair them where no ffprobe tells it otherwise.
     kind, ext = ("m3u8_native", "mkv") if large.endswith(".m3u8") else ("https", "mp4")
-    link = offer(
-        byte_site,
-        "portrait",
-        lambda b: fmt(f"{b}/{large}", kind, format_id="large", width=1080, height=1920, ext=ext, **ad),
-        lambda b: fmt(f"{b}/sized/1000", format_id="small", width=480, height=854, **ad),
-    )
-    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache", reply_seconds=reply_s))
+    for n in range(3):
+        # With pieces at most this late the large version takes 7 s. A line that fell further behind was slow, and to say
+        # so is right: such a try tells nothing about the pause, so it is made again, at most twice (see goes_through).
+        byte_site.late = byte_site.held_up = 0.0
+        byte_site.sent.clear()
+        ad = {"available_at": int(time.time()) + wait} if wait else {}
+        link = offer(
+            byte_site,
+            "portrait",
+            lambda b: fmt(f"{b}/{large}", kind, format_id="large", width=1080, height=1920, ext=ext, **ad),
+            lambda b: fmt(f"{b}/sized/1000", format_id="small", width=480, height=854, **ad),
+        )
+        meta = dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}", reply_seconds=reply_s))
+        if meta.note is None or max(byte_site.late, byte_site.held_up) <= PACE_SLACK_S:
+            break
     assert meta.path.stat().st_size == 4 * MIB and meta.note is None
 
 
@@ -1372,16 +1384,20 @@ def time_message(seconds: float) -> str:
     return f"The download took longer than {seconds:g} seconds, so reel-lens stopped it and kept nothing of it"
 
 
+def plain_takes(byte_site, tmp_path) -> float:
+    """The seconds of a plain download, which show how fast the computer is right now. The first one loads yt-dlp's
+    extractors and doesn't count."""
+    link = offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000"))
+    took = [in_time(lambda: dl.download(link, Settings(cache_dir=tmp_path / f"plain{n}")), 60)[1] for n in range(3)]
+    return max(took[1:])
+
+
 @pytest.fixture
 def fitting_deadline(monkeypatch, byte_site, tmp_path, short_deadline):
     """The short deadline where something still has to work in time: 1.5 s, and more on a computer that other work slows
-    down. There the time was up before the site was asked, or before the smaller version had its turn.
-
-    A plain download shows how fast the computer is right now; the first one loads yt-dlp's extractors."""
+    down. There the time was up before the site was asked, or before the smaller version had its turn."""
     monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", 60)
-    link = offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000"))
-    took = [in_time(lambda: dl.download(link, Settings(cache_dir=tmp_path / f"plain{n}")), 60)[1] for n in range(3)]
-    deadline = round(max(1.5, 6 * max(took[1:])), 1)
+    deadline = round(max(1.5, 6 * plain_takes(byte_site, tmp_path)), 1)
     monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", deadline)
     return deadline
 

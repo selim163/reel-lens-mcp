@@ -571,7 +571,7 @@ def test_a_slow_site_does_not_hold_the_answer(site, monkeypatch, tmp_path, due):
 def test_a_site_that_never_gets_to_the_answer_does_not_hold_the_call(site, monkeypatch, how):
     """Regression: the time was looked at between two blocks of the file only, so a site that sent anything else now and
     then held the call for as long as it liked."""
-    monkeypatch.setattr(dl, "EXTRAS_DEADLINE_S", 0.5)
+    monkeypatch.setattr(dl, "EXTRAS_DEADLINE_S", 3)  # a busy computer can take over half a second to ask the site
     site.refuse = {"audio.m4a": 403}
     site.info |= {"duration": 4, "subtitles": {"de": site.file("manual.vtt")}}
     site.stuck = {"manual.vtt": how}

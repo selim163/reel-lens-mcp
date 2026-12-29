@@ -344,6 +344,7 @@ def _small(stream, frame, side: float, crop: Crop | None):
     # FFmpeg makes it smaller fast, but not as sharp as Pillow, which does the last bit.
     scale = min(1.0, SHARPER * side / longest)
     smaller = frame.reformat(
+        threads=1,
         width=max(2, round(frame.width * scale)),
         height=max(2, round(frame.height * scale)),
         format="rgb24",

@@ -10,9 +10,11 @@ import math
 import subprocess
 import time
 from fractions import Fraction
+from pathlib import Path
 from types import SimpleNamespace
 
 import anyio
+import av
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image, ImageDraw
@@ -695,6 +697,23 @@ def test_sheets_and_a_long_transcript_fit_into_one_answer(talking_film, monkeypa
     assert "NOT complete" in texts(result)[0]
     if app == "claude-ai":
         assert sum(len(image.data) for image in images(result)) + len("".join(texts(result))) <= ANSWER_BYTES
+
+
+@pytest.mark.skipif(not Path("/proc/self/status").exists(), reason="counts the threads as Linux tells them")
+def test_small_pictures_of_kept_frames_leave_no_threads_behind(film):
+    """Regression: with PyAV 17.1, the oldest version, every frame kept the threads that had scaled it. The reading process
+    of an overview had 600 and ran into its limit of memory: it left pictures out or gave up."""
+
+    def threads():
+        status = Path("/proc/self/status").read_text()
+        return int(next(line for line in status.splitlines() if line.startswith("Threads")).split()[1])
+
+    with av.open(str(film)) as container:
+        frames = list(itertools.islice(container.decode(video=0), 20))
+        before = threads()
+        for frame in frames:
+            sheets._small(container.streams.video[0], frame, 200, None)
+        assert threads() - before < len(frames)
 
 
 def test_a_failed_transcript_leaves_the_sheets(talking_film, monkeypatch):

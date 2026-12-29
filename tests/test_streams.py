@@ -510,14 +510,17 @@ def test_the_text_so_far_has_no_gap_and_the_pace_counts_all_parts(whisper, parts
     progress = tr.Progress()
     run = threading.Thread(target=lambda: _hear(talk, progress=progress))
     run.start()
-    until = time.monotonic() + 10
-    while progress.ahead() < 699.9 - parts[0] and time.monotonic() < until:
-        time.sleep(0.01)
-    assert [line.start for line in progress.segments] == [0.5]
-    assert progress.ahead() == pytest.approx(700 - parts[0]), "every part but the one the text is in"
-    assert background._so_far(progress, CPU).ahead == progress.ahead()
-    first_may_go_on.set()
-    run.join(10)
+    try:
+        until = time.monotonic() + 10
+        # The later parts can be done before anybody has taken the first line.
+        while (not progress.segments or progress.ahead() < 699.9 - parts[0]) and time.monotonic() < until:
+            time.sleep(0.01)
+        assert [line.start for line in progress.segments] == [0.5]
+        assert progress.ahead() == pytest.approx(700 - parts[0]), "every part but the one the text is in"
+        assert background._so_far(progress, CPU).ahead == progress.ahead()
+    finally:
+        first_may_go_on.set()  # else the tests after this one meet its thread
+        run.join(10)
     _is_whole(progress.segments)
     assert progress.ahead() == 0 and progress.heard_to == len(TALK)
 
