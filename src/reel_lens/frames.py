@@ -89,6 +89,7 @@ FREE_PIXELS = 4096 * 2304  # up to 4K FFmpeg chooses the number of threads
 THREAD_BYTES = 1 << 30  # for the pictures above that which the decoder's threads work on at the same time
 DECODERS = 4  # of one video at a time, each at another place of it ...
 DECODERS_PIXELS = 4096 * 2304  # ... as many as have together no more pixels in a picture, for each holds several of them
+DECODERS_BYTES = 1 << 30  # for all of them: 10-bit AV1 in 1080p took that on 16 cores, most videos take a third of it
 OPENING_PACKETS = 40  # after which a decoder that began at a keyframe has given a picture: it may hold back 16, and one for
 # each of its threads
 

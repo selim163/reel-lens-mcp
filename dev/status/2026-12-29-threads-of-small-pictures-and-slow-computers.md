@@ -1,6 +1,6 @@
 # 2026-12-29, threads of small pictures and slow computers
 
-The pull request's first CI run had six red jobs, the second three. One cause was in reel-lens (the threads), all others were in the tests.
+The pull request's first CI run had six red jobs, the second three (the third: `2026-12-29-one-decoder-where-memory-is-short.md`). One cause was in reel-lens (the threads), all others were in the tests.
 
 ## Changed
 
@@ -31,9 +31,7 @@ Linux, 4 cores, unless it says otherwise.
 - The hang on macOS: with a delay of 1.5 s before the second call the old test hangs here at the same place, the new one passes.
 - The second CI run: `lowest` on Linux passed, and so did the first four tests on Windows and macOS.
 
-## Not tested
-
-- That `lowest` on Windows now comes to its end, before the next CI run.
+- The third CI run: `lowest` on Windows came to its end, green after 9:42 minutes.
 
 ## Open
 

@@ -69,6 +69,7 @@ GAP = 3
 QUALITY = 80
 SECONDS = 4.0  # for looking at the pictures; what is missing then lies between two others
 THREADS = 4  # each with the file open for itself and a decoder of one thread: 3 times as fast as one with four
+THREADS_PIXELS = 2 * 7680 * 4320  # no more in a picture of all of them: four took 3.3 GB in 8K, and two were as fast
 KEYFRAMES_FROM = 1.0  # seconds: in shorter slots nobody searches for a keyframe
 CALM = 48  # with no more different pictures than this, short moments are searched for
 RUN = 32  # slots decoded in one go at most, so that the others get their turn
@@ -226,7 +227,7 @@ class _Gathering:
     def _work(self, jobs: list[list[int]], do) -> None:
         waiting = deque(jobs)
 
-        def run() -> None:
+        def run(number: int = 0) -> None:
             import av
 
             try:
@@ -235,7 +236,10 @@ class _Gathering:
                     if stream is None:
                         return
                     _prepare(stream)
-                    stream.codec_context.thread_count = 1
+                    codec = stream.codec_context
+                    if number and (number + 1) * codec.width * codec.height > THREADS_PIXELS:
+                        return  # the others do its part
+                    codec.thread_count = 1
                     while waiting and time.monotonic() < self.deadline:
                         try:
                             do(container, stream, waiting.popleft())
@@ -246,9 +250,17 @@ class _Gathering:
             except Exception as exc:
                 self.error = self.error or exc
 
-        threads = [threading.Thread(target=run, daemon=True) for _ in range(min(THREADS, os.cpu_count() or 1, len(jobs)))]
-        for thread in threads:
-            thread.start()
+        count = min(THREADS, os.cpu_count() or 1, len(jobs))
+        threads: list[threading.Thread] = []
+        try:
+            for number in range(count if count > 1 else 0):
+                thread = threading.Thread(target=run, args=(number,), daemon=True)
+                thread.start()
+                threads.append(thread)
+        except RuntimeError:  # no memory for it, or no more allowed
+            pass
+        if not threads:
+            run()
         for thread in threads:
             thread.join()
 

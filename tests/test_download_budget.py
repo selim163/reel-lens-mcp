@@ -150,7 +150,8 @@ class ByteSite:
         self.playlist_padding = 0  # bytes of comment lines before the segments of every playlist
         self.hiccups: list[int] = []  # where each /hiccup request started (its Range), in order
         self.spoke_again = False  # a /hiccup request that had gone silent ended before the test did
-        self.late = 0.0  # the most a piece of a page with a pause came after its time, in seconds
+        self.last_piece = 0.0  # when /hiccup went silent
+        self.late = 0.0  # the most a piece of a page with a pause, or the request after a /hiccup, came after its time
         self.held_up = 0.0  # the longest this whole process stood still, in seconds (heartbeat keeps it)
         self.stopped = 0.0  # the longest of it in which the process did not compute: it was not let run
 
@@ -264,6 +265,9 @@ def byte_site(tmp_path, monkeypatch):
                     size, piece, pause, at = (float(x) for x in rest.split("/"))
                     start = int(self.headers.get("Range", "bytes=0-").removeprefix("bytes=").partition("-")[0])
                     site.hiccups.append(start)
+                    if start:  # after the read that timed out and the pause: when the process that downloads was held up
+                        due = site.last_piece + dl.SOCKET_TIMEOUT_S + dl.RETRY_PAUSE_S
+                        site.late = max(site.late, time.perf_counter() - due)
                     if start:
                         self.send_response(206)
                         self.send_header("Content-Range", f"bytes {start}-{int(size) - 1}/{int(size)}")
@@ -274,6 +278,7 @@ def byte_site(tmp_path, monkeypatch):
                         self.head(int(size))
                         self.zeros(int(at), pause=pause, piece=int(piece))
                         self.wfile.flush()
+                        site.last_piece = time.perf_counter() - pause
                         site.done.wait(60)  # no timer: one could run out before a read that was held up timed out
                         site.spoke_again |= not site.done.is_set()
                 elif kind == "cut":
@@ -493,6 +498,7 @@ def ends_in_time(site: ByteSite, call, bound: float, timed=in_time):
             outcome, took = timed(run, 30)
         finally:
             timer.cancel()
+            timer.join()  # look() reads the lines of code from the disk: that can take longer than the rest of the call
         if took < bound:
             return outcome
         time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
@@ -1452,8 +1458,8 @@ def goes_through(site: ByteSite, attempt):
     The site runs in this process. When the machine is held up for a moment (in CI on macOS on Intel a
     request to a local test site has taken over half a second), the site sends nothing either, and the
     rule then rightly stops the download. Such a try says nothing about the rule, so it is made again,
-    at most twice. It counts as such a try when a piece of the page came late (site.late) or the whole
-    process stood still (site.held_up), for longer than PACE_SLACK_S. A download that is stopped although
+    at most twice. It counts as such a try when a piece of the page came late, or reel-lens asked late for the
+    rest of it (site.late), or the whole process stood still (site.held_up), for longer than PACE_SLACK_S. A download that is stopped although
     neither happened fails at once, and so does any other error.
     """
     for n in range(3):
@@ -1534,6 +1540,19 @@ def test_the_site_measures_how_late_each_piece_comes(byte_site, monkeypatch):
     assert lateness() == 0.0
     longer[:] = [0.25, 0.1, 0.0]
     assert lateness() == pytest.approx(0.25)
+
+
+def test_the_site_notices_when_reel_lens_asks_late_for_the_rest(byte_site, monkeypatch):
+    """Then the process that downloads was held up, which the heartbeat doesn't see."""
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(dl, "RETRY_PAUSE_S", 0.05)
+    link = f"{byte_site.url}/hiccup/2000/1000/0.01/1000"
+    with urllib.request.urlopen(link, timeout=10) as answer:
+        assert len(answer.read(1000)) == 1000
+        time.sleep(0.5)
+        with urllib.request.urlopen(urllib.request.Request(link, headers={"Range": "bytes=1000-"}), timeout=10) as rest:
+            assert len(rest.read()) == 1000
+    assert byte_site.late > 0.35
 
 
 def test_the_heartbeat_measures_how_long_the_process_stood_still():
@@ -1622,8 +1641,11 @@ def test_a_call_that_took_too_long_is_made_again_only_when_the_machine_stood_sti
     assert not left, "a try was not made"
 
 
-def test_a_call_that_took_too_long_says_where_it_was(byte_site):
+@pytest.mark.parametrize("reading", [0, 0.8], ids=["", "the code comes from a slow disk"])
+def test_a_call_that_took_too_long_says_where_it_was(byte_site, monkeypatch, reading):
     """Only the call is kept waiting here, so the machine is no excuse."""
+    lines = traceback.format_stack
+    monkeypatch.setattr(traceback, "format_stack", lambda *args: time.sleep(reading) or lines(*args))
 
     def kept_waiting(n: int):
         time.sleep(0.6)
@@ -1931,7 +1953,7 @@ def test_a_site_that_drips_does_not_hold_the_call(byte_site, tmp_path, monkeypat
     if client == "urllib":  # what yt-dlp takes where the package requests is missing
         monkeypatch.delitem(_REQUEST_HANDLERS, "Requests")
     settings = Settings(cache_dir=tmp_path / "cache")
-    rest = max(4, len(DRIPS) * plain_takes(byte_site, tmp_path))  # for all but the waiting, more on a slow computer
+    rest = max(4, 2 * len(DRIPS) * plain_takes(byte_site, tmp_path))  # for all but the waiting, more on a slow computer
     links = {how: drip(byte_site, f"v{n}", where, how) for n, how in enumerate(DRIPS)}
     outcomes: dict[str, tuple] = {}
 

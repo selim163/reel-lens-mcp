@@ -34,18 +34,30 @@ def cores() -> int:
     return min(usable, int(limit)) if limit.isdecimal() and int(limit) else usable
 
 
-def _room() -> int:
-    """The memory all runs together may take, in bytes."""
+def _free() -> int | None:
+    """The memory programs can still get, in bytes, or None where the computer does not say."""
     from . import doctor  # not at the start of the server: it needs a moment
 
     if sys.platform == "win32":
         has = doctor.windows_memory()
-        free = has and has[1]
-    else:
-        free = long_audio.free_memory(swap=False)
+        return has and has[1]
+    return long_audio.free_memory(swap=False)
+
+
+def _room(free: int | None) -> int:
+    """Of the free memory, what all runs together may take, in bytes."""
+    from . import doctor
+
     if free is None:  # macOS makes room by itself and does not say how much: a quarter of all the memory
         return (doctor._memory() or 0) // 4
     return free - OTHERS_BYTES
+
+
+def room_for(size: int) -> bool:
+    """Whether there are `size` bytes for work that crashes without them. Only macOS need not say what is free: it makes
+    room for a program instead of refusing it memory."""
+    free = _free()
+    return (free is not None or sys.platform == "darwin") and _room(free) >= size
 
 
 def how_many(model_bytes: int, loaded: bool) -> int:
@@ -57,14 +69,14 @@ def how_many(model_bytes: int, loaded: bool) -> int:
     layers."""
     if not model_bytes:
         return 1
-    room = _room() - long_audio.SHORT_BYTES - (0 if loaded else model_bytes)
+    room = _room(_free()) - long_audio.SHORT_BYTES - (0 if loaded else model_bytes)
     possible = min(cores(), 1 + room // model_bytes)
     return next((runs for runs in (4, 2) if runs <= possible), 1)
 
 
 def at_once(each: int) -> int:
     """How many pieces of other work may go on at a time, on a thread each, where one takes `each` bytes of memory."""
-    return max(min(cores(), THREADS, _room() // each), 1)
+    return max(min(cores(), THREADS, _room(_free()) // each), 1)
 
 
 def threads(runs: int) -> int:
@@ -77,7 +89,8 @@ def in_order(parts: Iterable[Part], hear: Callable[[Part], Iterable[Item]], coun
 
     An item comes as soon as everything before it is there. After an error in one part, those before it are still heard to
     their end, and then it is raised. Close the iterator when you stop early: it waits for the threads to end, at most
-    until they have their next item. With a count of 1 there is no thread, and nothing begins before it is asked for."""
+    until they have their next item. With a count of 1 there is no thread, and nothing begins before it is asked for. Where
+    the computer has no room for all threads, there are fewer."""
     if count < 2:
         for part in parts:
             yield from hear(part)
@@ -129,10 +142,19 @@ def in_order(parts: Iterable[Part], hear: Callable[[Part], Iterable[Item]], coun
                 complete[number] = True
                 changed.notify()
 
-    threads = [threading.Thread(target=work, name=f"reel-lens stream {n + 1}", daemon=True) for n in range(count)]
-    for thread in threads:
-        thread.start()
+    threads: list[threading.Thread] = []
     try:
+        for n in range(count):
+            thread = threading.Thread(target=work, name=f"reel-lens stream {n + 1}", daemon=True)
+            try:
+                thread.start()
+            except RuntimeError:  # no memory for it, or no more allowed
+                break
+            threads.append(thread)
+        if not threads:
+            for part in waiting:
+                yield from hear(part)
+            return
         number = 0
         while True:
             with changed:

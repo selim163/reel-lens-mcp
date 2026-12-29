@@ -27,7 +27,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from test_media_limits import call, encode
 
 from reel_lens import download as dl
-from reel_lens import cut_short, frames, helper, limits, reader
+from reel_lens import cut_short, frames, helper, limits, reader, sheets, streams
 from reel_lens import server as srv
 from reel_lens import transcribe as tr
 from reel_lens.frames import TooMuch, TooSlow, UnsupportedFormat
@@ -40,6 +40,8 @@ from reel_lens.long_audio import Limit
 def nothing_known(monkeypatch):
     monkeypatch.setattr(helper, "_begun", set())
     monkeypatch.setattr(limits, "_told", set())
+    monkeypatch.setattr(reader, "_one_decoder", set())
+    monkeypatch.setattr(streams, "room_for", lambda size: True)
 
 
 @pytest.fixture
@@ -58,12 +60,12 @@ def processes(monkeypatch):
 
 @pytest.fixture
 def instead(monkeypatch):
-    """Run other code in the process for a file. It starts with `reader`, `frames`, `helper`, `limits`, `os`, `sys` and
-    `time` at hand."""
+    """Run other code in the process for a file. It starts with `reader`, `frames`, `sheets`, `helper`, `limits`, `os`,
+    `sys` and `time` at hand."""
     original = limits.Program
 
     def replace(code):
-        head = "import json, os, sys, time\nfrom reel_lens import frames, helper, limits, reader\n"
+        head = "import json, os, sys, time\nfrom reel_lens import frames, helper, limits, reader, sheets\n"
         code = f"{head}{BEGUN}\n{textwrap.dedent(code)}"
         started = []
 
@@ -161,7 +163,7 @@ def test_a_codec_ffmpeg_does_not_know_is_an_error_of_the_file(tmp_path):
     assert b"V_MPEG4/ISO/" in data
     path.write_bytes(data.replace(b"V_MPEG4/ISO/", b"V_OTHER/ISO/"))
     # PyAV 17.1 ends the process here, newer versions raise an error of FFmpeg's.
-    with pytest.raises(ValueError, match="Decoder not found|FFmpeg can't read this file"):
+    with pytest.raises(ValueError, match="Decoder not found|The process that reads the file crashed"):
         reader.extract_frames(path, [0.0], 64)
 
 
@@ -556,7 +558,16 @@ def test_the_system_limits_the_process_too(clip, monkeypatch, starter):
     """Also when Python is a small program that starts the real one, as in a virtual environment on Windows."""
     code = "import sys; from reel_lens import frames, helper, reader; helper._check = lambda: None; "
     code += "frames.probe = lambda path: b'x' * (900 << 20); reader.main()"
-    first = "import subprocess, sys; sys.exit(subprocess.call([sys.executable, '-c', *sys.argv[1:]]))"
+    first = """
+import subprocess, sys, time
+if sys.platform == "linux":  # the limit is set once the program runs, and holds for what it starts from then on
+    import resource
+    for _ in range(1000):
+        if 0 <= resource.getrlimit(resource.RLIMIT_DATA)[0] <= 600 << 20:
+            break
+        time.sleep(0.01)
+sys.exit(subprocess.call([sys.executable, "-c", *sys.argv[1:]]))
+"""
 
     class Program(limits.Program):
         def __init__(self, command, **options):
@@ -647,10 +658,102 @@ def test_a_crash_is_an_answer(clip, cache_env, monkeypatch, capfd, instead, code
     """3 is what abort() ends with on Windows."""
     instead(f"os.write(1, BEGUN); os._exit({code - (code >> 31 << 32)} if os.name == 'nt' else {code & 255})")
     monkeypatch.setattr(av, "open", not_in_the_server)
-    with pytest.raises(ToolError, match=r"tool \w+: FFmpeg can't read this file. If it plays locally"):
+    with pytest.raises(ToolError, match=r"tool \w+: The process that reads the file crashed\. The computer may have had too little"):
         call("watch_file", {"path": str(clip)})
     out, err = capfd.readouterr()
     assert not out and f"ended with exit code {code if os.name == 'nt' else code & 255}" in err
+
+
+# The first picture is there when it crashes, while several decoders work.
+CRASHES = """
+stills = frames._stills
+def crash(container, stream, times, *how):
+    if times[-1] > 1 and ({when}):
+        time.sleep({wait})
+        os.abort()
+    yield from stills(container, stream, times, *how)
+frames._stills = crash
+decoded = sheets._Gathering._decoded
+def crash_too(*of):
+    if sheets.THREADS > 1 and ({when}):
+        os.abort()
+    decoded(*of)
+sheets._Gathering._decoded = crash_too
+reader.main()
+"""
+SEVERAL = [0.2, 1.2, 2.2, 3.2]
+
+
+def test_after_a_crash_one_decoder_does_it_once_more(clip, instead, capfd):
+    """What the first process had made doesn't count twice, and the rest of the call has one decoder from the start."""
+    plain = reader.extract_frames(clip, SEVERAL, 64)
+    started = instead(CRASHES.format(when="frames.DECODERS > 1", wait=0.5))
+    with helper.one_call():
+        assert reader.extract_frames(clip, SEVERAL, 64) == plain and len(plain) == 4
+        assert [process.returncode is None for process in started] == [False, True], "never two at a time"
+        assert reader.pick_scenes(clip, 4.0, 3) and reader.extract_frames(clip, SEVERAL, 64) == plain
+        assert len(started) == 2, "the second process stays for the rest of the call"
+    assert reader.extract_frames(clip, SEVERAL, 64) == plain and len(started) == 3, "no crash any more"
+    assert capfd.readouterr().err.count("once more, with one decoder") == 1
+
+
+def test_after_a_crash_the_sheets_have_one_decoder_too(clip, instead):
+    started = instead(CRASHES.format(when="frames.DECODERS > 1", wait=0))
+    found = reader.overview(clip, 0.0, 4.0, 1, 256)
+    assert len(found.sheets) == 1 and found.gap < 1.5 and len(started) == 2
+
+
+@pytest.mark.parametrize("room", [True, False])
+def test_several_decoders_only_with_plenty_of_free_memory(clip, monkeypatch, instead, capfd, room):
+    """Where the memory runs out, they crash or wait for each other for good, one of them far more rarely."""
+    asked = []
+    monkeypatch.setattr(streams, "room_for", lambda size: asked.append(size) or room)
+    started = instead("""
+        frames.probe = lambda path: frames.MediaInfo(frames.DECODERS, sheets.THREADS > 1, True)
+        reader.main()
+    """)
+    info = reader.probe(clip)
+    assert (info.duration, info.has_video) == ((4, True) if room else (1, False))
+    assert asked == [2**30] and len(started) == 1 and not reader._one_decoder
+    assert ("little free memory" in capfd.readouterr().err) is not room
+
+
+def test_after_a_second_crash_there_is_no_third_process(clip, cache_env, instead):
+    started = instead(CRASHES.format(when="True", wait=0))
+    with pytest.raises(ToolError, match=r"The process that reads the file crashed\..* close other programs and try once more"):
+        call("frames_at", {"path": str(clip), "seconds": SEVERAL})
+    assert len(started) == 1 + 1  # the first has also looked into the file
+    with pytest.raises(reader.Crashed):
+        reader.extract_frames(clip, SEVERAL, 64)
+    assert len(started) == 3, "not twice for each call either"
+
+
+@pytest.mark.parametrize("took, asked", [(90, [240, 150]), (240, [240])], ids=["time is left", "none is left"])
+def test_both_tries_have_the_time_of_one(monkeypatch, took, asked):
+    now, seen = [1000.0], []
+
+    def ask(path, job, seconds, *arguments):
+        seen.append(seconds)
+        yield {}, b"a picture"
+        now[0] += min(took, seconds)
+        raise reader.Crashed("it crashed") if len(seen) == 1 else limits.too_slow(seconds)
+
+    monkeypatch.setattr(reader, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(reader, "_ask", ask)
+    found = []
+    with pytest.raises(TooMuch, match="took longer than 240 seconds" if len(asked) == 2 else "it crashed"):
+        reader._ask_twice(found, "a.mp4", "extract_frames", 240)
+    assert seen == asked and len(found) == 1 and reader._one_decoder == {"a.mp4"}
+
+
+@pytest.mark.parametrize("job", ["read_through", "probe", "data_ends", "load_audio"])
+def test_what_one_decoder_did_is_not_done_again(clip, instead, job):
+    """The second time would be the same, only that a file made to crash FFmpeg gets one try more. And after read_through
+    another program reads the file."""
+    started = instead("os.write(1, BEGUN); os.abort()")
+    with pytest.raises(reader.Crashed):
+        {"data_ends": lambda: reader.data_ends(clip, 4.0)}.get(job, lambda: getattr(reader, job)(clip))()
+    assert len(started) == 1 and not reader._one_decoder
 
 
 def test_a_process_the_system_stops_counts_as_too_large(clip, instead):
@@ -673,6 +776,7 @@ def test_a_process_that_never_begins_leaves_the_file_to_the_server(clip, cache_e
     out, err = capfd.readouterr()
     assert not out and f"the server reads it: exit code {code}" in err
     assert len(started) == 1 + 4
+    assert frames.DECODERS == sheets.THREADS == 1, "a crash would end the server"
 
 
 def test_once_one_has_begun_the_server_never_reads_a_file(clip, monkeypatch, instead):
@@ -739,7 +843,7 @@ def test_a_download_is_read_to_its_end_first(clip, monkeypatch):
     ("code", "words"),
     [
         ("os._exit(77)", "more than 4 GB of memory"),
-        ("os._exit(9)", "FFmpeg can't read"),
+        ("os._exit(9)", "process that reads the file crashed"),
         ("time.sleep(600)", "took longer than 5 seconds"),
     ],
 )

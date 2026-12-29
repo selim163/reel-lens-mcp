@@ -232,6 +232,15 @@ def one_part_at_a_time(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def decoders_as_before(monkeypatch):
+    """Once the server has to read a file itself, it takes one decoder from then on. With the test that is over."""
+    from reel_lens import frames, sheets
+
+    monkeypatch.setattr(frames, "DECODERS", frames.DECODERS)
+    monkeypatch.setattr(sheets, "THREADS", sheets.THREADS)
+
+
+@pytest.fixture(autouse=True)
 def offline(request, monkeypatch):
     """Every test runs without internet, except tests marked integration (they fetch a real model)."""
     # Else every downloaded link would ask PyPI for the newest reel-lens (tests/test_newer.py has a PyPI of its own).

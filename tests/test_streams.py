@@ -151,6 +151,21 @@ def test_other_work_takes_a_thread_for_each_core_and_only_the_memory_there_is(co
         assert streams.at_once(300 * 2**20) == runs, (cores, free)
 
 
+def test_work_that_crashes_without_memory_wants_to_know_that_there_is_some(computer, monkeypatch):
+    for free, room in ((3, True), (2.9, False), (0.1, False), (None, False)):
+        computer(free=free and int(free * GB), total=64 * GB)
+        assert streams.room_for(GB) is room, free
+    monkeypatch.setattr(streams.sys, "platform", "win32")
+    for has, room in (((8 * GB, 3 * GB), True), ((64 * GB, int(2.9 * GB)), False), (None, False)):
+        monkeypatch.setattr(doctor, "windows_memory", lambda has=has: has)
+        assert streams.room_for(GB) is room, has
+    monkeypatch.setattr(streams.sys, "platform", "darwin")
+    for total, room in ((4 * GB, True), (3 * GB, False), (None, False)):
+        computer(total=total)
+        monkeypatch.setattr(streams.sys, "platform", "darwin")
+        assert streams.room_for(GB) is room, "macOS never says what is free: a quarter of all"
+
+
 def test_as_many_at_a_time_as_cores_up_to_four(computer):
     for cores, runs, threads in ((1, 1, 1), (2, 2, 1), (3, 2, 1), (4, 4, 1), (16, 4, 1)):
         computer(cores, free=8 * GB)
@@ -422,6 +437,22 @@ def _raised_within(seconds, function):
     result = _within(seconds, run)
     if isinstance(result, BaseException):
         raise result
+
+
+@pytest.mark.parametrize("room", [0, 1, 3])
+def test_with_no_room_for_all_threads_the_others_do_the_work(monkeypatch, room):
+    """Regression: a thread that could not start ended all of it, and what the others read from was closed under them."""
+    begun, start = [], threading.Thread.start
+
+    def there_may_be_no_room(thread):
+        if len(begun) == room:
+            raise RuntimeError("can't start new thread")
+        begun.append(thread)
+        start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", there_may_be_no_room)
+    assert list(streams.in_order(range(9), lambda part: (part, -part), 4)) == [n for part in range(9) for n in (part, -part)]
+    assert len(begun) == room and not any(thread.is_alive() for thread in begun)
 
 
 def test_who_stops_early_leaves_no_thread_behind():

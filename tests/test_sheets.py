@@ -8,6 +8,7 @@ import io
 import itertools
 import math
 import subprocess
+import threading
 import time
 from fractions import Fraction
 from pathlib import Path
@@ -179,6 +180,59 @@ def test_decoding_ends_when_the_time_is_over(tmp_path, monkeypatch):
     monkeypatch.setattr(sheets, "THREADS", 1)  # several would share the ticks in another way each time
     found = overview(path, 0, 30, 1, 1024)
     assert found.hole[1] - found.hole[0] == found.longest_gap > 5
+
+
+def seen(path):
+    return [(look.seconds, look.until, look.image.tobytes()) for look in looks(path, 0, 4, 16)]
+
+
+@pytest.mark.parametrize("left", [0, 1, 3])
+def test_with_no_room_for_all_threads_the_others_make_the_sheet(tmp_path, monkeypatch, left):
+    path = _numbered_clip(tmp_path / "a.mp4")
+    monkeypatch.setattr(sheets, "RUN", 1)  # a job for each picture
+    monkeypatch.setattr(sheets.os, "cpu_count", lambda: 4)
+    whole, start, left = seen(path), threading.Thread.start, [None] * left
+
+    def start_or_not(thread):
+        if not left:
+            raise RuntimeError("can't start new thread")
+        left.pop()
+        start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", start_or_not)
+    assert seen(path) == whole and len(whole) == 16 and not left
+
+
+def test_one_decoder_is_no_thread_of_its_own(tmp_path, monkeypatch):
+    path = _numbered_clip(tmp_path / "a.mp4")
+    monkeypatch.setattr(sheets, "RUN", 1)
+    whole = seen(path)
+    monkeypatch.setattr(sheets, "THREADS", 1)
+    monkeypatch.setattr(threading.Thread, "start", lambda thread: pytest.fail("a thread"))
+    assert seen(path) == whole
+
+
+@pytest.mark.parametrize("most", [1, 2, 4])
+def test_large_pictures_have_fewer_decoders(tmp_path, monkeypatch, most):
+    """Each holds several of them: in 8K two take 1.6 GB."""
+    path = _numbered_clip(tmp_path / "a.mp4")
+    decode = sheets._decode_up_to
+    at_work, all_there = set(), threading.Barrier(most)
+
+    def noted(*of):
+        if threading.get_ident() not in at_work:
+            at_work.add(threading.get_ident())
+            if len(at_work) <= most:
+                all_there.wait(10)
+        return decode(*of)
+
+    monkeypatch.setattr(sheets, "RUN", 1)
+    monkeypatch.setattr(sheets.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(sheets, "_decode_up_to", noted)
+    with av.open(str(path)) as container:
+        codec = container.streams.video[0].codec_context
+        monkeypatch.setattr(sheets, "THREADS_PIXELS", (most + 0.5) * codec.width * codec.height)
+    assert len(seen(path)) == 16 and len(at_work) == most
 
 
 def test_one_thread_that_fails_leaves_the_pictures_of_the_others(tmp_path, monkeypatch):

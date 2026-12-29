@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from . import frames, sheets, streams
 from .frames import CoarseRest, Crop, Frame, MediaInfo, SceneSelection, TooMuch, TooSlow, UnsupportedFormat
 from .gaps import Gap
 from .helper import NEVER_BEGAN, TOO_LARGE, TOO_LATE, Ended, Failed, Helper, keep, no_room, serve, take
@@ -43,7 +45,16 @@ NO_ROOM = (
     "The computer has no room for the process that reads media files just now ({}). The file may be fine: try again in a "
     "minute, or close other programs first."
 )
+CRASHED_READING = (
+    "The process that reads the file crashed. The computer may have had too little free memory: close other programs and "
+    "try once more. If it crashes again, FFmpeg can't cope with this file: it is damaged, or in a format that has to be "
+    "converted to MP4 first."
+)
 ERRORS = {error.__name__: error for error in (TimeoutError, TooMuch, UnsupportedFormat)}  # any other is a ValueError
+
+
+class Crashed(TooMuch):
+    """The process crashed while it read the file."""
 
 
 # --- in the server ---
@@ -62,7 +73,7 @@ def probe(path: Path | str) -> MediaInfo:
 
 def pick_scenes(path: Path | str, duration: float, count: int, slowed: float = 1.0) -> SceneSelection | None:
     """Like frames.pick_scenes."""
-    [(found, _)] = _ask(path, "pick_scenes", SCENES_SECONDS, duration, count, slowed)
+    [(found, _)] = _ask_twice([], path, "pick_scenes", SCENES_SECONDS, duration, count, slowed)
     if not found:
         return None
     coarse = found.pop("coarse")
@@ -80,8 +91,8 @@ def overview(
     slowed: float = 1.0,
 ) -> Overview:
     """Like sheets.overview."""
-    (facts, _), *made = _ask(
-        path, "overview", SHEETS_SECONDS * slowed, start, end, sheets, max_side, crop, short, slowed
+    (facts, _), *made = _ask_twice(
+        [], path, "overview", SHEETS_SECONDS * slowed, start, end, sheets, max_side, crop, short, slowed
     )
     pages = [Sheet(jpeg=bytes(jpeg), **sheet) for sheet, jpeg in made]
     return Overview(pages, facts["gap"], facts["hole"] and tuple(facts["hole"]), facts["complete"], tuple(facts["once"]))
@@ -89,17 +100,20 @@ def overview(
 
 def extract_frames(path: Path | str, seconds: list[float], max_side: int, crop: Crop | None = None) -> list[Frame]:
     """Like frames.extract_frames. Raises TooSlow with the stills made so far."""
-    made: list[Frame] = []
+    made: list[tuple[Any, bytes | bytearray]] = []
+    slow = False
     try:
-        for facts, jpeg in _ask(path, "extract_frames", STILLS_SECONDS, seconds, max_side, crop):
-            made.append(Frame(jpeg=bytes(jpeg), **facts))
+        _ask_twice(made, path, "extract_frames", STILLS_SECONDS, seconds, max_side, crop)
     except TooSlow:
+        slow = True
+    stills = [Frame(jpeg=bytes(jpeg), **facts) for facts, jpeg in made]
+    if slow:
         raise TooSlow(
             f"Decoding was stopped after {STILLS_SECONDS / 60:g} minutes, before all frames were ready. "
             "Ask for fewer frames at once.",
-            made,
-        ) from None
-    return made
+            stills,
+        )
+    return stills
 
 
 def data_ends(path: Path | str, duration: float) -> float | None:
@@ -152,8 +166,46 @@ def sound_process(path: Path | str) -> Iterator[None]:
             left.close()
 
 
+# Files whose process crashed in a job of several decoders, for as long as the server runs. From then on they get one.
+_one_decoder: set[str] = set()
+
+
 def _start(name: str) -> Helper:
-    return Helper("reel_lens.reader", name, most=MOST_BYTES, system=SYSTEM_BYTES, unlimited=True)
+    """A process for the file. Where the memory runs out, FFmpeg and PyAV can crash, and threads can wait for each other
+    for good. That is far rarer with one decoder, so there are several only with plenty of free memory."""
+    room = streams.room_for(frames.DECODERS_BYTES)
+    if not room:
+        log("little free memory, so one decoder reads the video")
+    decoders = [] if room and name not in _one_decoder else ["1"]
+    return Helper("reel_lens.reader", name, *decoders, most=MOST_BYTES, system=SYSTEM_BYTES, unlimited=True)
+
+
+def _ask_twice(found: list, path: Path | str, job: str, seconds: float, *arguments) -> list[tuple[Any, bytes | bytearray]]:
+    """The results of a job in which several decoders read the file at a time, in `found`: what is there of them, too, when
+    an error ends it.
+
+    FFmpeg and PyAV can crash where the memory runs out, and several decoders need more of it. So after a crash a new
+    process does the whole job once more with a single decoder, in what is left of the time. That happens once for a file:
+    one made to crash FFmpeg gets no third process, and no more time or memory than before. A job that never has more than
+    one decoder would only do the same again."""
+    until = time.monotonic() + seconds
+    first = str(path) not in _one_decoder
+    try:
+        for result in _ask(path, job, seconds, *arguments):
+            found.append(result)
+    except Crashed:
+        left = until - time.monotonic()
+        _one_decoder.add(str(path))
+        if not first or left <= 0:
+            raise
+        log("once more, with one decoder")
+        found.clear()
+        try:
+            for result in _ask(path, job, left, *arguments):
+                found.append(result)
+        except TooSlow:
+            raise too_slow(seconds) from None
+    return found
 
 
 def _ask(path: Path | str, job: str, seconds: float, *arguments) -> Iterator[tuple[Any, bytes | bytearray]]:
@@ -176,9 +228,11 @@ def _ask(path: Path | str, job: str, seconds: float, *arguments) -> Iterator[tup
             raise too_large() from None
         if exc.why != NEVER_BEGAN:
             log(f"the process that read a file ended with {exc}")
-            unread = "FFmpeg can't read this file. If it plays locally, re-export it as MP4."
-            raise TooMuch(unread if process.begun else NOT_STARTED) from None
+            if process.begun:
+                raise Crashed(CRASHED_READING) from None
+            raise TooMuch(NOT_STARTED) from None
         log(f"no process of its own for reading a file, so the server reads it: {exc}")
+        _at_most(1)  # a crash would end the server
         yield from _do(name, job, *arguments)
     finally:
         # After read_through and load_audio comes another file or a long time without one.
@@ -193,8 +247,6 @@ def _ask(path: Path | str, job: str, seconds: float, *arguments) -> Iterator[tup
 
 def _do(path: str, job: str, *arguments) -> Iterator[tuple[Any, bytes]]:
     """Do a job: each result in a form JSON has, and the picture or sound that belongs to it."""
-    from . import frames
-
     if job == "read_through":
         frames.read_through(path)
     elif job == "probe":
@@ -211,9 +263,7 @@ def _do(path: str, job: str, *arguments) -> Iterator[tuple[Any, bytes]]:
         found = frames.pick_scenes(path, *arguments)
         yield found and asdict(found), b""
     elif job == "overview":
-        from .sheets import overview
-
-        found = overview(path, *arguments)
+        found = sheets.overview(path, *arguments)
         yield {"gap": found.gap, "hole": found.hole, "complete": found.complete, "once": found.once}, b""
         for sheet in found.sheets:
             yield {name: value for name, value in vars(sheet).items() if name != "jpeg"}, sheet.jpeg
@@ -225,6 +275,11 @@ def _do(path: str, job: str, *arguments) -> Iterator[tuple[Any, bytes]]:
 
         for samples in _blocks(decode_audio(path, *arguments)):
             yield None, samples.view("uint8")
+
+
+def _at_most(decoders: int) -> None:
+    """From now on no more than so many decoders in this process at a time."""
+    frames.DECODERS = sheets.THREADS = decoders
 
 
 def _blocks(parts: Iterator) -> Iterator:
@@ -246,7 +301,9 @@ def main() -> None:
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # NumPy sets aside 40 MB for each, and nothing here needs them
     import av  # before serve() says that the process has begun: without FFmpeg it is of no use
 
-    path = sys.argv[3]
+    path, *decoders = sys.argv[3:]
+    if decoders:
+        _at_most(int(decoders[0]))
     # FFmpeg says for some damaged parts of a file that it has no memory, and the jobs go on without them.
     serve(lambda *job: _do(path, *job), (av.FFmpegError, OSError, ValueError), every_memory_error=False)
 

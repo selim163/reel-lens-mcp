@@ -547,7 +547,9 @@ def test_nearby_keyframes_decode_no_more_than_single_requests(tmp_path, monkeypa
     assert len(decoded) <= separate
 
 
-GOP = {"g": "30", "keyint_min": "30", "sc_threshold": "0", "bf": "3"}
+# A fixed quality (qp): else the encoder gives a slightly different file now and then. In MPEG-PS, where only a few pictures
+# say when they are shown, FFmpeg then takes one of 60 for a picture three later (ffprobe, too), and so does reel-lens.
+GOP = {"g": "30", "keyint_min": "30", "sc_threshold": "0", "bf": "3", "qp": "23"}
 ONE_KEYFRAME = {**GOP, "g": "250"}
 OPEN_GOP = {**GOP, "x264-params": "open-gop=1"}
 GRADUAL_REFRESH = {**GOP, "bf": "0", "x264-params": "intra-refresh=1"}
