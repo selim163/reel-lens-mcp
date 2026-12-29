@@ -11,7 +11,7 @@ import os
 # where CI would hide the reports.
 os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
-__version__ = "0.5.3"
+__version__ = "0.6.0"
 
 # The Python that every start command asks uv for: `uvx --python=3.13 reel-lens-mcp`, the ChatGPT
 # plugin, the Claude Desktop extension and the MCP Registry entry. Without it, uv takes the newest

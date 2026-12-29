@@ -6,6 +6,8 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 In short, measured against 0.5.3 on a computer with four cores and no graphics card (default model):
 
 - A recording of three hours: the whole transcript after 14 minutes instead of 46, on a slower computer of the same kind after 18. That takes 2.6 GB of memory instead of 11, and from 0.5.3 the AI only got the first hour and a quarter. On a computer with two cores and 8 GB, where 0.5.3 ran out of memory and stopped, it now takes 24 minutes.
@@ -335,7 +337,8 @@ What takes longer: a link 0.5 to 1.2 seconds, because each download now runs in 
 
 - First release: `watch_video`, `watch_file` and `frames_at`, published to PyPI and the official MCP Registry. #5
 
-[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.3...HEAD
+[Unreleased]: https://github.com/selim163/reel-lens-mcp/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.2...v0.5.3
 [0.5.2]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/selim163/reel-lens-mcp/compare/v0.5.0...v0.5.1
