@@ -877,7 +877,7 @@ def test_a_test_left_out_by_an_option_fails_the_run(tmp_path):
     script = project(tmp_path, test_names="def test_one(): pass\ndef test_two(): pass\n", test_good="def test_one(): pass\n")
     result = python(script, cwd=tmp_path, PYTEST_ADDOPTS="-k one")
     assert result.returncode == 1 and "ci_tests: failed: tests/test_names.py (1 deselected)" in result.stderr
-    options = ["-q", "-rfEs", "-p", "no:cacheprovider", "--basetemp", "7"]
+    options = ["-q", "-rfEs", "-p", "no:cacheprovider", "-o", "faulthandler_timeout=300", "--basetemp", "7"]
     assert ci_tests.command("tests/test_a.py", Path("7")) == [sys.executable, "-u", "-m", "pytest", *options, "tests/test_a.py"]
 
 
@@ -942,6 +942,17 @@ def test_a_test_that_hangs_ends_the_run_and_the_log_shows_where(tmp_path, monkey
     assert re.search(r"tests/test_hangs\.py: stopped after -?\d+ s\n\.\n", capsys.readouterr().out)  # the first one had passed
 
 
+def test_the_log_says_where_a_test_is_that_takes_very_long(tmp_path, monkeypatch, capsys):
+    """Without it a test that hung on one Mac left only the name of its file. It doesn't count as failed for that."""
+    project(tmp_path, test_slow="import time\ndef wait(): time.sleep(5)\ndef test_one(): wait()\n")
+    monkeypatch.setattr(ci_tests, "HANGS_S", 2)  # counted from before the test: a slow computer must be in wait() by then
+    monkeypatch.setattr(ci_tests, "ROOT", tmp_path)
+    monkeypatch.setattr(ci_tests, "test_files", lambda: ["tests/test_slow.py"])
+    ci_tests.main([])
+    said = capsys.readouterr().out
+    assert re.search(r'test_slow\.py", line 2 in wait\n.*test_slow\.py", line 3 in test_one\n', said) and "ci_tests: 1 passed" in said
+
+
 class Process:
     """A pytest process that ends when the test says so."""
 
@@ -991,6 +1002,7 @@ def test_files_that_had_no_turn_yet_are_named_when_the_time_is_over(processes, t
 
 def test_a_stopped_run_says_where_it_was(processes, tmp_path, monkeypatch, capsys):
     """Stopped by hand with Ctrl+C."""
+    monkeypatch.setattr(ci_tests.Run, "said", lambda _run: "....\n" + "x" * 6000)
     monkeypatch.setattr(ci_tests, "NEWS_S", -1.0)
     monkeypatch.setattr(ci_tests.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
     with pytest.raises(KeyboardInterrupt):
@@ -998,7 +1010,32 @@ def test_a_stopped_run_says_where_it_was(processes, tmp_path, monkeypatch, capsy
     assert processes[0].returncode == -9
     said = capsys.readouterr().out
     assert "still running: tests/test_hangs.py" in said
-    assert "tests/test_hangs.py: stopped after 0 s\n...." in said
+    assert "tests/test_hangs.py: stopped after 0 s\n....\n" + "x" * 5000 + " ... (1000 more characters)\n" in said
+
+
+def test_a_very_long_line_does_not_stop_the_log(tmp_path):
+    """Regression: a line of three million characters kept GitHub's runner busy until the job was given up, without a log.
+    The run still fails and passes as before."""
+    long = "print('x' * 3_000_000); print('its end')"
+    script = project(tmp_path, test_bad=f"def test_one(): {long}; assert False\n", test_good="def test_one(): pass\n")
+    result = python(script, cwd=tmp_path)
+    assert result.returncode == 1 and "ci_tests: 1 failed, 1 passed in 2 files" in result.stdout
+    assert "\n" + "x" * 5000 + " ... (2995000 more characters)\nits end\n" in result.stdout
+    assert max(map(len, result.stdout.splitlines())) < 5100
+
+
+def test_what_is_cut_off_for_the_log_still_counts(processes, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ci_tests.Run, "said", lambda _run: f"{'x' * 6000}\n1 passed, {'9 warnings, ' * 500} in 0.01s")
+    monkeypatch.setattr(ci_tests.time, "sleep", lambda _seconds: setattr(processes[0], "returncode", 0))
+    assert ci_tests.run_all(["tests/test_a.py"], 4, tmp_path) == ({"passed": 1}, [])
+    said = capsys.readouterr().out
+    assert "x" * 5000 + " ... (1000 more characters)\n" in said and "x" * 5001 not in said
+
+
+@pytest.mark.parametrize("value", ["a" * 3_000_000, b"\xff" * 3_000_000])
+def test_a_long_value_makes_no_long_name(request, value):
+    """Regression: pytest 8 wrote all of it into the name, and on Windows the test could not begin (tests/conftest.py)."""
+    assert len(request.node.nodeid) < 100 and "value" in request.node.name
 
 
 def test_counts_are_read_from_pytests_last_line():

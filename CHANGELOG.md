@@ -6,7 +6,7 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-29
+## [0.6.0] - 2026-12-30
 
 In short, measured against 0.5.3 on a computer with four cores and no graphics card (default model):
 

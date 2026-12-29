@@ -38,6 +38,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 AT_ONCE = 4
 NEWS_S = 60.0  # how often the files still running are named
+HANGS_S = 300  # a test that takes so long goes on, but the log says where each of its threads is
+LINE = 5000  # characters: what a line of pytest has more is not printed, only counted
 COUNTED = ("failed", "error", "passed", "skipped", "deselected", "xfailed", "xpassed")
 
 
@@ -68,7 +70,15 @@ def command(file: str, folder: Path, data: Path | None = None) -> list[str]:
     """pytest for one file. -u, so that what it has written so far can be read while it runs."""
     measured = ["-m", "coverage", "run", "--data-file", str(data)] if data else []
     # The cache of failed tests is one file for all; the folder for temporary files must be its own.
-    return [sys.executable, "-u", *measured, "-m", "pytest", "-q", "-rfEs", "-p", "no:cacheprovider", "--basetemp", str(folder), file]
+    options = ["-q", "-rfEs", "-p", "no:cacheprovider", "-o", f"faulthandler_timeout={HANGS_S}", "--basetemp", str(folder)]
+    return [sys.executable, "-u", *measured, "-m", "pytest", *options, file]
+
+
+def for_the_log(said: str) -> str:
+    """Without the ends of very long lines: GitHub's runner looks for secrets in each, and needs 11 s for one of 100,000
+    characters and 20 minutes for one of a million (actions/runner#4798). When a job ends before that, its log is lost."""
+    lines = said.split("\n")
+    return "\n".join(x if len(x) <= LINE else f"{x[:LINE]} ... ({len(x) - LINE} more characters)" for x in lines)
 
 
 def counts(said: str) -> collections.Counter[str]:
@@ -101,7 +111,7 @@ def run_all(
                     wrong = f"{found['deselected']} deselected"
                 if wrong:
                     failed.append(f"{run.file} ({wrong})")
-                print(f"\n=== {run.file}: {wrong or 'passed'}, {run.seconds():.0f} s\n{said}", flush=True)
+                print(f"\n=== {run.file}: {wrong or 'passed'}, {run.seconds():.0f} s\n{for_the_log(said)}", flush=True)
             while waiting and len(running) < at_once:
                 number, file = waiting.popleft()
                 output = work / f"{number}.txt"
@@ -120,7 +130,7 @@ def run_all(
         for run in running:
             run.process.kill()
             run.process.wait()
-            print(f"\n=== {run.file}: stopped after {run.seconds():.0f} s\n{run.said()}", flush=True)
+            print(f"\n=== {run.file}: stopped after {run.seconds():.0f} s\n{for_the_log(run.said())}", flush=True)
     return total, failed
 
 

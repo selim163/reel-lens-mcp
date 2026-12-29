@@ -12,6 +12,13 @@ from reel_lens import addresses
 
 addresses._watch.__cantrace__ = True  # an audit hook: without this, coverage sees nothing of what it does
 
+
+def pytest_make_parametrize_id(val, argname):
+    """A long value stands in the name of its test by the name of its argument, as in pytest 9. Older ones write all of it
+    out, and Windows takes no more than 32,767 characters where pytest puts the name (PYTEST_CURRENT_TEST)."""
+    return argname if isinstance(val, (str, bytes)) and len(val) > 100 else None
+
+
 RED = (220, 30, 30)
 BLUE = (30, 30, 220)
 

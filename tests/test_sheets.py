@@ -30,7 +30,7 @@ from test_frames import (
 )
 from test_server import call, images, texts
 
-from reel_lens import reader, sheets
+from reel_lens import frames, reader, sheets
 from reel_lens import server as srv
 from reel_lens.apps import ANSWER_BYTES, ANSWER_TOKENS, picture_tokens, sent_size, text_tokens
 from reel_lens.details import Details
@@ -477,7 +477,16 @@ def test_a_few_slides_come_in_full_size(tmp_path, cache_env):
     assert [number(Image.open(io.BytesIO(base64.b64decode(image.data)))) for image in images(result)] == [1, 2, 3, 4, 5, 6, 7]
 
 
-def test_a_message_between_two_looks_is_found_among_few_slides(tmp_path, cache_env):
+@pytest.fixture
+def time_enough(monkeypatch):
+    """For tests of what is found, not of how long that may take: a computer can be slow."""
+    monkeypatch.setattr(sheets, "SECONDS", 60.0)
+    monkeypatch.setattr(frames, "SCAN_SECONDS", 60.0)
+    look = srv.overview  # in a process of its own
+    monkeypatch.setattr(srv, "overview", lambda *args, **options: look(*args, **{**options, "slowed": 20.0}))
+
+
+def test_a_message_between_two_looks_is_found_among_few_slides(tmp_path, cache_env, time_enough):
     """Regression: a message that stood for a second between two looks of the sheets was missing, and the report said
     that no other picture differed."""
     path = slow_film(tmp_path / "talk.mp4", 700, picture=lambda n: _picture(99 if n in (802, 803) else n // 700 + 1))
@@ -487,7 +496,7 @@ def test_a_message_between_two_looks_is_found_among_few_slides(tmp_path, cache_e
     assert 99 in [number(Image.open(io.BytesIO(base64.b64decode(image.data)))) for image in images(result)]
 
 
-def test_a_message_between_two_looks_is_found_among_many_slides(tmp_path, cache_env, client):
+def test_a_message_between_two_looks_is_found_among_many_slides(tmp_path, cache_env, client, time_enough):
     """Regression: with more slides than single frames come only the looks of the sheets counted."""
     client("claude-code")
     path = slow_film(tmp_path / "talk.mp4", 700, picture=lambda n: _picture(99 if n in (802, 803) else n // 70 + 1))
@@ -499,7 +508,7 @@ def test_a_message_between_two_looks_is_found_among_many_slides(tmp_path, cache_
     assert "22 small pictures" in texts(result)[0] and "looked at every 1 s" in texts(result)[0] and len(images(result)) == 2
 
 
-def test_pages_that_come_back_make_room_for_single_frames(tmp_path, cache_env):
+def test_pages_that_come_back_make_room_for_single_frames(tmp_path, cache_env, time_enough):
     """A page is there again after each message. Without the second time all of them fit in full size."""
     path = slow_film(tmp_path / "a.mp4", 700, picture=lambda n: _picture(50 + n // 200 if n % 200 in (120, 121) else 1))
     result = call("watch_file", {"path": str(path), "transcribe": False})

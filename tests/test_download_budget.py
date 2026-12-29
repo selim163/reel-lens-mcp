@@ -1564,13 +1564,16 @@ def test_the_heartbeat_runs_beside_the_site(byte_site):
     """One call that keeps the interpreter to itself, twice as long each time, until the fixture's heartbeat
     has seen it: during such a call no other thread runs (CPython with its GIL), as on a machine that stands
     still, but the process computes. Only a heartbeat that never notices one or the other fails this, however
-    slow the machine."""
-    n = 2**20
-    while byte_site.held_up <= PACE_SLACK_S or byte_site.stopped > byte_site.held_up / 2:
+    slow the machine. Next to other programs the process is not let run for a part of each call, too, and what the
+    heartbeat says about that must be no more than it was."""
+    n, waited = 2**20, 0.0
+    while byte_site.held_up <= PACE_SLACK_S or byte_site.stopped > waited + byte_site.held_up / 2:
         byte_site.held_up = byte_site.stopped = 0.0
-        began = time.perf_counter()
+        began, worked = time.perf_counter(), time.process_time()
         sum(range(n))
-        assert time.perf_counter() - began < 2, "the process stood still for 2 s and the heartbeat missed it"
+        computed = time.process_time() - worked
+        waited = time.perf_counter() - began - computed
+        assert computed < 2, "the process stood still for 2 s and the heartbeat missed it"
         time.sleep(0.05)  # the heartbeat's turn
         n *= 2
 
@@ -1928,12 +1931,13 @@ def test_a_site_that_drips_does_not_hold_the_call(byte_site, tmp_path, monkeypat
     if client == "urllib":  # what yt-dlp takes where the package requests is missing
         monkeypatch.delitem(_REQUEST_HANDLERS, "Requests")
     settings = Settings(cache_dir=tmp_path / "cache")
+    rest = max(4, len(DRIPS) * plain_takes(byte_site, tmp_path))  # for all but the waiting, more on a slow computer
     links = {how: drip(byte_site, f"v{n}", where, how) for n, how in enumerate(DRIPS)}
     outcomes: dict[str, tuple] = {}
 
     def one(how: str) -> None:
         with suppress(AssertionError):  # those that are missing are named below
-            outcomes[how] = in_time(lambda: dl.download(links[how], settings), 12)
+            outcomes[how] = in_time(lambda: dl.download(links[how], settings), short_deadline + rest + 6)
 
     threads = [threading.Thread(target=one, args=(how,)) for how in DRIPS]
     for thread in threads:
@@ -1943,7 +1947,7 @@ def test_a_site_that_drips_does_not_hold_the_call(byte_site, tmp_path, monkeypat
     assert [how for how in DRIPS if how not in outcomes] == []
     for how, (outcome, took) in outcomes.items():
         assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5)), (how, outcome)
-        assert took < short_deadline + 4, how
+        assert took < short_deadline + rest, how
     assert cache_files(settings) == ["videos"]
 
 

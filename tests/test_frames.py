@@ -1239,8 +1239,11 @@ def test_non_square_pixels_keep_display_shape_after_rotation_and_crop(tmp_path, 
     assert _dominant(corner.jpeg) == ("blue" if rotation else "red")
 
 
-def _scenes(path, count: int = 12):
-    return pick_scenes(path, probe(path).duration, count)
+TIME_ENOUGH = 20.0  # times as much as the search has, for the many tests that are not about its time: a computer can be slow
+
+
+def _scenes(path, count: int = 12, slowed: float = TIME_ENOUGH):
+    return pick_scenes(path, probe(path).duration, count, slowed)
 
 
 def _seconds_of(times, plan, fps: int = 10):
@@ -1678,7 +1681,7 @@ def test_time_budget_leaves_keyframes_for_the_rest_and_says_so(tmp_path, monkeyp
     """The first part is looked at closely; after that a message between keyframes is missed, and `coarse` covers it."""
     path = _recording(tmp_path / "budget.mp4", 40, (32.5, 33.5), gop=20, changes=(5, 25))
     monkeypatch.setattr(frames_module, "time", _Clock(frames_module.SCAN_SECONDS / 100))  # about 10 s of the video
-    selection = _scenes(path, count=6)
+    selection = _scenes(path, count=6, slowed=1.0)
     assert 8 < selection.coarse.start < 12
     assert selection.coarse.gap == pytest.approx(2.0, abs=0.11)
     assert not any(32.5 <= t < 33.5 for t in selection.times)
@@ -1737,9 +1740,9 @@ def test_time_that_runs_out_among_the_last_frames_keeps_the_selection(tmp_path, 
             return 0.0 if self.reads <= self.last else frames_module.SCAN_SECONDS + 1
 
     monkeypatch.setattr(frames_module, "time", clock := Clock())
-    whole = _scenes(path)
+    whole = _scenes(path, slowed=1.0)
     clock.last, clock.reads = clock.reads - left, 0
-    selection = _scenes(path)
+    selection = _scenes(path, slowed=1.0)
     assert selection.times == whole.times and len(whole.times) == 2
     assert selection.coarse is None
 
@@ -1750,7 +1753,7 @@ def test_the_rest_without_usable_keyframes_gets_evenly_spaced_frames(tmp_path, m
     if slow:
         monkeypatch.setattr(frames_module, "KEYFRAME_SECONDS", -1.0)
     monkeypatch.setattr(frames_module, "time", _Clock(frames_module.SCAN_SECONDS / 100))
-    selection = _scenes(path, count=8)
+    selection = _scenes(path, count=8, slowed=1.0)
     start = selection.coarse.start
     assert 8 < start < 12 and selection.coarse.gap is None
     # Two scenes in the part that was looked at, and its share of the budget (6 of 8) for the 30 s after it.
@@ -1831,7 +1834,7 @@ def _fake_thumb(value: int):
 def test_a_single_frame_comes_from_the_part_that_was_looked_at(tmp_path, monkeypatch):
     path = _recording(tmp_path / "one.mp4", 40, (32.5, 33.5))
     monkeypatch.setattr(frames_module, "time", _Clock(frames_module.SCAN_SECONDS / 100))
-    selection = _scenes(path, count=1)
+    selection = _scenes(path, count=1, slowed=1.0)
     assert len(selection.times) == 1 and selection.times[0] < selection.coarse.start
 
 

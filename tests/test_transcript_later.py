@@ -246,11 +246,16 @@ class Whisper:
         """Each line is (start, end, text)."""
         for start, end, text in lines:
             self._heard.put(SimpleNamespace(start=start, end=end, text=text, avg_logprob=-0.1))
-        self._heard.join()
+        self._is_through()
 
     def ends(self, error=None):
         self._heard.put(error)
-        self._heard.join()
+        self._is_through()
+
+    def _is_through(self):
+        """As Queue.join(), which waits for good when the transcription has ended and nobody takes the next line."""
+        with (done := self._heard.all_tasks_done):
+            assert done.wait_for(lambda: not self._heard.unfinished_tasks, 30), "nobody listens any more"
 
 
 @pytest.fixture
@@ -728,26 +733,35 @@ def test_work_nobody_asks_about_ends(clip, whisper, monkeypatch, capsys):
     assert whisper.runs == [None, None]
 
 
-def test_a_call_that_waits_keeps_the_work_going(clip, whisper, monkeypatch):
+@pytest.fixture
+def later(monkeypatch):
+    """later(seconds): so much more time has passed, for background.py. No test has to be quicker than a slow computer."""
+    more = []
+    monkeypatch.setattr(background, "time", SimpleNamespace(monotonic=lambda: time.monotonic() + sum(more)))
+    return more.append
+
+
+def test_a_call_that_waits_keeps_the_work_going(clip, whisper, later, monkeypatch):
     """However long: with a high REPLY_SECONDS one call waits for an hour of video."""
-    monkeypatch.setattr(background, "ABANDON_S", 0.5)
     watch(clip)
     monkeypatch.setattr(config, "REPLY_SECONDS", 30)
     reports = []
     waiting = threading.Thread(target=lambda: reports.append(report(clip, transcript_from=0)))
     waiting.start()
-    time.sleep(1)
+    (job,), patience = background._jobs.values(), time.monotonic() + 20
+    while not job.waiting and time.monotonic() < patience:
+        time.sleep(0.01)
+    later(background.ABANDON_S + 1)
     whisper.hears((0, 1, "Still wanted."))
     whisper.ends()
     waiting.join(30)
     assert "Still wanted." in reports[0] and whisper.runs == [None]
 
 
-def test_every_question_keeps_the_work_going(clip, whisper, monkeypatch):
-    monkeypatch.setattr(background, "ABANDON_S", 1)
-    for _ in range(8):  # two seconds and more in all
+def test_every_question_keeps_the_work_going(clip, whisper, later):
+    for _ in range(3):
         report(clip, transcript_from=0)
-        time.sleep(0.15)
+        later(background.ABANDON_S * 0.9)
     whisper.hears((0, 1, "Still wanted."))
     assert "Still wanted." in report(clip, transcript_from=0) and whisper.runs == [None]
 

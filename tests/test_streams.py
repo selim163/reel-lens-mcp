@@ -306,13 +306,15 @@ def test_the_parts_may_take_their_time():
 
 @pytest.mark.parametrize("count", [2, 4])
 def test_never_more_at_a_time_than_asked_for(count):
-    running, most, guard = 0, 0, threading.Lock()
+    running, most, guard, all_run = 0, 0, threading.Lock(), threading.Barrier(count)
 
     def hear(part):
         nonlocal running, most
         with guard:
             running += 1
             most = max(most, running)
+        if part < count:
+            all_run.wait(10)  # as many as asked for, also where a thread takes long to begin
         time.sleep(0.02)
         with guard:
             running -= 1
@@ -390,8 +392,8 @@ def test_no_part_begins_after_an_error_or_the_end(error):
         started.append(part)
         if part == 0:
             assert second_runs.wait(10)
-            threading.Timer(0.2, go_on.set).start()
             if error:
+                threading.Timer(0.2, go_on.set).start()
                 raise MemoryError("no room")
             yield "a"
             assert go_on.wait(10)
@@ -405,6 +407,7 @@ def test_no_part_begins_after_an_error_or_the_end(error):
             _raised_within(5, lambda: next(items))
     else:
         assert next(items) == "a"
+        threading.Timer(0.2, go_on.set).start()  # not before, else the next part can begin while the item is on its way
         items.close()
     assert not _threads() and sorted(started) == [0, 1]
 
@@ -615,11 +618,27 @@ def test_a_break_costs_only_the_parts_in_work(whisper):
 
 
 def test_nobody_asking_ends_all_runs_at_once(whisper, capsys):
-    whisper.before = lambda _audio, _second: time.sleep(0.05)
+    all_run, asked = threading.Event(), threading.Event()
+    talk = TALK.copy()
+    talk[0] = 0.5  # marks the first part
+
+    def before(audio, _second):
+        if len(whisper.calls) >= 4:
+            all_run.set()
+        assert all_run.wait(10)
+        if audio[0] != 0.5:  # the others are in the middle of theirs when its first line meets nobody
+            assert asked.wait(10)
+            time.sleep(0.5)
+
+    def wanted():
+        asked.set()
+        return False
+
+    whisper.before = before
     began = time.monotonic()
     with pytest.raises(tr.Abandoned):
-        _hear(progress=tr.Progress(wanted=lambda: False))
-    assert time.monotonic() - began < 2 and not _threads()
+        _hear(talk, progress=tr.Progress(wanted=wanted))
+    assert time.monotonic() - began < 5 and not _threads()
     assert len(whisper.calls) <= 5, "and nothing goes on piece by piece"
     assert "failed" not in capsys.readouterr().err
 
