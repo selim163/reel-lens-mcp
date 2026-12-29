@@ -1,0 +1,296 @@
+name: Measure decoders
+
+# Takes stills from small videos again and again, with several decoders at a time and with one, and counts how the
+# processes end. Only for this branch, reads only.
+on:
+  push:
+    branches: [claude/measure-decoders]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-11-arm, part: 1}
+          - {os: windows-11-arm, part: 2}
+          - {os: windows-11-arm, part: 3}
+          - {os: windows-latest, part: 1}
+          - {os: ubuntu-24.04-arm, part: 1}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 17df33eb6c8878edafb5144c9f65c67576b195c4
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_install.py
+      - name: Write the scripts
+        run: |
+          mkdir -p "$RUNNER_TEMP/m" "$RUNNER_TEMP/dumps"
+          cat > "$RUNNER_TEMP/m/probe.py" <<'END_OF_PROBE'
+          """Take stills from the same small videos again and again, each round in a process of its own.
+
+          probe.py <way> <seconds> <processes at a time>
+          Ways: many (as reel-lens does it), one (a single decoder), turns (several decoders, opened one after the other),
+          open (only opening and closing, in four threads, without reel-lens).
+          """
+          import collections
+          import subprocess
+          import sys
+          import tempfile
+          import threading
+          import time
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+
+          ROUNDS = 60
+          MOMENTS = [0.4 + n * 0.55 for n in range(7)]
+
+
+          def work(way, path):
+              import faulthandler
+
+              faulthandler.enable(all_threads=True)
+              import av
+
+              from reel_lens import frames
+
+              if way == "one":
+                  frames.DECODERS = 1
+              if way == "turns":
+                  opened, turn = av.open, threading.Lock()
+
+                  def in_turn(*args, **named):
+                      with turn:
+                          return opened(*args, **named)
+
+                  av.open = in_turn
+              began = time.perf_counter()
+              for n in range(ROUNDS):
+                  print(n, flush=True)
+                  if way == "open":
+                      def again():
+                          for _ in range(4):
+                              frames.open_media(path).close()
+
+                      threads = [threading.Thread(target=again) for _ in range(4)]
+                      for thread in threads:
+                          thread.start()
+                      for thread in threads:
+                          thread.join()
+                  else:
+                      made = frames.extract_frames(Path(path), MOMENTS, 320)
+                      assert len(made) >= 6, len(made)
+              print("done", time.perf_counter() - began, flush=True)
+
+
+          def clips(folder):
+              sys.path.insert(0, "tests")
+              import test_frames as t
+
+              return [
+                  t._numbered_clip(folder / "mpeg2.mpg", t.MPEG2, 0),
+                  t._numbered_clip(folder / "h264.mpg", t.GOP, 0),
+                  t._numbered_clip(folder / "h264.ts", t.GOP, 0),
+                  t._numbered_clip(folder / "h264.mp4", t.GOP, 0),
+              ]
+
+
+          def main(way, seconds, at_once):
+              folder = Path(tempfile.mkdtemp())
+              videos = clips(folder)
+              until = time.monotonic() + seconds
+              runs, ends, took = collections.Counter(), collections.Counter(), collections.defaultdict(float)
+              shown = []
+
+              def one(number):
+                  while time.monotonic() < until:
+                      video = videos[runs.total() % len(videos)]
+                      runs[video.name] += 1
+                      try:
+                          did = subprocess.run([sys.executable, __file__, "work", way, str(video)], capture_output=True, text=True,
+                                               errors="replace", timeout=300)
+                      except subprocess.TimeoutExpired:
+                          ends[video.name, "hangs"] += 1
+                          continue
+                      ends[video.name, hex(did.returncode & 0xFFFFFFFF)] += 1
+                      if did.returncode:
+                          shown.append(f"--- {way} {video.name} {hex(did.returncode & 0xFFFFFFFF)} in round "
+                                       f"{did.stdout.split()[-1:]}\n{did.stderr[:3500]}")
+                      else:
+                          took[video.name] += float(did.stdout.split()[-1])
+
+              with ThreadPoolExecutor(at_once) as pool:
+                  list(pool.map(one, range(at_once)))
+              print(f"\n== {way}: {runs.total()} processes of {ROUNDS} rounds")
+              for name in sorted(runs):
+                  good = ends[name, "0x0"]
+                  print(f"   {name:10} {dict((k[1], v) for k, v in ends.items() if k[0] == name)}"
+                        f"  {1000 * took[name] / max(good * ROUNDS, 1):.1f} ms a round")
+              print("\n".join(shown[:6]), flush=True)
+
+
+          if __name__ == "__main__":
+              if sys.argv[1] == "work":
+                  work(*sys.argv[2:])
+              else:
+                  main(sys.argv[1], float(sys.argv[2]), int(sys.argv[3]))
+          END_OF_PROBE
+          cat > "$RUNNER_TEMP/m/tests.py" <<'END_OF_TESTS'
+          """The test in which it happened, again and again, as CI runs it: tests.py <seconds> <processes at a time> [one]"""
+          import collections
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          import time
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+
+          seconds, at_once, one = float(sys.argv[1]), int(sys.argv[2]), sys.argv[3:]
+          folder = Path(tempfile.mkdtemp())
+          (folder / "only_one.py").write_text("from reel_lens import frames\nframes.DECODERS = 1\n")
+          until, ends, shown = time.monotonic() + seconds, collections.Counter(), []
+
+
+          def again(number):
+              n = 0
+              while time.monotonic() < until:
+                  n += 1
+                  environment = {**os.environ, "PYTHONPATH": str(folder), "COVERAGE_FILE": str(folder / f"c-{number}-{n}")}
+                  did = subprocess.run(
+                      [sys.executable, "-m", "coverage", "run", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                       *(["-p", "only_one"] if one else []), f"--basetemp={folder / f't-{number}'}", "-k", "asking_for_a_time_on",
+                       "tests/test_sheets.py"],
+                      capture_output=True, text=True, errors="replace", env=environment)
+                  end = hex(did.returncode & 0xFFFFFFFF)
+                  ends[end] += 1
+                  if did.returncode:
+                      shown.append(f"--- {end}\n{did.stdout[-1500:]}\n{did.stderr[:3500]}")
+
+
+          with ThreadPoolExecutor(at_once) as pool:
+              list(pool.map(again, range(at_once)))
+          print(f"\n== the test itself{', one decoder' if one else ''}: {dict(ends)}")
+          print("\n".join(shown[:5]), flush=True)
+          END_OF_TESTS
+          cat > "$RUNNER_TEMP/m/dumps.py" <<'END_OF_DUMPS'
+          """What small memory dumps of crashed programs say: the error, the module and place, the callers. Nothing else is printed."""
+          import struct
+          import sys
+          from pathlib import Path
+
+
+          def look(path):
+              data = path.read_bytes()
+              count, directory = struct.unpack_from("<II", data, 8)
+              streams = {}
+              for n in range(count):
+                  kind, size, place = struct.unpack_from("<III", data, directory + 12 * n)
+                  streams[kind] = place, size
+              modules = []
+              if 4 in streams:
+                  place = streams[4][0]
+                  for n in range(struct.unpack_from("<I", data, place)[0]):
+                      base, size, _, _, name = struct.unpack_from("<QIIII", data, place + 4 + 108 * n)
+                      length = struct.unpack_from("<I", data, name)[0]
+                      modules.append((base, size, data[name + 4:name + 4 + length].decode("utf-16-le").rsplit("\\", 1)[-1]))
+
+              def named(address):
+                  return next((f"{m}+0x{address - base:x}" for base, size, m in modules if base <= address < base + size), None)
+
+              memory = []
+              if 5 in streams:
+                  place = streams[5][0]
+                  for n in range(struct.unpack_from("<I", data, place)[0]):
+                      start, size, where = struct.unpack_from("<QII", data, place + 4 + 16 * n)
+                      memory.append((start, size, where))
+              if 9 in streams:
+                  place = streams[9][0]
+                  number, where = struct.unpack_from("<QQ", data, place)
+                  for n in range(number):
+                      start, size = struct.unpack_from("<QQ", data, place + 16 + 16 * n)
+                      memory.append((start, size, where))
+                      where += size
+
+              def word(address):
+                  for start, size, where in memory:
+                      if start <= address <= start + size - 8:
+                          return struct.unpack_from("<Q", data, where + address - start)[0]
+                  return None
+
+              place = streams[6][0]
+              thread, _, code, flags, _, address, number, _ = struct.unpack_from("<IIIIQQII", data, place)
+              details = struct.unpack_from("<15Q", data, place + 40)[:number]
+              size, where = struct.unpack_from("<II", data, place + 160)
+              print(f"--- {path.name}: thread {thread:x}, error {code:#x} at {named(address) or hex(address)}, "
+                    f"details {[hex(d) for d in details]}")
+              arm = size == 912
+              if arm:
+                  registers = struct.unpack_from("<33Q", data, where + 8)
+                  fp, lr, sp, pc = registers[29:33]
+                  print("   pc", named(pc) or hex(pc), " lr", named(lr) or hex(lr))
+                  for _ in range(60):
+                      back, caller = word(fp), word(fp + 8)
+                      if not back or not caller:
+                          break
+                      caller &= 0x7FFFFFFFFFFF
+                      print("     <-", named(caller) or hex(caller))
+                      fp = back
+              else:
+                  sp, pc = struct.unpack_from("<Q", data, where + 0x98)[0], struct.unpack_from("<Q", data, where + 0xF8)[0]
+                  print("   pc", named(pc) or hex(pc))
+              seen = 0
+              for n in range(1500):  # whatever looks like a place in a program
+                  if (value := word(sp + 8 * n)) is None:
+                      break
+                  name = named(value & 0x7FFFFFFFFFFF)
+                  if name and not name.lower().startswith("python3"):
+                      print(f"     sp+{8 * n:x} {name}")
+                      seen += 1
+                      if seen > 70:
+                          break
+
+
+          for path in sorted(Path(sys.argv[1]).glob("*.dmp"))[:4]:
+              try:
+                  look(path)
+              except (struct.error, KeyError, UnicodeDecodeError) as exc:
+                  print(path.name, path.stat().st_size, "not readable:", repr(exc))
+          print(len(list(Path(sys.argv[1]).glob("*.dmp"))), "dumps")
+          END_OF_DUMPS
+      - name: Keep small dumps of crashed programs
+        if: runner.os == 'Windows'
+        run: |
+          key='HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\python.exe'
+          export MSYS_NO_PATHCONV=1
+          reg add "$key" /v DumpFolder /t REG_EXPAND_SZ /d "$(cygpath -w "$RUNNER_TEMP/dumps")" /f
+          reg add "$key" /v DumpType /t REG_DWORD /d 1 /f
+          reg add "$key" /v DumpCount /t REG_DWORD /d 20 /f
+          ls "/c/Program Files (x86)/Windows Kits/10/Debuggers" || true
+      - name: The test itself, several decoders
+        run: python "$RUNNER_TEMP/m/tests.py" 150 4
+      - name: The stills, several decoders
+        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" many 150 4
+      - name: The test itself, one decoder
+        run: python "$RUNNER_TEMP/m/tests.py" 150 4 one
+      - name: The stills, one decoder
+        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" one 150 4
+      - name: The stills, several decoders, opened in turn
+        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" turns 150 4
+      - name: Only opening, in four threads
+        run: PYTHONPATH=src python "$RUNNER_TEMP/m/probe.py" open 100 4
+      - name: Where it happened
+        if: always() && runner.os == 'Windows'
+        run: python "$RUNNER_TEMP/m/dumps.py" "$RUNNER_TEMP/dumps"
