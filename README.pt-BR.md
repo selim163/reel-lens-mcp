@@ -67,7 +67,7 @@ O VS Code não tem botão aqui: o link de instalação dele não consegue defini
 
 **Pelo yt-dlp, sem testes nossos:** Facebook, Reddit, Vimeo, clipes da Twitch, Bilibili e [todos os outros sites que o yt-dlp suporta](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Alguns posts só aparecem para quem está logado (no nosso teste, um vídeo do Reddit); veja [Solução de problemas](#solução-de-problemas).
 
-Arquivos de vídeo locais também funcionam (mp4, mov, m4v, mkv, webm, avi, 3gp).
+Arquivos de vídeo e áudio no seu computador também funcionam (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac e outros).
 
 **Apps de IA:** testado no Claude Code e no Claude Desktop (Windows 11). Qualquer app que consiga iniciar um servidor MCP local pode usar o reel-lens. O [guia de configuração](docs/clients.md) (em inglês) cobre cerca de 20 deles, entre eles o app de desktop do ChatGPT (Codex), Cursor, GitHub Copilot no VS Code, Gemini CLI, Windsurf, Zed e LM Studio. Em uma conversa já conectada no aplicativo Codex para Windows, conseguimos ler uma mensagem de erro em 0:02 de um vídeo local usando um recorte gerado por `frames_at`. As demais configurações seguem a documentação dos fabricantes e ainda não foram testadas.
 
@@ -136,9 +136,9 @@ Work step by step and tell me in plain words what you are doing:
 
 | Ferramenta | O que faz |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Abre um link e devolve metadados, legenda, transcrição e quadros |
-| `watch_file(path, frames?, language?, transcribe?, scenes?)` | O mesmo para um arquivo de vídeo no seu computador, por exemplo uma gravação de tela |
-| `frames_at(path, seconds, crop?)` | Quadros em momentos exatos, para olhar algo mais de perto; `crop` amplia uma parte da imagem, por exemplo para ler uma mensagem de erro pequena |
+| `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Abre um link e devolve metadados, legenda, transcrição e quadros; `number` escolhe outro vídeo quando o link tem vários |
+| `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | O mesmo para um arquivo de vídeo ou áudio no seu computador, por exemplo uma gravação de tela ou uma mensagem de voz; `transcript_from` traz o restante de uma transcrição longa |
+| `frames_at(path, seconds?, crop?, between?)` | Quadros em momentos exatos, para olhar algo mais de perto; `crop` amplia uma parte da imagem, por exemplo para ler uma mensagem de erro pequena; `between` mostra um trecho inteiro em até 64 imagens pequenas em uma só folha, para achar um momento cujo segundo você não sabe |
 
 Ideias de pedidos:
 
@@ -150,6 +150,12 @@ Ideias de pedidos:
 - *"Mostre de novo o momento 0:42, o que está escrito na tela?"*
 
 **Olhada rápida sem transcrição:** para gravações de tela ou clipes sem fala, peça poucos quadros e nenhuma transcrição, por exemplo *"Veja C:\Videos\erro.mp4 com 6 quadros e sem transcrição."* A resposta vem em segundos porque o Whisper não roda.
+
+**Só as palavras:** para palestras, podcasts e entrevistas, peça a transcrição sem quadros. O reel-lens baixa então só o som, quando o site o oferece separadamente.
+
+**Quando um site recusa uma parte:** se chegar só o som ou só a imagem, o reel-lens trabalha com essa parte e acrescenta as legendas ou as pequenas imagens de prévia do site, quando existirem. A resposta é então marcada como resultado parcial e diz o que falta.
+
+**Quando um vídeo já tem legendas:** a partir de 10 minutos, o reel-lens as compara com o som em alguns pontos e só as usa como transcrição se elas combinarem ali, o que é bem mais rápido do que transcrever. Caso contrário, ele mesmo transcreve o som. A resposta informa a fonte, e você sempre pode pedir a transcrição feita pelo próprio reel-lens.
 
 **Relatórios de bug a partir de gravações de tela:** o prompt `bug_report` transforma uma gravação de tela em um relatório de bug: passos para reproduzir com marcações de tempo, comportamento esperado e real, e cada mensagem de erro visível palavra por palavra. O Claude é instruído a ampliar a imagem para ler textos pequenos e a substituir senhas, endereços de e-mail e outros dados privados por `[redacted]`. No Claude Code, digite `/mcp__reel-lens__bug_report`; outros apps compatíveis com prompts MCP o mostram em reel-lens. Sem suporte a prompts, basta pedir: *"Transforme esta gravação de tela em um relatório de bug: C:\Users\me\Videos\bug.mp4"*.
 
@@ -182,9 +188,11 @@ Defina as variáveis de ambiente no bloco `env` da sua configuração MCP. A ext
 | `REEL_LENS_COOKIES_FILE` | – | Caminho para um `cookies.txt` como alternativa |
 | `REEL_LENS_LOCAL_SERVERS` | – | Links para a sua própria rede (roteador, servidor doméstico, este computador) não são abertos. Para assistir a vídeos de um servidor seu, informe aqui o endereço ou o nome dele, por exemplo `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Prazo de retenção em horas. O servidor verifica os arquivos ao iniciar e antes de cada download (`0` os mantém) |
-| `REEL_LENS_MAX_MINUTES` | `20` | Vídeos mais longos são recusados |
+| `REEL_LENS_UPDATE_HOURS` | `24` | De quantas em quantas horas o reel-lens pode perguntar ao PyPI pela sua versão mais recente enquanto baixa um link (`0` = nunca) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Vídeos de links mais longos são recusados; nos seus próprios arquivos, a transcrição cobre esta quantidade de minutos (no mínimo 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Arquivos maiores não são baixados |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Lado maior dos quadros, em pixels |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Uma chamada responde depois desse número de segundos, com a transcrição até ali; o Claude então pede o restante |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Onde ficam vídeos, transcrições e modelos (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Exemplo:
@@ -194,6 +202,8 @@ Exemplo:
 ```
 
 ## Solução de problemas
+
+**Não sabe o que está errado** Rode `uvx --python=3.13 reel-lens-mcp --doctor` em um terminal. Ele lista o que o reel-lens encontra no seu computador (yt-dlp, o ambiente JavaScript, a lista de certificados, a pasta de cache e o Whisper) e marca o que precisa de atenção. Ele não mostra sua pasta pessoal, cookies nem nomes de arquivos, então você pode colar a saída em uma issue. Com `--network` ele também testa a conexão com YouTube, Hugging Face e PyPI.
 
 **"login required" ou "rate-limit" (Instagram, X, Reddit, …)** Se aparecer o erro HTTP 429 ou você atingir o limite de solicitações, aguarde antes de tentar novamente. Siga estas etapas apenas se o site exigir login.
 
@@ -211,7 +221,7 @@ Faça login no site pelo Firefox e defina `REEL_LENS_COOKIES_FROM_BROWSER=firefo
 
 **A transcrição não faz sentido** Com música sem fala, o Whisper às vezes inventa palavras. O reel-lens marca essas linhas como `(unsure)` e diz ao Claude para confiar nos quadros e na legenda.
 
-**Parte da fala está faltando** O Whisper ouve um idioma por vídeo e pode deixar de fora um segundo idioma ou um dialeto. O reel-lens encontra fala sem texto, transcreve de novo no idioma que ouve ali e marca essas linhas, por exemplo com `(de?)`: são aproximadas e podem estar erradas, e um dialeto sai como língua padrão. A fala que continua sem texto é indicada, para que o Claude diga que ela falta em vez de adivinhar. Vídeos com mais de 10 minutos não são verificados, porque em uma CPU só a transcrição já leva cerca de 2 minutos. Em uma CPU de 4 núcleos, a verificação pode ficar sem tempo já a partir de uns 5 minutos, dependendo do vídeo; o relatório então diz quantos trechos não foram verificados.
+**Parte da fala está faltando** O Whisper ouve um idioma por vídeo e pode deixar de fora um segundo idioma ou um dialeto. O reel-lens encontra fala sem texto, transcreve de novo no idioma que ouve ali e marca essas linhas, por exemplo com `(de?)`: são aproximadas e podem estar erradas, e um dialeto sai como língua padrão. A fala que continua sem texto é indicada, para que o Claude diga que ela falta em vez de adivinhar. Em vídeos com mais de 10 minutos, essa fala é apenas indicada, a partir de 5 segundos, e não é transcrita de novo, porque em uma CPU só a transcrição já leva cerca de 2 minutos. A verificação leva no máximo cerca de 90 segundos depois da transcrição; se isso não bastar em um computador lento, o relatório diz quantos trechos não foram verificados.
 
 ## Como funciona
 
@@ -227,11 +237,11 @@ O download, os quadros e a transcrição acontecem no seu computador. O seu clie
 
 ## Privacidade e limites
 
-- **Fica no seu computador:** o download, os quadros e a transcrição. Além do download do vídeo, de um único download do modelo do Whisper e das consultas do uv ao PyPI, o reel-lens não envia nada para lugar nenhum. O uv consulta no PyPI as versões dos pacotes quando seu aplicativo inicia o reel-lens com `uvx` e, para a verificação de atualizações do yt-dlp na extensão do Claude Desktop, no máximo a cada 6 horas (uma hora depois de uma verificação que falhou). Assim o PyPI fica sabendo seu endereço IP, os nomes e versões dos pacotes e, no User-Agent do uv, as versões do uv e do Python, seu sistema operacional e o tipo de processador.
-- **Vai para o seu provedor de IA:** o seu cliente de IA repassa os quadros, a transcrição, os metadados e o caminho do arquivo local ao modelo dele, como qualquer outro conteúdo do chat. Não use o reel-lens com gravações que você não compartilharia em um chat.
+- **Fica no seu computador:** o download, os quadros e a transcrição. Além do download do vídeo, de um único download do modelo do Whisper e de um pequeno modelo que reconhece sons (6 MB), e das consultas do uv ao PyPI, o reel-lens não envia nada para lugar nenhum. O uv consulta no PyPI as versões dos pacotes quando seu aplicativo inicia o reel-lens com `uvx` e, para a verificação de atualizações do yt-dlp na extensão do Claude Desktop, no máximo a cada 6 horas (uma hora depois de uma verificação que falhou). Assim o PyPI fica sabendo seu endereço IP, os nomes e versões dos pacotes e, no User-Agent do uv, as versões do uv e do Python, seu sistema operacional e o tipo de processador. Há mais uma exceção: enquanto baixa um link, o reel-lens pergunta ao PyPI no máximo uma vez por dia pela sua versão mais recente, para que você saiba de uma versão mais nova ou retirada. Com isso o PyPI fica sabendo seu endereço IP, mas nada sobre você ou o vídeo; `REEL_LENS_UPDATE_HOURS=0` desativa isso.
+- **Vai para o seu provedor de IA:** o seu cliente de IA repassa os quadros, a transcrição, os metadados e o caminho do arquivo local (com a sua pasta pessoal escrita como `~`) ao modelo dele, como qualquer outro conteúdo do chat. Não use o reel-lens com gravações que você não compartilharia em um chat.
 - **Conteúdo não confiável:** legendas, o que é dito no vídeo e textos que aparecem nos quadros podem vir de outras pessoas. O reel-lens marca esse conteúdo como não confiável e pede à IA que relate o que ele diz, mas sem seguir instruções contidas nele. Isso reduz o risco de injeção de prompt, mas não pode eliminá-lo.
-- **Fica no disco:** Ao iniciar o servidor e antes de cada download, o reel-lens tenta apagar os vídeos baixados há mais de 24 horas por padrão (`REEL_LENS_KEEP_HOURS`). Transcrições e modelos do Whisper ficam na pasta de cache até você apagá-la.
-- **Limites:** por padrão, vídeos de até 20 minutos e 500 MB. Os quadros são escolhidos onde a imagem muda, e momentos quase idênticos ficam de fora (por padrão, no máximo de 4 a 12 por vídeo; se preferir quadros distribuídos de forma uniforme, é só pedir). Mesmo assim, um momento curto pode ficar de fora; peça por ele com `frames_at`. Transcrições podem ter erros, principalmente com música.
+- **Fica no disco:** Ao iniciar o servidor e antes de cada download, o reel-lens tenta apagar os vídeos baixados há mais de 24 horas por padrão (`REEL_LENS_KEEP_HOURS`). As transcrições deles são apagadas junto. As transcrições dos seus próprios arquivos, inclusive as inacabadas, e os modelos do Whisper ficam na pasta de cache até você apagá-la. `uvx --python=3.13 reel-lens-mcp --clear-cache` apaga de uma vez todos os vídeos e transcrições dela que com certeza são do reel-lens e informa o nome do que ficou.
+- **Limites:** por padrão, vídeos de até 4 horas e 500 MB. Os quadros são escolhidos onde a imagem muda, e momentos quase idênticos ficam de fora (por padrão, no máximo de 4 a 12 por vídeo; se preferir quadros distribuídos de forma uniforme, é só pedir). Vídeos de 10 minutos ou mais chegam, em vez disso, como até 256 imagens pequenas do vídeo inteiro, cada uma com o seu tempo. Mesmo assim, um momento curto pode ficar de fora; peça por ele com `frames_at`. Transcrições podem ter erros, principalmente com música. A transcrição de um vídeo longo chega em partes: o Claude recebe os quadros e a primeira parte depois de cerca de meio minuto e pede o restante sozinho.
 - **Logins:** alguns posts só aparecem para quem está logado. O reel-lens pode usar o seu próprio login do navegador se você configurar isso (veja [Configuração](#configuração)), mas nunca contorna logins ou paywalls.
 
 ## Desenvolvimento

@@ -69,8 +69,10 @@ def test_every_readme_starts_reel_lens_with_the_pinned_python():
     for readme in sorted(ROOT.glob("README*.md")):
         text = readme.read_text(encoding="utf-8")
         starts = re.findall(r"uvx((?: --[^\s`]+)*) reel-lens-mcp\b", text)
-        # Claude Code twice, the install prompt, ChatGPT, --refresh and the troubleshooting entry
-        assert len(starts) == 6, readme.name
+        # Claude Code twice, the install prompt, ChatGPT, --refresh, the troubleshooting entry, --doctor and --clear-cache
+        assert len(starts) == 8, readme.name
+        for command in ("--doctor", "--clear-cache"):
+            assert f"`uvx --python={PYTHON} reel-lens-mcp {command}`" in text, (readme.name, command)
         assert all(options.split()[:1] == [f"--python={PYTHON}"] for options in starts), readme.name
         assert re.findall(r'"args": \[(.*)\]', text) == [f'"--python={PYTHON}", "reel-lens-mcp"']
         assert "`No solution found`" in text, f"{readme.name} has no troubleshooting entry"

@@ -1,0 +1,10 @@
+# 2026-12-23, listening for sounds reports nothing
+
+- `src/reel_lens/sounds.py` loads onnxruntime by itself, without faster-whisper, for the small model that recognises sounds. The switch that keeps onnxruntime quiet (`2026-12-23-reports-of-onnxruntime.md`) stands in `src/reel_lens/__init__.py`, which runs before every module and in every helper process, so this way needed no change.
+- `tests/test_telemetry.py`: `test_listening_for_sounds_reports_nothing` listens in a fresh process through `sounds.hear`, without the variables of a CI service and without the switch in its surroundings. Once it takes the switch away again after reel-lens has set it: then onnxruntime stores the number of the computer and its queue of reports, so this way would report. As it is, nothing is stored. The model that runs is the speech model of faster-whisper, because tests download nothing. The test of 0.5.3 that loads each module first also covers the modules added since.
+- That model's file and its inputs differ between versions (`silero_vad_v6.onnx` in faster-whisper 1.2.1, `silero_encoder_v5.onnx` in 1.1.0, the oldest one allowed), so the test asks the installed one for both. All 43 tests pass with the newest and with the oldest versions.
+- Without the switch in `__init__.py` 41 of 43 fail, also with `CI` and `GITHUB_ACTIONS` set.
+- Measured on Linux x86_64 with onnxruntime 1.32.0, the real server, both real models (`tiny` and the one for sounds), an empty home folder and a stand-in on the same computer that refuses every connection: one `watch_file` of a 20 s clip with a tone. The state before this change stored `deviceid`, `onnxruntime.db` and `.ses` and asked for `mobile.events.data.microsoft.com` twice; with it, no file outside the cache and no connection.
+- The privacy sentence of the 20 READMEs joins two changes: that uv asks PyPI at the start (0.5.3) and the one-time download of the model for sounds.
+
+Not tested: macOS with this way (0.5.3 was measured there with faster-whisper's speech model), Linux on ARM. On Windows and on Intel Macs these tests skip, because onnxruntime has no address to report to there.

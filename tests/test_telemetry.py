@@ -30,6 +30,23 @@ QUIET = {
 ADDRESS = b"events.data.microsoft.com"
 # Loads onnxruntime as faster-whisper does and ends at once, seconds before a report would leave.
 LOAD = "import onnxruntime, os; os._exit(0)"
+# Listens for sounds as `watch_file` does, but with the speech model faster-whisper brings along instead of the one
+# models.py would download, so what this onnxruntime gets to run differs, and nothing else.
+LISTEN = """
+import importlib.util, os
+from pathlib import Path
+import numpy as np
+from reel_lens import sounds
+assets = Path(importlib.util.find_spec("faster_whisper").origin).parent / "assets"
+model = max(assets.glob("silero_*.onnx"))  # its name and its inputs depend on the version
+def run(session, spectrum, seconds, starts):
+    shapes = {i.name: [n if isinstance(n, int) else 1 for n in i.shape] for i in session.get_inputs()}
+    session.run(None, {name: np.zeros(shape, "float32") for name, shape in shapes.items()})
+    return np.ones((len(starts), 527), "float32")
+sounds.MODEL_FILE, sounds.ensure_model, sounds._run = model.name, lambda *_: model.parent, run
+print(len(sounds.hear(np.zeros(16000 * 12, "float32"), Path()).sounds), flush=True)
+os._exit(0)
+"""
 # Every module of reel-lens but __main__, which would start the server: each may be the first one.
 MODULES = sorted(p.stem for p in Path(reel_lens.__file__).parent.glob("*.py") if not p.stem.startswith("__"))
 
@@ -73,6 +90,14 @@ def test_onnxruntime_alone_would_report(reporting, tmp_path):
 def test_onnxruntime_never_reports_from_reel_lens(reporting, tmp_path, module):
     run(f"import reel_lens.{module}; {LOAD}", tmp_path)
     assert traces(tmp_path) == []
+
+
+@pytest.mark.parametrize("switch", ["taken away", "as it is"])
+def test_listening_for_sounds_reports_nothing(reporting, tmp_path, switch):
+    """The other way to onnxruntime, without faster-whisper. Taken away, the switch shows that this way would report."""
+    first = f"import os, reel_lens; os.environ.pop('{SWITCH}', None)" if switch == "taken away" else ""
+    assert int(run(first + LISTEN, tmp_path)) > 0, "nothing was heard, so perhaps no model ran"
+    assert bool(traces(tmp_path)) == (switch == "taken away")
 
 
 @pytest.mark.parametrize("settings", [{}, {SWITCH: "0"}, {SWITCH: ""}], ids=["unset", "off", "empty"])

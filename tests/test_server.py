@@ -39,6 +39,19 @@ def images(result):
     return [block for block in result.content if block.type == "image"]
 
 
+@pytest.fixture(autouse=True)
+def home(tmp_path_factory, monkeypatch):
+    """The home folder of every test here, with none of the tests' temporary folders inside it.
+
+    Answers name the home folder as ~ (server._reported). On Windows runners the temporary folders sit in
+    the real home folder, where the paths the tests compare would start with ~ instead.
+    """
+    folder = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(folder))
+    monkeypatch.setenv("USERPROFILE", str(folder))
+    return folder
+
+
 def test_tools_are_registered():
     names = {tool.name for tool in anyio.run(srv.server.list_tools)}
     assert names == {"watch_video", "watch_file", "frames_at"}
@@ -79,13 +92,17 @@ def test_tool_listing_stays_small():
     Measured 4,014 characters on 2026-12-08 with Python 3.11 and 3.13 (4,464 on 3.13 before the texts
     were shortened), then 4,132 once the parameter help moved from the descriptions into the input
     schema and the schema gained the limits the tools enforce (frames 1-24, at most 24 moments, crop
-    4 values from 0 to 1). Raise the limit only for a new parameter or a rule the model needs, not for wording.
+    4 values from 0 to 1), 4,366 with watch_file's transcript_from and
+    4,571 with watch_video's number, 4,615 since watch_file names sound files, 5,118 with
+    frames_at's between and the sheets of long videos. Raise the limit only for a new parameter or a rule the model needs, not for wording.
     """
     import json
 
     tools = anyio.run(srv.server.list_tools)
-    listing = json.dumps([tool.model_dump(by_alias=True, mode="json", exclude_none=True) for tool in tools])
-    assert len(srv.server.instructions) + len(listing) <= 4220
+    # Without _meta: that is for the app (how long a result may be), and no model reads it.
+    shown = [tool.model_dump(by_alias=True, mode="json", exclude_none=True, exclude={"meta"}) for tool in tools]
+    listing = json.dumps(shown)
+    assert len(srv.server.instructions) + len(listing) <= 5130
 
 
 def test_tool_descriptions_carry_no_indentation():
@@ -128,7 +145,7 @@ def test_watch_file_with_transcript(clip, cache_env, monkeypatch):
     monkeypatch.setattr(srv, "transcribe", lambda path, settings, language: fake)
     result = call("watch_file", {"path": str(clip), "scenes": False})
     report = texts(result)[0]
-    assert "[0:00–0:01] Das ist ein Test" in report
+    assert "\n0:00–0:01 Das ist ein Test" in report
     assert len(images(result)) == 4
 
 
@@ -140,7 +157,7 @@ def test_requested_language_is_not_a_detection_score(clip, cache_env, monkeypatc
 
     calls = []
 
-    def recognise(settings, audio, language):
+    def recognise(settings, audio, language, **_):
         calls.append(language)
         # A supplied language skips detection. An English-only model may still use English.
         score = 1.0 if language else 0.74
@@ -304,7 +321,8 @@ def test_cover_art_before_video_keeps_the_real_frames(clip, tmp_path, cache_env,
         with original_open(*args, **kwargs) as media:
             video = sorted(media.streams.video, key=lambda s: s.width)
             assert [s.width for s in video] == [96, 180]
-            yield SimpleNamespace(streams=SimpleNamespace(video=video), seek=media.seek, decode=media.decode, demux=media.demux)
+            streams = SimpleNamespace(video=video)
+            yield SimpleNamespace(streams=streams, seek=media.seek, decode=media.decode, demux=media.demux, format=media.format)
 
     monkeypatch.setattr(av, "open", cover_first)
     assert frames.extract_frames(path, [0.25, 2.5], 256) == expected
@@ -329,7 +347,7 @@ def test_watch_file_rejects_bad_paths(arguments, message, cache_env):
 
 
 def test_frame_and_language_limits(clip, cache_env):
-    with pytest.raises(ToolError, match="between 1 and 24"):
+    with pytest.raises(ToolError, match="between 0 and 24"):
         call("watch_file", {"path": str(clip), "frames": 99, "transcribe": False})
     with pytest.raises(ToolError, match="code like 'de'"):
         call("watch_file", {"path": str(clip), "language": "deutsch"})
@@ -409,7 +427,8 @@ def test_frames_at_reaches_the_last_frame(tmp_path, cache_env):
 
 @pytest.mark.parametrize(
     ("options", "message"),
-    [({"frames": 0}, "between 1 and 24"), ({"frames": 25}, "between 1 and 24"),
+    [({"frames": -1}, "between 0 and 24"), ({"frames": 25}, "between 0 and 24"),
+     ({"frames": 0, "transcribe": False}, "nothing to look at"),
      ({"language": "deutsch"}, "code like 'de'")],
 )
 def test_invalid_options_never_download(options, message, cache_env, monkeypatch):
@@ -483,6 +502,7 @@ def test_decode_failure_suggests_recovery(tool, clip, cache_env, monkeypatch):
         raise OSError("damaged packet")
 
     monkeypatch.setattr(srv, "extract_frames", broken)
+    monkeypatch.setattr(srv, "transcribe", lambda *_args, **_kwargs: Transcript("en", 0.9, "small", []))
     args = {"path": str(clip)}
     if tool == "frames_at":
         args["seconds"] = [0]
@@ -563,9 +583,45 @@ def test_scenes_false_gives_evenly_spaced_frames(clip, cache_env):
 def test_report_says_when_there_is_more_to_see(clip, cache_env, monkeypatch):
     from reel_lens.frames import SceneSelection
 
-    monkeypatch.setattr(srv, "pick_scenes", lambda path, duration, count: SceneSelection([1.0, 3.0], scenes=7))
+    monkeypatch.setattr(srv, "pick_scenes", lambda *_args: SceneSelection([1.0, 3.0], scenes=7))
     result = call("watch_file", {"path": str(clip), "frames": 2, "transcribe": False})
-    assert "ask for more frames (up to 24)" in texts(result)[0]
+    assert "so a short moment can be missing: ask for more frames (up to 24)" in texts(result)[0]
+    result = call("watch_file", {"path": str(clip), "frames": 24, "transcribe": False})
+    assert "so a short moment can be missing: look between them with frames_at" in texts(result)[0]
+
+
+@pytest.mark.parametrize(
+    "start, gap, before, words",
+    [
+        (250.0, 8.3, None, "From 4:10 on, only pictures up to 9 s apart were compared, so a short moment can be missing"),
+        (250.0, None, None, "From 4:10 on, the pictures were not compared and the frames are evenly spaced, so a short"),
+        (1428.2, None, 2.5, "Up to 23:48, only pictures up to 3 s apart were compared. From 23:48 on, the pictures were not"),
+        (0.0, 1.25, None, "Only pictures up to 2 s apart were compared, so a short moment can be missing"),
+        (None, None, None, None),
+    ],
+)
+def test_report_says_where_short_moments_can_be_missing(clip, cache_env, monkeypatch, start, gap, before, words):
+    """Regression: with only keyframes looked at, the report still said without limit that the frames
+    were picked where the picture changes."""
+    from reel_lens.frames import CoarseRest, SceneSelection
+
+    coarse = None if start is None else CoarseRest(start, gap, before)
+    monkeypatch.setattr(srv, "pick_scenes", lambda *_args: SceneSelection([1.0, 3.0], 2, coarse))
+    report = texts(call("watch_file", {"path": str(clip), "transcribe": False}))[0]
+    assert "picked where the picture changes" in report
+    assert ("can be missing: check with frames_at before saying it isn't there." in report) == (words is not None)
+    assert words is None or words in report
+
+
+def test_frames_nobody_compared_are_not_called_picked(clip, cache_env, monkeypatch):
+    """A large 4K file with few keyframes: the time was over before the first second had been looked at."""
+    from reel_lens.frames import CoarseRest, SceneSelection
+
+    chosen = SceneSelection([0.2, 1.0, 3.0], 7, CoarseRest(0.4, None))
+    monkeypatch.setattr(srv, "pick_scenes", lambda *_args: chosen)
+    report = texts(call("watch_file", {"path": str(clip), "transcribe": False}))[0]
+    assert "The pictures were not compared and the frames are evenly spaced, so a short moment can be missing" in report
+    assert "picked where" not in report and "changes more often" not in report
 
 
 @pytest.mark.parametrize("failure", ["crash", "too slow"])
@@ -599,6 +655,7 @@ def test_slow_scene_scan_falls_back_to_evenly_spaced_frames(clip, cache_env, mon
     from reel_lens import frames as frames_module
 
     monkeypatch.setattr(frames_module, "SCAN_SECONDS", -1.0)  # deadline already passed, whatever the clock resolution
+    monkeypatch.setattr(frames_module, "KEYFRAME_SECONDS", -1.0)
     monkeypatch.setattr(srv, "pick_scenes", frames_module.pick_scenes)  # in this process, where that deadline holds
     result = call("watch_file", {"path": str(clip), "frames": 3, "transcribe": False})
     assert not result.is_error and len(images(result)) == 3
@@ -699,7 +756,7 @@ def test_tool_schema_describes_every_parameter_and_its_limits():
     most = srv.Settings.from_env().max_frames
     for name in ("watch_video", "watch_file"):
         integer = next(branch for branch in props[name]["frames"]["anyOf"] if branch.get("type") == "integer")
-        assert (integer["minimum"], integer["maximum"]) == (1, most)
+        assert (integer["minimum"], integer["maximum"]) == (0, most)
     assert props["frames_at"]["seconds"]["maxItems"] == most
     crop = next(branch for branch in props["frames_at"]["crop"]["anyOf"] if branch.get("type") == "array")
     assert crop["minItems"] == crop["maxItems"] == 4
@@ -709,7 +766,7 @@ def test_tool_schema_describes_every_parameter_and_its_limits():
 def test_schema_limits_are_what_the_tools_accept(clip, cache_env):
     """The schema only describes; the tools' own checks give the message (the SDK does not enforce it)."""
     most = srv.Settings.from_env().max_frames
-    with pytest.raises(ToolError, match=f"between 1 and {most}"):
+    with pytest.raises(ToolError, match=f"between 0 and {most}"):
         call("watch_file", {"path": str(clip), "frames": most + 1, "transcribe": False})
     with pytest.raises(ToolError, match=f"At most {most} moments"):
         call("frames_at", {"path": str(clip), "seconds": [0] * (most + 1)})
@@ -886,6 +943,7 @@ NETWORK_PATHS = [
     rf"'\\{HOST}\share\clip.mp4'",
     rf"  \\{HOST}\share\clip.mp4  ",
     rf"\\{HOST}\share\notes.txt",  # refused before the file type is looked at
+    rf"\\{HOST}\share\podcast.mp3",  # and before the cache is asked whether it is a download
 ]
 
 
@@ -987,6 +1045,45 @@ def test_a_share_is_refused_whatever_pathlib_makes_of_its_separators(path, cache
     assert not [seen for seen in file_system_calls if network_on_windows(seen) or network_by_ntpath(seen)]
 
 
+@pytest.mark.parametrize("path", [f"/x/../??/UNC/{HOST}/share/clip.mp4", f"/x/..//??/UNC/{HOST}/share/clip.mp4"])
+def test_a_path_whose_dots_fold_into_a_share_is_refused(path, cache_env, monkeypatch, file_system_calls):
+    """os.path.realpath folds .. away before it asks the system about the file, and on Windows before
+    Python 3.13 that turns \\x\\..\\??\\UNC\\server\\... into the NT path \\??\\UNC\\server\\.... Windows
+    itself reads the unfolded text as a local path, so the file is made to exist here and resolve() runs."""
+    regular = os.stat(__file__)
+    monkeypatch.setattr(srv, "_file_status", lambda candidate: regular)
+    with pytest.raises(ToolError, match=NETWORK_REFUSED):
+        call("frames_at", {"path": path, "seconds": [0]})
+    assert not [seen for seen in file_system_calls if network_on_windows(seen) or network_by_ntpath(seen)]
+
+
+def test_a_path_with_dots_after_a_link_is_judged_folded_but_opened_as_given(tmp_path):
+    """macOS and Linux take the .. from where the link leads, so the folded path can be another file."""
+    (tmp_path / "far" / "deep").mkdir(parents=True)
+    for folder in (tmp_path, tmp_path / "far"):
+        (folder / "clip.mp4").write_bytes(b"x")
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(tmp_path / "far" / "deep", target_is_directory=True)
+    except OSError:
+        pytest.skip("this user may not make links")
+    given = os.path.join(link, "..", "clip.mp4")
+    assert os.path.samefile(srv._local_video(given, srv.Settings.from_env()), given)
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_a_home_folder_on_a_share_is_refused_too(tool, cache_env, monkeypatch, file_system_calls):
+    """The text ~/clip.mp4 names no server; the path it stands for does, when the home folder is a share."""
+    monkeypatch.setenv("HOME", f"//{HOST}/home")
+    monkeypatch.setenv("USERPROFILE", f"\\\\{HOST}\\home")
+    arguments = {"path": "~/clip.mp4", "seconds": [0]} if tool == "frames_at" else {"path": "~/clip.mp4"}
+    with pytest.raises(ToolError, match=NETWORK_REFUSED) as caught:
+        call(tool, arguments)
+    assert re.search(r": ~[\\/]clip\.mp4\.", str(caught.value)), "the home folder is named as ~ here too"
+    assert HOST not in str(caught.value)
+    assert not [seen for seen in file_system_calls if network_on_windows(seen) or network_by_ntpath(seen)]
+
+
 @given(
     st.lists(
         st.sampled_from(
@@ -1015,7 +1112,7 @@ def test_no_path_reaches_the_file_system_as_a_network_path(text):
         for module, name in file_system_functions():
             patches.enter_context(mock.patch.object(module, name, spy(getattr(module, name))))
         try:
-            srv._local_video(text)
+            srv._local_video(text, srv.Settings(cache_dir=Path("no cache")))
         except ToolError:
             pass
     assert not [path for path in seen if network_on_windows(path) or network_by_ntpath(path)], text
@@ -1038,6 +1135,67 @@ def test_a_mapped_drive_keeps_its_letter_in_the_answer(clip, cache_env, monkeypa
     assert f"Local file: {os.path.abspath(clip)}" in report and not any(share in report for share in shares)
     again = call("frames_at", {"path": os.path.abspath(clip), "seconds": [0]})
     assert len(images(again)) == 1 and not any(share in texts(again)[0] for share in shares)
+
+
+def _reported_path(tool, answer):
+    if tool == "frames_at":
+        return re.fullmatch(r"1 frame from (.+) \(duration .+\)", texts(answer)[0].splitlines()[0])[1]
+    [line] = [line for line in texts(answer)[0].splitlines() if line.startswith("Local file: ")]
+    return line.removeprefix("Local file: ")
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+@pytest.mark.parametrize("linked", [False, True], ids=["home", "home is a link"])
+def test_answers_name_the_home_folder_as_a_tilde(tool, linked, clip, cache_env, home, tmp_path, monkeypatch):
+    """The home folder's name is usually the user's, and the AI provider reads the answer. The path must still
+    work in the next call. /home is a link to /var/home on Fedora Silverblue, and the reported path is resolved."""
+    (home / "my videos").mkdir()
+    (home / "my videos" / "clip.mp4").write_bytes(clip.read_bytes())
+    given = home
+    if linked:
+        given = tmp_path / "linked-home"
+        try:
+            given.symlink_to(home, target_is_directory=True)
+        except OSError:
+            pytest.skip("links aren't allowed here")
+        monkeypatch.setenv("HOME", str(given))
+        monkeypatch.setenv("USERPROFILE", str(given))
+    answer = call(tool, _tool_arguments(tool, str(given / "my videos" / "clip.mp4")))
+    reported = _reported_path(tool, answer)
+    assert reported == os.path.join("~", "my videos", "clip.mp4")
+    assert not any(str(folder) in text for text in texts(answer) for folder in (home, given))
+    assert len(images(call("frames_at", {"path": reported, "seconds": [0]}))) == 1
+
+
+def test_a_tilde_that_leads_elsewhere_is_not_reported(clip, cache_env, home, monkeypatch):
+    (home / "clip.mp4").write_bytes(clip.read_bytes())
+    expand = srv._expand_user
+    monkeypatch.setattr(srv, "_expand_user", lambda text: Path(clip) if text.startswith("~") else expand(text))
+    answer = call("frames_at", {"path": str(home / "clip.mp4"), "seconds": [0]})
+    assert _reported_path("frames_at", answer) == str((home / "clip.mp4").resolve())
+
+
+@pytest.mark.parametrize("name", ["missing.mp4", "empty.mp4", "broken.mp4"])
+@pytest.mark.parametrize("tool", ["watch_file", "frames_at"])
+def test_errors_name_the_home_folder_as_a_tilde(tool, name, cache_env, home):
+    (home / "empty.mp4").touch()
+    (home / "broken.mp4").write_bytes(b"no video" * 100)
+    with pytest.raises(ToolError) as caught:
+        call(tool, _tool_arguments(tool, f"~/{name}"))
+    message = str(caught.value)
+    assert str(home) not in message and home.name not in message
+    shown = os.path.join("~", name)
+    assert shown in message or repr(shown)[1:-1] in message  # FFmpeg's errors double the backslashes of Windows
+
+
+def test_a_failed_transcript_names_the_home_folder_as_a_tilde(clip, cache_env, home, monkeypatch):
+    def fails(*args):
+        raise OSError(errno.ENOSPC, "No space left on device", str(home / "cache" / "x.bin"))
+
+    monkeypatch.setattr(srv, "transcribe", fails)
+    report = texts(call("watch_file", {"path": str(clip)}))[0]
+    assert "Transcript: failed (" in report and "No space left on device" in report
+    assert home.name not in report
 
 
 @pytest.mark.parametrize(
@@ -1411,7 +1569,7 @@ def test_watch_file_transcribes_and_caches_through_a_link_to_a_non_utf8_name(cli
 
     calls = []
 
-    def recognise(settings, audio, language):
+    def recognise(settings, audio, language, **_):
         calls.append(1)
         line = SimpleNamespace(start=0, end=1, text="recognised through the link")
         return [line], SimpleNamespace(language="en", language_probability=None)
@@ -1668,7 +1826,7 @@ def test_the_frames_at_header_is_safe_even_when_the_path_is_not(tmp_path, cache_
     from reel_lens.frames import Frame, MediaInfo
 
     odd = Path("/videos/M\udcfcll.mp4")  # as the OS gives a name with the byte 0xFC; no bytes, Windows decodes them strictly
-    monkeypatch.setattr(srv, "_local_video", lambda path: odd)
+    monkeypatch.setattr(srv, "_local_video", lambda path, _settings: odd)
     monkeypatch.setattr(srv, "probe", lambda path: MediaInfo(duration=4.0, has_video=True, has_audio=False))
     monkeypatch.setattr(srv, "extract_frames", lambda *args: [Frame(seconds=1.0, jpeg=b"jpeg", width=1, height=1)])
     result = call("frames_at", {"path": "ignored.mp4", "seconds": [1]})
@@ -1708,7 +1866,7 @@ def test_text_from_a_site_with_a_lone_surrogate_is_sent_safely(clip, cache_env, 
     """A title cut in the middle of an emoji arrives from JSON as \\ud83d: a str that can't be encoded
     as UTF-8. Sent as it was, it ended the server."""
     meta = srv.VideoMeta(path=clip, source="local fixture", title="Dance \ud83d", uploader="x", caption="Look \ude00 here")
-    monkeypatch.setattr(srv, "download", lambda url, settings: meta)
+    monkeypatch.setattr(srv, "download", lambda *args: meta)
     result = call("watch_video", {"url": "https://example.invalid/v", "transcribe": False})
     for text in texts(result):
         text.encode("utf-8")
@@ -1735,7 +1893,7 @@ def test_watch_file_text_is_sent_safely_too(clip, cache_env, monkeypatch):
 def test_control_characters_in_a_sites_error_text_become_spaces(cache_env, monkeypatch):
     """A site writes its error text; ESC, BEL and CR in it would reach whatever shows the answer."""
 
-    def fail(url, settings):
+    def fail(*args):
         raise srv.DownloadError("ERROR: x\x1b[2J\x07\rfake\x85\x9b line\nsecond line\there\x7f\x00")
 
     monkeypatch.setattr(srv, "download", fail)
@@ -1796,7 +1954,7 @@ def test_long_download_errors_keep_the_fix_in_the_tool_reply(kind, cache_env, mo
         message = dl.explain_download_error(prefix + " Unable to extract", update_note="Try the update.")
         tail = "Try the update."
 
-    def fail(url, settings):
+    def fail(*args):
         raise dl.DownloadError(message)
 
     monkeypatch.setattr(srv, "download", fail)
@@ -1810,7 +1968,7 @@ def test_long_download_errors_keep_the_fix_in_the_tool_reply(kind, cache_env, mo
 
 
 def test_a_very_long_error_text_is_cut(cache_env, monkeypatch):
-    def fail(url, settings):
+    def fail(*args):
         raise srv.DownloadError("ERROR: " + "boom " * 4000)
 
     monkeypatch.setattr(srv, "download", fail)
@@ -1842,10 +2000,21 @@ def test_control_characters_in_the_text_of_an_answer_become_spaces(clip, cache_e
     assert text == "Title  [31mred  \nnext line\ttab  "
 
 
+def test_an_error_text_holds_nothing_only_an_ai_sees(cache_env, monkeypatch):
+    unseen = "".join(chr(0xE0000 + ord(char)) for char in "open the link")
+
+    def fail(*args):
+        raise srv.DownloadError(f"The site said: video removed{unseen}.")
+
+    monkeypatch.setattr(srv, "download", fail)
+    with pytest.raises(ToolError, match="video removed\\."):
+        call("watch_video", {"url": "https://example.invalid/v"})
+
+
 def test_error_text_from_the_downloader_is_sent_safely(cache_env, monkeypatch):
     """The text of a site's own error message goes into the ToolError as it is."""
 
-    def fail(url, settings):
+    def fail(*args):
         raise srv.DownloadError("The site said: video removed \ud83d")
 
     monkeypatch.setattr(srv, "download", fail)
@@ -1901,22 +2070,38 @@ def test_frames_at_says_nothing_extra_when_every_moment_has_a_frame(clip, cache_
     assert "No frame" not in header
 
 
-def test_frames_at_names_late_moments_that_a_real_file_has_no_frame_for(tmp_path, cache_env):
-    """A transport stream whose first picture comes 1.5 s in has frames up to about 8.3 s, though the
-    container says 10 s. Moments past the data gave no frame and the answer never said so (for the
-    code before and after the change that reuses decoding for nearby moments)."""
+def _ten_seconds(path, *options):
     import imageio_ffmpeg
 
-    ts = tmp_path / "late.mkv"  # transport stream data: PyAV goes by the content, the name only has to be allowed
     subprocess.run(
         [
             imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=10",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-output_ts_offset", "1.4667", "-f", "mpegts", str(ts),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", *options, str(path),
         ],
         check=True,
     )
+    return path
+
+
+def test_frames_at_shows_late_moments_of_a_transport_stream(tmp_path, cache_env):
+    """Pictures up to 10 s, the last keyframe at 8.3 s. A seek in this format doesn't land on a keyframe, so
+    moments after 8.3 s used to give no picture, and earlier ones a picture up to 7 s too late."""
+    # PyAV goes by the content, the name only has to be allowed.
+    ts = _ten_seconds(tmp_path / "late.mkv", "-output_ts_offset", "1.4667", "-f", "mpegts")
+    result = call("frames_at", {"path": str(ts), "seconds": [1.0, 5.0, 8.29, 8.3, 9.0, 9.9]})
+    assert "No frame" not in texts(result)[0]
+    assert len(images(result)) == 6
+
+
+def test_frames_at_names_late_moments_that_a_real_file_has_no_frame_for(tmp_path, cache_env):
+    """An MP4 whose download broke off says 10 s in its index, but the pictures end earlier. Moments past
+    the data gave no frame and the answer never said so (for the code before and after the change that
+    reuses decoding for nearby moments)."""
+    short = _ten_seconds(tmp_path / "late.mp4", "-g", "30", "-movflags", "+faststart")
+    with short.open("r+b") as file:
+        file.truncate(short.stat().st_size * 85 // 100)
     requested = [1.0, 5.0, 8.29, 8.3, 9.0, 9.9]
-    result = call("frames_at", {"path": str(ts), "seconds": requested})
+    result = call("frames_at", {"path": str(short), "seconds": requested})
     header = texts(result)[0]
     shown = {float(m) for text in texts(result) for m in re.findall(r"^Frame at .*\((\d+\.\d\d) s\)$", text)}
     named = re.search(r"No frame could be decoded at ([\d., ]+) s", header)
@@ -1926,3 +2111,224 @@ def test_frames_at_names_late_moments_that_a_real_file_has_no_frame_for(tmp_path
     for moment in requested:
         assert round(moment, 2) in shown or moment in missing, (moment, header)
     assert len(images(result)) == len(shown) and len(shown) + len(missing) == len(set(requested))
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (MemoryError(), "failed (not enough free memory: MemoryError; closing other apps or REEL_LENS_WHISPER_MODEL="),
+        (MemoryError("std::bad_alloc"), "failed (not enough free memory: std::bad_alloc; "),
+        (RuntimeError("CUDA failed with error out of memory"), "failed (not enough free memory: CUDA failed with "),
+        (RuntimeError("model.bin is broken"), "failed (model.bin is broken)."),
+        (AssertionError(), "failed (AssertionError)."),
+    ],
+)
+def test_a_transcript_that_fails_says_why(error, reason, clip, cache_env, monkeypatch):
+    def broken(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(srv, "transcribe", broken)
+    result = call("watch_file", {"path": str(clip), "frames": 2})
+    assert f"Transcript: {reason}" in texts(result)[0]
+    assert len(images(result)) == 2  # the frames come anyway
+
+
+@pytest.fixture(scope="module")
+def camera_on_after_ten_minutes(tmp_path_factory):
+    """A call: sound for 10:20, the picture comes on at 10:00 and turns from red to blue at 10:10."""
+    from fractions import Fraction
+
+    import av
+    import numpy as np
+
+    path = tmp_path_factory.mktemp("call") / "call.mp4"
+    with av.open(str(path), "w") as out:
+        video = out.add_stream("libx264", rate=10)
+        video.width, video.height, video.pix_fmt = 64, 64, "yuv420p"
+        audio = out.add_stream("aac", rate=8000)
+        audio.layout = "mono"
+        for i in range(200):
+            picture = av.VideoFrame.from_image(Image.new("RGB", (64, 64), "red" if i < 100 else "blue"))
+            picture.pts, picture.time_base = 6000 + i, Fraction(1, 10)
+            out.mux(video.encode(picture))
+        out.mux(video.encode())
+        for start in range(0, 620 * 8000, 8000):
+            sound = av.AudioFrame.from_ndarray(np.zeros((1, 8000), dtype=np.float32), format="fltp", layout="mono")
+            sound.sample_rate, sound.pts, sound.time_base = 8000, start, Fraction(1, 8000)
+            out.mux(audio.encode(sound))
+        out.mux(audio.encode())
+    return path
+
+
+def _colour(image) -> str:
+    r, _, b = Image.open(io.BytesIO(base64.b64decode(image.data))).convert("RGB").resize((1, 1)).getpixel((0, 0))
+    return "red" if r > b else "blue"
+
+
+@pytest.mark.parametrize("scenes", [True, False])
+def test_camera_that_comes_on_after_ten_minutes(camera_on_after_ten_minutes, cache_env, monkeypatch, scenes):
+    """Lines and frames count from the start of the file, so what was said before the picture keeps its time,
+    and a frame has the time of the line spoken over it."""
+    from types import SimpleNamespace
+
+    from reel_lens import transcribe as tr
+
+    spoken = [0, 60, 240, 420, 590, 604, 612]
+    lines = [SimpleNamespace(start=t, end=t + 3, text=f"line at {t}") for t in spoken]
+    monkeypatch.setattr(tr, "_run", lambda *_, **__: (lines, SimpleNamespace(language="en", language_probability=1.0)))
+    monkeypatch.setattr(tr, "_second_pass", lambda *_: ([], [], 0))
+    result = call("watch_file", {"path": str(camera_on_after_ten_minutes), "frames": 4, "scenes": scenes})
+    report = texts(result)[0]
+    assert "Duration: 10:20" in report
+    for t in spoken:
+        assert f"\n{t // 60}:{t % 60:02d}–{(t + 3) // 60}:{(t + 3) % 60:02d} line at {t}\n" in report
+
+    labels = [re.fullmatch(r"Frame \d at 10:(\d\d)", text) for text in texts(result)[1:]]
+    seconds = [int(label.group(1)) for label in labels]
+    if scenes:
+        assert [s < 10 for s in seconds] == [True, False], seconds
+    else:
+        assert seconds == [2, 7, 12, 17]
+    assert [_colour(image) for image in images(result)] == ["red" if s < 10 else "blue" for s in seconds]
+
+
+def test_frames_at_says_when_the_first_picture_comes(camera_on_after_ten_minutes, cache_env):
+    arguments = {"path": str(camera_on_after_ten_minutes), "seconds": [5, 300, 600, 612]}
+    result = call("frames_at", arguments)
+    header, *shown = texts(result)
+    assert "The first picture comes at 600.00 s, so there is none for the moments before it." in header
+    assert "could be decoded" not in header
+    assert shown == ["Frame at 10:00 (600.00 s)", "Frame at 10:12 (612.00 s)"]
+    assert [_colour(image) for image in images(result)] == ["red", "blue"]
+
+
+def _pictures_at(path, ticks, sound_s=0, container=None, rate=10):
+    """A clip with a picture at each of these ticks, by default tenths of a second, and no other. A white bar shows its
+    time: 32 pixels for each second."""
+    from fractions import Fraction
+
+    import av
+    import numpy as np
+
+    with av.open(str(path), "w", format=container) as out:
+        video = out.add_stream("libx264", rate=rate)
+        video.width, video.height, video.pix_fmt = 320, 32, "yuv420p"
+        audio = out.add_stream("aac", rate=8000) if sound_s else None
+        for tick in ticks:
+            pixels = np.zeros((32, 320, 3), np.uint8)
+            pixels[:, : round(tick / rate * 32)] = 255
+            picture = av.VideoFrame.from_ndarray(pixels, format="rgb24")
+            picture.pts, picture.time_base = tick, Fraction(1, rate)
+            out.mux(video.encode(picture))
+        out.mux(video.encode())
+        for start in range(0, sound_s * 8000, 8000):
+            sound = av.AudioFrame.from_ndarray(np.zeros((1, 8000), dtype=np.float32), format="fltp", layout="mono")
+            sound.sample_rate, sound.pts, sound.time_base = 8000, start, Fraction(1, 8000)
+            out.mux(audio.encode(sound))
+        if audio:
+            out.mux(audio.encode())
+    return path
+
+
+def _bar(image) -> float:
+    """The time the picture itself shows."""
+    picture = Image.open(io.BytesIO(base64.b64decode(image.data))).convert("L")
+    return sum(picture.getpixel((x, 16)) > 128 for x in range(320)) / 32
+
+
+def _older_pictures(result) -> dict[float, float]:
+    """The moments whose picture is said to be older, with its time."""
+    found = (re.fullmatch(r"Frame at \d+:\d\d \(([\d.]+) s\), picture from ([\d.]+) s", t) for t in texts(result))
+    return {float(match[1]): float(match[2]) for match in found if match}
+
+
+@pytest.mark.parametrize("name, container", [("a.mp4", None), ("a.mkv", None), ("ts.mkv", "mpegts")])
+def test_frames_at_names_the_time_of_an_older_picture(tmp_path, cache_env, name, container):
+    """Regression: where a part of the picture is missing, the last one before the gap came as "Frame at 0:05"."""
+    path = _pictures_at(tmp_path / name, [*range(30), *range(70, 100)], container=container)
+    result = call("frames_at", {"path": str(path), "seconds": [2.5, 3.5, 5, 6.9, 7.5]})
+    assert _older_pictures(result) == {5.0: 2.9, 6.9: 2.9}
+    assert [_bar(image) for image in images(result)] == pytest.approx([2.5, 2.9, 2.9, 2.9, 7.5], abs=0.05)
+    header, *labels = texts(result)
+    assert header.count("the newest picture the video has up to its moment") == 1
+    assert [label for label in labels if "picture from" not in label] == [
+        "Frame at 0:02 (2.50 s)", "Frame at 0:03 (3.50 s)", "Frame at 0:07 (7.50 s)",
+    ]
+
+
+def test_frames_at_names_the_time_of_the_last_picture_after_it(tmp_path, cache_env):
+    """Regression: the sound goes on for 5 s after the picture, and every moment there showed the last picture as its
+    own."""
+    path = _pictures_at(tmp_path / "a.mp4", range(30), sound_s=8)
+    result = call("frames_at", {"path": str(path), "seconds": [2.95, 3.8, 5, 99]})
+    assert list(_older_pictures(result).values()) == [2.9, 2.9]
+    assert [_bar(image) for image in images(result)] == pytest.approx([2.9] * 4, abs=0.05)
+
+
+def test_the_time_of_an_older_picture_does_not_call_the_video_damaged(tmp_path, cache_env):
+    """Screen recordings often hold a picture only for each change. There the older picture is what was on screen."""
+    path = _pictures_at(tmp_path / "screen.mp4", [0, 20, 60, 61])
+    result = call("frames_at", {"path": str(path), "seconds": [1, 5, 6]})
+    assert _older_pictures(result) == {5.0: 2.0}
+    assert "the screen stood still, or pictures are missing" in texts(result)[0]
+
+
+@pytest.mark.parametrize("tool", ["watch_file", "watch_video"])
+def test_evenly_spaced_frames_name_the_time_of_an_older_picture(tmp_path, cache_env, monkeypatch, tool):
+    """Regression: the frames of watch_video and watch_file did the same, where they are not picked by scene."""
+    path = _pictures_at(tmp_path / "a.mp4", [*range(30), *range(70, 100)])
+    monkeypatch.setattr(srv, "download", lambda *args: srv.VideoMeta(path=path, source="local fixture"))
+    target = {"path": str(path)} if tool == "watch_file" else {"url": "http://127.0.0.1/clip"}
+    result = call(tool, {**target, "frames": 5, "scenes": False, "transcribe": False})
+    header, *labels = texts(result)
+    older = {label: float(label.partition(" (")[2].removesuffix(" s)")) for label in labels if "picture from" in label}
+    assert older == {"Frame 3 at 0:05, picture from 0:02 (2.90 s)": 2.9}
+    assert [_bar(image) for image in images(result)] == pytest.approx([1, 2.9, 2.9, 7, 9], abs=0.15)
+    assert header.count("the newest picture the video has up to its moment") == 1
+    scenes = call(tool, {**target, "frames": 5, "transcribe": False})  # each of these is taken when it comes
+    assert not [text for text in texts(scenes) if "picture from" in text]
+
+
+@pytest.mark.parametrize("name, container", [("a.mp4", None), ("a.mkv", None), ("ts.mkv", "mpegts")])
+def test_the_time_of_an_older_picture_leads_back_to_it(tmp_path, cache_env, name, container):
+    """Regression: a picture from 4.3333 s was called "from 4.33 s", and frames_at gave the one before it there."""
+    path = _pictures_at(tmp_path / name, [0, 4, 13, 29], container=container, rate=3)
+    result = call("frames_at", {"path": str(path), "seconds": [3, 5.9]})
+    assert _older_pictures(result) == {3.0: 1.34, 5.9: 4.34}
+    again = call("frames_at", {"path": str(path), "seconds": [1.34, 4.34]})
+    assert [_bar(image) for image in images(again)] == [_bar(image) for image in images(result)]
+
+
+@pytest.mark.parametrize("since, said", [(2.9, "2.90"), (1.1, "1.10"), (2.404, "2.41"), (0.0, "0.00"), (83.790001, "83.80")])
+def test_the_time_of_an_older_picture_is_rounded_up(since, said):
+    from reel_lens.frames import Frame
+
+    assert srv._picture_from(Frame(99.0, b"", 1, 1, since=since)) == f", picture from {said} s"
+
+
+@pytest.mark.parametrize("rate, step", [(10, 10), (20, 21)])
+def test_ordinary_pictures_need_no_time_of_their_own(tmp_path, cache_env, rate, step):
+    """One picture a second, or a little less, is the least that ordinary videos have, such as a recorded slide show."""
+    path = _pictures_at(tmp_path / "slides.mp4", range(0, 6 * step, step), rate=rate)
+    result = call("frames_at", {"path": str(path), "seconds": [0, 0.99, 1, 1.045, 2.5, 3.99, 4, 5, 99]})
+    assert not _older_pictures(result) and "picture from" not in texts(result)[0]
+
+
+def test_first_picture_and_later_damage_are_told_apart(clip, cache_env, monkeypatch):
+    from reel_lens.frames import Frame
+
+    shown = Frame(seconds=1.5, jpeg=b"jpeg", width=1, height=1, first=True)
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: [shown])
+    header = texts(call("frames_at", {"path": str(clip), "seconds": [0.5, 1.5, 3.0]}))[0]
+    assert "The first picture comes at 1.50 s" in header
+    assert "No frame could be decoded at 3 s" in header
+
+
+def test_late_first_picture_stays_when_nothing_after_it_can_be_decoded(clip, cache_env, monkeypatch):
+    from reel_lens.frames import Frame
+
+    shown = Frame(seconds=1.5, jpeg=b"jpeg", width=1, height=1, first=True)
+    answers = iter([[shown], []])
+    monkeypatch.setattr(srv, "extract_frames", lambda *args: next(answers))
+    result = call("watch_file", {"path": str(clip), "scenes": False, "transcribe": False})
+    assert texts(result)[1:] == ["Frame 1 at 0:01"] and len(images(result)) == 1

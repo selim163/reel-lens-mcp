@@ -28,9 +28,10 @@ uv sync
 uv run --extra dev pytest -q
 ```
 
-If your terminal or editor imposes a timeout, allow at least five minutes for the
-full suite and more on slower machines. The first run may also need time to install
-the development dependencies.
+If your terminal or editor imposes a timeout, allow 20 minutes for the full suite and
+more on slower machines. `uv run --extra dev python scripts/ci_tests.py` runs the same
+tests four files at a time and takes about a third of that. The first run may also need
+time to install the development dependencies.
 
 To try your local copy in Claude Code:
 

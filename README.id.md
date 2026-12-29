@@ -67,7 +67,7 @@ VS Code tidak mendapat tombol di sini: tautan pemasangan VS Code tidak bisa meng
 
 **Didukung melalui yt-dlp, belum kami uji:** Facebook, Reddit, Vimeo, klip Twitch, Bilibili, dan [semua situs lain yang didukung yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Beberapa postingan hanya bisa dilihat setelah masuk ke akun, seperti salah satu video Reddit dalam pengujian kami. Lihat [Pemecahan masalah](#troubleshooting).
 
-Berkas video lokal juga bisa digunakan (mp4, mov, m4v, mkv, webm, avi, 3gp).
+Berkas video dan audio di komputer juga bisa digunakan (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac, dan lainnya).
 
 **Aplikasi AI:** sudah diuji di Claude Code dan Claude Desktop (Windows 11). Setiap aplikasi yang bisa menjalankan server MCP lokal dapat memakai reel-lens. [Panduan penyiapan](docs/clients.md) (dalam bahasa Inggris) membahas sekitar 20 aplikasi, termasuk aplikasi desktop ChatGPT (Codex), Cursor, GitHub Copilot di VS Code, Gemini CLI, Windsurf, Zed, dan LM Studio. Dalam obrolan di aplikasi desktop Codex pada Windows yang sudah terhubung, kami dapat membaca pesan kesalahan pada 0:02 dalam video lokal dari potongan gambar yang dihasilkan `frames_at`. Panduan lainnya mengacu pada dokumentasi pengembang dan belum kami uji.
 
@@ -138,9 +138,9 @@ Work step by step and tell me in plain words what you are doing:
 
 | Alat | Fungsi |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Mengambil video dari tautan dan mengembalikan metadata, deskripsi, transkrip, dan gambar |
-| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Melakukan hal yang sama untuk berkas video di komputer Anda, misalnya rekaman layar |
-| `frames_at(path, seconds, crop?)` | Mengambil gambar pada waktu yang Anda tentukan. Gunakan `crop` untuk memperbesar bagian tertentu, misalnya untuk membaca pesan kesalahan berukuran kecil |
+| `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Mengambil video dari tautan dan mengembalikan metadata, deskripsi, transkrip, dan gambar; `number` memilih video lain jika tautan berisi beberapa video |
+| `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | Melakukan hal yang sama untuk berkas video atau audio di komputer Anda, misalnya rekaman layar atau pesan suara; `transcript_from` mengambil sisa transkrip yang panjang |
+| `frames_at(path, seconds?, crop?, between?)` | Mengambil gambar pada waktu yang Anda tentukan. Gunakan `crop` untuk memperbesar bagian tertentu, misalnya untuk membaca pesan kesalahan berukuran kecil. `between` menampilkan satu bagian utuh sebagai hingga 64 gambar kecil pada satu lembar, untuk menemukan momen yang waktunya tidak Anda ketahui |
 
 Contoh prompt:
 
@@ -152,6 +152,12 @@ Contoh prompt:
 - *"Tampilkan lagi adegan pada 0:42. Apa tulisan di layar?"*
 
 **Lihat sekilas tanpa transkrip.** Untuk rekaman layar atau klip tanpa percakapan, minta beberapa gambar saja, misalnya *"Lihat C:\Videos\bug.mp4 dengan 6 gambar tanpa transkrip."* Hasilnya tersedia dalam hitungan detik karena Whisper tidak dijalankan.
+
+**Hanya kata-katanya.** Untuk ceramah, podcast, dan wawancara, minta transkrip tanpa gambar. reel-lens lalu hanya mengunduh suaranya jika situs menyediakannya secara terpisah.
+
+**Jika situs menolak salah satu bagian.** Kalau hanya suara atau hanya gambar yang didapat, reel-lens bekerja dengan bagian itu dan menambahkan subtitel atau gambar pratinjau kecil dari situs jika ada. Jawabannya lalu ditandai sebagai hasil sebagian dan menyebutkan apa yang kurang.
+
+**Jika video sudah punya subtitel.** Mulai dari 10 menit, reel-lens membandingkannya dengan suara di beberapa titik dan hanya memakainya sebagai transkrip jika cocok di sana, yang jauh lebih cepat daripada mentranskripsi. Jika tidak, reel-lens mentranskripsi suaranya sendiri. Jawabannya menyebutkan sumbernya, dan Anda selalu bisa meminta transkrip buatan reel-lens sendiri.
 
 **Laporan bug dari rekaman layar.** Prompt `bug_report` mengubah rekaman layar menjadi laporan bug yang memuat langkah untuk mereproduksi masalah beserta penanda waktu, perilaku yang diharapkan dan yang terjadi, serta setiap pesan kesalahan persis seperti yang terlihat. Claude diminta memperbesar teks kecil dan mengganti kata sandi, alamat email, serta data pribadi lainnya dengan `[redacted]`. Di Claude Code, ketik `/mcp__reel-lens__bug_report`. Aplikasi lain yang mendukung prompt MCP menampilkannya di bawah reel-lens. Jika aplikasi Anda tidak mendukung prompt, cukup minta *"Buat laporan bug dari rekaman layar ini: C:\Users\me\Videos\bug.mp4"*.
 
@@ -186,9 +192,11 @@ Atur variabel lingkungan di blok `env` dalam konfigurasi MCP Anda. Ekstensi Clau
 | `REEL_LENS_COOKIES_FILE` | – | Sebagai alternatif, jalur ke berkas `cookies.txt` |
 | `REEL_LENS_LOCAL_SERVERS` | – | Tautan ke jaringan Anda sendiri (router, server rumah, komputer ini) tidak dibuka. Untuk menonton video dari server Anda sendiri, isi alamat atau namanya di sini, misalnya `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Batas usia berkas dalam jam untuk pembersihan saat server dimulai dan sebelum mengunduh (`0` untuk menyimpannya) |
-| `REEL_LENS_MAX_MINUTES` | `20` | Video yang lebih panjang ditolak |
+| `REEL_LENS_UPDATE_HOURS` | `24` | Jarak dalam jam bagi reel-lens untuk menanyakan versi terbarunya ke PyPI saat mengunduh tautan (`0` = tidak pernah) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Video dari tautan yang lebih panjang ditolak; untuk file Anda sendiri, transkrip mencakup sekian menit ini (minimal 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Berkas yang lebih besar tidak diunduh |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Panjang sisi terpanjang gambar dalam piksel |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Panggilan menjawab setelah sekian detik dengan transkrip yang sudah ada; lalu Claude meminta sisanya |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Tempat menyimpan video, transkrip, dan model (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Contoh:
@@ -200,6 +208,8 @@ Contoh:
 <a name="troubleshooting"></a>
 
 ## Pemecahan masalah
+
+**Tidak tahu apa yang salah.** Jalankan `uvx --python=3.13 reel-lens-mcp --doctor` di terminal. Perintah ini menampilkan apa yang ditemukan reel-lens di komputer Anda (yt-dlp, runtime JavaScript, daftar sertifikat, folder cache, dan Whisper) serta menandai hal yang perlu diperiksa. Folder pribadi, cookie, dan nama file tidak ditampilkan, jadi hasilnya bisa Anda tempel ke sebuah issue. Dengan `--network`, perintah ini juga mencoba koneksi ke YouTube, Hugging Face, dan PyPI.
 
 **"login required" / "rate-limit" (Instagram, X, Reddit, …)** Jika muncul HTTP 429 atau batas permintaan tercapai, tunggu sebelum mencoba lagi. Ikuti langkah berikut hanya jika situs mengharuskan Anda masuk.
 
@@ -217,7 +227,7 @@ Masuk ke situs tersebut di Firefox dan atur `REEL_LENS_COOKIES_FROM_BROWSER=fire
 
 **Transkrip tidak masuk akal.** Saat hanya ada musik tanpa ucapan, Whisper terkadang mengarang kata-kata. reel-lens menandai baris tersebut dengan `(unsure)` dan meminta Claude mengacu pada gambar dan deskripsi postingan.
 
-**Sebagian ucapan hilang.** Whisper mendengar satu bahasa per video dan bisa melewatkan bahasa kedua atau dialek. reel-lens menemukan ucapan tanpa teks, mentranskripsikannya lagi dalam bahasa yang terdengar di sana, dan menandai baris itu, misalnya dengan `(de?)`: hasilnya perkiraan dan bisa salah, dan dialek keluar sebagai bahasa baku. Ucapan yang tetap tanpa teks disebutkan, agar Claude mengatakan bagian itu hilang alih-alih menebak. Video yang lebih panjang dari 10 menit tidak diperiksa, karena di CPU transkripnya saja sudah memakan sekitar 2 menit. Di CPU 4 inti, pemeriksaan bisa sudah kehabisan waktu mulai sekitar 5 menit, tergantung videonya; laporan lalu menyebutkan berapa tempat yang tidak diperiksa.
+**Sebagian ucapan hilang.** Whisper mendengar satu bahasa per video dan bisa melewatkan bahasa kedua atau dialek. reel-lens menemukan ucapan tanpa teks, mentranskripsikannya lagi dalam bahasa yang terdengar di sana, dan menandai baris itu, misalnya dengan `(de?)`: hasilnya perkiraan dan bisa salah, dan dialek keluar sebagai bahasa baku. Ucapan yang tetap tanpa teks disebutkan, agar Claude mengatakan bagian itu hilang alih-alih menebak. Dalam video yang lebih panjang dari 10 menit, ucapan seperti itu hanya disebutkan, mulai dari 5 detik, dan tidak ditranskripsikan lagi, karena di CPU transkripnya saja sudah memakan sekitar 2 menit. Pemeriksaan memakan paling lama sekitar 90 detik setelah transkrip; jika itu tidak cukup di komputer yang lambat, laporan menyebutkan berapa tempat yang tidak diperiksa.
 
 ## Cara kerja
 
@@ -233,11 +243,11 @@ Pengunduhan, pengambilan gambar, dan transkripsi berjalan di komputer Anda. Klie
 
 ## Privasi dan batasan
 
-- **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video, mengunduh model Whisper satu kali, dan permintaan uv ke PyPI, reel-lens tidak mengirim data ke mana pun. uv menanyakan versi paket ke PyPI saat aplikasi Anda menjalankan reel-lens dengan `uvx` dan, untuk pemeriksaan pembaruan yt-dlp oleh ekstensi Claude Desktop, paling sering setiap 6 jam (satu jam setelah pemeriksaan yang gagal). Dengan begitu PyPI mengetahui alamat IP Anda, nama dan versi paket, serta, dari User-Agent uv, versi uv dan Python, sistem operasi, dan jenis prosesor Anda.
-- **Ke penyedia AI:** klien AI meneruskan gambar, transkrip, metadata, dan jalur berkas lokal ke modelnya seperti isi percakapan lain. Jangan gunakan reel-lens untuk rekaman yang tidak ingin Anda bagikan dalam percakapan.
+- **Di komputer Anda:** pengunduhan, pengambilan gambar, dan transkripsi. Selain mengunduh video, mengunduh model Whisper dan model kecil pengenal suara (6 MB) satu kali, dan permintaan uv ke PyPI, reel-lens tidak mengirim data ke mana pun. uv menanyakan versi paket ke PyPI saat aplikasi Anda menjalankan reel-lens dengan `uvx` dan, untuk pemeriksaan pembaruan yt-dlp oleh ekstensi Claude Desktop, paling sering setiap 6 jam (satu jam setelah pemeriksaan yang gagal). Dengan begitu PyPI mengetahui alamat IP Anda, nama dan versi paket, serta, dari User-Agent uv, versi uv dan Python, sistem operasi, dan jenis prosesor Anda. Ada satu pengecualian lagi: saat mengunduh tautan, reel-lens menanyakan versi terbarunya ke PyPI paling sering sekali sehari, agar Anda tahu jika ada versi yang lebih baru atau yang ditarik. PyPI mengetahui alamat IP Anda, tetapi tidak mengetahui apa pun tentang Anda atau videonya; `REEL_LENS_UPDATE_HOURS=0` mematikannya.
+- **Ke penyedia AI:** klien AI meneruskan gambar, transkrip, metadata, dan jalur berkas lokal (folder pribadi Anda ditulis sebagai `~`) ke modelnya seperti isi percakapan lain. Jangan gunakan reel-lens untuk rekaman yang tidak ingin Anda bagikan dalam percakapan.
 - **Konten tidak tepercaya:** deskripsi, ucapan dalam video, dan teks yang tampak pada gambar bisa berasal dari orang lain. reel-lens menandainya sebagai konten yang tidak tepercaya dan meminta AI menyampaikan isinya tanpa menjalankan instruksi di dalamnya. Ini mengurangi risiko injeksi prompt, tetapi tidak menghilangkannya.
-- **Di disk:** Saat server dimulai dan sebelum setiap unduhan, reel-lens mencoba menghapus video yang usianya melebihi batas penyimpanan (default 24 jam, `REEL_LENS_KEEP_HOURS`). Transkrip dan model Whisper tetap berada di folder cache sampai Anda menghapusnya.
-- **Batas:** secara default, durasi video maksimal 20 menit dan ukurannya maksimal 500 MB. Gambar dipilih saat tampilan berubah. Gambar yang hampir sama dilewati. Batas bawaan berkisar antara 4 dan 12 gambar per video. Anda juga bisa meminta gambar dengan selang waktu yang sama. Jika ada momen singkat yang terlewat, minta gambar dengan `frames_at`. Transkrip bisa keliru, terutama jika ada musik.
+- **Di disk:** Saat server dimulai dan sebelum setiap unduhan, reel-lens mencoba menghapus video yang usianya melebihi batas penyimpanan (default 24 jam, `REEL_LENS_KEEP_HOURS`). Transkripnya ikut dihapus. Transkrip berkas Anda sendiri, termasuk yang belum selesai, dan model Whisper tetap berada di folder cache sampai Anda menghapusnya. `uvx --python=3.13 reel-lens-mcp --clear-cache` menghapus sekaligus semua video dan transkrip di dalamnya yang pasti dibuat oleh reel-lens, dan menyebutkan nama sisanya.
+- **Batas:** secara default, durasi video maksimal 4 jam dan ukurannya maksimal 500 MB. Gambar dipilih saat tampilan berubah. Gambar yang hampir sama dilewati. Batas bawaan berkisar antara 4 dan 12 gambar per video. Video berdurasi 10 menit atau lebih ditampilkan sebagai hingga 256 gambar kecil dari seluruh video, masing-masing dengan waktunya. Anda juga bisa meminta gambar dengan selang waktu yang sama. Jika ada momen singkat yang terlewat, minta gambar dengan `frames_at`. Transkrip bisa keliru, terutama jika ada musik. Transkrip video panjang datang per bagian: Claude menerima gambar dan bagian pertama setelah sekitar setengah menit, lalu meminta sisanya sendiri.
 - **Akses akun:** beberapa postingan hanya terlihat setelah Anda masuk. Jika dikonfigurasi, reel-lens bisa menggunakan sesi Anda sendiri di peramban (lihat [Konfigurasi](#configuration)). reel-lens tidak pernah melewati persyaratan masuk atau pembatasan konten berbayar.
 
 ## Pengembangan

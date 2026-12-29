@@ -50,9 +50,9 @@ class Recogniser:
         self.second = second or (lambda audio: [])
         info = SimpleNamespace(language="en", language_probability=0.86)
         audio = np.zeros(round(seconds * SR), dtype=np.float32)
-        monkeypatch.setattr(tr, "load_audio", lambda media, limit_s=None: audio)
+        monkeypatch.setattr(tr, "load_audio", lambda *_: audio)
         monkeypatch.setattr(tr, "_speech", lambda samples: list(speech), raising=False)
-        monkeypatch.setattr(tr, "_run", lambda settings, samples, language: (list(first), info))
+        monkeypatch.setattr(tr, "_run", lambda settings, samples, language, **_: (list(first), info))
         monkeypatch.setattr(tr, "_detect_language", self.detect, raising=False)
         monkeypatch.setattr(tr, "_run_words", self.run_words, raising=False)
 
@@ -259,19 +259,30 @@ def test_a_loop_of_three_words_counts_whatever_the_case_and_punctuation(tmp_path
     assert result.missed == [tr.Missed(4.2, 8.5), tr.Missed(14.0, 18.1)], "what Whisper heard there means little"
 
 
-def test_loading_the_audio_counts_towards_the_deadline(tmp_path, media, monkeypatch):
+def test_a_long_first_pass_leaves_the_search_its_time(tmp_path, media, monkeypatch):
+    """The search had to start within 90 s of the call, so after a long first pass (100.6 s for a clip of
+    9:50 min), or the first download of the model, it did not run: 3 places unchecked, nothing cached."""
     now = [0.0]
     monkeypatch.setattr(tr, "_clock", lambda: now[0])
-    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH)
-    audio = tr.load_audio(media)
+    fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
+                      second=lambda audio: [segment(*words(0.5, "hoi"))])
+    audio, first_pass = tr.load_audio(media), tr._run
 
-    def slow_load(media, limit_s):
+    def slow_load(*_):
         now[0] += 91.0
         return audio
 
+    def slow_first_pass(*args):
+        result = first_pass(*args)
+        now[0] += 100.6
+        return result
+
     monkeypatch.setattr(tr, "load_audio", slow_load)
-    result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
-    assert fake.detected == [] and fake.second_calls == [] and result.unchecked == 3
+    monkeypatch.setattr(tr, "_run", slow_first_pass)
+    settings = Settings(cache_dir=tmp_path / "cache")
+    result = tr.transcribe(media, settings)
+    assert fake.detected == [4.3, 4.1, 4.5] and fake.second_calls == [(13.9, "de")]
+    assert result.unchecked == 0 and tr.cache_path(settings, media, None).is_file()
 
 
 def test_whisper_gives_word_times_where_the_check_needs_them(tmp_path, monkeypatch):
@@ -283,9 +294,9 @@ def test_whisper_gives_word_times_where_the_check_needs_them(tmp_path, monkeypat
             return iter([]), SimpleNamespace(language="en", language_probability=1.0)
 
     monkeypatch.setattr(tr, "_model", lambda settings: Model())
-    tr._run(Settings(cache_dir=tmp_path), np.zeros(600 * SR, dtype=np.float32), None)
+    tr._run(Settings(cache_dir=tmp_path), np.full(600 * SR, 0.1, dtype=np.float32), None)
     assert seen["word_timestamps"] is True and seen["vad_filter"] is True
-    tr._run(Settings(cache_dir=tmp_path), np.zeros(600 * SR + 1, dtype=np.float32), None)
+    tr._run(Settings(cache_dir=tmp_path), np.full(600 * SR + 1, 0.1, dtype=np.float32), None)
     assert seen["word_timestamps"] is False, "no check for long audio, so no word times either"
     seen.clear()
     tr._run_words(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), "de")
@@ -293,13 +304,15 @@ def test_whisper_gives_word_times_where_the_check_needs_them(tmp_path, monkeypat
     assert seen["vad_filter"] is False, "the packed parts are all speech"
 
 
-def test_audio_longer_than_ten_minutes_is_not_checked(tmp_path, media, monkeypatch):
+def test_in_audio_longer_than_ten_minutes_missed_speech_is_only_named(tmp_path, media, monkeypatch):
     """Word times cost 10 % on a 20 min clip (198 s against 218 s, small model, 4 CPU cores), and its
     first pass alone already took longer than the second pass may start."""
     fake = Recogniser(monkeypatch, seconds=600.01, speech=[(0.1, 28.0)], first=ENGLISH)
-    monkeypatch.setattr(tr, "_speech", lambda samples: pytest.fail("no voice check for long audio"))
+    monkeypatch.setattr(tr, "_speech", lambda samples: [(0.0, len(samples) / SR)])
+    monkeypatch.setattr(tr, "load_audio", lambda *_: np.full(round(600.01 * SR), 0.1, dtype=np.float32))
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
-    assert fake.second_calls == [] and result.missed == [] and len(result.segments) == 3
+    assert fake.second_calls == [] and result.missed == [tr.Missed(23.2, 300.5), tr.Missed(323.7, 600.01)]
+    assert len(result.segments) == 6, "heard in two pieces"
 
     fake = Recogniser(monkeypatch, seconds=600.0, speech=[(0.1, 28.0)], first=ENGLISH)
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "other"))
@@ -440,7 +453,7 @@ def test_the_second_pass_decodes_once(tmp_path, monkeypatch):
     tr._run_words(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), "de")
     assert seen["temperature"] == 0.0
     seen.clear()
-    tr._run(Settings(cache_dir=tmp_path), np.zeros(SR, dtype=np.float32), None)
+    tr._run(Settings(cache_dir=tmp_path), np.full(SR, 0.1, dtype=np.float32), None)
     assert "temperature" not in seen, "the first pass keeps Whisper's retries"
 
 
@@ -544,10 +557,10 @@ def test_left_over_speech_is_neither_transcribed_nor_reported(tmp_path, media, m
 
 
 def test_no_second_pass_window_starts_after_the_deadline(tmp_path, media, monkeypatch):
-    """A slow first pass must not push the whole tool call past the client's time limit (Claude Desktop:
-    180 s), so later windows are skipped. Their parts were never checked and are not reported."""
+    """The search must end on a slow computer too, so later windows are skipped. Their parts were never
+    checked and are not reported."""
     monkeypatch.setattr(tr, "RETRY_WINDOW_S", 5.0)  # one window per part
-    clock = iter([0.0, 89.0, 89.0, 89.5, 95.0])  # started; first window, its part and its pass at 89 s; second window at 95 s
+    clock = iter([0.0, 89.0, 89.0, 89.5, 95.0])  # the first pass is done; first window, its part and its pass at 89 s; second window at 95 s
     monkeypatch.setattr(tr, "_clock", lambda: next(clock))
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH,
                       second=lambda audio: [segment(*words(0.5, "hoi"))])
@@ -557,7 +570,7 @@ def test_no_second_pass_window_starts_after_the_deadline(tmp_path, media, monkey
     assert [s.text for s in result.segments if s.language] == ["hoi"]
     assert result.missed == [] and result.unchecked == 2
 
-    clock = iter([0.0, 90.5])  # the first pass alone took longer than 90 s
+    clock = iter([0.0, 90.5])  # the voice check alone took longer than 90 s
     monkeypatch.setattr(tr, "_clock", lambda: next(clock))
     fake.second_calls.clear()
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "other"))
@@ -571,7 +584,7 @@ def test_the_deadline_also_holds_between_languages_of_one_window(tmp_path, media
     def heard(audio):
         return {13.9: ("en", 0.9), 4.3: ("fr", 0.8), 4.1: ("de", 0.8), 4.5: ("fr", 0.7)}[round(len(audio) / SR, 2)]
 
-    clock = iter([0.0, 10.0, 10.0, 10.0, 10.0, 11.0, 95.0])  # started; window and parts at 10 s; French at 11 s; German at 95 s
+    clock = iter([0.0, 10.0, 10.0, 10.0, 10.0, 11.0, 95.0])  # first pass done; window and parts at 10 s; French at 11 s; German at 95 s
     monkeypatch.setattr(tr, "_clock", lambda: next(clock))
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH, heard=heard,
                       second=lambda audio: [segment(*words(0.2, "Bonjour"))])
@@ -584,7 +597,7 @@ def test_the_deadline_also_holds_between_languages_of_one_window(tmp_path, media
 
 
 def test_the_deadline_also_holds_while_languages_are_checked(tmp_path, media, monkeypatch, capsys):
-    clock = iter([0.0, 10.0, 10.0, 95.0])  # started; the window and its first part at 10 s; the second at 95 s
+    clock = iter([0.0, 10.0, 10.0, 95.0])  # first pass done; the window and its first part at 10 s; the second at 95 s
     monkeypatch.setattr(tr, "_clock", lambda: next(clock))
     fake = Recogniser(monkeypatch, seconds=28.3, speech=[(0.1, 28.0)], first=ENGLISH)
     result = tr.transcribe(media, Settings(cache_dir=tmp_path / "cache"))
@@ -716,7 +729,7 @@ def test_transcripts_cached_before_the_check_are_made_anew(tmp_path, media, monk
     stat = media.stat()
     old_key = hashlib.sha256(f"{media.resolve()}|{stat.st_size}|{stat.st_mtime_ns}|".encode("utf-8"))
     old_key.update(media.read_bytes()[: tr.CACHE_SAMPLE_BYTES])
-    old = settings.cache_dir / "transcripts" / f"timeline2-{old_key.hexdigest()[:16]}-small-auto.json"
+    old = settings.cache_dir / "transcripts" / f"timeline3-{old_key.hexdigest()[:16]}-small-auto.json"
     old.parent.mkdir(parents=True)
     old.write_text(json.dumps({
         "language": "en", "language_probability": 0.86, "model": "small",
@@ -749,9 +762,9 @@ def test_report_marks_second_pass_lines_as_approximate():
         tr.Segment(14.1, 17.9, "Das Wetter ist heute mild.", language="de"),
     ])
     inside, after = _report(transcript)
-    assert "] (de?) Wir sind am Fluss entlang gelaufen." in inside
-    assert "] (de?) Das Wetter ist heute mild." in inside, "approximate whether or not Whisper was sure"
-    assert "] (unsure) Please send me the report." in inside
+    assert "\n0:08–0:12 (de?) Wir sind am Fluss entlang gelaufen." in inside
+    assert "\n0:14–0:17 (de?) Das Wetter ist heute mild." in inside, "approximate whether or not Whisper was sure"
+    assert "\n0:04–0:07 (unsure) Please send me the report." in inside
     assert after.count("(de?)") == 1 and "second pass" in after and "approximate and may be wrong" in after
     assert "no text for speech" not in after
 

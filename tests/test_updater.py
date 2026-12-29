@@ -1236,7 +1236,12 @@ def process_tree(pid: int) -> list[int]:
 
 
 def alive(pid: int) -> bool:
-    """True while the process runs (a zombie that waits for its parent to reap it has ended)."""
+    """True while the process runs (a zombie that waits for its parent to reap it has ended).
+
+    On Windows a process has ended when a wait on it returns. Its exit code is there earlier, while the system still
+    closes its files, and its file locks hold until then: 0.3 to 0.5 ms longer on GitHub's Windows machines, 61 to 97 ms
+    beside eight busy processes and 329 ms at most. A wait never returned before the lock was free (5,100 rounds).
+    """
     if os.name == "nt":
         import ctypes
         from ctypes import wintypes
@@ -1244,15 +1249,53 @@ def alive(pid: int) -> bool:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.restype = wintypes.HANDLE
         kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
         if not handle:
             return False
-        code = wintypes.DWORD()
-        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-        kernel32.CloseHandle(handle)
-        return bool(ok) and code.value == 259  # STILL_ACTIVE
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) != 0  # WAIT_OBJECT_0: it has ended
+        finally:
+            kernel32.CloseHandle(handle)
     stat = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
     return bool(stat) and not stat.startswith("Z")
+
+
+# Holds a file lock as reel_lens.locks does, until it is killed.
+LOCK_HOLDER = """import os, sys, time
+from reel_lens.locks import _try_lock
+
+assert _try_lock(os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o644))
+print(os.getpid(), flush=True)  # in a Windows venv python.exe only starts the real one
+time.sleep(600)
+"""
+
+
+def test_a_process_that_ended_has_given_back_its_file_lock(tmp_path):
+    """The lifetime test below needs that: once every process of a killed check has ended, the next check must get its lock
+    at the first try. alive() took the exit code for the end on Windows, and that test failed there in 3 of about 1,100
+    CI jobs with `assert 'busy' == 'ready'`. Without a pause between two looks, as here, it was wrong in 4,800 of 4,800
+    rounds."""
+    for n in range(5):
+        path = tmp_path / f"{n}.lock"
+        with subprocess.Popen([sys.executable, "-I", "-c", LOCK_HOLDER, str(path)], stdout=subprocess.PIPE) as holder:
+            try:
+                pid = int(holder.stdout.readline())
+                fd = os.open(path, os.O_RDWR)
+                try:
+                    assert not locks._try_lock(fd), "the holder has the lock"
+                    os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # on Windows any signal ends it like a kill
+                    deadline = time.monotonic() + WAIT_S
+                    while alive(pid):
+                        assert time.monotonic() < deadline, "the killed holder still runs"
+                    assert locks._try_lock(fd), f"round {n + 1}: the holder has ended, and its lock still holds"
+                    locks._unlock(fd)
+                finally:
+                    os.close(fd)
+            finally:
+                holder.kill()
 
 
 def test_the_process_tree_leaves_out_processes_older_than_their_listed_parent():

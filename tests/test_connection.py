@@ -10,6 +10,7 @@ import functools
 import http.server
 import ipaddress
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -20,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from reel_lens import download as dl
+from reel_lens import programs
 from reel_lens.config import Settings
 
 FOOTER = (
@@ -239,6 +241,7 @@ def test_the_other_list_is_not_tried_for_errors_that_are_not_about_the_certifica
         dl.download(f"{local_site}/missing.mp4", Settings(cache_dir=tmp_path / "cache"))
 
     assert caught.value.kind == "VIDEO_UNAVAILABLE"
+    assert "does not have this video" in str(caught.value)
     assert len(attempts) == 1
 
 
@@ -302,7 +305,7 @@ def empty_path(tmp_path, monkeypatch):
     empty = tmp_path / "empty-path"
     empty.mkdir()
     monkeypatch.setenv("PATH", str(empty))
-    monkeypatch.setattr(dl.sysconfig, "get_path", lambda name, *args, **kwargs: str(empty))
+    monkeypatch.setattr(programs.sysconfig, "get_path", lambda name, *args, **kwargs: str(empty))
     return empty
 
 
@@ -313,7 +316,7 @@ def every_runtime(tmp_path, monkeypatch, empty_path):
     for name in ("deno", "node", "bun", "qjs", "quickjs"):
         _program(folder, name)
     monkeypatch.setenv("PATH", str(folder))
-    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    monkeypatch.setattr(programs, "known_folders", lambda name: [])
     return folder
 
 
@@ -336,7 +339,7 @@ def test_a_runtime_that_was_not_found_is_left_out(tmp_path, monkeypatch, empty_p
     it uses none, and says so in the warning that gives the install hint."""
     import yt_dlp
 
-    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    monkeypatch.setattr(programs, "known_folders", lambda name: [])
     assert dl.js_runtime_options() == {}
     with yt_dlp.YoutubeDL(dl.build_options(Settings(cache_dir=tmp_path), tmp_path)) as ydl:
         assert ydl.params["js_runtimes"] == {}  # not yt-dlp's default, which is Deno found its own way
@@ -349,11 +352,11 @@ def test_a_runtime_in_the_working_folder_is_not_run(tmp_path, monkeypatch, empty
     for name in ("deno", "node"):
         _program(project, name)
     monkeypatch.chdir(project)
-    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    monkeypatch.setattr(programs, "known_folders", lambda name: [])
     monkeypatch.setenv("PATH", os.pathsep.join([str(empty_path), "", ".", "project"]))
 
-    assert dl.find_program("node") is None
-    assert dl.find_program("deno") is None
+    assert programs.find_program("node") is None
+    assert programs.find_program("deno") is None
     assert dl.js_runtime_options() == {}
 
 
@@ -361,9 +364,9 @@ def test_the_working_folder_counts_when_path_names_it(tmp_path, monkeypatch, emp
     project = tmp_path / "project"
     node = _program(project, "node")
     monkeypatch.chdir(project)
-    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
+    monkeypatch.setattr(programs, "known_folders", lambda name: [])
     monkeypatch.setenv("PATH", str(project))
-    assert Path(dl.find_program("node")) == node
+    assert Path(programs.find_program("node")) == node
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no execute bit")
@@ -371,8 +374,8 @@ def test_a_file_that_cannot_be_run_is_not_taken(tmp_path, monkeypatch, empty_pat
     folder = tmp_path / "bin"
     _program(folder, "deno").chmod(0o644)
     monkeypatch.setenv("PATH", str(folder))
-    monkeypatch.setattr(dl, "_known_folders", lambda name: [folder])
-    assert dl.find_program("deno") is None
+    monkeypatch.setattr(programs, "known_folders", lambda name: [folder])
+    assert programs.find_program("deno") is None
 
 
 def test_no_folder_that_every_windows_account_can_create_is_searched(monkeypatch, tmp_path):
@@ -381,7 +384,7 @@ def test_no_folder_that_every_windows_account_can_create_is_searched(monkeypatch
     monkeypatch.setenv("ProgramData", program_data)
     monkeypatch.setenv("ALLUSERSPROFILE", program_data)
     for name in ("deno", "node"):
-        folders = dl._known_folders(name, platform="win32")
+        folders = programs.known_folders(name, platform="win32")
         assert folders, "the Windows folders are listed"
         assert not [f for f in folders if str(f).startswith(program_data) or "chocolatey" in str(f).lower()]
 
@@ -389,17 +392,17 @@ def test_no_folder_that_every_windows_account_can_create_is_searched(monkeypatch
 def test_a_runtime_on_path_is_used_as_found(tmp_path, monkeypatch, empty_path):
     on_path = _program(tmp_path / "bin", "deno")
     monkeypatch.setenv("PATH", str(on_path.parent))
-    assert Path(dl.find_program("deno")) == on_path
+    assert Path(programs.find_program("deno")) == on_path
 
 
 def test_a_runtime_outside_path_is_found_in_its_usual_folder(tmp_path, monkeypatch, empty_path):
     """Regression: a Mac app started from the Dock gets launchd's short PATH, so yt-dlp found no Deno or
     Node.js that Homebrew or the official installers put in their usual folders."""
     deno = _program(Path.home() / ".deno" / "bin", "deno")
-    monkeypatch.setattr(dl, "_known_folders", lambda name: [Path.home() / ".deno" / "bin"] if name == "deno" else [])
+    monkeypatch.setattr(programs, "known_folders", lambda name: [Path.home() / ".deno" / "bin"] if name == "deno" else [])
 
-    assert Path(dl.find_program("deno")) == deno
-    assert dl.find_program("node") is None
+    assert Path(programs.find_program("deno")) == deno
+    assert programs.find_program("node") is None
     runtimes = dl.js_runtime_options()
     assert runtimes == {"deno": {"path": str(deno)}}
 
@@ -408,25 +411,25 @@ def test_a_runtime_installed_into_reel_lenss_own_environment_is_found(tmp_path, 
     """pip and uv put a package's programs next to Python (yt-dlp[deno] brings Deno that way)."""
     scripts = tmp_path / "venv-bin"
     deno = _program(scripts, "deno")
-    monkeypatch.setattr(dl.sysconfig, "get_path", lambda name, *args, **kwargs: str(scripts))
-    monkeypatch.setattr(dl, "_known_folders", lambda name: [])
-    assert Path(dl.find_program("deno")) == deno
+    monkeypatch.setattr(programs.sysconfig, "get_path", lambda name, *args, **kwargs: str(scripts))
+    monkeypatch.setattr(programs, "known_folders", lambda name: [])
+    assert Path(programs.find_program("deno")) == deno
 
 
 def test_the_newest_node_of_nvm_comes_first(tmp_path):
     versions = Path.home() / ".nvm" / "versions" / "node"
     for version in ("v20.19.0", "v22.4.1", "v22.12.0", "not-a-version"):
         (versions / version / "bin").mkdir(parents=True)
-    nvm = [folder for folder in dl._known_folders("node") if ".nvm" in folder.parts]
+    nvm = [folder for folder in programs.known_folders("node") if ".nvm" in folder.parts]
     assert [folder.parent.name for folder in nvm] == ["v22.12.0", "v22.4.1", "v20.19.0"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the folders of Homebrew and the Mac and Linux installers")
 def test_the_folders_a_short_path_leaves_out_are_searched():
-    folders = dl._known_folders("node")
+    folders = programs.known_folders("node")
     for folder in (Path("/opt/homebrew/bin"), Path("/usr/local/bin")):
         assert folder in folders
-    assert Path.home() / ".deno" / "bin" in dl._known_folders("deno")
+    assert Path.home() / ".deno" / "bin" in programs.known_folders("deno")
 
 
 def test_a_computer_without_a_home_folder_still_searches_the_other_folders(monkeypatch):
@@ -434,7 +437,7 @@ def test_a_computer_without_a_home_folder_still_searches_the_other_folders(monke
         raise RuntimeError("Could not determine home directory.")
 
     monkeypatch.setattr(Path, "home", no_home)
-    folders = dl._known_folders("deno")
+    folders = programs.known_folders("deno")
     assert not any(".deno" in f.parts or ".local" in f.parts for f in folders)
     dl.js_runtime_options()  # a download must not fail for it
 
@@ -595,6 +598,8 @@ def test_a_proxy_that_refuses_is_reported_as_the_proxy(tmp_path, monkeypatch):
 
     assert caught.value.kind == "PROXY_ERROR"
     assert "This yt-dlp is" not in str(caught.value)
+    assert str(caught.value).endswith("The proxy answered HTTP 403.")
+    assert "127.0.0.1" not in str(caught.value) + caught.value.quote  # a company's own network
     assert "HTTPS_PROXY" in str(caught.value)
 
 
@@ -625,3 +630,52 @@ def test_a_refused_connection_is_not_called_a_time_out(tmp_path):
         dl.download(f"http://127.0.0.1:{port}/reel.mp4", Settings(cache_dir=tmp_path / "cache"))
     assert caught.value.kind == "CONNECTION_ERROR"
     assert "did not answer in time" not in str(caught.value)
+
+
+# --- reel-lens-mcp --doctor --network (doctor.py) ---
+
+
+def _host(site: HttpsSite) -> str:
+    return site.url.split("/")[2]
+
+
+def test_the_doctor_says_which_certificate_list_trusts_a_site(https_site, monkeypatch):
+    """A site behind a company proxy: trusted by the computer, unknown to certifi. reel-lens reaches it (it tries
+    both lists), so the line is no failure, but it says which list worked."""
+    from reel_lens import doctor
+
+    _computer_trusts(monkeypatch, https_site.ca_file)
+    [(status, host, text)] = doctor.check_network((_host(https_site),))
+    assert (status, host) == (doctor.OK, _host(https_site))
+    assert text.startswith(f"reachable with {dl.TRUST_NAMES['system']}, not with {dl.TRUST_NAMES['certifi']} (")
+    assert "certificate" in text and text.endswith("reel-lens tries both")
+
+
+def test_the_doctor_fails_a_site_no_list_trusts(https_site):
+    from reel_lens import doctor
+
+    [(status, _, text)] = doctor.check_network((_host(https_site),))
+    assert status == doctor.FAIL and text.startswith("not reachable: ") and "certificate" in text
+
+
+def test_the_doctor_fails_a_host_that_refuses_the_connection():
+    from reel_lens import doctor
+
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        port = closed.getsockname()[1]
+    [(status, _, text)] = doctor.check_network((f"127.0.0.1:{port}",))
+    assert status == doctor.FAIL and text.startswith("not reachable: ")
+
+
+def test_the_doctor_tries_the_network_only_when_asked(https_site, monkeypatch, capsys, cache_env):
+    from reel_lens import doctor
+
+    _computer_trusts(monkeypatch, https_site.ca_file)
+    monkeypatch.setattr(doctor, "HOSTS", (_host(https_site),))
+    assert doctor.main([]) == 0
+    assert _host(https_site) not in capsys.readouterr().err
+    assert doctor.main(["--network"]) == 0
+    err = capsys.readouterr().err
+    assert f"Trying HTTPS to {_host(https_site)};" in err
+    assert re.search(rf"^ok +{re.escape(_host(https_site))} +reachable with ", err, re.M), err

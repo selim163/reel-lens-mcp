@@ -7,7 +7,7 @@ Whisper transcription with the model kept in the Actions cache on Linux and Wind
 and the Claude Desktop extension on macOS and Windows on ARM too. nightly.yml runs the tests
 every night with the newest versions of everything, yt-dlp's nightly build included, in Tokyo
 time. These tests keep the workflows from losing any of that unnoticed, and check the scripts they
-call (scripts/ci_install.py, scripts/ci_timezone.py) without a network.
+call (scripts/ci_install.py, scripts/ci_timezone.py, scripts/ci_tests.py) without a network.
 """
 
 from __future__ import annotations
@@ -18,10 +18,13 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 import urllib.request
 from io import BytesIO
 from pathlib import Path
+from textwrap import dedent
+from types import SimpleNamespace
 
 import pytest
 import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
@@ -51,6 +54,7 @@ fresh = load_script("check_fresh_install")  # ci_install imports built_packages 
 support = load_script("check_python_support")
 install = load_script("ci_install")
 timezone = load_script("ci_timezone")
+ci_tests = load_script("ci_tests")
 
 # The checks main requires (branch protection). Renaming a job or adding a matrix key to these
 # combinations renames the check, and main would wait for a check that never comes.
@@ -210,11 +214,11 @@ def test_failures_are_never_swallowed():
                 assert "continue-on-error" not in step, (job_id, step)
                 assert not re.search(r"\|\||\bset \+e\b|\bexit 0\b|; *(true|:)\s*$", step.get("run", ""), re.M), (job_id, step)
     exact = [
-        (CI, "test", ["python -m coverage run -m pytest -q", "python -m coverage report"]),
-        (CI, "lowest", ["python -m pytest -q"]),
+        (CI, "test", ["python scripts/ci_tests.py --coverage --minutes 35", "python -m coverage report"]),
+        (CI, "lowest", ["python scripts/ci_tests.py --minutes 30"]),
         (CI, "whisper", ["python -m pytest -q -m integration -rs"]),
         (CI, "whisper-windows", ["espeak-ng --version", "python -m pytest -q -m integration -rs"]),
-        (NIGHTLY, "latest", ["python -m pytest -q"]),
+        (NIGHTLY, "latest", ["python scripts/ci_tests.py --minutes 35"]),
         (NIGHTLY, "whisper-newest", ["python -m pytest -q -m integration -rs"]),
     ]
     for workflow, job_id, lines in exact:
@@ -343,7 +347,7 @@ def test_every_job_uses_the_same_uv():
 
 def test_tests_measure_branch_coverage_against_the_floor_in_pyproject():
     script = runs(CI["jobs"]["test"])
-    assert "python -m coverage run -m pytest" in script
+    assert "python scripts/ci_tests.py --coverage" in script
     assert "python -m coverage report" in script
     assert "fail-under" not in script and "fail_under" not in script  # pyproject.toml decides
     assert PYPROJECT["tool"]["coverage"]["run"]["branch"] is True
@@ -365,10 +369,20 @@ def test_ci_builds_nothing_from_source_except_cryptography_on_intel_macs():
     assert start["env"]["UV_NO_BUILD"] == "1"
 
 
+@pytest.mark.parametrize("workflow, job_id", [(CI, "test"), (CI, "lowest"), (NIGHTLY, "latest")])
+def test_the_tests_end_themselves_before_the_job_is_ended(workflow, job_id):
+    """GitHub stops only the shell around the script, so the log would not show where a test hangs.
+    Ten minutes are left for what comes before the tests."""
+    job = workflow["jobs"][job_id]
+    (minutes,) = re.findall(r"scripts/ci_tests\.py .*--minutes (\d+)$", runs(job), re.MULTILINE)
+    assert 20 <= int(minutes) <= job["timeout-minutes"] - 10
+
+
 def zone_before_tests(job: dict) -> bool:
     order = [s.get("run", "") for s in steps(job)]
     zone = next(i for i, r in enumerate(order) if "scripts/ci_timezone.py" in r)
-    return all(zone < i for i, r in enumerate(order) if "pytest" in r)
+    tests = [i for i, r in enumerate(order) if "scripts/ci_tests.py" in r or "pytest" in r]
+    return bool(tests) and zone < min(tests)
 
 
 def test_tests_run_in_utc_and_in_berlin_time():
@@ -386,7 +400,7 @@ def test_lowest_versions_run_on_every_os():
     # numpy 1.24.0 and Pillow 10.0.0, the floors, have no wheels for newer Pythons
     assert [s["with"]["python-version"] for s in setup] == ["3.11"]
     assert "python scripts/ci_install.py --lowest" in runs(job)
-    assert "python -m pytest -q" in runs(job)
+    assert "python scripts/ci_tests.py" in runs(job)
 
 
 def test_whisper_keeps_the_model_in_the_actions_cache():
@@ -462,7 +476,7 @@ def test_nightly_tests_the_newest_versions_with_yt_dlp_nightly():
     assert "--yt-dlp-nightly" in step_running(job, "scripts/ci_install.py")["run"]
     assert "python scripts/ci_timezone.py Asia/Tokyo" in script
     assert zone_before_tests(job)
-    assert "python -m pytest -q" in script
+    assert "python scripts/ci_tests.py" in script
     assert "integration" not in script  # offline tests only; the whisper job does the real model
     assert "--yt-dlp-nightly" in runs(NIGHTLY["jobs"]["whisper-newest"])
 
@@ -757,6 +771,240 @@ def test_time_zone_script_runs_end_to_end(tmp_path):
     assert result.stdout == ""
     assert "Asia/Tokyo" in result.stderr and "+0900" in result.stderr
     assert env_file.read_text(encoding="utf-8") == "TZ=Asia/Tokyo\n"
+
+
+# --- scripts/ci_tests.py ------------------------------------------------------------------------
+
+# Asks pytest which files it takes tests from, without importing any of them.
+PYTESTS_OWN_LIST = """
+import pytest
+
+class Empty(pytest.Module):
+    def collect(self):
+        return []
+
+class Files:
+    def pytest_pycollect_makemodule(self, module_path, parent):
+        found.append(module_path.relative_to(parent.config.rootpath).as_posix())
+        return Empty.from_parent(parent, path=module_path)
+
+found = []
+pytest.main(["--collect-only", "-q", "-p", "no:cacheprovider"], plugins=[Files()])
+print("files:", *found)
+"""
+
+
+def test_every_file_pytest_knows_is_run_once():
+    """CI names each file to pytest, so a file missing from the list would never run."""
+    result = subprocess.run([sys.executable, "-c", PYTESTS_OWN_LIST], cwd=ROOT, capture_output=True, text=True, check=True)
+    label, *files = result.stdout.splitlines()[-1].split()
+    assert label == "files:" and "tests/test_ci.py" in files
+    assert sorted(ci_tests.test_files()) == sorted(files)
+
+
+def project(root: Path, **files: str) -> Path:
+    """A small project with its own copy of the script, which runs the tests it lies next to."""
+    for folder in ("scripts", "tests"):
+        (root / folder).mkdir()
+    (root / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\ntestpaths = ["tests"]\n'
+        '[tool.coverage.run]\nbranch = true\ninclude = ["halves.py"]\n[tool.coverage.report]\nfail_under = 100\n',
+        encoding="utf-8",
+    )
+    for name, text in files.items():
+        (root / "tests" / f"{name}.py").write_text(text, encoding="utf-8")
+    script = root / "scripts" / "ci_tests.py"
+    script.write_bytes((ROOT / "scripts" / "ci_tests.py").read_bytes())
+    return script
+
+
+def python(*args: str | Path, cwd: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, *map(str, args)], cwd=cwd, env={**os.environ, **env},
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+    )
+
+
+def test_one_bad_file_fails_the_run(tmp_path):
+    """A failed test, a file that can't be imported, one that ends its own process, one that crashes
+    and one without a test: each fails the run, is named at the end, and doesn't keep the others
+    from running."""
+    script = project(
+        tmp_path,
+        test_good="def test_one(): pass\ndef test_two(): pass\n",
+        test_fails="def test_one(): pass\ndef test_two(): assert 'this' == 'that'\n",
+        test_import="import no_such_module\n",
+        test_dies="import os\ndef test_one(): os._exit(0)\ndef test_two(): pass\n",
+        test_crashes="import os\ndef test_one(): os.kill(os.getpid(), 9)\n",
+        test_empty="def helper(): pass\n",
+        helper="def test_not_a_test_file(): assert False\n",
+    )
+    result = python(script, cwd=tmp_path)
+    assert result.returncode == 1
+    *_, last = result.stderr.splitlines()
+    assert last.startswith("ci_tests: failed: ")
+    named = {name: why for name, why in re.findall(r"tests/(\w+)\.py \(([^)]*)\)", last)}
+    assert named == {"test_fails": "exit 1", "test_import": "exit 2", "test_dies": "exit 0, no result", "test_empty": "exit 5",
+                     "test_crashes": "exit 9" if sys.platform == "win32" else "exit -9"}
+    assert "assert 'this' == 'that'" in result.stdout and "no_such_module" in result.stdout
+    assert re.search(r"^FAILED tests/test_fails\.py::test_two", result.stdout, re.MULTILINE)  # a line to look for
+    assert re.search(r"^ERROR tests/test_import\.py", result.stdout, re.MULTILINE)
+    assert "ci_tests: 1 failed, 1 error, 3 passed in 6 files" in result.stdout
+
+
+def test_a_good_run_passes_and_counts_every_test(tmp_path):
+    script = project(
+        tmp_path,
+        test_one="def test_one(): pass\n",
+        test_two="import pytest\ndef test_one(): pass\n@pytest.mark.skip\ndef test_two(): pass\n",
+    )
+    result = python(script, cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "ci_tests: 2 passed, 1 skipped in 2 files" in result.stdout
+    assert not list(tmp_path.rglob(".coverage*")) and not list(tmp_path.rglob(".pytest_cache"))
+
+
+def test_letters_the_log_cannot_show_dont_end_the_run(tmp_path):
+    """On Windows a log is written in the code page 1252, which has no Japanese."""
+    script = project(tmp_path, test_text="def test_one(): assert 'ä' == '日本'\n", test_good="def test_one(): pass\n")
+    result = python(script, cwd=tmp_path, PYTHONIOENCODING="cp1252")
+    assert result.returncode == 1 and "UnicodeEncodeError" not in result.stderr
+    assert "ci_tests: 1 failed, 1 passed in 2 files" in result.stdout
+
+
+def test_a_test_left_out_by_an_option_fails_the_run(tmp_path):
+    """The workflows name no option of pytest any more, so one that leaves tests out would show nowhere else."""
+    script = project(tmp_path, test_names="def test_one(): pass\ndef test_two(): pass\n", test_good="def test_one(): pass\n")
+    result = python(script, cwd=tmp_path, PYTEST_ADDOPTS="-k one")
+    assert result.returncode == 1 and "ci_tests: failed: tests/test_names.py (1 deselected)" in result.stderr
+    options = ["-q", "-rfEs", "-p", "no:cacheprovider", "--basetemp", "7"]
+    assert ci_tests.command("tests/test_a.py", Path("7")) == [sys.executable, "-u", "-m", "pytest", *options, "tests/test_a.py"]
+
+
+def test_the_log_names_what_was_skipped_and_why(tmp_path):
+    """Some tests of the limits for memory run on Windows or macOS alone. Whether they did shows only here."""
+    script = project(tmp_path, test_a="import pytest\ndef test_one(): pass\ndef test_two(): pytest.skip('not on this system')\n")
+    result = python(script, cwd=tmp_path)
+    assert result.returncode == 0 and re.search(r"SKIPPED \[1\] tests.test_a\.py:3: not on this system", result.stdout)
+
+
+def test_a_run_without_test_files_fails(tmp_path):
+    result = python(project(tmp_path), cwd=tmp_path)
+    assert result.returncode == 1 and "no test files" in result.stderr
+
+
+def test_coverage_counts_over_all_files_together(tmp_path):
+    """Each of the two files reaches one half of the module; only together they reach all of it."""
+    half = "import sys; sys.path.insert(0, '.')\nimport halves\ndef test_half(): assert halves.half({}) == {}\n"
+    script = project(tmp_path, test_first=half.format(True, 1), test_second=half.format(False, 2))
+    (tmp_path / "halves.py").write_text("def half(first):\n    if first:\n        return 1\n    return 2\n", encoding="utf-8")
+    result = python(script, "--coverage", cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (0, "")
+    report = python("-m", "coverage", "report", cwd=tmp_path)
+    assert report.returncode == 0 and "100%" in report.stdout.splitlines()[-1], report.stdout
+
+    (tmp_path / "tests" / "test_second.py").write_text("def test_nothing(): pass\n", encoding="utf-8")
+    assert python(script, "--coverage", cwd=tmp_path).returncode == 0
+    report = python("-m", "coverage", "report", cwd=tmp_path)  # nothing is left of the first run
+    assert report.returncode == 2 and "100%" not in report.stdout.splitlines()[-1], report.stdout
+
+
+def test_a_file_without_its_coverage_fails_the_run(tmp_path):
+    """Otherwise the report would count what the other files reached and nobody would know."""
+    script = project(
+        tmp_path,
+        test_good="def test_one(): pass\n",
+        test_saves_nothing="import coverage\ncoverage.Coverage.save = lambda self: None\ndef test_one(): pass\n",
+    )
+    result = python(script, "--coverage", cwd=tmp_path)
+    assert result.returncode == 1 and "2 passed" not in result.stdout, result.stdout
+    assert python(script, cwd=tmp_path).returncode == 0  # nothing else is wrong with it
+
+
+def test_a_test_that_hangs_ends_the_run_and_the_log_shows_where(tmp_path, monkeypatch, capsys):
+    hangs = """
+        import pathlib, time
+        pathlib.Path("begun").touch()
+        def test_one(): time.sleep(0.5)
+        def test_two(): pathlib.Path("hangs").touch(); time.sleep(60)
+    """
+    project(tmp_path, test_hangs=dedent(hangs))
+
+    def minutes():
+        return 36 if (tmp_path / "hangs").exists() else 34 if (tmp_path / "begun").exists() else 0
+
+    monkeypatch.setattr(ci_tests, "time", SimpleNamespace(monotonic=lambda: minutes() * 60, sleep=time.sleep))
+    monkeypatch.setattr(ci_tests, "ROOT", tmp_path)
+    monkeypatch.setattr(ci_tests, "test_files", lambda: ["tests/test_hangs.py"])
+    with pytest.raises(SystemExit) as ended:
+        ci_tests.main(["--minutes", "35"])
+    assert str(ended.value) == "ci_tests: failed: tests/test_hangs.py (still running)"
+    assert re.search(r"tests/test_hangs\.py: stopped after -?\d+ s\n\.\n", capsys.readouterr().out)  # the first one had passed
+
+
+class Process:
+    """A pytest process that ends when the test says so."""
+
+    def __init__(self, args, stdout, **kwargs):
+        self.file, self.returncode = args[-1], None
+        stdout.write(b"....")
+
+    def poll(self):
+        return self.returncode
+
+    def kill(self):
+        self.returncode = -9
+
+    def wait(self):
+        assert self.returncode is not None
+
+
+@pytest.fixture
+def processes(monkeypatch) -> list[Process]:
+    started = []
+    monkeypatch.setattr(ci_tests.subprocess, "Popen", lambda *a, **k: started.append(Process(*a, **k)) or started[-1])
+    return started
+
+
+def test_four_files_run_at_a_time_and_the_next_one_as_soon_as_one_ends(processes, tmp_path, monkeypatch):
+    files, seen = [f"tests/test_{number}.py" for number in range(6)], []
+
+    def look(_seconds):
+        running = [p for p in processes if p.returncode is None]
+        seen.append(len(running))
+        if running:
+            running[-1].returncode = 0  # the one started last ends first
+
+    monkeypatch.setattr(ci_tests.time, "sleep", look)
+    ci_tests.run_all(files, 4, tmp_path)
+    assert seen == [4, 4, 4, 3, 2, 1, 0]
+    assert [p.file for p in processes] == files
+    assert ci_tests.AT_ONCE == 4
+
+
+def test_files_that_had_no_turn_yet_are_named_when_the_time_is_over(processes, tmp_path, capsys):
+    total, failed = ci_tests.run_all([f"tests/test_{number}.py" for number in range(3)], 2, tmp_path, seconds=0)
+    assert not total and [p.returncode for p in processes] == [-9, -9]
+    assert failed == ["tests/test_0.py (still running)", "tests/test_1.py (still running)", "tests/test_2.py (not started)"]
+    assert capsys.readouterr().out.count("stopped after 0 s\n....") == 2
+
+
+def test_a_stopped_run_says_where_it_was(processes, tmp_path, monkeypatch, capsys):
+    """Stopped by hand with Ctrl+C."""
+    monkeypatch.setattr(ci_tests, "NEWS_S", -1.0)
+    monkeypatch.setattr(ci_tests.time, "sleep", lambda _seconds: (_ for _ in ()).throw(KeyboardInterrupt))
+    with pytest.raises(KeyboardInterrupt):
+        ci_tests.run_all(["tests/test_hangs.py"], 4, tmp_path)
+    assert processes[0].returncode == -9
+    said = capsys.readouterr().out
+    assert "still running: tests/test_hangs.py" in said
+    assert "tests/test_hangs.py: stopped after 0 s\n...." in said
+
+
+def test_counts_are_read_from_pytests_last_line():
+    said = "...\n5 passed in the text\n12 failed, 1 error, 45 passed, 2 warnings in 61.20s (0:01:01)\nCoverageWarning: x"
+    assert ci_tests.counts(said) == {"failed": 12, "error": 1, "passed": 45}
+    assert ci_tests.counts("no tests ran in 0.01s") == {} == ci_tests.counts("")
 
 
 GATE = load_workflow("gate.yml")

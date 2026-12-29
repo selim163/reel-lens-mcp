@@ -65,7 +65,7 @@ VS Code gets no button here: its install link can't set the longer time limit pe
 
 **Through yt-dlp, not tested by us:** Facebook, Reddit, Vimeo, Twitch clips, Bilibili and [every other site yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Some posts can only be seen when logged in (in our test a Reddit video); see [Troubleshooting](#troubleshooting).
 
-Local video files work too (mp4, mov, m4v, mkv, webm, avi, 3gp).
+Video and sound files on your computer work too (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac and more).
 
 **AI apps:** tested in Claude Code and Claude Desktop (Windows 11). Every app that can start a local MCP server can use reel-lens. The [setup guide](docs/clients.md) covers about 20 of them, including the ChatGPT desktop app (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed and LM Studio. In an already connected Codex desktop chat on Windows, we read an error message at 0:02 in a local video using a crop from `frames_at`. The other setups follow vendor documentation and remain untested.
 
@@ -134,9 +134,9 @@ Work step by step and tell me in plain words what you are doing:
 
 | Tool | What it does |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Fetch a link and return metadata, caption, transcript and still frames |
-| `watch_file(path, frames?, language?, transcribe?, scenes?)` | The same for a video file on your computer, e.g. a screen recording |
-| `frames_at(path, seconds, crop?)` | Still frames at exact moments, to look closer at something; `crop` zooms into part of the picture, e.g. to read a small error message |
+| `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Fetch a link and return metadata, caption, transcript and still frames; `number` picks another video when the link has several |
+| `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | The same for a video or sound file on your computer, e.g. a screen recording or a voice message; `transcript_from` brings the rest of a long transcript |
+| `frames_at(path, seconds?, crop?, between?)` | Still frames at exact moments, to look closer at something; `crop` zooms into part of the picture, e.g. to read a small error message; `between` shows a whole part as up to 64 small pictures on one sheet, to find a moment you can't name |
 
 Ideas for prompts:
 
@@ -148,6 +148,12 @@ Ideas for prompts:
 - *"Show me the moment at 0:42 again, what does the screen say?"*
 
 **Quick look without transcript:** for screen recordings or clips without speech, ask for a few frames and no transcript, for example *"Look at C:\Videos\bug.mp4 with 6 frames and no transcript."* It answers in seconds because Whisper does not run.
+
+**Only the words:** for talks, podcasts and interviews, ask for the transcript without frames. reel-lens then downloads only the sound where the site offers it separately.
+
+**When a site refuses a part:** if only the sound or only the picture arrives, reel-lens works with that part and, where the site has them, adds its subtitles or small preview images. The answer is then marked as a partial result and says what is missing.
+
+**When a video already has subtitles:** from 10 minutes on, reel-lens compares them with the sound in a few places and takes them as the transcript only if they fit there, which is much faster than transcribing. Otherwise it transcribes the sound itself. The answer names the source, and you can always ask for reel-lens's own transcript.
 
 **Bug reports from screen recordings:** the prompt `bug_report` turns a screen recording into a bug report: steps to reproduce with timestamps, expected and actual behaviour, and every visible error message word for word. Claude is asked to zoom in to read small text and to replace passwords, e-mail addresses and other private data with `[redacted]`. In Claude Code, type `/mcp__reel-lens__bug_report`; other apps that support MCP prompts list it under reel-lens. Without prompt support, just ask: *"Turn this screen recording into a bug report: C:\Users\me\Videos\bug.mp4"*.
 
@@ -180,9 +186,11 @@ Set environment variables in the `env` block of your MCP config. The Claude Desk
 | `REEL_LENS_COOKIES_FILE` | – | Path to a `cookies.txt` instead |
 | `REEL_LENS_LOCAL_SERVERS` | – | Links into your own network (router, home server, this computer) are not opened. To watch videos from a server of your own, enter its address or name here, e.g. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Age threshold in hours for download cleanup at startup and before downloads (`0` keeps them) |
-| `REEL_LENS_MAX_MINUTES` | `20` | Longer videos are refused |
+| `REEL_LENS_UPDATE_HOURS` | `24` | How often, in hours, reel-lens may ask PyPI for its newest version while it downloads a link (`0` = never) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Longer videos from links are refused; for your own files, the transcript covers this many minutes (at least 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Larger files are not downloaded |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Longest side of still frames in pixels |
+| `REEL_LENS_REPLY_SECONDS` | `25` | A call answers after this many seconds, with the transcript so far; Claude then asks for the rest |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Where videos, transcripts and models are kept (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Example:
@@ -192,6 +200,8 @@ Example:
 ```
 
 ## Troubleshooting
+
+**Not sure what is wrong** Run `uvx --python=3.13 reel-lens-mcp --doctor` in a terminal. It lists what reel-lens finds on your computer (yt-dlp, the JavaScript runtime, the certificate list, the cache folder and Whisper) and marks what needs a look. It shows no home folder, cookies or file names, so you can paste it into an issue. With `--network` it also tries the connection to YouTube, Hugging Face and PyPI.
 
 **"login required" or "rate-limit" (Instagram, X, Reddit, …)** For HTTP 429 or a rate limit, wait before trying again. Only follow the login steps below if the site requires you to sign in.
 
@@ -209,7 +219,7 @@ Log in to the site in Firefox and set `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. 
 
 **The transcript is nonsense** Over music without speech Whisper sometimes invents words. reel-lens marks such lines as `(unsure)` and tells Claude to rely on the frames and caption.
 
-**Part of the speech is missing** Whisper hears one language per video and can leave out a second language or a dialect. reel-lens finds speech without text, transcribes it again in the language it hears there and marks those lines like `(de?)`: they are approximate and can be wrong, and a dialect comes out as standard language. Speech that still has no text is named, so Claude says it is missing instead of guessing. Videos longer than 10 minutes are not checked, because on a CPU their transcript alone already takes about 2 minutes. On a 4-core CPU the check can run out of time from about 5 minutes on, depending on the video; the report then says how many places were not checked.
+**Part of the speech is missing** Whisper hears one language per video and can leave out a second language or a dialect. reel-lens finds speech without text, transcribes it again in the language it hears there and marks those lines like `(de?)`: they are approximate and can be wrong, and a dialect comes out as standard language. Speech that still has no text is named, so Claude says it is missing instead of guessing. In videos longer than 10 minutes such speech is only named, from 5 seconds on, and not transcribed again, because on a CPU their transcript alone already takes about 2 minutes. The check takes at most about 90 seconds after the transcript; if that is not enough on a slow computer, the report says how many places were not checked.
 
 ## How it works
 
@@ -225,11 +235,11 @@ Downloading, still frames and transcription run on your computer. Your AI client
 
 ## Privacy and limitations
 
-- **Stays on your computer:** downloading, still frames and transcription. Apart from the video download, a one-time download of the Whisper model and uv's requests to PyPI, reel-lens sends nothing anywhere. uv asks PyPI for package versions when your app starts reel-lens with `uvx` and, for the Claude Desktop extension's update check for yt-dlp, at most every 6 hours, or an hour after a check that failed. This tells PyPI your IP address, the package names and versions and, in uv's User-Agent, the versions of uv and Python, your operating system and your processor type.
-- **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
+- **Stays on your computer:** downloading, still frames and transcription. Apart from the video download, one-time downloads of the Whisper model and of a small model that recognises sounds (6 MB), and uv's requests to PyPI, reel-lens sends nothing anywhere. uv asks PyPI for package versions when your app starts reel-lens with `uvx` and, for the Claude Desktop extension's update check for yt-dlp, at most every 6 hours, or an hour after a check that failed. This tells PyPI your IP address, the package names and versions and, in uv's User-Agent, the versions of uv and Python, your operating system and your processor type. There is one more exception: while it downloads a link, reel-lens asks PyPI at most once a day for its newest version, so that you hear of a newer or a withdrawn one. PyPI learns your IP address from it, but nothing about you or the video; `REEL_LENS_UPDATE_HOURS=0` turns it off.
+- **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path (with your home folder written as `~`) to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
 - **Untrusted content:** captions, spoken words and text shown in the still frames can come from other people. reel-lens marks them as untrusted and asks the AI to report what they say but not to follow instructions in them. This lowers the risk of prompt injection, but cannot rule it out.
-- **Stays on disk:** At startup and before each download, the server tries to delete downloaded videos older than the configured limit (default 24 hours, `REEL_LENS_KEEP_HOURS`). Transcripts and Whisper models stay in the cache folder until you delete it.
-- **Limits:** videos up to 20 minutes and 500 MB by default. Still frames are picked where the picture changes and near-identical moments are left out (by default at most 4 to 12 per video; ask for evenly spaced frames if you prefer them). A short moment can still be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music.
+- **Stays on disk:** At startup and before each download, the server tries to delete downloaded videos older than the configured limit (default 24 hours, `REEL_LENS_KEEP_HOURS`). Their transcripts go with them. Transcripts of your own files, including unfinished ones, and the Whisper models stay in the cache folder until you delete it. `uvx --python=3.13 reel-lens-mcp --clear-cache` deletes every video and transcript in it that is provably from reel-lens at once, and names the rest.
+- **Limits:** videos up to 4 hours and 500 MB by default. Still frames are picked where the picture changes and near-identical moments are left out (by default at most 4 to 12 per video; ask for evenly spaced frames if you prefer them). A video of 10 minutes or more comes as up to 256 small pictures of the whole video instead, each with its time. A short moment can still be missed; ask for it with `frames_at`. Transcripts can contain mistakes, especially over music. The transcript of a long video comes in parts: Claude gets the frames and the first part after about half a minute and asks for the rest by itself.
 - **Logins:** some posts can only be seen when logged in. reel-lens can use your own browser login if you set it up (see [Configuration](#configuration)), but it never gets around logins or paywalls.
 
 ## Development

@@ -38,17 +38,23 @@ def load_script(name: str):
     return module
 
 
-def test_pyav_requirement_excludes_versions_without_frame_rotation():
+@pytest.mark.parametrize(
+    ("python", "refused"), [("3.11", "14.0.0"), ("3.12", "19.0.2"), ("3.13", "19.0.2"), ("3.14", "19.0.2"), (None, "14.0.0")]
+)
+def test_pyav_requirement_excludes_older_versions(python, refused):
+    """Without frame rotation (14.0), and where a newer PyAV exists, those with an FFmpeg before 9.1."""
     import tomllib
 
     import av
     from packaging.requirements import Requirement
 
     dependencies = tomllib.loads(PYPROJECT)["project"]["dependencies"]
-    (pyav,) = [req for req in map(Requirement, dependencies) if req.name == "av"]
-    assert "14.0.0" not in pyav.specifier
-    assert av.__version__ in pyav.specifier
-    assert hasattr(av.VideoFrame, "rotation")
+    where = {"python_version": python} if python else {}  # nothing: this Python
+    wanted = [req for req in map(Requirement, dependencies) if req.name == "av" and req.marker.evaluate(where)]
+    assert len(wanted) == 1 and refused not in wanted[0].specifier
+    if not python:
+        assert av.__version__ in wanted[0].specifier
+        assert hasattr(av.VideoFrame, "rotation")
 
 
 def test_one_version_everywhere():

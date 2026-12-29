@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import PYTHON, __version__
 from .log import log
-from .programs import on_path
+from .programs import find_program, on_path
 
 PLUGIN_NAME = "reel-lens"
 SERVER_NAME = "reel-lens"
@@ -280,8 +280,11 @@ def install(home: Path, *, dry_run: bool = False) -> None:
 
     if command == "uvx":
         log("Warning: uvx was not found. Install uv first: https://docs.astral.sh/uv/")
-    if on_path("deno") is None:
-        log("Note: YouTube needs Deno (Windows: winget install DenoLand.Deno, macOS: brew install deno).")
+    if not any(find_program(name) for name in ("deno", "node")):
+        log(
+            "Note: YouTube needs Deno (Windows: winget install DenoLand.Deno, macOS: brew install deno) "
+            "or Node.js 22 or newer."
+        )
     duplicates = _config_duplicates(codex_home(home) / "config.toml")
     if duplicates:
         names = ", ".join(duplicates)

@@ -15,6 +15,7 @@ import threading
 import time
 import urllib.parse
 import warnings
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from hypothesis import settings as hypothesis_settings
 
 from reel_lens import download as dl
 from reel_lens.config import Settings
+from reel_lens.transcribe import cache_path
 
 # A made-up cookie for the local test site; no real cookies anywhere in the tests.
 COOKIE_FILE = "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t4102444800\tfromfile\tfile-value\n"
@@ -229,6 +231,13 @@ def _same_size(video, lock):
     return video
 
 
+def _newer(video, lock):
+    video.write_bytes(bytes(video.stat().st_size))
+    then = video.stat().st_mtime + 3
+    os.utime(video, (then, then))
+    return video
+
+
 def _linked(video, lock):
     target = video.parent.parent / "holiday.mp4"
     shutil.copy2(video, target)
@@ -282,10 +291,36 @@ def _emptied(video, lock):
     return video
 
 
+def _number_as_name(video, lock):
+    lock.write_bytes(json.dumps(json.loads(lock.read_bytes()) | {"name": 7}).encode())
+    return video
+
+
+def _too_long(video, lock):
+    lock.write_bytes(lock.read_bytes().ljust(dl.PROOF_LIMIT + 1))
+    return video
+
+
+def _deeply_nested(video, lock):
+    lock.write_bytes(b"[" * 100_000)
+    return video
+
+
+def _name_with_nul(video, lock):
+    lock.write_bytes(json.dumps(json.loads(lock.read_bytes()) | {"name": f"{video.stem}.m\0p4"}).encode())
+    return video
+
+
+def _name_with_half_a_character(video, lock):
+    lock.write_bytes(json.dumps(json.loads(lock.read_bytes()) | {"name": f"{video.stem}.\ud800"}).encode())
+    return video
+
+
 @pytest.mark.parametrize(
     "change",
-    [_renamed, _replaced, _same_size, _linked, _linked_with_a_proof, _linked_lock]
-    + [_other_name, _outside, _damaged, _without_time, _emptied],
+    [_renamed, _replaced, _same_size, _newer, _linked, _linked_with_a_proof, _linked_lock]
+    + [_other_name, _outside, _damaged, _without_time, _emptied, _number_as_name, _too_long, _deeply_nested]
+    + [_name_with_nul, _name_with_half_a_character],
     ids=lambda change: change.__name__.strip("_"),
 )
 def test_cleanup_deletes_a_video_only_as_its_proof_describes_it(local_site, tmp_path, change):
@@ -299,6 +334,54 @@ def test_cleanup_deletes_a_video_only_as_its_proof_describes_it(local_site, tmp_
     content = own.read_bytes()
     dl.cleanup_videos(settings, now=time.time() + 25 * 3600)
     assert own.read_bytes() == content
+
+
+def test_a_damaged_proof_stops_no_download(local_site, tmp_path):
+    settings = Settings(cache_dir=tmp_path / "cache", keep_hours=24)
+    video = dl.download(f"{local_site}/reel.mp4", settings).path
+    _name_with_nul(video, video.with_name(f"{video.name}.lock"))
+    assert dl.download(f"{local_site}/reel.mp4", settings).path == video
+
+
+def test_cleanup_knows_its_video_on_a_drive_that_rounds_times(tmp_path):
+    """FAT keeps the time of a file to 2 s."""
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    video, lock = _made(folder, "Youtube-abc.mp4")
+    then = video.stat().st_mtime + 1.9
+    os.utime(video, (then, then))
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 2
+    assert not video.exists() and not lock.exists()
+
+
+def test_cleanup_looks_at_a_video_once_more_before_it_deletes_it(tmp_path, monkeypatch):
+    folder = tmp_path / "videos"
+    folder.mkdir()
+    video, lock = _made(folder, "Youtube-abc.mp4")
+    find = dl.own_files
+
+    def replaced_right_after(settings):
+        found = find(settings)
+        video.write_bytes(b"holiday")
+        os.utime(video, (1, 1))
+        return found
+
+    monkeypatch.setattr(dl, "own_files", replaced_right_after)
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 0
+    assert video.read_bytes() == b"holiday" and lock.exists()
+
+
+def test_cleanup_names_what_it_leaves_after_the_cache_was_moved(tmp_path, capsys):
+    old, new = tmp_path / "old", tmp_path / "new"
+    (old / "videos").mkdir(parents=True)
+    video, _ = _made(old / "videos", "Youtube-abc.mp4")
+    changed, _ = _made(old / "videos", "Youtube-changed.mp4")
+    changed.write_bytes(b"holiday")
+    old.rename(new)
+    assert dl.cleanup_videos(Settings(cache_dir=new, keep_hours=24)) == 0
+    said = capsys.readouterr().err
+    assert (new / "videos" / video.name).exists()
+    assert "a moved cache folder" in said and video.name in said and changed.name not in said
 
 
 def test_cleanup_knows_its_downloads_by_any_path_to_the_same_folder(local_site, tmp_path):
@@ -421,6 +504,44 @@ def test_cleanup_ignores_an_empty_lock_file_of_another_program(tmp_path):
     assert sorted(folder.iterdir()) == sorted(own)
 
 
+@pytest.mark.parametrize("linked", ["cache folder", "videos folder"])
+def test_a_link_in_place_of_the_default_folder_leads_to_a_folder_of_the_users(tmp_path, monkeypatch, linked):
+    """There a file counts as a download only with its proof, as in every other folder."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    cache, elsewhere = tmp_path / "reel-lens", tmp_path / "drive"
+    link = cache if linked == "cache folder" else cache / "videos"
+    target = elsewhere if linked == "cache folder" else elsewhere / "videos"
+    target.mkdir(parents=True)
+    link.parent.mkdir(exist_ok=True)
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:  # Windows without developer mode; a junction needs no rights there
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    folder = cache / "videos"
+    folder.mkdir(exist_ok=True)
+    own = _aged(folder / "Wedding 2019.mp4")
+    _made(folder, "Youtube-abc.mp4")
+
+    assert dl.cleanup_videos(Settings(cache_dir=cache, keep_hours=24)) == 2
+    assert list(folder.iterdir()) == [own]
+
+
+def test_only_work_folders_as_reel_lens_names_them_are_removed(tmp_path):
+    folder = tmp_path / "videos"
+    own = [folder / name for name in (".download-2019 raw", ".download-", ".download-HOLIDAYS", ".download-my-films")]
+    for item in own:
+        item.mkdir(parents=True)
+        os.utime(item, (0, 0))
+    work = dl.new_work_folder(folder)  # what a killed server leaves behind
+    (work / "Youtube-abc.mp4.part").write_bytes(b"x")
+    os.utime(work, (0, 0))
+
+    assert dl.cleanup_videos(Settings(cache_dir=tmp_path, keep_hours=24)) == 1
+    assert sorted(folder.iterdir()) == sorted(own)
+
+
 def test_cleanup_works_without_a_home_folder(tmp_path, monkeypatch):
     monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
     monkeypatch.setattr(Path, "expanduser", _no_home)
@@ -453,6 +574,24 @@ def test_cleanup_keeps_the_lock_file_as_long_as_its_video(tmp_path):
     assert lock.exists() and video.exists()
     assert dl.cleanup_videos(settings, now=time.time() + 3600) == 2
     assert list(folder.iterdir()) == []
+
+
+def test_cleanup_removes_the_transcripts_of_a_video_with_it(tmp_path):
+    """They hold what was said in it, and no later download of the same video finds them again."""
+    folder = tmp_path / "reel-lens" / "videos"
+    folder.mkdir(parents=True)
+    old, fresh = _made(folder, "Youtube-old.mp4")[0], _aged(folder / "Youtube-new.mp4", hours=0)
+    recording = _aged(tmp_path / "my recording.mp4")
+    settings = Settings(cache_dir=tmp_path / "reel-lens", keep_hours=24)
+    kept = [cache_path(settings, path, language) for path in (fresh, recording) for language in (None, "de")]
+    gone = [cache_path(settings, old, None), cache_path(replace(settings, whisper_model="tiny"), old, "pt-br")]
+    for path in kept + gone:
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+
+    assert dl.cleanup_videos(settings) == 2  # the video and its lock file
+    assert sorted(path.parent.iterdir()) == sorted(kept)
+    assert recording.exists()
 
 
 def test_a_real_download_is_removed_from_a_shared_folder(local_site, tmp_path):
@@ -588,6 +727,79 @@ def test_direct_links_with_the_same_basename_keep_their_own_videos(local_site, t
     assert dl.download(f"{local_site}/reel.mp4", settings).path == first.path
 
 
+def test_two_servers_with_the_same_id_keep_their_own_videos(tmp_path, monkeypatch, clip, silent_clip):
+    """Mediasite runs on many servers, and each names its videos itself."""
+    number, servers = "a" * 32, []
+
+    def university(video):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def answer(self, body, kind):
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/talk.mp4":
+                    return self.answer(video.read_bytes(), "video/mp4")
+                self.answer(b"<html><title>a talk</title></html>", "text/html")
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                stream = {"StreamType": 0, "VideoUrls": [{"Location": f"{url}/talk.mp4", "MimeType": "video/mp4"}]}
+                talk = {"d": {"Presentation": {"Title": "a talk", "Streams": [stream]}}}
+                self.answer(json.dumps(talk).encode(), "application/json")
+
+        url, server = _serve(Handler, monkeypatch)
+        servers.append(server)
+        return f"{url}/Mediasite/Play/{number}"
+
+    settings = Settings(cache_dir=tmp_path / "cache")
+    try:
+        links = [university(clip), university(silent_clip)]
+        first, second = (dl.download(link, settings) for link in links)
+        assert first.site == second.site == "Mediasite" and first.video_id == second.video_id
+        assert first.path.read_bytes() == clip.read_bytes()
+        assert second.path.read_bytes() == silent_clip.read_bytes()
+        assert dl.download(links[0], settings).path == first.path
+    finally:
+        for server in servers:
+            server.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("site", "address", "page", "alone"),
+    [
+        ("Youtube", "https://www.youtube.com/watch?v=BaW_jenozKc", None, True),
+        ("TikTok", "https://www.tiktok.com/@someone/video/7000000000000000000", None, True),
+        ("Vimeo", "https://vimeo.com/76979871", None, True),
+        ("Mediasite", f"https://media.example/Mediasite/Play/{'a' * 32}", None, False),
+        ("PeerTube", "https://framatube.org/w/9c9de5e8-0a1e-484a-b099-e80766180a6d", None, False),
+        # What a page can write: any server, in a form of the extractor's own. The site's own address comes after it.
+        ("PeerTube", "peertube:tube.example:9c9de5e8-0a1e-484a-b099-e80766180a6d", "https://tube.example/w/1", False),
+        ("Kaltura", "kaltura:269692:1_1jc2y3e4", None, False),
+        ("Kaltura", "kaltura:269692:1_1jc2y3e4", "https://cdnapisec.kaltura.com/p/269692/1_1jc2y3e4", False),
+        ("Vimeo", "https://vimeo.com/76979871#__youtubedl_smuggle=%7B%22server%22%3A+%22tube.example%22%7D", None, False),
+        ("Generic", "https://media.example/talk.mp4", None, False),
+        # Found in any page: pages made from the same template have the same id.
+        ("ElementorEmbed", "https://media.example/talk", None, False),
+        ("NoSuchSite", "https://media.example/1", None, False),
+        (None, "https://media.example/1", None, False),
+    ],
+)
+def test_the_id_names_a_video_alone_only_where_one_site_gives_it(site, address, page, alone):
+    yt_dlp = dl.import_yt_dlp()
+    info = {"extractor_key": site, "original_url": address, "webpage_url": page or address}
+    with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+        assert dl.id_of_one_site(ydl, info) is alone
+        for name in dl.OPEN_SITES | dl.BASENAME_EXTRACTORS:
+            assert ydl.get_info_extractor(name)
+
+
 def test_direct_links_distinguish_query_values_without_showing_them(local_site, tmp_path):
     settings = Settings(cache_dir=tmp_path / "cache")
     first = dl.download(f"{local_site}/reel.mp4?take=morning", settings)
@@ -609,11 +821,11 @@ def test_download_enforces_duration_limit(local_site, tmp_path, monkeypatch):
 
     def long_video(self, url, download=True, **kwargs):
         info = original(self, url, download=download, **kwargs)
-        info["duration"] = 3600
+        info["duration"] = 5 * 3600
         return info
 
     monkeypatch.setattr(yt_dlp.YoutubeDL, "extract_info", long_video)
-    with pytest.raises(dl.DownloadError, match="limit is 20 minutes"):
+    with pytest.raises(dl.DownloadError, match="limit is 240 minutes"):
         dl.download(f"{local_site}/reel.mp4", Settings(cache_dir=tmp_path))
 
 
@@ -1217,7 +1429,7 @@ class LocalMediaSite:
 
 
 @pytest.fixture
-def media_site(tmp_path, monkeypatch):
+def media_site(tmp_path, monkeypatch, yt_dlp_here):
     import yt_dlp
     from yt_dlp.extractor.common import InfoExtractor
 
@@ -1308,44 +1520,64 @@ def test_a_playlist_link_looks_at_its_first_video_only(media_site, tmp_path, cli
     assert media_site.media_requests() == {"/a.mp4"}
 
 
-def _offered(base: str, heights: list[int], split: bool) -> list[dict]:
-    """What a site offers: a file with sound per height, or video-only files plus one audio file."""
+def _offered(base: str, sides: list[int], split: bool, portrait: bool = False, sizes: dict | None = None) -> list[dict]:
+    """One format per short side in `sides`, 16:9 or 9:16, with the size in bytes from `sizes` if the site tells it."""
     formats = [
         {
-            "format_id": f"v{height}",
-            "url": f"{base}/v{height}.mp4",
+            "format_id": f"v{side}",
+            "url": f"{base}/v{side}.mp4",
             "ext": "mp4",
-            "height": height,
-            "width": height * 9 // 16,
+            "height": side * 16 // 9 if portrait else side,
+            "width": side if portrait else side * 16 // 9,
             "vcodec": "mpeg4",
             "acodec": "none" if split else "aac",
+            **(sizes or {}).get(side, {}),
         }
-        for height in heights
+        for side in sides
     ]
     if split:
         formats.append({"format_id": "audio", "url": f"{base}/audio.m4a", "ext": "m4a", "vcodec": "none", "acodec": "aac"})
     return formats
 
 
-def _put_formats(site: LocalMediaSite, heights: list[int], split: bool, clip: Path, silent_clip: Path, tmp_path: Path):
+def _put_formats(site: LocalMediaSite, sides: list[int], split: bool, clip: Path, silent_clip: Path, tmp_path: Path, **kind):
     from conftest import make_video
 
-    for height in heights:
-        site.put(f"v{height}.mp4", silent_clip if split else clip)
+    for side in sides:
+        site.put(f"v{side}.mp4", silent_clip if split else clip)
     if split:
         site.put("audio.m4a", make_video(tmp_path / "audio-source.m4a", with_video=False))
-    site.pages["offer"] = lambda ie, base: {"id": "o", "title": "A title", "formats": _offered(base, heights, split)}
+    site.pages["offer"] = lambda ie, base: {
+        "id": "o", "title": "A title", "duration": 60, "formats": _offered(base, sides, split, **kind)
+    }
 
 
 SPLIT_OR_NOT = pytest.mark.parametrize("split", [False, True], ids=["video with sound", "separate video and audio"])
 
 
+PORTRAIT_OR_NOT = pytest.mark.parametrize("portrait", [False, True], ids=["landscape", "portrait"])
+
+
+@PORTRAIT_OR_NOT
+@pytest.mark.parametrize("told", [{}, {"height": None, "width": None}, {"filesize": 10**9}], ids=["", "no size", "too large"])
+def test_one_file_with_picture_and_sound_is_always_found(portrait, told):
+    """What replaces a refused stream (fallback()), also when the site tells little or nothing of the limit is left:
+    then the limit says so itself."""
+    import yt_dlp
+
+    formats = _offered("https://a.test", [2160], False, portrait, {2160: told})
+    with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+        ydl.format_selector = ydl.build_format_selector(dl.format_choice(0, portrait, one_file=True))
+        info = ydl.process_ie_result({"id": "o", "title": "A title", "formats": formats}, download=False)
+    assert info["format_id"] == "v2160"
+
+
 @SPLIT_OR_NOT
-def test_the_picture_is_never_taller_than_1080p(media_site, tmp_path, clip, silent_clip, split):
-    """The format selector caps the height at 1080 in both of its first two branches: the best video
-    plus the best audio, and the best single file."""
-    heights = [360, 720, 1080, 1440, 2160]
-    _put_formats(media_site, heights, split, clip, silent_clip, tmp_path)
+@PORTRAIT_OR_NOT
+def test_the_picture_is_never_larger_than_1080p(media_site, tmp_path, clip, silent_clip, split, portrait):
+    """The format selector caps the short side at 1080, for the best video plus the best audio and for
+    the best single file. Regression: it capped the height, so portrait videos came as 480x854."""
+    _put_formats(media_site, [360, 480, 720, 1080, 1440, 2160], split, clip, silent_clip, tmp_path, portrait=portrait)
     meta = dl.download(media_site.page("offer"), Settings(cache_dir=tmp_path / "cache"))
 
     assert meta.path.is_file()
@@ -1353,10 +1585,23 @@ def test_the_picture_is_never_taller_than_1080p(media_site, tmp_path, clip, sile
 
 
 @SPLIT_OR_NOT
-def test_a_site_with_only_taller_formats_is_still_downloaded(media_site, tmp_path, clip, silent_clip, split):
+@pytest.mark.parametrize("told", ["filesize", "filesize_approx"])
+def test_a_portrait_version_over_the_size_limit_gives_way_to_a_smaller_one(
+    media_site, tmp_path, clip, silent_clip, split, told
+):
+    """A portrait video that was downloaded in a small version before must not be refused for its large one."""
+    sizes = {1080: {told: 451 * MIB}, 720: {told: 449 * MIB}, 480: {told: 100 * MIB}}  # a tenth is for the sound
+    _put_formats(media_site, [480, 720, 1080], split, clip, silent_clip, tmp_path, portrait=True, sizes=sizes)
+    dl.download(media_site.page("offer"), Settings(cache_dir=tmp_path / "cache"))
+
+    assert media_site.media_requests() == {"/v720.mp4"} | ({"/audio.m4a"} if split else set())
+
+
+@SPLIT_OR_NOT
+@PORTRAIT_OR_NOT
+def test_a_site_with_only_larger_formats_is_still_downloaded(media_site, tmp_path, clip, silent_clip, split, portrait):
     """The 1080p cap is a preference: with nothing at or below it, the best that exists is taken."""
-    heights = [2160, 1440]
-    _put_formats(media_site, heights, split, clip, silent_clip, tmp_path)
+    _put_formats(media_site, [2160, 1440], split, clip, silent_clip, tmp_path, portrait=portrait)
     meta = dl.download(media_site.page("offer"), Settings(cache_dir=tmp_path / "cache"))
 
     assert meta.path.is_file()

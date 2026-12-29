@@ -13,20 +13,27 @@ waiting when the test ends.
 
 import gzip
 import http.server
+import io
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
+import traceback
+import types
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
 import brotli
 import pytest
+from test_extras import CHUNKED, STUCK
 
 from reel_lens import download as dl
 from reel_lens import limits
@@ -43,6 +50,16 @@ SIZE_MESSAGE = (
     "stopped it and kept nothing of it. Raise the limit in the MCP server's settings, or save the video yourself "
     "and use watch_file."
 )
+
+OK = b"HTTP/1.1 200 OK\r\n"
+# Where a page or a file can go on without end although bytes keep coming (see STUCK), its own bytes included.
+DRIPS = STUCK | {
+    "redirects": (*STUCK["redirects"][:2], 0.5),
+    "its own bytes": (OK + b"\r\n<html>", b".", 0.02),
+    "its own bytes, with a length": (OK + b"Content-Length: 90000\r\n\r\n<html>", b".", 0.02),
+    "its own bytes, in chunks": (CHUNKED, b"1\r\n.\r\n", 0.02),
+    "a compressed file's name": (OK + b"Content-Encoding: gzip\r\n\r\n\x1f\x8b\x08\x08" + bytes(6), b".", 0.02),
+}
 
 
 def make_ts_segment(path: Path, seconds: float = 1.0) -> Path:
@@ -98,7 +115,7 @@ class ByteSite:
     /sized/<n>    n zero bytes with Content-Length
     /gzip/<n>     n zero bytes gzip-compressed, Content-Encoding gzip, the compressed Content-Length
     /br/<n>       the same with brotli
-    /parts/<name>  a file the test put there as gzip in parts of 64 KiB, one after the other
+    /gzips/<name>  a file the test put there as gzip in parts of 64 KiB, one after the other
     /slow/<n>     n zero bytes without Content-Length, 16 KiB every 40 ms
     /trickle/<piece>/<pause>        zero bytes without Content-Length, <piece> bytes every <pause> s, no end
     /paced/<n>/<piece>/<pause>      n zero bytes with Content-Length, <piece> bytes every <pause> s
@@ -107,8 +124,15 @@ class ByteSite:
                   bytes until the test ends; a request with Range gets the rest
     /stall        headers, then nothing until the test ends
     /cut/<n>      Content-Length n, but the connection ends after 700,000 bytes; ignores Range
+    /cut/<n>/<sent>  the same after <sent> bytes
     /drop/<n>     Content-Length n, the first connection ends halfway; later ones answer Range
     /file/<name>  a file the test put there, with Content-Length
+    /parts/<piece>/<pause>/<name>  the same, <piece> bytes every <pause> s
+    /refresh/<n>  after 50 ms a page that sends the browser on to /refresh/<n + 1>
+    /hollow/<n>   Content-Length n, but only the first request brings bytes: the first n of a Range, else all
+    /drip/<status>/<how>  with that HTTP status, never gets to the end of what DRIPS[how] says
+    /coded/<name>/<how>/<pause>  a file the test put there, "gzip" or in "chunks": the lines before it in ten pieces,
+                  then the file in ten, with <pause> s after each
     /hls/<kind>/<count>.m3u8  an HLS playlist of <count> segments, each /<kind> (for example sized/262144)
                   (after site.playlist_padding bytes of comment lines)
     """
@@ -117,14 +141,18 @@ class ByteSite:
         self.root, self.url = root, url
         self.sent: dict[str, int] = {}
         self.pages: dict = {}
+        self.first: dict[str, str] = {}  # what /page/<name> reads first, whatever its HTTP status
         self.done = threading.Event()
         self.lock = threading.Lock()
         self.fields: dict = {}  # more about every video, such as A_PART
+        self.live = False  # no playlist says that it ends, and each has one segment more every time
+        self.requests: list[str] = []  # the path of every request
         self.playlist_padding = 0  # bytes of comment lines before the segments of every playlist
         self.hiccups: list[int] = []  # where each /hiccup request started (its Range), in order
         self.spoke_again = False  # a /hiccup request that had gone silent ended before the test did
         self.late = 0.0  # the most a piece of a page with a pause came after its time, in seconds
         self.held_up = 0.0  # the longest this whole process stood still, in seconds (heartbeat keeps it)
+        self.stopped = 0.0  # the longest of it in which the process did not compute: it was not let run
 
     def page(self, name: str) -> str:
         return f"{self.url}/page/{name}"
@@ -133,9 +161,10 @@ class ByteSite:
         return sum(self.sent.values())
 
 
-def heartbeat(site: ByteSite, clock=time.perf_counter, nap=time.sleep, every: float = 0.01) -> None:
+def heartbeat(site: ByteSite, clock=time.perf_counter, nap=time.sleep, every=0.01, worked=time.process_time) -> None:
     """Until the site closes: keeps in site.held_up how much later than asked the longest of its short waits
-    came back, which is how long this whole process stood still.
+    came back, which is how long this whole process stood still. In site.stopped the time the process computed
+    meanwhile (`worked`) doesn't count: then code of its own kept the interpreter to itself, not the machine.
 
     The pages measure only their own pauses. Before a page's first piece, between two requests and while
     /hiccup is silent no page measures, and a machine that is held up there keeps the bytes back just the
@@ -143,9 +172,11 @@ def heartbeat(site: ByteSite, clock=time.perf_counter, nap=time.sleep, every: fl
     their place.
     """
     while not site.done.is_set():
-        due = clock() + every
+        due, before = clock() + every, worked()
         nap(every)
-        site.held_up = max(site.held_up, clock() - due)
+        late = clock() - due
+        site.held_up = max(site.held_up, late)
+        site.stopped = max(site.stopped, late - (worked() - before))
 
 
 @pytest.fixture
@@ -190,6 +221,7 @@ def byte_site(tmp_path, monkeypatch):
 
         def do_GET(self):
             path = urllib.parse.urlsplit(self.path).path
+            site.requests.append(path)
             kind, _, rest = path.strip("/").partition("/")
             try:
                 if kind == "stream":
@@ -206,7 +238,7 @@ def byte_site(tmp_path, monkeypatch):
                     body = brotli.compress(bytes(int(rest)))
                     self.head(len(body), Content_Encoding="br")
                     self.send(body)
-                elif kind == "parts":
+                elif kind == "gzips":
                     data = (root / rest).read_bytes()
                     body = b"".join(gzip.compress(data[i : i + 65536]) for i in range(0, len(data), 65536))
                     self.head(len(body), Content_Encoding="gzip")
@@ -245,8 +277,9 @@ def byte_site(tmp_path, monkeypatch):
                         site.done.wait(60)  # no timer: one could run out before a read that was held up timed out
                         site.spoke_again |= not site.done.is_set()
                 elif kind == "cut":
-                    self.head(int(rest))
-                    self.zeros(700_000)
+                    size, _, sent = rest.partition("/")
+                    self.head(int(size))
+                    self.zeros(int(sent or 700_000))
                 elif kind == "drop":
                     size, asked = int(rest), self.headers.get("Range")
                     if asked:
@@ -259,6 +292,22 @@ def byte_site(tmp_path, monkeypatch):
                     else:
                         self.head(size)
                         self.zeros(size // 2)
+                elif kind == "refresh":
+                    site.done.wait(0.05)
+                    body = f'<html><meta http-equiv="refresh" content="0; url=/refresh/{int(rest) + 1}"></html>'.encode()
+                    self.head(len(body), Content_Type="text/html")
+                    self.wfile.write(body)
+                elif kind == "hollow":
+                    size, asked, first = int(rest), self.headers.get("Range"), site.requests.count(path) == 1
+                    if asked:
+                        start, _, end = asked.removeprefix("bytes=").partition("-")
+                        self.send_response(206)
+                        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                        self.end_headers()
+                        self.zeros(int(end) - int(start) + 1 if first else 0)
+                    else:
+                        self.head(size if first else 0)
+                        self.zeros(size if first else 0)
                 elif kind == "stall":
                     self.head()
                     self.wfile.flush()
@@ -267,13 +316,45 @@ def byte_site(tmp_path, monkeypatch):
                     data = (root / rest).read_bytes()
                     self.head(len(data))
                     self.send(data)
+                elif kind == "parts":
+                    piece, pause, name = rest.split("/")
+                    data = (root / name).read_bytes()
+                    self.head(len(data))
+                    for at in range(0, len(data), int(piece)):
+                        self.send(data[at : at + int(piece)])
+                        self.wfile.flush()
+                        site.done.wait(float(pause))
+                elif kind == "drip":
+                    status, _, how = rest.partition("/")
+                    start, again, pause = DRIPS[urllib.parse.unquote(how)]
+                    self.wfile.write(start.replace(b" 200 ", f" {status} ".encode()))
+                    while not site.done.wait(pause):
+                        self.wfile.write(again)
+                        if b"Location" in again:
+                            break
+                elif kind == "coded":
+                    name, how, pause = rest.split("/")
+                    data, chunked = (root / name).read_bytes(), how == "chunks"
+                    data = data if chunked else gzip.compress(data)
+                    head = CHUNKED if chunked else OK + b"Content-Encoding: gzip\r\n\r\n"
+                    pieces = [head[n : n + 1] for n in range(9)] + [head[9:]]
+                    for n in range(10):
+                        part = data[n * len(data) // 10 : (n + 1) * len(data) // 10]
+                        pieces.append(b"%x\r\n%b\r\n" % (len(part), part) if chunked else part)
+                    for part in pieces:
+                        self.wfile.write(part)
+                        site.done.wait(float(pause))
+                    self.wfile.write(b"0\r\n\r\n" if chunked else b"")
                 elif kind == "hls":
                     segment, _, count = rest.rpartition("/")
                     lines = ["#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:1", "#EXT-X-MEDIA-SEQUENCE:0"]
                     lines += ["#" + "x" * 79] * (site.playlist_padding // 80)
-                    for i in range(int(count.removesuffix(".m3u8"))):
+                    more = site.requests.count(path) if site.live else 0
+                    for i in range(int(count.removesuffix(".m3u8")) + more):
                         lines += ["#EXTINF:1.0,", f"{site.url}/{segment}?{i}"]
-                    body = ("\n".join([*lines, "#EXT-X-ENDLIST"]) + "\n").encode()
+                    if not site.live:
+                        lines.append("#EXT-X-ENDLIST")
+                    body = ("\n".join(lines) + "\n").encode()
                     self.head(len(body), Content_Type="application/vnd.apple.mpegurl")
                     self.wfile.write(body)
                 else:
@@ -298,6 +379,8 @@ def byte_site(tmp_path, monkeypatch):
 
         def _real_extract(self, url):
             name = self._match_valid_url(url)["name"]
+            if name in site.first:
+                self._download_webpage(site.url + site.first[name], name, expected_status=lambda _: True)
             return {"id": name, "title": "A title", "formats": site.pages[name](site.url), **site.fields}
 
     original = yt_dlp.YoutubeDL.add_default_info_extractors
@@ -383,6 +466,42 @@ def in_time(call, limit_s: float):
     return outcome[0], outcome[1]
 
 
+def ends_in_time(site: ByteSite, call, bound: float, timed=in_time):
+    """What call(n) returns or raises, which has to be there in under `bound` seconds.
+
+    No deadline inside a process holds while the machine stands still. In CI on Windows one of these calls came back
+    after 9.3 s instead of 1.6 s, with the right message, and nothing told why (run 49823547254). So a call that took too
+    long is made again, at most twice, but only when this process was not let run (site.stopped) for so long that the
+    call was in time without it. Every other one fails at once and says where it was when its time was up: code of
+    reel-lens that computes on and on, a file, a lookup or a program it waits for.
+    """
+    for n in range(3):
+        caller, where = [], []
+
+        def run():
+            caller.append(threading.get_ident())
+            return call(n)
+
+        def look():
+            frame = sys._current_frames().get(caller[0])
+            where.extend(traceback.format_stack(frame)[-8:] if frame else ["it had just ended"])
+
+        site.stopped = 0.0
+        timer = threading.Timer(bound, look)
+        timer.start()
+        try:
+            outcome, took = timed(run, 30)
+        finally:
+            timer.cancel()
+        if took < bound:
+            return outcome
+        time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
+        assert n < 2 and site.stopped > PACE_SLACK_S and took - site.stopped < bound, (
+            f"try {n + 1} took {took:.2f} s, not under {bound:.2f} s, and gave {outcome!r}. The process was not let run for "
+            f"at most {site.stopped:.2f} s of it. When the time was up, the call was here:\n{''.join(where)}"
+        )
+
+
 # --- the size limit on every path ---
 
 
@@ -421,7 +540,7 @@ def test_gzip_in_several_parts_arrives_whole(byte_site, tmp_path):
     """urllib3 before 2.8.1 gave some of the parts twice (CVE-2026-141413)."""
     data = b"\0\0\0\x18ftypmp42".ljust(65536, b"\0") + b"".join(bytes([i]) * 65536 for i in range(1, 6))
     (byte_site.root / "a.mp4").write_bytes(data)
-    link = offer(byte_site, "parts", lambda b: fmt(f"{b}/parts/a.mp4"))
+    link = offer(byte_site, "parts", lambda b: fmt(f"{b}/gzips/a.mp4"))
     assert dl.download(link, small(tmp_path)).path.read_bytes() == data
 
 
@@ -483,6 +602,61 @@ def test_bytes_a_site_sends_again_count_again(byte_site, tmp_path, on_disk):
     settings = small(tmp_path)
     assert refused(offer(byte_site, "cut", lambda b: fmt(f"{b}/cut/900000")), settings) == SIZE_MESSAGE
     assert cache_files(settings) == ["videos"]
+
+
+def test_tries_that_start_over_count_from_their_first_byte(byte_site, tmp_path, monkeypatch):
+    """Regression: the first report of a new try was not counted. Here every try brings a quarter of the limit and one
+    byte, so four are just over it; without the count they ended as "Giving up after 3 retries"."""
+    monkeypatch.setattr(dl, "RETRY_PAUSE_S", 0.01)
+    each = LIMIT // 4 + 1
+    settings = small(tmp_path)
+    assert refused(offer(byte_site, "quarter", lambda b: fmt(f"{b}/cut/900000/{each}")), settings) == SIZE_MESSAGE
+    assert byte_site.total_sent() == 4 * each
+    assert cache_files(settings) == ["videos"]
+
+
+SENT_AGAIN = {
+    "one file, started over": lambda b: fmt(f"{b}/cut/900000"),
+    "one file, resumed": lambda b: fmt(f"{b}/drop/600000"),
+    "hls, every fragment started over": lambda b: fmt(f"{b}/hls/cut/900000/2.m3u8", "m3u8_native"),
+    "hls, every try brings the same 8,000 bytes": lambda b: fmt(f"{b}/hls/cut/900000/8000/6.m3u8", "m3u8_native"),
+    "hls, every fragment resumed": lambda b: fmt(f"{b}/hls/drop/600000/2.m3u8", "m3u8_native"),
+    "hls, nothing sent again": lambda b: fmt(f"{b}/hls/sized/262144/4.m3u8", "m3u8_native"),
+    "dash, a fragment started over": lambda b: fmt(
+        f"{b}/", "http_dash_segments", fragment_base_url=f"{b}/", fragments=[{"path": "cut/900000"}] * 2
+    ),
+}
+
+
+@pytest.mark.parametrize("client", ["requests", "urllib"])
+@pytest.mark.parametrize("formats", SENT_AGAIN.values(), ids=SENT_AGAIN.keys())
+def test_the_count_is_what_the_site_sent_for_the_video(byte_site, tmp_path, monkeypatch, formats, client):
+    """Every byte once: also those of a try that starts over (four of 700,000 counted as 2,775,775, and six fragments
+    whose tries all bring the same 8,000 in one read as 8,000 of 192,000), and not twice those of a file that goes on
+    where it stopped. The playlist is not part of it."""
+    from yt_dlp.networking.common import _REQUEST_HANDLERS
+
+    if client == "urllib":  # what yt-dlp takes where the package requests is missing
+        monkeypatch.delitem(_REQUEST_HANDLERS, "Requests")
+    budgets, make = [], dl.Budget
+    monkeypatch.setattr(dl, "Budget", lambda *args: budgets.append(make(*args)) or budgets[-1])
+    monkeypatch.setattr(dl, "RETRY_PAUSE_S", 0.01)
+    byte_site.playlist_padding = 300_000
+    with suppress(dl.DownloadError):  # how each of these ends is the subject of other tests
+        dl.download(offer(byte_site, "count", formats), Settings(cache_dir=tmp_path / "cache"))
+    (budget,) = budgets
+    assert budget.stopped is None
+    assert budget.fetched() == byte_site.total_sent() > 0
+
+
+def test_a_downloader_that_only_reports_is_counted_by_its_reports():
+    """ffmpeg reads nothing through yt-dlp. What was read before it, a playlist, is not part of the video."""
+    budget = dl.Budget(100 * MIB, time.monotonic() + 600, 30.0, 1)
+    budget.arrived(800_000)
+    budget.request()
+    for got, counted in ((500, 500), (100, 500), (600, 1000)):
+        _step(budget, got)
+        assert budget.fetched() == counted
 
 
 def test_a_dropped_connection_is_resumed(byte_site, tmp_path):
@@ -563,14 +737,14 @@ def a_part(site: ByteSite, clip: Path, silent_clip: Path) -> str:
 def commands(monkeypatch):
     """The commands of all programs that are started, and in `large` a word of those that take too much memory."""
     seen = SimpleNamespace(all=[], large=None)
-    original = limits.memory
+    original = limits.Program.held
 
-    def memory(program=None):
-        if program and program.args not in seen.all:
+    def held(program):
+        if program.args not in seen.all:
             seen.all.append(program.args)
-        return 1 << 60 if program and seen.large in program.args else original(program)
+        return 1 << 60 if seen.large in program.args else original(program)
 
-    monkeypatch.setattr(limits, "memory", memory)
+    monkeypatch.setattr(limits.Program, "held", held)
     return seen
 
 
@@ -583,6 +757,9 @@ def test_what_ffmpeg_does_for_a_download_has_limits(byte_site, tmp_path, monkeyp
     assert caught.value.kind == "UNSUPPORTED_MEDIA" and cache_files(settings) == ["videos"]
     commands.large = None
     monkeypatch.setattr(limits, "LONGEST_SECONDS", -1.0)
+    if video is a_part:  # what ffmpeg fetches has the time of the download instead, see the tests of the deadline
+        assert dl.download(link, settings).path.stat().st_size > 0
+        return
     with pytest.raises(dl.DownloadError, match="The download took longer than") as caught:
         dl.download(link, settings)
     assert caught.value.kind == "DOWNLOAD_LIMIT_EXCEEDED" and cache_files(settings) == ["videos"]
@@ -729,6 +906,458 @@ def test_a_cache_folder_with_an_environment_variable_in_its_path_is_refused(byte
     assert cache_files(settings) == ["videos"]
 
 
+# --- a portrait video whose large version does not fit ---
+
+
+def _portrait(site, large: str, small_bytes: int | None = 1000, split: bool = False, **fields) -> str:
+    """A link that offers 1080x1920 at the path `large`, without a size, and 480x854 unless small_bytes is None.
+    With `split` the large version has its sound in a file of its own. `fields`: more about the large version."""
+    protocol = "m3u8_native" if large.endswith(".m3u8") else "https"
+    if split:
+        fields["acodec"] = "none"
+    formats = [lambda b: fmt(f"{b}/{large}", protocol, format_id="large", width=1080, height=1920, **fields)]
+    if split:
+        formats.append(lambda b: fmt(f"{b}/sized/500", format_id="sound", ext="m4a", vcodec="none"))
+    if small_bytes is not None:
+        formats.append(lambda b: fmt(f"{b}/sized/{small_bytes}", format_id="small", width=480, height=854))
+    return offer(site, "portrait", *formats)
+
+
+OVER_THE_LIMIT = {
+    "with a length": f"sized/{2 * MIB}",  # yt-dlp doesn't start it
+    "without one": f"stream/{2 * MIB}",
+    "in fragments": "hls/sized/262144/8.m3u8",
+}
+
+
+@pytest.mark.parametrize("split", [False, True], ids=["one file", "sound apart"])
+@pytest.mark.parametrize("large", OVER_THE_LIMIT.values(), ids=OVER_THE_LIMIT.keys())
+def test_a_portrait_video_over_the_limit_comes_in_its_smaller_version(byte_site, tmp_path, large, split):
+    """Regression: with portrait videos chosen by their width, one that used to come as 480x854 was refused."""
+    settings = small(tmp_path)
+    meta = dl.download(_portrait(byte_site, large, split=split), settings)
+    assert meta.path.stat().st_size == 1000
+    assert cache_files(settings) == ["videos", f"videos/{meta.path.name}"]
+
+
+@pytest.mark.parametrize("large", [f"slow/{CAP}", "drip/200/the%20size%20of%20a%20chunk", "drip/200/the%20first%20line"])
+def test_a_portrait_video_that_takes_too_long_comes_in_its_smaller_version(byte_site, tmp_path, fitting_deadline, large):
+    """The large version gets half of the time, so that the small one has a chance within the same deadline."""
+    link = _portrait(byte_site, large)
+    call = lambda n: dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}"))
+    outcome = ends_in_time(byte_site, call, fitting_deadline + 1.6)
+    assert outcome.path.stat().st_size == 1000
+
+
+# Each needs far longer than the call has time to answer, and says so early, or not at all.
+TOO_SLOW = {
+    "with a length": f"paced/{CAP}/65536/0.05",  # 6.4 s
+    "without one": f"slow/{CAP}",  # 20 s
+    "in fragments": "hls/paced/262144/65536/0.05/40.m3u8",  # 8 s
+}
+
+
+@pytest.mark.parametrize("large", TOO_SLOW.values(), ids=TOO_SLOW.keys())
+def test_a_portrait_video_too_large_for_the_line_is_given_up_early(byte_site, tmp_path, monkeypatch, large):
+    """Regression: on a slow line the large version ran for up to 5 minutes before the smaller one had its turn,
+    long after the app had stopped waiting for the call."""
+    monkeypatch.setattr(dl, "LOOK_S", 0.3, raising=False)
+    settings = Settings(cache_dir=tmp_path / "cache", reply_seconds=1.5)
+    meta, took = in_time(lambda: dl.download(_portrait(byte_site, large), settings), 30)
+    assert meta.path.stat().st_size == 1000
+    assert took < 1.5 + 1.5, "a second and a half of patience, and the rest"
+    assert byte_site.total_sent() < CAP / 2
+    assert "a smaller version (480x854)" in meta.note and "taken too long" in meta.note
+
+
+def test_a_portrait_video_in_time_comes_in_its_large_version(byte_site, tmp_path, monkeypatch):
+    monkeypatch.setattr(dl, "LOOK_S", 0.1, raising=False)
+    settings = Settings(cache_dir=tmp_path / "cache", reply_seconds=20)
+    meta = dl.download(_portrait(byte_site, f"paced/{MIB}/65536/0.03"), settings)
+    assert meta.path.stat().st_size == MIB and meta.note is None
+
+
+def _refused(site, *whole, picture: str = "nothing/here", sound: str = "sized/500") -> str:
+    """A link whose picture streams are gone, and files with picture and sound as (path, width, height, more)."""
+    formats = [lambda b: fmt(f"{b}/{sound}", format_id="sound", ext="m4a", vcodec="none")]
+    for path, width, height, more in whole:
+        formats.append(
+            lambda b, path=path, size=(width, height), more=more: fmt(
+                f"{b}/{path}", format_id=f"both{size[0]}", width=size[0], height=size[1], **more
+            )
+        )
+    streams = {"nothing/there": (180, 320), picture: (1080, 1920)}
+    for path, (width, height) in streams.items():  # of better quality, so they are the first choice
+        more = {"width": width, "height": height, "acodec": "none", "quality": 1}
+        formats.append(lambda b, path=path, more=more: fmt(f"{b}/{path}", format_id=f"video{more['width']}", **more))
+    return offer(site, "refused", *formats)
+
+
+@pytest.mark.parametrize("size", [(480, 854), (854, 480)], ids=["portrait", "landscape"])
+def test_what_replaces_a_refused_stream_fits_the_size_limit(byte_site, tmp_path, clip, size):
+    """Regression: the one file with picture and sound was chosen without a look at the limit, and then refused
+    for it, although the site told the size and offered a smaller one."""
+    (byte_site.root / "both.mp4").write_bytes(clip.read_bytes())
+    small_size = tuple(side * 3 // 4 for side in size)
+    link = _refused(
+        byte_site,
+        ("file/both.mp4", *small_size, {"filesize": clip.stat().st_size}),
+        (f"sized/{2 * MIB}", *size, {"filesize": 2 * MIB}),
+    )
+    meta = dl.download(link, small(tmp_path))
+    assert meta.path.read_bytes() == clip.read_bytes() and meta.missing is None
+
+
+def test_what_replaces_a_refused_sound_fits_the_rest_of_the_limit(byte_site, tmp_path, clip):
+    """The picture came before its sound was refused, and counts too."""
+    (byte_site.root / "both.mp4").write_bytes(clip.read_bytes())
+    half = LIMIT // 2
+    link = _refused(
+        byte_site,
+        ("file/both.mp4", 360, 640, {"filesize": clip.stat().st_size}),
+        (f"sized/{half + 1}", 480, 854, {"filesize": half + 1}),
+        picture=f"sized/{half}",
+        sound="nothing/here",
+    )
+    meta = dl.download(link, small(tmp_path))
+    assert byte_site.sent[f"/sized/{half}"] == half
+    assert meta.path.read_bytes() == clip.read_bytes() and meta.missing is None
+
+
+def test_a_large_replacement_too_slow_for_the_line_gives_way_to_a_smaller_one(byte_site, tmp_path, clip, monkeypatch):
+    """The replacement can be a large version itself: then the same rule holds for it."""
+    monkeypatch.setattr(dl, "LOOK_S", 0.3)
+    (byte_site.root / "both.mp4").write_bytes(clip.read_bytes())
+    link = _refused(byte_site, ("file/both.mp4", 360, 640, {}), (TOO_SLOW["with a length"], 1080, 1920, {}))
+    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache", reply_seconds=1.5))
+    assert meta.path.read_bytes() == clip.read_bytes()
+    assert "a smaller version (360x640)" in meta.note and "taken too long" in meta.note
+    assert byte_site.total_sent() < CAP / 2
+
+
+def _two_attempts(monkeypatch) -> list:
+    """The attempts of a call, which may be two at most."""
+    attempts, attempt = [], dl._download_into
+
+    def count(*args):
+        attempts.append(args)
+        assert len(attempts) <= 2, "it starts over without end"
+        return attempt(*args)
+
+    monkeypatch.setattr(dl, "_download_into", count)
+    return attempts
+
+
+@pytest.mark.parametrize("mark", [{"__needs_testing": True}, {"has_drm": "maybe"}], ids=["to be tested", "maybe protected"])
+def test_a_large_replacement_is_given_up_only_once(byte_site, tmp_path, monkeypatch, mark):
+    """yt-dlp tries a file marked so before it chooses it (YouTube's HLS files of the last two days). When the smaller
+    one is listed but gone, the second attempt gets the large one again. Regression: it was given up again and again,
+    past the deadline and without end."""
+    monkeypatch.setattr(dl, "LOOK_S", 0.3)
+    monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", 3)
+    attempts = _two_attempts(monkeypatch)
+    link = _refused(byte_site, ("nothing/small", 360, 640, mark), (TOO_SLOW["with a length"], 1080, 1920, {}))
+    message = refused(link, Settings(cache_dir=tmp_path / "cache", reply_seconds=1))
+    assert message.startswith(time_message(3)) and len(attempts) == 2
+
+
+@pytest.mark.parametrize("told", ["filesize", "filesize_approx"])
+def test_a_portrait_video_with_a_long_sound_comes_in_its_smaller_version(byte_site, tmp_path, clip, silent_clip, told):
+    """Picture and sound fit one by one, but not together. Regression: the large picture was downloaded, thrown away
+    for its sound, and left too little of the limit for the smaller one."""
+    for name, made in (("small.mp4", silent_clip), ("sound.mp4", clip)):
+        (byte_site.root / name).write_bytes(made.read_bytes())
+    large, picture, sound = LIMIT * 88 // 100, silent_clip.stat().st_size, LIMIT // 5
+    link = offer(
+        byte_site,
+        "long",
+        lambda b: fmt(f"{b}/file/sound.mp4", format_id="sound", ext="m4a", vcodec="none", **{told: sound}),
+        lambda b: fmt(f"{b}/sized/{large}", format_id="l", width=1080, height=1920, acodec="none", **{told: large}),
+        lambda b: fmt(f"{b}/file/small.mp4", format_id="s", width=480, height=854, acodec="none", **{told: picture}),
+    )
+    meta = dl.download(link, small(tmp_path))
+    assert "a smaller version (480x854)" in meta.note and f"/sized/{large}" not in byte_site.requests
+
+
+def test_a_portrait_video_without_room_for_its_sound_is_tried_twice(byte_site, tmp_path, monkeypatch):
+    """The smaller version is listed but gone, so the second attempt gets the large one too. There is no third."""
+    attempts = _two_attempts(monkeypatch)
+    link = offer(
+        byte_site,
+        "longer",
+        lambda b: fmt(f"{b}/sized/{2 * LIMIT}", format_id="sound", ext="m4a", vcodec="none", filesize=2 * LIMIT),
+        lambda b: fmt(f"{b}/sized/2000", format_id="l", width=1080, height=1920, acodec="none", filesize=2000),
+        lambda b: fmt(f"{b}/nothing/s", format_id="s", width=480, height=854, acodec="none", __needs_testing=True),
+    )
+    outcome, _ = in_time(lambda: dl.download(link, small(tmp_path)), 20)
+    assert isinstance(outcome, dl.DownloadError) and "REEL_LENS_MAX_FILESIZE_MB" in str(outcome)
+    assert len(attempts) == 2
+
+
+def test_the_smaller_version_fits_what_the_large_one_left_of_the_limit(byte_site, tmp_path):
+    """Regression: it was chosen for the whole limit, and stopped when the rest was used up."""
+    formats = [lambda b: fmt(f"{b}/stream/{2 * MIB}", format_id="large", width=1080, height=1920)]
+    for width, height, size in ((480, 854, LIMIT * 3 // 4), (360, 640, LIMIT // 8)):
+        whole = {"width": width, "height": height, "filesize": size, "format_id": str(width)}
+        formats.append(lambda b, size=size, whole=whole: fmt(f"{b}/sized/{size}", **whole))
+    meta = dl.download(offer(byte_site, "portrait", *formats), small(tmp_path))
+    assert meta.path.stat().st_size == LIMIT // 8 and "(360x640)" in meta.note
+
+
+@pytest.mark.parametrize("size", [(360, 640), (1080, 1920)], ids=["small", "large, smaller ones refused too"])
+def test_what_replaces_a_refused_large_version_is_not_given_up(byte_site, tmp_path, clip, monkeypatch, size):
+    """The site refuses the large version's stream, and the only file with picture and sound comes in its place
+    (fallback()). Regression: that file was judged as the large version still, so on a slow line it was stopped,
+    everything began anew, and the report said the large version would have taken too long."""
+    monkeypatch.setattr(dl, "LOOK_S", 0.2)
+    (byte_site.root / "both.mp4").write_bytes(clip.read_bytes())
+    whole = f"parts/{clip.stat().st_size // 10}/0.1/both.mp4"
+    link = _refused(byte_site, (whole, *size, {}))
+    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache", reply_seconds=0.3))
+    assert meta.path.read_bytes() == clip.read_bytes() and (meta.missing, meta.note) == (None, None)
+    assert byte_site.sent[f"/{whole}"] == clip.stat().st_size, "sent once"
+
+
+def test_a_smaller_version_that_is_the_only_one_that_fits_says_why(byte_site, tmp_path):
+    meta = dl.download(_portrait(byte_site, OVER_THE_LIMIT["without one"]), small(tmp_path))
+    assert "a smaller version (480x854)" in meta.note and "1 MB (REEL_LENS_MAX_FILESIZE_MB)" in meta.note
+
+
+def test_both_versions_share_the_size_limit(byte_site, tmp_path):
+    """Regression: each version could take the whole limit. The large one, whose size nobody knows, stops at half."""
+    settings = small(tmp_path)
+    assert refused(_portrait(byte_site, f"stream/{2 * MIB}", small_bytes=LIMIT * 3 // 4), settings) == SIZE_MESSAGE
+    assert cache_files(settings) == ["videos"]
+    meta = dl.download(_portrait(byte_site, f"stream/{2 * MIB}", small_bytes=LIMIT // 8), settings)
+    assert meta.path.stat().st_size == LIMIT // 8
+
+
+def test_both_versions_share_one_deadline(byte_site, tmp_path, monkeypatch):
+    """The app waits for one call, however many versions it tries."""
+    deadlines, start_budget = [], dl.Budget
+    monkeypatch.setattr(dl, "Budget", lambda *limits: deadlines.append(limits[1]) or start_budget(*limits))
+    dl.download(_portrait(byte_site, OVER_THE_LIMIT["without one"]), small(tmp_path))
+    assert len(deadlines) == 2 and deadlines[0] == deadlines[1]
+
+
+class Hand:
+    """A clock the test moves."""
+
+    def __init__(self, monkeypatch):
+        self.now = 1000.0
+        monkeypatch.setattr(dl, "time", self)
+
+    def monotonic(self):
+        return self.now
+
+
+def _step(budget, got, **size):
+    budget.progress({"status": "downloading", "filename": "v.mp4", "downloaded_bytes": got, **size})
+
+
+def test_a_large_version_more_than_half_there_is_not_given_up(monkeypatch):
+    """Starting over would take longer than the rest: only the deadline ends it then."""
+    import yt_dlp.utils
+
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(100 * MIB, clock.now + 600, 30.0, 1)
+    budget.start(large_by=clock.now + 20)
+    clock.now += 10
+    _step(budget, 6 * MIB, total_bytes=10 * MIB)
+    clock.now += 60  # the line got slow: 6.5 of 10 MiB after 70 s
+    _step(budget, 6 * MIB + MIB // 2, total_bytes=10 * MIB)
+    clock.now += 231
+    with pytest.raises(yt_dlp.utils.DownloadCancelled):
+        _step(budget, 7 * MIB, total_bytes=10 * MIB)
+    assert budget.stopped == "time", "half of the time is for the smaller version"
+
+
+def test_the_sound_after_a_large_picture_file_is_not_given_up(monkeypatch):
+    """The picture came just in time, so its sound, a file of its own, starts after that."""
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(100 * MIB, clock.now + 600, 30.0, 1)
+    budget.start(large_by=clock.now + 20)
+    clock.now += 19
+    _step(budget, 30 * MIB, total_bytes=30 * MIB)
+    clock.now += 2
+    budget.progress({"status": "downloading", "filename": "v.m4a", "downloaded_bytes": 1000, "total_bytes": MIB})
+    assert budget.stopped is None
+
+
+# The large version comes within two seconds. Before or in between, nothing comes for a while.
+PAUSED = {
+    "an ad before the file": (f"paced/{4 * MIB}/65536/0.03", 3),
+    "an ad before the fragments": ("hls/paced/262144/65536/0.03/16.m3u8", 3),
+    "a dropped connection": (f"hiccup/{4 * MIB}/65536/0.03/524288", 0),
+}
+
+
+@pytest.mark.parametrize("large, wait", PAUSED.values(), ids=PAUSED.keys())
+def test_a_pause_does_not_make_the_line_slow(byte_site, tmp_path, monkeypatch, large, wait):
+    """Regression: YouTube has yt-dlp wait for the length of an ad (`available_at`). Counted as time of the download, it
+    made every line look slow: the small version came instead, after the wait for a second ad."""
+    # Looked at this early, the ad would count for many times what has come. That leaves a busy computer time enough.
+    look_s, reply_s = (0.1, 30) if wait else (0.3, 10)
+    monkeypatch.setattr(dl, "LOOK_S", look_s)
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.5)
+    ad = {"available_at": int(time.time()) + wait} if wait else {}
+    # The fragments are zeros. In a file called .mp4 yt-dlp has ffmpeg repair them where no ffprobe tells it otherwise.
+    kind, ext = ("m3u8_native", "mkv") if large.endswith(".m3u8") else ("https", "mp4")
+    link = offer(
+        byte_site,
+        "portrait",
+        lambda b: fmt(f"{b}/{large}", kind, format_id="large", width=1080, height=1920, ext=ext, **ad),
+        lambda b: fmt(f"{b}/sized/1000", format_id="small", width=480, height=854, **ad),
+    )
+    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache", reply_seconds=reply_s))
+    assert meta.path.stat().st_size == 4 * MIB and meta.note is None
+
+
+def test_a_replacement_gets_no_more_time_than_the_call_has(monkeypatch):
+    """start() begins anew for what replaces a refused stream (fallback()), and the call's deadline stays."""
+    clock = Hand(monkeypatch)
+    budget, end = dl.Budget(MIB, clock.now + 600, 30.0, 1), clock.now + 600
+    budget.start(large_by=clock.now + 20)
+    assert budget.deadline == clock.now + 300
+    clock.now += 200
+    budget.start()
+    assert budget.deadline == end and budget.window == (clock.now, 0)
+    clock.now += 200
+    budget.start(large_by=clock.now + 20)
+    assert budget.deadline == clock.now + 100
+
+
+def test_a_wait_the_site_asks_for_is_no_standstill(byte_site, tmp_path, monkeypatch):
+    """Regression: a wait longer than the window in which some bytes must come ended every download, in any format."""
+    monkeypatch.setattr(dl, "PROGRESS_WINDOW_S", 2.0)
+    link = offer(byte_site, "ad", lambda b: fmt(f"{b}/paced/{MIB}/16384/0.001", available_at=int(time.time()) + 4))
+    assert dl.download(link, Settings(cache_dir=tmp_path / "cache")).path.stat().st_size == MIB
+
+
+@pytest.mark.parametrize("pause", ["to connect", "after an error", "between two files"])
+def test_only_the_time_between_two_blocks_tells_the_speed(monkeypatch, pause):
+    """2 MiB a second and 40 MiB to go take 20 s. The pause of 12 s is over and won't come again."""
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(500 * MIB, clock.now + 600, 30.0, 1)
+    budget.start(large_by=clock.now + 40)
+    if pause == "to connect":
+        clock.now += 12
+    elif pause == "between two files":
+        budget.progress({"status": "finished", "filename": "v.m4a", "downloaded_bytes": MIB, "total_bytes": MIB})
+        clock.now += 12
+    _step(budget, 1000, total_bytes=48 * MIB)
+    clock.now += 2
+    _step(budget, 4 * MIB, total_bytes=48 * MIB)
+    if pause == "after an error":
+        budget.retry_pause()
+        clock.now += 12
+        _step(budget, 4 * MIB + 1000, total_bytes=48 * MIB)
+    clock.now += 2
+    _step(budget, 8 * MIB, total_bytes=48 * MIB)
+    assert budget.stopped is None
+
+
+@pytest.mark.parametrize("blocks", [[(12, 4)], [(1, 1), (1, 2), (1, 3), (1, 4)]], ids=["one pause", "all the time"])
+def test_a_slow_line_is_seen_after_a_few_seconds(monkeypatch, blocks):
+    """A pause within a file, without an error, is the line itself. (seconds, MiB so far), 48 MiB in all."""
+    import yt_dlp.utils
+
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(500 * MIB, clock.now + 600, 30.0, 1)
+    budget.start(large_by=clock.now + 40)
+    _step(budget, 1000, total_bytes=48 * MIB)
+    with pytest.raises(yt_dlp.utils.DownloadCancelled):
+        for seconds, mib in blocks:
+            clock.now += seconds
+            _step(budget, mib * MIB, total_bytes=48 * MIB)
+    assert budget.stopped == "time"
+
+
+@pytest.mark.parametrize("size", [{"total_bytes": 40 * MIB}, {}], ids=["with a length", "without one"])
+@pytest.mark.parametrize("page, ad, stops", [(1, 1, True), (1, 14, False), (14, 1, False)])
+def test_starting_over_must_be_worth_it(monkeypatch, page, ad, stops, size):
+    """After 4 s of the large version 11 s are left, some too many. The small one needs the page and the ad again."""
+    import yt_dlp.utils
+
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(500 * MIB, clock.now + 600, 30.0, 1)
+    budget.start(large_by=clock.now + ad + 10, page_s=page)
+    clock.now += ad
+    _step(budget, 1000, **size)
+    clock.now += 4 if size else 13
+    if stops:
+        with pytest.raises(yt_dlp.utils.DownloadCancelled):
+            _step(budget, 11 * MIB, **size)
+        assert budget.stopped == "time"
+    else:
+        _step(budget, 11 * MIB, **size)
+        assert budget.stopped is None
+
+
+def test_a_second_certificate_list_does_not_halve_the_time_again(monkeypatch):
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(100 * MIB, clock.now + 600, 30.0, 1)
+    budget.start(large_by=clock.now + 20)
+    budget.start(large_by=clock.now + 20)
+    assert budget.deadline == clock.now + 300
+    budget.start()
+    assert budget.deadline == clock.now + 600 and budget.large is None
+
+
+@pytest.mark.parametrize("size, stops", [("total_bytes", True), ("total_bytes_estimate", False)])
+def test_an_estimate_counts_once_there_was_time_to_look(monkeypatch, size, stops):
+    """The first of 100 fragments can be far larger than the others."""
+    import yt_dlp.utils
+
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(100 * MIB, clock.now + 600, 30.0, 1)
+    budget.start(large_by=clock.now + 20)
+    clock.now += 0.5
+    if stops:
+        with pytest.raises(yt_dlp.utils.DownloadCancelled):
+            _step(budget, 2 * MIB, **{size: 101 * MIB})
+        assert budget.stopped == "size"
+        return
+    _step(budget, 2 * MIB, **{size: 200 * MIB})
+    clock.now += dl.LOOK_S
+    with pytest.raises(yt_dlp.utils.DownloadCancelled):
+        _step(budget, 20 * MIB, **{size: 180 * MIB})
+    assert budget.stopped == "size"
+
+
+def test_a_video_without_a_smaller_version_has_all_the_time(monkeypatch):
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(100 * MIB, clock.now + 600, 30.0, 1)
+    budget.start()
+    clock.now += 25
+    _step(budget, MIB, total_bytes=50 * MIB)
+    _step(budget, 60 * MIB)
+    assert budget.stopped is None
+
+
+@pytest.mark.parametrize("small_bytes, tries", [(2 * MIB, 2), (None, 1)], ids=["both too large", "only one version"])
+def test_a_portrait_video_without_a_version_that_fits_is_refused(byte_site, tmp_path, monkeypatch, small_bytes, tries):
+    settings = small(tmp_path)
+    tried, build_options = [], dl.build_options
+    monkeypatch.setattr(dl, "build_options", lambda *args: tried.append(args) or build_options(*args))
+    message = refused(_portrait(byte_site, f"stream/{CAP}", small_bytes), settings)
+    assert "REEL_LENS_MAX_FILESIZE_MB" in message
+    assert len(tried) == tries
+    assert cache_files(settings) == ["videos"]
+
+
+def test_a_landscape_video_over_the_limit_is_not_tried_again(byte_site, tmp_path):
+    settings = small(tmp_path)
+    link = offer(
+        byte_site,
+        "landscape",
+        lambda b: fmt(f"{b}/stream/{CAP}", format_id="large", width=1920, height=1080),
+        lambda b: fmt(f"{b}/sized/1000", format_id="small", width=854, height=480),
+    )
+    assert refused(link, settings) == SIZE_MESSAGE
+    assert "/sized/1000" not in byte_site.sent
+
+
 # --- the deadline ---
 
 
@@ -743,13 +1372,26 @@ def time_message(seconds: float) -> str:
     return f"The download took longer than {seconds:g} seconds, so reel-lens stopped it and kept nothing of it"
 
 
+@pytest.fixture
+def fitting_deadline(monkeypatch, byte_site, tmp_path, short_deadline):
+    """The short deadline where something still has to work in time: 1.5 s, and more on a computer that other work slows
+    down. There the time was up before the site was asked, or before the smaller version had its turn.
+
+    A plain download shows how fast the computer is right now; the first one loads yt-dlp's extractors."""
+    monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", 60)
+    link = offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000"))
+    took = [in_time(lambda: dl.download(link, Settings(cache_dir=tmp_path / f"plain{n}")), 60)[1] for n in range(3)]
+    deadline = round(max(1.5, 6 * max(took[1:])), 1)
+    monkeypatch.setattr(dl, "DOWNLOAD_DEADLINE_S", deadline)
+    return deadline
+
+
 def test_a_slow_stream_stops_at_the_deadline(byte_site, tmp_path, short_deadline):
     """Data keeps coming fast enough for the progress rule, so only the deadline ends it."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "slow", lambda b: fmt(f"{b}/slow/{CAP}"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 15)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), short_deadline + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
-    assert took < short_deadline + 1
     assert cache_files(settings) == ["videos"]
 
 
@@ -760,9 +1402,8 @@ def test_a_trickle_under_one_block_stops_at_the_deadline(byte_site, tmp_path, sh
     every 9.9 s (the real timeout is 10 s) it would take 30 days."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "trickle", lambda b: fmt(f"{b}/trickle/{piece}/{pause}"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), short_deadline + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
-    assert took < short_deadline + 1
     assert cache_files(settings) == ["videos"]
 
 
@@ -883,34 +1524,93 @@ def test_the_heartbeat_measures_how_long_the_process_stood_still():
     """On a clock this test moves: waits that come back on time are no hold-up (were they one, every stopped
     download would be tried again), and of several hold-ups the longest counts."""
 
-    def held_up(*longer: float) -> float:  # how much longer than asked each wait takes; then the site closes
-        site, now, left = ByteSite(Path("."), "http://127.0.0.1:1"), [0.0], list(longer)
+    def measured(*longer, computing=0.0):  # how much longer than asked each wait takes; then the site closes
+        site, now, busy, left = ByteSite(Path("."), "http://127.0.0.1:1"), [0.0], [0.0], list(longer)
 
         def nap(s: float) -> None:
-            now[0] += s + left.pop(0)
+            late = left.pop(0)
+            now[0] += s + late
+            busy[0] += late * computing
             if not left:
                 site.done.set()
 
-        heartbeat(site, clock=lambda: now[0], nap=nap)
+        heartbeat(site, clock=lambda: now[0], nap=nap, worked=lambda: busy[0])
         assert not left
-        return site.held_up
+        return site.held_up, site.stopped
 
-    assert held_up(0.0, 0.0, 0.0) == 0.0
-    assert held_up(0.0, 0.25, 0.1, 0.0) == pytest.approx(0.25)
+    assert measured(0.0, 0.0, 0.0) == (0.0, 0.0)
+    assert measured(0.0, 0.25, 0.1, 0.0) == pytest.approx((0.25, 0.25))
+    assert measured(0.0, 0.25, 0.1, 0.0, computing=1.0) == pytest.approx((0.25, 0.0)), "it computed all the time"
 
 
 @pytest.mark.skipif(not getattr(sys, "_is_gil_enabled", lambda: True)(), reason="needs CPython's GIL")
 def test_the_heartbeat_runs_beside_the_site(byte_site):
     """One call that keeps the interpreter to itself, twice as long each time, until the fixture's heartbeat
     has seen it: during such a call no other thread runs (CPython with its GIL), as on a machine that stands
-    still. Only a heartbeat that never notices fails this, however slow the machine."""
+    still, but the process computes. Only a heartbeat that never notices one or the other fails this, however
+    slow the machine."""
     n = 2**20
-    while byte_site.held_up <= PACE_SLACK_S:
+    while byte_site.held_up <= PACE_SLACK_S or byte_site.stopped > byte_site.held_up / 2:
+        byte_site.held_up = byte_site.stopped = 0.0
         began = time.perf_counter()
         sum(range(n))
         assert time.perf_counter() - began < 2, "the process stood still for 2 s and the heartbeat missed it"
         time.sleep(0.05)  # the heartbeat's turn
         n *= 2
+
+
+@pytest.mark.parametrize(
+    "tries, passes",
+    [
+        ([(1.6, 0.0)], True),
+        ([(3.0, 0.0)], False),
+        ([(9.3, 0.0)], False),
+        ([(9.3, 2.0)], False),
+        ([(3.05, PACE_SLACK_S)], False),
+        ([(9.3, 7.5), (1.6, 0.0)], True),
+        ([(9.3, 7.5), (9.3, 0.0)], False),
+        ([(9.3, 7.5), (9.3, 7.5), (1.6, 0.0)], True),
+        ([(9.3, 7.5), (9.3, 7.5), (9.3, 7.5)], False),
+    ],
+    ids=[
+        "in time",
+        "as long as the bound",
+        "the machine ran",
+        "the machine stood still, but not for long enough",
+        "a timer is this inexact",
+        "the machine stood still once",
+        "too long again while the machine ran",
+        "the machine stood still twice",
+        "the machine stood still every time",
+    ],
+)
+def test_a_call_that_took_too_long_is_made_again_only_when_the_machine_stood_still(tries, passes):
+    """Each try: how long it took, and how long the process was not let run meanwhile. The bound is 3 s, and before the
+    first try the machine stood still for a minute, which excuses nothing."""
+    site, left = ByteSite(Path("."), "http://127.0.0.1:1"), list(tries)
+    site.stopped = 60.0
+
+    def timed(call, limit_s):
+        took, stopped = left.pop(0)  # nothing left: a try too many
+        site.stopped = max(site.stopped, stopped)
+        return call(), took
+
+    if passes:
+        assert ends_in_time(site, lambda n: n, 3.0, timed=timed) == len(tries) - 1
+    else:
+        with pytest.raises(AssertionError, match=rf"try {len(tries)} took \d\.\d\d s, not under 3\.00 s, and gave {len(tries) - 1}\."):
+            ends_in_time(site, lambda n: n, 3.0, timed=timed)
+    assert not left, "a try was not made"
+
+
+def test_a_call_that_took_too_long_says_where_it_was(byte_site):
+    """Only the call is kept waiting here, so the machine is no excuse."""
+
+    def kept_waiting(n: int):
+        time.sleep(0.6)
+
+    with pytest.raises(AssertionError, match=r"(?s)^try 1 took 0\.\d\d s, not under 0\.20 s.*, in kept_waiting\n"):
+        ends_in_time(byte_site, kept_waiting, 0.2)
 
 
 @pytest.mark.parametrize("measure", ["late", "held_up"])
@@ -931,10 +1631,16 @@ def test_a_download_stopped_while_the_site_fell_behind_is_tried_again(measure):
 def test_a_trickle_is_stopped_long_before_the_deadline(byte_site, tmp_path, progress_rule):
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "drip", lambda b: fmt(f"{b}/trickle/1024/0.1"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), progress_rule + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
-    assert took < progress_rule + 1
     assert cache_files(settings) == ["videos"]
+
+
+def test_a_portrait_video_from_a_site_that_stalls_is_not_tried_again(byte_site, tmp_path, progress_rule):
+    """Its smaller version would stall too."""
+    message = refused(_portrait(byte_site, "trickle/1024/0.1"), Settings(cache_dir=tmp_path / "cache"))
+    assert message.startswith(SLOW_MESSAGE)
+    assert "/sized/1000" not in byte_site.sent
 
 
 @pytest.mark.parametrize("protocol", ["m3u8_native", "https"], ids=["hls of hung fragments", "one hung file"])
@@ -944,9 +1650,8 @@ def test_a_hung_site_is_stopped_long_before_the_deadline(byte_site, tmp_path, pr
     settings = Settings(cache_dir=tmp_path / "cache")
     url = "{b}/hls/stall/40.m3u8" if protocol == "m3u8_native" else "{b}/stall"
     link = offer(byte_site, "hung", lambda b: fmt(url.format(b=b), protocol))
-    outcome, took = in_time(lambda: dl.download(link, settings), 20)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), progress_rule + 1.5)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
-    assert took < progress_rule + 1.5
     assert cache_files(settings) == ["videos"]
 
 
@@ -954,9 +1659,8 @@ def test_a_download_that_slows_down_later_is_stopped(byte_site, tmp_path, progre
     """Every window must bring its bytes, not only the first."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "fading", lambda b: fmt(f"{b}/fading/{256 * 1024}/1024/0.1"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 10)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), progress_rule + 1)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(SLOW_MESSAGE)
-    assert took < progress_rule + 1
     assert cache_files(settings) == ["videos"]
 
 
@@ -984,11 +1688,16 @@ def test_one_read_that_times_out_does_not_stop_a_download_above_the_progress_rul
     assert not byte_site.spoke_again, "a silent request ended, so the read did not have to time out"
 
 
-def test_the_pause_before_a_retry_doubles_to_its_cap_and_ends_with_the_deadline():
-    """The real pauses, which the scaled rule above shrinks: 1 s, 2 s, 4 s, and never past the deadline."""
-    budget = dl.Budget(10**9, time.monotonic() + 600, 30.0, 1)
+def test_the_pause_before_a_retry_doubles_to_its_cap_and_ends_with_the_deadline(monkeypatch):
+    """The real pauses, which the scaled rule above shrinks: 1 s, 2 s, 4 s, and never past the deadline. The test moves
+    the clock: on a real one half a second from now can come out as 0.5000000000000568."""
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(10**9, clock.now + 600, 30.0, 1)
     assert [budget.retry_pause(n) for n in range(4)] == [1.0, 2.0, 4.0, 4.0]
-    assert 0 < dl.Budget(10**9, time.monotonic() + 0.5, 30.0, 1).retry_pause(2) <= 0.5
+    clock.now += 599.5
+    assert budget.retry_pause(2) == 0.5
+    clock.now += 0.5
+    assert budget.retry_pause(2) == 0.0
 
 
 @pytest.mark.parametrize("protocol", ["m3u8_native", "m3u8"], ids=["hls", "hls an extractor gives to ffmpeg"])
@@ -996,9 +1705,8 @@ def test_a_stalled_hls_stream_ends_within_the_deadline(byte_site, tmp_path, shor
     """Every fragment stalls; yt-dlp skips a fragment that failed and tries the next."""
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "stalled", lambda b: fmt(f"{b}/hls/stall/40.m3u8", protocol))
-    outcome, took = in_time(lambda: dl.download(link, settings), 20)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), short_deadline + 1.5)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
-    assert took < short_deadline + 1.5
     assert cache_files(settings) == ["videos"]
 
 
@@ -1008,10 +1716,299 @@ def test_ffmpeg_gives_up_on_a_stalled_site(byte_site, tmp_path, monkeypatch):
     byte_site.fields = A_PART  # handed to ffmpeg, see above
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "ffstall", lambda b: fmt(f"{b}/hls/stall/2.m3u8", "m3u8_native"))
-    outcome, took = in_time(lambda: dl.download(link, settings), 20)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), 10)
     assert isinstance(outcome, dl.DownloadError)
-    assert took < 10
     assert cache_files(settings) == ["videos"]
+
+
+@pytest.mark.parametrize("live", [False, True], ids=["a trickle", "a live stream that does not say so"])
+def test_a_stream_handed_to_ffmpeg_ends_with_the_deadline(byte_site, tmp_path, monkeypatch, short_deadline, segment, live):
+    """Regression: ffmpeg reports nothing until it is done, so it ran on until the size limit, a trickle for hours."""
+    import yt_dlp.utils
+
+    started, start = [], yt_dlp.utils.Popen.__init__
+    monkeypatch.setattr(yt_dlp.utils.Popen, "__init__", lambda self, *a, **k: start(self, *a, **k) or started.append(self))
+    byte_site.fields, byte_site.live = A_PART, live
+    kind = f"file/{segment.name}" if live else f"parts/200/0.2/{segment.name}"
+    link = offer(byte_site, "ffslow", lambda b: fmt(f"{b}/hls/{kind}/3.m3u8", "m3u8_native"))
+    settings = Settings(cache_dir=tmp_path / "cache")
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), short_deadline + 1.5)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
+    assert cache_files(settings) == ["videos"]
+    assert started and all(process.returncode is not None for process in started), "it still runs"
+
+
+def test_a_large_version_handed_to_ffmpeg_leaves_time_for_the_smaller_one(byte_site, tmp_path, fitting_deadline, segment):
+    """The large version of a portrait video gets half of the time, whoever downloads it."""
+    link = _portrait(byte_site, f"hls/parts/200/0.2/{segment.name}/3.m3u8", **A_PART)
+    call = lambda n: dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}"))
+    outcome = ends_in_time(byte_site, call, fitting_deadline + 1.6)
+    assert outcome.path.stat().st_size == 1000
+
+
+def test_a_smaller_version_handed_to_ffmpeg_ends_with_the_deadline_too(byte_site, tmp_path, short_deadline, segment):
+    """It has a budget of its own, because the large version used up the first one."""
+    byte_site.fields = A_PART
+    slow = f"hls/parts/200/0.2/{segment.name}/3.m3u8"
+    large = lambda b: fmt(f"{b}/{slow}", "m3u8_native", format_id="large", width=1080, height=1920)
+    smaller = lambda b: fmt(f"{b}/{slow}", "m3u8_native", format_id="small", width=480, height=854)
+    settings = Settings(cache_dir=tmp_path / "cache")
+    link = offer(byte_site, "both", large, smaller)
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), short_deadline + 1.5)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
+    assert cache_files(settings) == ["videos"]
+
+
+def test_two_downloads_at_once_keep_a_deadline_each():
+    """The class yt-dlp starts ffmpeg from is there once for the whole server, so each thread looks up its own budget."""
+    import yt_dlp.utils
+    from yt_dlp.downloader import external
+
+    both, took = threading.Barrier(2), {}
+
+    def wait(deadline_s: float) -> None:
+        start = time.monotonic()
+        with dl.ffmpeg_keeps_the_deadline(dl.Budget(MIB, start + deadline_s, 30, MIB)):
+            both.wait(10)
+            with external.Popen([sys.executable, "-c", "import time; time.sleep(30)"]) as process:
+                try:
+                    process.wait()
+                except yt_dlp.utils.DownloadCancelled:
+                    process.kill()
+                    took[deadline_s] = time.monotonic() - start
+
+    threads = [threading.Thread(target=wait, args=(deadline_s,), daemon=True) for deadline_s in (1.0, 4.0)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(20)
+    # Windows waits in whole milliseconds, so the wait can end just before the time by the clock.
+    assert 0.9 < took[1.0] < 3 and 3.9 < took[4.0] < 6
+
+
+def test_the_deadline_holds_for_an_ffmpeg_without_the_other_limits(monkeypatch):
+    """A yt-dlp built otherwise may start its programs without limits.Program."""
+    import yt_dlp.utils
+    from yt_dlp.downloader import external
+
+    monkeypatch.setattr(external, "Popen", type("Plain", (subprocess.Popen,), {}))
+    start = time.monotonic()
+    with (
+        dl.ffmpeg_keeps_the_deadline(dl.Budget(MIB, start + 1, 30, MIB)),
+        external.Popen([sys.executable, "-c", "import time; time.sleep(30)"]) as process,
+    ):
+        with pytest.raises(yt_dlp.utils.DownloadCancelled):
+            process.wait()
+        process.kill()
+    assert time.monotonic() - start < 10
+
+
+def test_ffmpeg_gets_the_deadline_once_however_many_downloads_run(byte_site, tmp_path, capfd):
+    from yt_dlp.downloader import external
+
+    link = offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000"))
+    dl.download(link, small(tmp_path / "first"))
+    first = external.Popen
+    dl.download(link, small(tmp_path / "second"))
+    assert external.Popen is first, "one class more for each download, until Python's recursion limit"
+    assert "in an unknown way" not in capfd.readouterr().err, "our own class is known"
+
+
+@pytest.mark.parametrize("change", ["wait takes more", "wait takes no timeout", "no subprocess.Popen"])
+def test_a_yt_dlp_that_waits_for_ffmpeg_another_way_still_downloads(
+    byte_site, tmp_path, monkeypatch, capfd, segment, change
+):
+    from yt_dlp.downloader import external
+    from yt_dlp.utils import Popen
+
+    class Wider(Popen):
+        def wait(self, timeout=None, *, reason="made up"):
+            return super().wait(timeout)
+
+        def __exit__(self, *exc):
+            self.wait(reason="new")
+            return super().__exit__(*exc)
+
+    class Narrower(Popen):
+        def wait(self):
+            return super().wait()
+
+    class Holder:
+        def __init__(self, *args, **kwargs):
+            self.process = Popen(*args, **kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.process.__exit__(*exc)
+
+        def wait(self):
+            return self.process.wait()
+
+        def kill(self, timeout=None):
+            self.process.kill(timeout=timeout)
+
+    changed = {"wait takes more": Wider, "wait takes no timeout": Narrower, "no subprocess.Popen": Holder}[change]
+    monkeypatch.setattr(external, "Popen", changed)
+    byte_site.fields = A_PART
+    link = offer(byte_site, "ffnew", lambda b: fmt(f"{b}/hls/file/{segment.name}/2.m3u8", "m3u8_native"))
+    assert 0 < dl.download(link, small(tmp_path)).path.stat().st_size <= LIMIT
+    assert "starts ffmpeg in an unknown way" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("change", ["no name", "no class", "no module"])
+def test_a_yt_dlp_that_starts_ffmpeg_another_way_still_downloads(byte_site, tmp_path, monkeypatch, capfd, change):
+    """The extension takes a new yt-dlp by itself, so a change there must not end every download."""
+    import yt_dlp.downloader
+    from yt_dlp.downloader import external
+
+    if change == "no name":
+        monkeypatch.delattr(external, "Popen")
+    elif change == "no class":
+        monkeypatch.setattr(external, "Popen", lambda *args, **kwargs: None)
+    else:
+        monkeypatch.delattr(yt_dlp.downloader, "external")
+        monkeypatch.setitem(sys.modules, "yt_dlp.downloader.external", None)
+    meta = dl.download(offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000")), small(tmp_path))
+    assert meta.path.stat().st_size == 1000
+    assert "without the deadline" in capfd.readouterr().err
+
+
+def test_pages_that_lead_on_and_on_end_with_the_deadline(byte_site, tmp_path, monkeypatch, short_deadline):
+    """Regression: the deadline held for the download alone, not for the pages before it."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    # Asked for a page it doesn't know, yt-dlp loads all its extractors: seconds on some computers, and longer than the
+    # short deadline. So a page that leads nowhere has them all loaded first, with time enough.
+    (byte_site.root / "nowhere.html").write_text("<html><body>Nothing here</body></html>")
+    with monkeypatch.context() as patient:
+        patient.setattr(dl, "DOWNLOAD_DEADLINE_S", 60)
+        outcome, _ = in_time(lambda: dl.download(f"{byte_site.url}/file/nowhere.html", settings), 60)
+    assert "Unsupported URL" in str(outcome), outcome
+    outcome = ends_in_time(byte_site, lambda n: dl.download(f"{byte_site.url}/refresh/0", settings), short_deadline + 2)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5))
+    assert cache_files(settings) == ["videos"]
+
+
+def drip(site: ByteSite, name: str, where: str, how: str) -> str:
+    """The link of a video whose page, file or first fragment never gets to its end (see DRIPS)."""
+    path = f"/drip/{403 if where == 'error page' else 200}/{urllib.parse.quote(how)}"
+    if where == "file":
+        return offer(site, name, fmt(site.url + path))
+    if where == "fragment":
+        return offer(site, name, fmt(f"{site.url}/hls{path}/3.m3u8", "m3u8_native"))
+    site.first[name] = path
+    return offer(site, name, fmt(f"{site.url}/sized/5000"))
+
+
+@pytest.mark.parametrize("client", ["requests", "urllib"])
+@pytest.mark.parametrize("where", ["page", "error page", "file", "fragment"])
+def test_a_site_that_drips_does_not_hold_the_call(byte_site, tmp_path, monkeypatch, short_deadline, where, client):
+    """Regression: the deadline was looked at between two requests and two blocks only, not while a site gets to its
+    answer or a page is read."""
+    from yt_dlp.networking.common import _REQUEST_HANDLERS
+
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 3)  # nine calls at once hold each other up
+    if client == "urllib":  # what yt-dlp takes where the package requests is missing
+        monkeypatch.delitem(_REQUEST_HANDLERS, "Requests")
+    settings = Settings(cache_dir=tmp_path / "cache")
+    links = {how: drip(byte_site, f"v{n}", where, how) for n, how in enumerate(DRIPS)}
+    outcomes: dict[str, tuple] = {}
+
+    def one(how: str) -> None:
+        with suppress(AssertionError):  # those that are missing are named below
+            outcomes[how] = in_time(lambda: dl.download(links[how], settings), 12)
+
+    threads = [threading.Thread(target=one, args=(how,)) for how in DRIPS]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert [how for how in DRIPS if how not in outcomes] == []
+    for how, (outcome, took) in outcomes.items():
+        assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(1.5)), (how, outcome)
+        assert took < short_deadline + 4, how
+    assert cache_files(settings) == ["videos"]
+
+
+@pytest.mark.parametrize("how", ["the lines before the answer", "the size of a chunk"])
+def test_a_video_whose_site_dripped_can_be_asked_for_again(byte_site, tmp_path, monkeypatch, fitting_deadline, how):
+    """The lock of the video is free again, although the site still holds the connection of the first call."""
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 3)  # a busy computer lets the site send its next byte late
+    settings = Settings(cache_dir=tmp_path / "cache")
+    outcome, _ = in_time(lambda: dl.download(drip(byte_site, "clip", "file", how), settings), fitting_deadline + 10)
+    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(fitting_deadline))
+    left = [t for t in threading.enumerate() if t.name == "reel-lens fetch"]
+    assert len(left) == (how == "the lines before the answer") and all(t.daemon for t in left)  # none holds up the exit
+    link = offer(byte_site, "clip", lambda b: fmt(f"{b}/sized/5000"))
+    outcome, took = in_time(lambda: dl.download(link, settings), fitting_deadline + 10)
+    assert outcome.path.stat().st_size == 5000 and took < fitting_deadline - 0.1
+    assert all(t.is_alive() for t in left)  # it did not wait for the end of that connection
+
+
+@pytest.mark.parametrize("how", ["gzip", "chunks"])
+def test_a_slow_answer_that_gets_to_its_end_is_read_whole(byte_site, tmp_path, monkeypatch, clip, how):
+    """The lines before it and the answer itself each take longer than one read may, for the page and for the file."""
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.8)
+    data = clip.read_bytes()
+    (byte_site.root / "clip.mp4").write_bytes(data)
+    slow = f"/coded/clip.mp4/{how}/0.1"
+    byte_site.first["page"] = slow
+    links = [offer(byte_site, "page", fmt(f"{byte_site.url}/file/clip.mp4")), offer(byte_site, "file", fmt(byte_site.url + slow))]
+    settings = Settings(cache_dir=tmp_path / "cache")
+    with ThreadPoolExecutor() as pool:
+        for meta in pool.map(lambda link: dl.download(link, settings), links):
+            assert meta.path.read_bytes() == data
+    assert byte_site.requests.count(slow) == 2
+
+
+def test_an_answer_built_otherwise_is_read_as_it_is():
+    """The place where everything that is received passes through belongs to Python and urllib3, not to yt-dlp's API."""
+    budget = dl.Budget(MIB, time.monotonic() - 1, 30.0, 1)
+    for fp in (None, io.BytesIO(b"abc")):
+        answer = types.SimpleNamespace(fp=fp)
+        assert dl.ends_with_the_deadline(answer, budget) is answer and answer.fp is fp
+    assert dl.ends_with_the_deadline(None, budget) is None
+
+
+# After the first answer of a file there come only empty ones, and yt-dlp asks for the next part each time.
+HOLLOW = {
+    "parts of one file": lambda b: fmt(f"{b}/hollow/600000", downloader_options={"http_chunk_size": 65536}),
+    "fragments": lambda b: fmt(f"{b}/hls/hollow/70000/2000.m3u8", "m3u8_native"),
+}
+
+
+@pytest.mark.parametrize("stream", HOLLOW.values(), ids=HOLLOW.keys())
+def test_answers_without_a_byte_are_not_asked_for_without_end(byte_site, tmp_path, stream):
+    """Regression: no progress and no retry, so neither the deadline nor the rule for slow sites was looked at. The
+    first of these asked the site hundreds of times a second for good, the second once for every fragment."""
+    settings = Settings(cache_dir=tmp_path / "cache")
+    outcome, _ = in_time(lambda: dl.download(offer(byte_site, "hollow", stream), settings), 30)
+    assert isinstance(outcome, dl.DownloadError) and f"{dl.EMPTY_ANSWERS} requests in a row" in str(outcome)
+    assert len(byte_site.requests) < dl.EMPTY_ANSWERS + 5 and cache_files(settings) == ["videos"]
+
+
+def test_only_requests_for_the_video_are_counted(monkeypatch):
+    """A long list of videos takes many pages before the first video is known."""
+    import yt_dlp.utils
+
+    clock = Hand(monkeypatch)
+    budget = dl.Budget(MIB, clock.now + 600, 30.0, 1)
+    for _ in range(dl.EMPTY_ANSWERS + 1):
+        budget.request()
+    budget.start()
+    for _ in range(dl.EMPTY_ANSWERS):
+        budget.request()
+    with pytest.raises(yt_dlp.utils.DownloadCancelled):
+        budget.request()
+    assert budget.stopped == "empty"
+
+
+def test_many_small_fragments_are_no_empty_answers(byte_site, tmp_path):
+    many = f"hls/sized/10/{dl.EMPTY_ANSWERS + 50}.m3u8"  # zeros, so no .mp4: see test_a_pause_does_not_make_the_line_slow
+    link = offer(byte_site, "small", lambda b: fmt(f"{b}/{many}", "m3u8_native", ext="mkv"))
+    meta = dl.download(link, Settings(cache_dir=tmp_path / "cache"))
+    assert meta.path.stat().st_size == 10 * (dl.EMPTY_ANSWERS + 50)
 
 
 def test_waiting_for_another_call_ends_with_the_deadline(byte_site, tmp_path, short_deadline):
@@ -1021,9 +2018,8 @@ def test_waiting_for_another_call_ends_with_the_deadline(byte_site, tmp_path, sh
     link = offer(byte_site, "busy", lambda b: fmt(f"{b}/sized/5000"))
     (settings.cache_dir / "videos").mkdir(parents=True)
     with file_lock(settings.cache_dir / "videos" / "ByteSite-busy.mp4.lock", 1, "a test"):
-        outcome, took = in_time(lambda: dl.download(link, settings), 15)
+        outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), short_deadline + 1)
     assert isinstance(outcome, dl.DownloadError) and "busy with downloading this video" in str(outcome)
-    assert took < short_deadline + 1
     assert byte_site.total_sent() == 0
 
 

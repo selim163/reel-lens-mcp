@@ -1,0 +1,8 @@
+# 2026-12-24, damaged files with several decoders
+
+- What: since several places of a video are decoded at a time (see `2026-12-23-short-clips-in-the-joint-state.md`), each decoder has only a thread or two. At a damaged packet, or where a file is cut off, such a decoder gives up; one with as many threads as FFmpeg likes mostly keeps quiet about it and goes on. So the search for scenes ended in evenly spaced frames, and stills near the end were missing, where version 0.5.3 has them. Now the search starts again in one go, and the stills that are missing are asked for once more from a decoder with FFmpeg's own number of threads. Files in order never get there.
+- A decoder that failed is asked for the next moment too, instead of a new one each time. In a file damaged from a tenth to four fifths of its length, 24 moments left 48 decoders behind. With the 16 threads each gets on a computer with 16 cores (set by hand here) they took the 5 GB the system gives the process, and up to half of the readable stills were missing.
+- Measured (Linux, 4 cores, Python 3.13): 88 files damaged on purpose. In four the search for scenes had failed only since then, in five stills were missing (12 moments each); with the change none is worse than before. The search takes twice as long in such a file, 2.3 instead of 1.1 s for 15 seconds of Full HD.
+- Tests: five in `tests/test_decoders.py`, red without the change.
+- Not tested: Windows and macOS.
+- Open: when the damage is in the middle, some stills after it are still missing, as before. Decoding on past a damaged packet brings a picture there, but a smeared one without a word about it, so it was not done.

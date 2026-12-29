@@ -43,7 +43,7 @@ uvx --python=3.13 reel-lens-mcp < NUL
 
 The command ends on its own once everything is downloaded. After that, reel-lens starts in a few seconds.
 
-**Long videos need time.** A 9:38 min YouTube video took about 3 minutes (download and transcript) on a Windows 11 PC without a GPU, see [How fast is it?](../README.md#how-fast-is-it). The first transcript also downloads the Whisper model once (about 480 MB). Some apps stop a tool call after 30 or 60 seconds. Where an app lets you change that, this page sets it to 10 minutes.
+**Long videos need time.** A 9:38 min YouTube video took about 3 minutes (download and transcript) on a Windows 11 PC without a GPU, see [How fast is it?](../README.md#how-fast-is-it). The first transcript also downloads the Whisper model once (about 480 MB). Some apps stop a tool call after 30 or 60 seconds. So reel-lens answers after about 25 seconds with the frames and the transcript so far, says that the rest is missing, and the AI asks for it in further calls; reel-lens keeps working in between. For an app that waits for minutes, a higher `REEL_LENS_REPLY_SECONDS` (default 25) means fewer calls. Only a download that takes longer than the app waits still ends in a time-out (asking again helps: a finished download is kept). Where an app lets you change the limit, this page sets it to 10 minutes.
 
 **Windows: "uvx not found".** An app started from the Start menu doesn't always see the same `PATH` as your terminal. Find the full path of `uvx` with:
 

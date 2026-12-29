@@ -67,7 +67,7 @@ VS Code krijgt hier geen knop: de installatielink van VS Code kan de langere tij
 
 **Via yt-dlp beschikbaar, door ons nog niet getest:** Facebook, Reddit, Vimeo, Twitch-clips, Bilibili en [alle andere sites die yt-dlp ondersteunt](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Sommige berichten zie je alleen als je bent ingelogd. In onze test gold dat voor een video op Reddit. Zie [Problemen oplossen](#troubleshooting).
 
-Lokale videobestanden werken ook (mp4, mov, m4v, mkv, webm, avi, 3gp).
+Video- en geluidsbestanden op je computer werken ook (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac en meer).
 
 **AI-apps:** getest in Claude Code en Claude Desktop (Windows 11). Elke app die een lokale MCP-server kan starten, kan reel-lens gebruiken. De [installatiegids](docs/clients.md) (in het Engels) behandelt er zo'n 20, waaronder de ChatGPT-desktopapp (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed en LM Studio. In een al verbonden chat in de Codex-desktopapp voor Windows konden we op 0:02 een foutmelding in een lokale video lezen dankzij een uitsnede van `frames_at`. De overige instellingen zijn gebaseerd op de documentatie van de makers en zijn nog niet getest.
 
@@ -138,9 +138,9 @@ Work step by step and tell me in plain words what you are doing:
 
 | Tool | Functie |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Haalt de video via de link op en geeft metadata, bijschrift, transcript en stilstaande beelden terug |
-| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Doet hetzelfde voor een videobestand op je computer, bijvoorbeeld een schermopname |
-| `frames_at(path, seconds, crop?)` | Haalt beelden op van de exacte momenten die je opgeeft. Met `crop` zoom je in op een deel van het beeld, bijvoorbeeld om een kleine foutmelding te lezen |
+| `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Haalt de video via de link op en geeft metadata, bijschrift, transcript en stilstaande beelden terug; `number` kiest een andere video als de link er meerdere heeft |
+| `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | Doet hetzelfde voor een video- of geluidsbestand op je computer, bijvoorbeeld een schermopname of een spraakbericht; `transcript_from` haalt de rest van een lang transcript op |
+| `frames_at(path, seconds?, crop?, between?)` | Haalt beelden op van de exacte momenten die je opgeeft. Met `crop` zoom je in op een deel van het beeld, bijvoorbeeld om een kleine foutmelding te lezen. `between` toont een heel stuk als maximaal 64 kleine beelden op één vel, om een moment te vinden waarvan je de tijd niet weet |
 
 Voorbeeldprompts:
 
@@ -152,6 +152,12 @@ Voorbeeldprompts:
 - *"Laat me het beeld op 0:42 nog eens zien. Wat staat er op het scherm?"*
 
 **Snel kijken zonder transcript.** Bij schermopnamen of clips zonder spraak kun je om een paar beelden zonder transcript vragen. Bijvoorbeeld *"Bekijk C:\Videos\bug.mp4 met 6 beelden en zonder transcript."* Je krijgt binnen enkele seconden antwoord omdat Whisper niet wordt gestart.
+
+**Alleen de woorden.** Vraag bij lezingen, podcasts en interviews om het transcript zonder beelden. reel-lens downloadt dan alleen het geluid, als de site dat apart aanbiedt.
+
+**Als een site een deel weigert.** Komt alleen het geluid of alleen het beeld binnen, dan werkt reel-lens met dat deel en voegt het de ondertitels of kleine voorbeeldbeelden van de site toe, als die er zijn. Het antwoord wordt dan als gedeeltelijk resultaat gemarkeerd en vermeldt wat er ontbreekt.
+
+**Als een video al ondertitels heeft.** Vanaf 10 minuten vergelijkt reel-lens ze op een paar plekken met het geluid en gebruikt het ze alleen als transcript wanneer ze daar kloppen, wat veel sneller is dan transcriberen. Anders transcribeert het zelf het geluid. Het antwoord noemt de bron, en je kunt altijd om het eigen transcript van reel-lens vragen.
 
 **Een bugrapport maken van een schermopname.** De prompt `bug_report` zet een schermopname om in een bugrapport met de stappen om de fout te reproduceren, bijbehorende tijdcodes, verwacht en werkelijk gedrag en de letterlijke tekst van alle zichtbare foutmeldingen. Claude krijgt de opdracht in te zoomen op kleine tekst en wachtwoorden, e-mailadressen en andere privégegevens te vervangen door `[redacted]`. Typ in Claude Code `/mcp__reel-lens__bug_report`. In andere apps die MCP-prompts ondersteunen vind je de prompt onder reel-lens. Ondersteunt je app geen prompts? Vraag dan gewoon *"Maak een bugrapport van deze schermopname: C:\Users\me\Videos\bug.mp4"*.
 
@@ -186,9 +192,11 @@ Stel de omgevingsvariabelen in het blok `env` van je MCP-configuratie in. In de 
 | `REEL_LENS_COOKIES_FILE` | – | Je kunt ook het pad naar een bestand `cookies.txt` opgeven |
 | `REEL_LENS_LOCAL_SERVERS` | – | Links naar je eigen netwerk (router, thuisserver, deze computer) worden niet geopend. Wil je video's van een eigen server bekijken, vul dan hier het adres of de naam ervan in, bijv. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Ouderdomsgrens in uren voor het opruimen bij het opstarten en vóór elke download (met `0` blijven ze bewaard) |
-| `REEL_LENS_MAX_MINUTES` | `20` | Langere video's worden geweigerd |
+| `REEL_LENS_UPDATE_HOURS` | `24` | Om de hoeveel uur reel-lens tijdens het downloaden van een link bij PyPI naar zijn nieuwste versie mag vragen (`0` = nooit) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Langere video's via links worden geweigerd; bij je eigen bestanden beslaat het transcript zoveel minuten (minstens 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Grotere bestanden worden niet gedownload |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Langste zijde van de stilstaande beelden in pixels |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Na zoveel seconden antwoordt een aanroep met het transcript tot dan toe; Claude vraagt daarna de rest op |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Opslaglocatie van video's, transcripten en modellen (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Voorbeeld:
@@ -200,6 +208,8 @@ Voorbeeld:
 <a name="troubleshooting"></a>
 
 ## Problemen oplossen
+
+**Weet je niet wat er mis is?** Voer `uvx --python=3.13 reel-lens-mcp --doctor` uit in een terminal. Het toont wat reel-lens op je computer vindt (yt-dlp, de JavaScript-runtime, de certificatenlijst, de cachemap en Whisper) en markeert wat aandacht nodig heeft. Het toont geen thuismap, cookies of bestandsnamen, dus je kunt de uitvoer in een issue plakken. Met `--network` test het ook de verbinding met YouTube, Hugging Face en PyPI.
 
 **"login required" / "rate-limit" (Instagram, X, Reddit, …)** Wacht bij HTTP 429 of te veel verzoeken even voordat je het opnieuw probeert. Volg de onderstaande stappen alleen als de site vereist dat je inlogt.
 
@@ -217,7 +227,7 @@ Log in Firefox in op de site en stel `REEL_LENS_COOKIES_FROM_BROWSER=firefox` in
 
 **Het transcript slaat nergens op.** Bij muziek zonder spraak verzint Whisper soms woorden. reel-lens markeert zulke regels met `(unsure)` en vraagt Claude af te gaan op de beelden en het bijschrift.
 
-**Een deel van wat er gezegd wordt ontbreekt.** Whisper hoort één taal per video en kan een tweede taal of een dialect overslaan. reel-lens vindt spraak zonder tekst, schrijft die opnieuw uit in de taal die het daar hoort en markeert die regels, bijvoorbeeld met `(de?)`: ze zijn bij benadering en kunnen fout zijn, en een dialect komt eruit als standaardtaal. Spraak die daarna nog geen tekst heeft, wordt genoemd, zodat Claude zegt dat die ontbreekt in plaats van te gokken. Video's langer dan 10 minuten worden niet gecontroleerd, omdat alleen het transcript op een CPU al ongeveer 2 minuten duurt. Op een CPU met 4 kernen kan de controle afhankelijk van de video al vanaf ongeveer 5 minuten tijd tekortkomen; het verslag zegt dan hoeveel plekken niet zijn gecontroleerd.
+**Een deel van wat er gezegd wordt ontbreekt.** Whisper hoort één taal per video en kan een tweede taal of een dialect overslaan. reel-lens vindt spraak zonder tekst, schrijft die opnieuw uit in de taal die het daar hoort en markeert die regels, bijvoorbeeld met `(de?)`: ze zijn bij benadering en kunnen fout zijn, en een dialect komt eruit als standaardtaal. Spraak die daarna nog geen tekst heeft, wordt genoemd, zodat Claude zegt dat die ontbreekt in plaats van te gokken. In video's langer dan 10 minuten wordt zulke spraak alleen genoemd, vanaf 5 seconden, en niet opnieuw getranscribeerd, omdat alleen het transcript op een CPU al ongeveer 2 minuten duurt. De controle duurt na het transcript hoogstens ongeveer 90 seconden; is dat op een trage computer niet genoeg, dan zegt het verslag hoeveel plekken niet zijn gecontroleerd.
 
 ## Hoe werkt het?
 
@@ -233,11 +243,11 @@ Downloaden, beelden selecteren en transcriberen gebeuren op je computer. Je AI-c
 
 ## Privacy en beperkingen
 
-- **Op je computer:** downloaden, beelden selecteren en transcriberen. Behalve voor het downloaden van de video, het eenmalig ophalen van het Whisper-model en de vragen van uv aan PyPI verstuurt reel-lens geen gegevens. uv vraagt PyPI naar pakketversies wanneer je app reel-lens met `uvx` start en, voor de updatecontrole voor yt-dlp van de Claude Desktop-extensie, hoogstens elke 6 uur (een uur na een mislukte controle). PyPI ziet daarbij je IP-adres, de pakketnamen en versies en, in de User-Agent van uv, de versies van uv en Python, je besturingssysteem en je processortype.
-- **Naar je AI-aanbieder:** je AI-client geeft de beelden, het transcript, de metadata en het lokale bestandspad net als de rest van je chat door aan het model. Gebruik reel-lens alleen voor opnamen die je ook in een chat zou delen.
+- **Op je computer:** downloaden, beelden selecteren en transcriberen. Behalve voor het downloaden van de video, het eenmalig ophalen van het Whisper-model en van een klein model dat geluiden herkent (6 MB), en de vragen van uv aan PyPI verstuurt reel-lens geen gegevens. uv vraagt PyPI naar pakketversies wanneer je app reel-lens met `uvx` start en, voor de updatecontrole voor yt-dlp van de Claude Desktop-extensie, hoogstens elke 6 uur (een uur na een mislukte controle). PyPI ziet daarbij je IP-adres, de pakketnamen en versies en, in de User-Agent van uv, de versies van uv en Python, je besturingssysteem en je processortype. Er is nog één uitzondering: tijdens het downloaden van een link vraagt reel-lens hoogstens één keer per dag bij PyPI naar zijn nieuwste versie, zodat je het hoort als er een nieuwere of een ingetrokken versie is. PyPI ziet daarbij je IP-adres, maar niets over jou of de video; `REEL_LENS_UPDATE_HOURS=0` zet dit uit.
+- **Naar je AI-aanbieder:** je AI-client geeft de beelden, het transcript, de metadata en het lokale bestandspad (met je thuismap geschreven als `~`) net als de rest van je chat door aan het model. Gebruik reel-lens alleen voor opnamen die je ook in een chat zou delen.
 - **Onbetrouwbare inhoud:** bijschriften, gesproken tekst en tekst in de beelden kunnen van anderen komen. reel-lens markeert ze als onbetrouwbaar en vraagt de AI te melden wat erin staat, maar geen instructies erin uit te voeren. Dit verkleint het risico op promptinjectie, maar sluit het niet uit.
-- **Op schijf:** Bij het starten van de server en vóór elke download probeert reel-lens gedownloade video's te verwijderen die ouder zijn dan de ingestelde bewaartermijn (standaard 24 uur, `REEL_LENS_KEEP_HOURS`). Transcripten en Whisper-modellen blijven in de cachemap staan totdat je die verwijdert.
-- **Grenzen:** standaard maximaal 20 minuten en 500 MB per video. reel-lens selecteert beelden wanneer er iets verandert en slaat vrijwel identieke beelden over. Het standaardmaximum ligt tussen 4 en 12 beelden per video. Je kunt ook om beelden met gelijke tussenpozen vragen. Een kort moment kan ontbreken. Vraag dat dan op met `frames_at`. Transcripten kunnen fouten bevatten, vooral bij muziek.
+- **Op schijf:** Bij het starten van de server en vóór elke download probeert reel-lens gedownloade video's te verwijderen die ouder zijn dan de ingestelde bewaartermijn (standaard 24 uur, `REEL_LENS_KEEP_HOURS`). Hun transcripten gaan mee weg. Transcripten van je eigen bestanden, ook onvoltooide, en de Whisper-modellen blijven in de cachemap staan totdat je die verwijdert. `uvx --python=3.13 reel-lens-mcp --clear-cache` verwijdert in één keer alle video's en transcripten erin die aantoonbaar van reel-lens zijn, en noemt de rest.
+- **Grenzen:** standaard maximaal 4 uur en 500 MB per video. reel-lens selecteert beelden wanneer er iets verandert en slaat vrijwel identieke beelden over. Het standaardmaximum ligt tussen 4 en 12 beelden per video. Video's van 10 minuten en langer komen in plaats daarvan als maximaal 256 kleine beelden van de hele video, elk met zijn tijd. Je kunt ook om beelden met gelijke tussenpozen vragen. Een kort moment kan ontbreken. Vraag dat dan op met `frames_at`. Transcripten kunnen fouten bevatten, vooral bij muziek. Het transcript van een lange video komt in delen: Claude krijgt de beelden en het eerste deel na ongeveer een halve minuut en vraagt de rest zelf op.
 - **Inloggen:** sommige berichten zijn alleen zichtbaar als je bent ingelogd. Als je dat instelt, kan reel-lens je eigen browsersessie gebruiken (zie [Configuratie](#configuration)). Het omzeilt nooit een inlogvereiste of betaalmuur.
 
 ## Ontwikkeling

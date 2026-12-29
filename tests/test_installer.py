@@ -372,6 +372,13 @@ def test_missing_uvx_falls_back_and_warns(home, no_uvx, capsys):
     assert "uvx was not found" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("found", [None, "deno", "node"])
+def test_the_deno_note_comes_only_when_youtube_has_no_runtime(home, monkeypatch, capsys, found):
+    monkeypatch.setattr(installer, "find_program", lambda name: "/somewhere" if name == found else None)
+    assert setup() == 0
+    assert ("YouTube needs Deno" in capsys.readouterr().err) == (found is None)
+
+
 def test_warns_when_config_toml_starts_reel_lens_too(home, tmp_path, monkeypatch, capsys):
     codex = tmp_path / "codex-home"
     codex.mkdir()

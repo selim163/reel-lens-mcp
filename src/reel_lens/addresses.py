@@ -291,11 +291,10 @@ def _watch(event: str, args: tuple[Any, ...]) -> None:
         if _in_yt_dlp():
             _noted(check_name, str(host))
     elif event == "subprocess.Popen" and _in_yt_dlp():
-        executable, command = limits.without_shell(*args[:2])
         if not limits.starting():
             limits.tell_once("WARNING: yt-dlp started a program without the limits for memory and time")
         if not _off():
-            _check_program(executable, command, *args[2:])
+            _check_program(*args)
 
 
 def _check_program(executable: Any, args: Any, cwd: Any, env: Any) -> None:

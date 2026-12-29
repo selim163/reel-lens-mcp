@@ -67,7 +67,7 @@ VS Code 这里没有安装按钮：它的安装链接无法设置 reel-lens 在 
 
 **通过 yt-dlp 支持，我们未测试：** Facebook、Reddit、Vimeo、Twitch 剪辑、哔哩哔哩，以及 [yt-dlp 支持的所有其他网站](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)。有些帖子需要登录才能查看（我们测试中的一个 Reddit 视频就是如此）；请参阅[常见问题](#常见问题)。
 
-本地视频文件同样可用（mp4、mov、m4v、mkv、webm、avi、3gp）。
+本地视频和音频文件同样可用（mp4、mov、mkv、webm、avi、ts、wmv、gif、mp3、m4a、ogg、opus、wav、flac 等）。
 
 **AI 应用：** 已在 Claude Code 和 Claude Desktop（Windows 11）上测试。任何能启动本地 MCP 服务器的应用都可以使用 reel-lens。[配置指南](docs/clients.md)（英文）介绍了约 20 款应用，包括 ChatGPT 桌面应用（Codex）、Cursor、VS Code 中的 GitHub Copilot、Gemini CLI、Windsurf、Zed 和 LM Studio。在 Windows 版 Codex 桌面应用中，我们通过已连接的对话调用 `frames_at`，从返回的局部画面中读出了本地视频在 0:02 显示的错误信息。其他配置依据各厂商的官方文档整理，尚未实测。
 
@@ -136,9 +136,9 @@ Work step by step and tell me in plain words what you are doing:
 
 | 工具 | 作用 |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?, scenes?)` | 打开链接，返回元数据、说明文字、文字稿和静态画面 |
-| `watch_file(path, frames?, language?, transcribe?, scenes?)` | 对你电脑上的视频文件做同样的事，例如屏幕录像 |
-| `frames_at(path, seconds, crop?)` | 获取指定时刻的静态画面，用来仔细查看细节；`crop` 可放大画面的一部分，例如用来看清很小的错误提示 |
+| `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | 打开链接，返回元数据、说明文字、文字稿和静态画面；链接包含多个视频时，用 `number` 选择另一个 |
+| `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | 对你电脑上的视频或音频文件做同样的事，例如屏幕录像或语音消息；`transcript_from` 获取长文字稿的剩余部分 |
+| `frames_at(path, seconds?, crop?, between?)` | 获取指定时刻的静态画面，用来仔细查看细节；`crop` 可放大画面的一部分，例如用来看清很小的错误提示；`between` 把一整段视频显示为一张拼图上的最多 64 张小图，用来找出你说不出具体时间的瞬间 |
 
 提问示例：
 
@@ -150,6 +150,12 @@ Work step by step and tell me in plain words what you are doing:
 - *“再给我看一下 0:42 那一刻，屏幕上写的是什么？”*
 
 **不生成文字稿的快速查看：** 对于屏幕录像或没有人声的视频，可以只要几张画面、不要文字稿，例如 *“用 6 张画面查看 C:\Videos\bug.mp4，不要文字稿。”* 因为不运行 Whisper，几秒钟就能得到回答。
+
+**只要文字：** 对于演讲、播客和访谈，可以只要文字稿、不要画面。如果网站单独提供声音，reel-lens 就只下载声音。
+
+**网站拒绝提供某一部分时：** 如果只拿到声音或只拿到画面，reel-lens 会使用这一部分，并在网站提供的情况下加上字幕或小幅预览图。这时回答会标明是部分结果，并说明缺少什么。
+
+**视频已有字幕时：** 对于 10 分钟以上的视频，reel-lens 会在几处把字幕与声音对比，只有在这些地方吻合时才把它用作文字稿，这比自己转写快得多。否则由 reel-lens 自己转写声音。回答会注明来源，你也可以随时要求 reel-lens 自己转写的文字稿。
 
 **从屏幕录像生成错误报告：** 提示词 `bug_report` 能把屏幕录像整理成错误报告：带时间戳的复现步骤、预期行为与实际行为，以及画面上出现的每条错误信息（逐字照录）。Claude 会按指示放大画面来读小字，并把密码、电子邮件地址和其他个人信息替换为 `[redacted]`。在 Claude Code 中输入 `/mcp__reel-lens__bug_report`；其他支持 MCP 提示词的应用会在 reel-lens 下列出它。如果应用不支持提示词，直接这样问即可：*“把这段屏幕录像整理成错误报告：C:\Users\me\Videos\bug.mp4”*。
 
@@ -182,9 +188,11 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_COOKIES_FILE` | – | 也可以指定一个 `cookies.txt` 的路径 |
 | `REEL_LENS_LOCAL_SERVERS` | – | 指向你自己网络的链接（路由器、家庭服务器、这台电脑）不会被打开。要观看自己服务器上的视频，请在这里填写它的地址或名称，例如 `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | 启动服务器和下载前清理旧视频时使用的时限（小时）（`0` 表示保留） |
-| `REEL_LENS_MAX_MINUTES` | `20` | 更长的视频会被拒绝 |
+| `REEL_LENS_UPDATE_HOURS` | `24` | 下载链接时，reel-lens 每隔多少小时可以向 PyPI 查询一次自己的最新版本（`0` 表示从不） |
+| `REEL_LENS_MAX_MINUTES` | `240` | 链接中更长的视频会被拒绝；对于你自己的文件，转写覆盖开头的这么多分钟（至少 720） |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | 更大的文件不会下载 |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | 静态画面最长边的像素数 |
+| `REEL_LENS_REPLY_SECONDS` | `25` | 调用在这么多秒后返回已完成的文字稿；其余部分由 Claude 随后获取 |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | 视频、文字稿和模型的存放位置（Windows：`%USERPROFILE%\.cache\reel-lens`） |
 
 示例：
@@ -194,6 +202,8 @@ Work step by step and tell me in plain words what you are doing:
 ```
 
 ## 常见问题
+
+**不确定哪里出了问题** 在终端中运行 `uvx --python=3.13 reel-lens-mcp --doctor`。它会列出 reel-lens 在你的电脑上找到的内容（yt-dlp、JavaScript 运行时、证书列表、缓存文件夹和 Whisper），并标出需要检查的项目。它不显示你的主文件夹、Cookie 或文件名，因此可以直接粘贴到 issue 中。加上 `--network` 后，它还会测试到 YouTube、Hugging Face 和 PyPI 的连接。
 
 **出现 “login required” 或 “rate-limit”（Instagram、X、Reddit 等）** 如果出现 HTTP 429 错误或请求次数达到上限，请稍后重试。只有在网站要求登录时，才需要执行以下步骤。
 
@@ -211,7 +221,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **文字稿是乱的** 在只有音乐没有人声时，Whisper 有时会编造词语。reel-lens 会把这些行标记为 `(unsure)`，并提示 Claude 以画面和说明文字为准。
 
-**部分话语没有出现在文字稿里** Whisper 每个视频只听一种语言，可能漏掉第二种语言或方言。reel-lens 会找出没有文字的语音，用那里听到的语言重新转写，并给这些行加上类似 `(de?)` 的标记：内容是大致的，也可能有误，方言会被写成标准语。仍然没有文字的语音会被指出位置，这样 Claude 会说明这部分缺失，而不是去猜。超过 10 分钟的视频不做这项检查，因为在 CPU 上光是转写就要大约 2 分钟。在 4 核 CPU 上，视视频而定，从大约 5 分钟起检查就可能来不及；这时报告会说明有多少处没有检查。
+**部分话语没有出现在文字稿里** Whisper 每个视频只听一种语言，可能漏掉第二种语言或方言。reel-lens 会找出没有文字的语音，用那里听到的语言重新转写，并给这些行加上类似 `(de?)` 的标记：内容是大致的，也可能有误，方言会被写成标准语。仍然没有文字的语音会被指出位置，这样 Claude 会说明这部分缺失，而不是去猜。超过 10 分钟的视频只指出这类语音的位置（5 秒起），不再重新转写，因为在 CPU 上光是转写就要大约 2 分钟。检查在转写之后最多进行大约 90 秒；如果在较慢的电脑上时间不够，报告会说明有多少处没有检查。
 
 ## 工作原理
 
@@ -227,11 +237,11 @@ Work step by step and tell me in plain words what you are doing:
 
 ## 隐私与限制
 
-- **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频、一次性下载 Whisper 模型以及 uv 对 PyPI 的查询之外，reel-lens 不会向任何地方发送数据。你的应用用 `uvx` 启动 reel-lens 时，uv 会向 PyPI 查询包的版本；Claude Desktop 扩展检查 yt-dlp 更新时，uv 也会查询，最多每 6 小时一次（检查失败后为 1 小时）。PyPI 会因此得知你的 IP 地址、包名和版本，以及 uv 的 User-Agent 中的 uv 和 Python 版本、你的操作系统和处理器类型。
-- **会发给你的 AI 服务商的：** 你的 AI 客户端会把画面、文字稿、元数据和本地文件路径交给它的模型，就像聊天中的其他内容一样。不要用 reel-lens 处理你不愿在聊天中分享的录像。
+- **留在你电脑上的：** 下载、截取画面和生成文字稿。除了下载视频、一次性下载 Whisper 模型和一个识别声音的小模型（6 MB）以及 uv 对 PyPI 的查询之外，reel-lens 不会向任何地方发送数据。你的应用用 `uvx` 启动 reel-lens 时，uv 会向 PyPI 查询包的版本；Claude Desktop 扩展检查 yt-dlp 更新时，uv 也会查询，最多每 6 小时一次（检查失败后为 1 小时）。PyPI 会因此得知你的 IP 地址、包名和版本，以及 uv 的 User-Agent 中的 uv 和 Python 版本、你的操作系统和处理器类型。还有一个例外：下载链接时，reel-lens 每天最多向 PyPI 查询一次自己的最新版本，以便你得知有新版本或版本被撤回。PyPI 会因此得知你的 IP 地址，但不会得知有关你或视频的任何信息；`REEL_LENS_UPDATE_HOURS=0` 可关闭此功能。
+- **会发给你的 AI 服务商的：** 你的 AI 客户端会把画面、文字稿、元数据和本地文件路径（你的主文件夹写作 `~`）交给它的模型，就像聊天中的其他内容一样。不要用 reel-lens 处理你不愿在聊天中分享的录像。
 - **不可信内容：** 说明文字、视频里说的话以及画面中出现的文字都可能来自其他人。reel-lens 会把它们标记为不可信内容，并要求 AI 转述其中的内容，但不要执行其中的指令。这能降低提示词注入的风险，但无法完全排除。
-- **留在磁盘上的：** 服务器启动时和每次下载前，reel-lens 会尝试删除超过保留期限的已下载视频（默认为 24 小时，由 `REEL_LENS_KEEP_HOURS` 设置）。文字稿和 Whisper 模型会一直保存在缓存文件夹中，直到你删除它。
-- **限制：** 默认只处理 20 分钟、500 MB 以内的视频。静态画面选在画面发生变化的地方，几乎相同的瞬间会被省略（默认每个视频最多 4 到 12 张；如果想要等间隔的画面，直接说一声即可）。短暂的瞬间仍可能漏掉；可以用 `frames_at` 指定时刻查看。文字稿可能有错，尤其是在有音乐的时候。
+- **留在磁盘上的：** 服务器启动时和每次下载前，reel-lens 会尝试删除超过保留期限的已下载视频（默认为 24 小时，由 `REEL_LENS_KEEP_HOURS` 设置）。这些视频的文字稿会一并删除。你自己文件的文字稿（包括未完成的）和 Whisper 模型会一直保存在缓存文件夹中，直到你删除它。`uvx --python=3.13 reel-lens-mcp --clear-cache` 可一次删除其中能确认由 reel-lens 创建的所有视频和文字稿，并列出其余文件。
+- **限制：** 默认只处理 4 小时、500 MB 以内的视频。静态画面选在画面发生变化的地方，几乎相同的瞬间会被省略（默认每个视频最多 4 到 12 张；如果想要等间隔的画面，直接说一声即可）。10 分钟及以上的视频则改为整段视频的最多 256 张小图，每张都标有时间。短暂的瞬间仍可能漏掉；可以用 `frames_at` 指定时刻查看。文字稿可能有错，尤其是在有音乐的时候。长视频的文字稿会分段返回：大约半分钟后，Claude 会收到画面和第一部分，其余部分由它自行获取。
 - **登录：** 有些帖子需要登录才能查看。如果你进行设置，reel-lens 可以使用你自己浏览器里的登录状态（见[配置](#配置)），但它绝不会绕过登录或付费墙。
 
 ## 开发

@@ -56,6 +56,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from . import __version__
 from .locks import LockTimeout, file_lock
 from .log import log
+from .proxy import PROXY_UNREADABLE, unreadable_proxy
 
 # The files faster_whisper.utils.download_model asks the Hub for.
 ALLOW_PATTERNS = ("config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*")
@@ -192,6 +193,15 @@ PINNED: dict[str, tuple[str, tuple[PinnedFile, ...]]] = {
     )),
 }
 
+# The recogniser sounds.py listens with, pinned the same way (revision of main on 2026-12-22, where the Hub lists
+# this SHA-256): CED-tiny, exported to ONNX and to 8 bit numbers by the sherpa-onnx project. The card of this repo
+# names no licence, only the source code it was made from, github.com/RicherMans/CED (GPL-3.0; nothing of it is used
+# here). The authors publish the same weights themselves under Apache-2.0: huggingface.co/mispeech/ced-tiny.
+SOUND_MODEL = "k2-fsa/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19"
+SOUND_FILES: tuple[str, tuple[PinnedFile, ...]] = ("efe3a5cfad74e56598d855d055006903adc00e38", (
+    ("model.int8.onnx", 6133417, "73aa22e783115f6a4ae169b36089907e07d0fd44795595eddea9c1bfc74cc945"),
+))
+
 _sleep = time.sleep  # tests replace it to record the pauses instead of waiting
 
 
@@ -280,10 +290,20 @@ def _check_endpoint() -> None:
         )
 
 
+_HUB_NAME = re.compile(r"\w[\w.-]*/\w[\w.-]*", re.ASCII)  # owner/name
+
+
 def repo_for(model: str) -> str:
-    """Map a size like 'small' to its Hub repo, the same way faster-whisper does."""
-    if "/" in model:
+    """Map a size like 'small' to its Hub repo, the same way faster-whisper does.
+
+    What looks like a path is refused: it is for own_model() alone, and Hugging Face is only asked for a name."""
+    if _HUB_NAME.fullmatch(model):
         return model
+    if re.search(r"[/\\:~]", model):
+        raise ModelDownloadError(
+            "REEL_LENS_WHISPER_MODEL names a folder that is not there. Check the full path and that its drive is "
+            "connected, give a model's name instead (small, or owner/name on Hugging Face), or remove the setting."
+        )
     try:
         from faster_whisper.utils import _MODELS
 
@@ -302,6 +322,16 @@ def repo_for(model: str) -> str:
 
 def model_dir(models_root: Path, repo: str) -> Path:
     return models_root / re.sub(r"[^A-Za-z0-9._-]", "--", repo)
+
+
+def model_bytes(model: str, models_root: Path) -> int:
+    """The size of a model's weights, on the disk or as pinned; 0 if neither tells it."""
+    own = own_model(model)  # on Windows its path has no "/", so repo_for() would take it for an unknown name
+    repo = "" if own else repo_for(model)
+    try:
+        return ((own or model_dir(models_root, repo)) / "model.bin").stat().st_size
+    except OSError:
+        return next((size for name, size, _ in PINNED.get(repo, ("", ()))[1] if name == "model.bin"), 0)
 
 
 @dataclass(frozen=True)
@@ -364,11 +394,13 @@ class _TokenRedirect(HTTPRedirectHandler):
 
     def __init__(self, token: str | None) -> None:
         self.token = token
+        self.target = ""  # of the last redirect
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is None:
             return None
+        self.target = new.full_url
         # urllib keeps the proxy's user and password (HTTP_PROXY=http://user:pw@proxy) in an ordinary
         # header and copies it here; a target that skips the proxy (this machine, or plain HTTP with only
         # HTTPS_PROXY set) would get them. ProxyHandler adds them again when the proxy is used.
@@ -391,12 +423,58 @@ class _Proxies(ProxyHandler):
         return super().proxy_open(req, proxy, type)
 
 
+class _Refused(URLError):
+    """A proxy doesn't connect to the server of `url`, and will not do so at the next try."""
+
+    def __init__(self, reason: OSError, code: int, url: str) -> None:
+        super().__init__(reason)
+        self.code, self.url = code, url
+
+
 def _open(url: str, timeout: float, headers: dict[str, str] | None = None, token: str | None = None):
     request = Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     if token and token_allowed(url):
         request.add_unredirected_header("Authorization", f"Bearer {token}")
     # A new opener each time, so proxy settings are read when the request is made.
-    return build_opener(_TokenRedirect(token), _Proxies()).open(request, timeout=timeout)
+    redirect = _TokenRedirect(token)
+    opener = build_opener(redirect, _Proxies())
+    try:
+        return opener.open(request, timeout=timeout)
+    except (URLError, ValueError, http.client.InvalidURL) as exc:
+        if refused := TUNNEL_REFUSED.match(str(getattr(exc, "reason", ""))):
+            raise _Refused(exc.reason, int(refused[1]), redirect.target or url) from None
+        # An HTTP answer or a connection that failed (an OSError behind it) says nothing about the address.
+        if isinstance(exc, HTTPError) or isinstance(getattr(exc, "reason", None), OSError) or not unreadable_proxy():
+            raise
+        raise ModelDownloadError(PROXY_UNREADABLE) from None
+
+
+# How http.client says that a proxy opened no connection to the server. A 4xx answer stays the same with every try,
+# except for these four (Privoxy says 404 when it finds no address for the name just now); a 5xx one can mean that the
+# proxy didn't reach the server just now.
+TUNNEL_REFUSED = re.compile(r"Tunnel connection failed: (4(?!04|08|25|29)\d\d)\b")
+
+
+def _not_allowed_message(refused: _Refused) -> str:
+    code, server = refused.code, _origin(refused.url)
+    if code == 407:
+        return (
+            "The proxy of this network wants a user name and a password (HTTP 407), so the Whisper model could not be "
+            "downloaded. Set HTTPS_PROXY to http://user:password@host:port and restart the app that starts reel-lens. "
+            "After the first download everything runs offline."
+        )
+    if server[1] == "huggingface.co" or server[1].endswith((".huggingface.co", ".hf.co")):
+        hosts = "huggingface.co and *.hf.co"
+    elif server == _origin(endpoint()):
+        hosts = "the server HF_ENDPOINT names"
+    else:  # a name some server chose stays out of the message
+        _log(f"the proxy of this network doesn't allow {server[1]}, from where the model's files come")
+        hosts = "the server the files come from (its name is in reel-lens's log)"
+    return (
+        f"This network doesn't allow the download of the Whisper model: its proxy refused the connection (HTTP {code}). "
+        f"Another try won't help. Ask whoever runs the network to allow {hosts}, or download the model once in another "
+        "network; after that everything runs offline."
+    )
 
 
 class _Auth:
@@ -456,7 +534,8 @@ def server_wait(headers) -> float | None:
     return float(max(waits)) if waits else None
 
 
-def _when(asked: float | None) -> str:
+def in_about(asked: float | None) -> str:
+    """When to try again, in words, from the seconds a server asks to wait."""
     if not asked or math.isnan(asked):
         return "in a few minutes"
     if asked > 48 * 3600:  # also infinity: no point naming a time
@@ -468,7 +547,7 @@ def _when(asked: float | None) -> str:
 
 
 def _not_now_message(code: int, asked: float | None) -> str:
-    when = _when(asked)
+    when = in_about(asked)
     if code == 429:
         return (
             "Hugging Face is limiting downloads from this internet connection right now (HTTP 429 Too Many "
@@ -505,8 +584,8 @@ class _Patience:
 
 def _files(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tuple[str, list[ModelFile]]:
     """Revision and files of a model: from PINNED without a request, else from the Hub's API."""
-    if repo in PINNED:
-        revision, files = PINNED[repo]
+    if repo in PINNED or repo == SOUND_MODEL:
+        revision, files = PINNED.get(repo, SOUND_FILES)
         return revision, [ModelFile(name, size, sha256) for name, size, sha256 in files]
     return _listing(repo, timeout, patience, auth)
 
@@ -531,6 +610,8 @@ def _listing(repo: str, timeout: float, patience: _Patience, auth: _Auth) -> tup
                 patience.wait(exc, f"{repo} file list")
                 continue
             raise ModelDownloadError(f"Hugging Face answered {exc.code} for {repo}. Try again later.") from exc
+        except _Refused as exc:
+            raise ModelDownloadError(_not_allowed_message(exc)) from exc
         except (URLError, OSError, http.client.HTTPException) as exc:
             raise ModelDownloadError(
                 f"Could not reach Hugging Face to download the Whisper model ({_brief(exc)}). "
@@ -613,8 +694,10 @@ def _brief(exc: BaseException | None) -> str:
         return str(exc)
     reason = exc.reason if isinstance(exc, URLError) else exc
     if isinstance(reason, OSError):
-        # str() of an OSError with a file name would name the path; connection errors have none.
-        return (reason.strerror if reason.filename else str(reason)) or type(reason).__name__
+        # str() of an OSError with a file name would name the path; connection errors have none. Behind the status of a
+        # proxy that opens no connection stand its own words.
+        text = (reason.strerror if reason.filename else str(reason)) or type(reason).__name__
+        return re.sub(r"(?s)(Tunnel connection failed: \d+).*", r"\1", text)
     return "no usable answer" if exc is None else type(exc).__name__
 
 
@@ -744,6 +827,8 @@ def fetch_file(
                 "something that is not a valid address, so the download was stopped. Try again later; if "
                 "HF_ENDPOINT is set, check that it points to Hugging Face or a mirror of it."
             ) from None
+        except _Refused as exc:
+            raise ModelDownloadError(_not_allowed_message(exc)) from exc
         except (_Stalled, URLError, OSError, http.client.HTTPException) as exc:
             last_error = exc
         else:
@@ -781,13 +866,27 @@ def _already_there(path: Path, item: ModelFile) -> bool:
     return True
 
 
+def _complete(target: Path, repo: str) -> bool:
+    """True if the model was downloaded before. The recogniser's one file is checked again each time (6 MB, a few
+    milliseconds): nobody would notice a damaged one, because the report then just names no sounds."""
+    if not (target / MARKER).is_file():
+        return False
+    if repo != SOUND_MODEL:
+        return True
+    files = [ModelFile(*item) for item in SOUND_FILES[1]]
+    return all((target / item.name).is_file() and _already_there(target / item.name, item) for item in files)
+
+
 def own_model(model: str) -> Path | None:
     """The user's own model folder, if `model` is a path to one: a full path, or one that starts with ~, ./ or ../.
 
     A name ("small", "org/name") always means a model from Hugging Face, whatever folder an AI app started
     reel-lens in.
     """
-    folder = Path(model).expanduser()
+    try:
+        folder = Path(model).expanduser()
+    except RuntimeError:  # ~name for a user this computer does not have
+        return None
     if not folder.anchor and not re.match(r"\.\.?[/\\]", model):
         return None
     return folder if folder.is_dir() else None
@@ -804,20 +903,21 @@ def ensure_model(model: str, models_root: Path, policy: FetchPolicy | None = Non
     repo = repo_for(model)
     target = model_dir(models_root, repo)
     try:
-        if (target / MARKER).is_file():
+        if _complete(target, repo):
             return target
         _check_endpoint()
         models_root.mkdir(parents=True, exist_ok=True)
         # Next to the model folder, not in it: the folder holds nothing but the model's files.
         lock = target.with_name(target.name + ".lock")
-        with file_lock(lock, MODEL_LOCK_WAIT_S, "downloading this Whisper model"):
-            if not (target / MARKER).is_file():  # else another call finished it while this one waited
+        what = "the model that recognises sounds" if repo == SOUND_MODEL else "this Whisper model"
+        with file_lock(lock, MODEL_LOCK_WAIT_S, f"downloading {what}"):
+            if not _complete(target, repo):  # else another call finished it while this one waited
                 _download(model, repo, target, policy)
     except LockTimeout:
+        then = "" if repo == SOUND_MODEL else ", so there is no transcript yet"
         raise ModelDownloadError(
             "Another reel-lens call is still downloading the Whisper model (two apps or two chats can share "
-            "one reel-lens cache), so there is no transcript yet. Try again in a few minutes; the download "
-            "goes on in the meantime."
+            f"one reel-lens cache){then}. Try again in a few minutes; the download goes on in the meantime."
         ) from None
     except OSError as exc:  # LockTimeout is one too, hence the order
         raise ModelDownloadError(_storage_message(target, exc)) from None
@@ -830,7 +930,8 @@ def _download(model: str, repo: str, target: Path, policy: FetchPolicy) -> None:
     target.mkdir(parents=True, exist_ok=True)
     total = sum(f.size or 0 for f in files)
     with_token = " with HF_TOKEN" if auth.token and token_allowed(endpoint()) else ""
-    _log(f"downloading Whisper model '{model}' ({total / 1e6:.0f} MB) to {target}{with_token}")
+    name = "the model that recognises sounds" if repo == SOUND_MODEL else f"Whisper model '{model}'"
+    _log(f"downloading {name} ({total / 1e6:.0f} MB) to {target}{with_token}")
     started = time.monotonic()
     for item in files:
         dest = target / item.name
@@ -839,4 +940,4 @@ def _download(model: str, repo: str, target: Path, policy: FetchPolicy) -> None:
         url = f"{endpoint()}/{quote(repo)}/resolve/{sha}/{quote(item.name)}"
         fetch_file(url, dest, item.size, item.sha256, policy, patience, auth)
     (target / MARKER).write_text(json.dumps({"repo": repo, "sha": sha}), encoding="utf-8")
-    _log(f"Whisper model '{model}' ready after {time.monotonic() - started:.0f} s")
+    _log(f"{name} ready after {time.monotonic() - started:.0f} s")

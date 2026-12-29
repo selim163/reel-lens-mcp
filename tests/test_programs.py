@@ -1,11 +1,13 @@
 """Programs come from the folders PATH names (programs.py)."""
 
+import ctypes
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -42,7 +44,8 @@ def test_ffmpeg_comes_from_path_or_imageio_ffmpeg(project):
     assert Path(dl.find_ffmpeg()).is_absolute()
 
 
-def test_setup_takes_uvx_from_path(project, tmp_path, capsys):
+def test_setup_takes_uvx_from_path(project, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(programs, "known_folders", lambda _name: [])  # this computer may have Node.js there
     home = tmp_path / "home"
     home.mkdir()
     installer.install(home)
@@ -86,14 +89,50 @@ def test_a_file_without_the_execute_bit_is_not_taken(tmp_path, monkeypatch):
     assert programs.on_path("tool") is None
 
 
-def test_the_server_sets_the_search_rule_first(monkeypatch):
+@pytest.mark.parametrize("argument", ["--version", "setup"])
+def test_the_server_sets_the_search_rule_first(monkeypatch, argument):
     done = []
     monkeypatch.setattr(server, "leave_out_working_folder", lambda: done.append("rule"))
     monkeypatch.setattr(server, "_command_line", lambda _args: done.append("work") or 0)
-    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp", "--version"])
+    monkeypatch.setattr(installer, "main", lambda _args: done.append("work") or 0)
+    monkeypatch.setattr(sys, "argv", ["reel-lens-mcp", argument])
     with pytest.raises(SystemExit):
         server.main()
     assert done == ["rule", "work"]
+
+
+@pytest.mark.parametrize("answer", [1, 0])
+def test_the_search_rule_as_windows_is_asked_for_it(monkeypatch, capfd, answer):
+    """With stand-ins, so that every system runs this. The next test asks a real Windows."""
+    asked = []
+
+    def system_folder(text, size):
+        text.value = "C:\\Windows\\System32"
+        return len(text.value)
+
+    kernel32 = SimpleNamespace(GetSystemDirectoryW=system_folder, SetDllDirectoryW=lambda text: asked.append(text.value) or answer)
+    monkeypatch.setattr(programs, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(ctypes, "WinDLL", lambda name, **_: kernel32, raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)
+    monkeypatch.setattr(ctypes, "WinError", lambda code: OSError(f"error {code}"), raising=False)
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath")
+    programs.leave_out_working_folder()
+    assert os.environ["NoDefaultCurrentDirectoryInExePath"] == "1" and asked == ["C:\\Windows\\System32"]
+    assert ("Windows kept its own search order for libraries: error 5" in capfd.readouterr().err) == (not answer)
+
+
+def test_a_folder_on_path_that_can_not_be_looked_into(tmp_path, monkeypatch):
+    tool, look = _program(tmp_path / "second", "tool"), Path.is_file
+
+    def is_file(path):
+        if path.parent.name == "first":
+            raise PermissionError("no")
+        return look(path)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path / "first"), str(tool.parent)]))
+    assert programs.on_path("tool") == str(tool)
 
 
 LOOK_UP = """

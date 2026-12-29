@@ -15,15 +15,16 @@ import anyio
 import av
 import numpy as np
 import pytest
-from conftest import make_video
+from conftest import make_video, sound_of
 from mcp.server.mcpserver.exceptions import ToolError
 
 from reel_lens import download as dl
-from reel_lens import frames, reader
+from reel_lens import frames, helper, reader
 from reel_lens import server as srv
 from reel_lens import transcribe as tr
-from reel_lens.config import Settings
+from reel_lens.config import LENGTH_SLACK_S, Settings
 from reel_lens.frames import TooMuch, extract_frames, open_media, pick_scenes, probe
+from reel_lens.long_audio import Limit
 
 
 def gif(path, width, height, pictures=3):
@@ -67,10 +68,10 @@ def no_decoding(*args, **kwargs):
 def in_the_server(monkeypatch):
     """The tools read files in this process, so that what a test changes holds for them too."""
 
-    def none(path):
-        raise reader._NoProcess("switched off by a test")
+    def none(*_, **__):
+        raise helper.Ended(helper.NEVER_BEGAN, "switched off by a test")
 
-    monkeypatch.setattr(reader, "_Reader", none)
+    monkeypatch.setattr(reader, "Helper", none)
 
 
 # --- pictures ---
@@ -145,17 +146,37 @@ def test_large_pictures_get_fewer_threads(monkeypatch, width, height, bits, intr
     """Every thread works on a picture of its own. 0: FFmpeg chooses, as it does up to 4K."""
     monkeypatch.setattr(frames.os, "cpu_count", lambda: cores)
     codec = SimpleNamespace(
+        name="made up",
         width=width,
         height=height,
         format=SimpleNamespace(padded_bits_per_pixel=bits, name="made up") if bits else None,
         codec=SimpleNamespace(intra_only=intra),
         thread_count=0,
+        thread_type="SLICE",
         options={},
     )
-    stream = SimpleNamespace(codec_context=codec, thread_type="SLICE")
-    frames._prepare(stream)
-    assert stream.thread_type == "AUTO" and stream.codec_context.thread_count == threads
-    assert 8192 * 8192 < int(stream.codec_context.options["max_pixels"]) < 8192 * 8192 * 1.2
+    frames._prepare(SimpleNamespace(codec_context=codec))
+    assert codec.thread_type == "AUTO" and codec.thread_count == threads
+    assert 8192 * 8192 < int(codec.options["max_pixels"]) < 8192 * 8192 * 1.2
+
+
+@pytest.mark.parametrize(
+    ("codec", "threads"), [("mpeg1video", "FRAME"), ("mpeg2video", "FRAME"), ("mpeg4", "AUTO")]
+)
+def test_mpeg_1_and_2_are_read_without_threads_for_slices(tmp_path, monkeypatch, codec, threads):
+    """See NO_SLICE_THREADS."""
+    path = encode(tmp_path / "clip.mkv", [(320, 240)], codec=codec, pictures=6)
+    packets, seen = frames.packets, []
+
+    def noted(container, stream):
+        seen.append(stream.codec_context.thread_type.name)
+        return packets(container, stream)
+
+    monkeypatch.setattr(frames, "packets", noted)
+    assert extract_frames(path, [0.0, 0.2], 320)
+    stills = len(seen)
+    pick_scenes(path, probe(path).duration, 4)
+    assert stills and len(seen) > stills and set(seen) == {threads}
 
 
 def test_a_download_above_the_limit_is_not_handed_to_ffmpeg(tmp_path, monkeypatch):
@@ -233,11 +254,11 @@ def test_a_length_that_is_stated_too_long_does_not_matter(tmp_path):
     with av.open(str(path)) as media:
         track = media.streams.audio[0]
         assert track.duration * track.time_base > 40
-    assert len(tr.decode_audio(path, 20)) / 16000 == pytest.approx(20, abs=0.5)
+    assert len(sound_of(path, 20)) / 16000 == pytest.approx(20, abs=0.5)
 
 
-def test_sound_is_counted_before_it_is_converted(tmp_path, monkeypatch):
-    """Not every file states its length; Matroska files often don't."""
+def test_sound_beyond_the_limit_is_not_even_converted(tmp_path, monkeypatch):
+    """Not every file states its length; Matroska files often don't. One sample stands for a second here."""
     source, path = wav(tmp_path / "long.wav", 1, 4000), tmp_path / "long.mkv"
     with av.open(str(source)) as inp, av.open(str(path), "w") as out:
         stream = out.add_stream_from_template(inp.streams.audio[0])
@@ -258,32 +279,33 @@ def test_sound_is_counted_before_it_is_converted(tmp_path, monkeypatch):
             return self.real.resample(frame)
 
     monkeypatch.setattr(av, "AudioResampler", Resampler)
-    with pytest.raises(ValueError, match="longer than 10 minutes"):
-        tr.decode_audio(path, 600)
+    assert len(sound_of(path, 600)) == 600 * 16000
     assert sum(converted) < 700  # the converter holds a few back, so they are counted late
 
 
+def test_long_sound_comes_a_minute_at_a_time(tmp_path):
+    """So the process that reads the file never holds all of it."""
+    path = wav(tmp_path / "long.wav", 1000, 150_000)
+    noise = np.random.default_rng(1).integers(-9999, 9999, 150_000, np.int16)
+    path.write_bytes(path.read_bytes()[:-300_000] + noise.tobytes())
+    seconds = [len(data) / 4 / 16000 for _, data in reader._ask(path, "load_audio", 60, 8 * 3600)]
+    assert max(seconds) < 62 and sum(seconds) == pytest.approx(150, abs=0.1)
+    np.testing.assert_array_equal(reader.load_audio(path), sound_of(path))
+
+
 @pytest.mark.parametrize("name", ["sound.mp4", "sound.mkv"])
-def test_sound_up_to_the_limit_is_unchanged(tmp_path, monkeypatch, name):
-    monkeypatch.setattr(tr, "LENGTH_SLACK_S", 0.5)
+def test_sound_up_to_the_limit_is_unchanged(tmp_path, name):
     path = make_video(tmp_path / name, seconds=2.0, with_video=False)
-    whole = tr.decode_audio(path)
-    np.testing.assert_array_equal(tr.decode_audio(path, 2), whole)
-    with pytest.raises(ValueError, match="Cut the file into parts"):
-        tr.decode_audio(path, 1)
-
-
-def test_the_message_names_the_setting_only_where_it_helps():
-    assert "REEL_LENS_MAX_MINUTES, up to 240" in str(tr._too_long(20 * 60))
-    assert "20 minutes" in str(tr._too_long(20 * 60))
-    assert "REEL_LENS" not in str(tr._too_long(240 * 60))
+    whole = reader.load_audio(path)
+    np.testing.assert_array_equal(reader.load_audio(path, Limit(len(whole) / 16000)), whole)
+    np.testing.assert_array_equal(reader.load_audio(path, Limit(1)), whole[:16000])
 
 
 def test_own_files_may_be_longer_than_links(clip, tmp_path, cache_env, monkeypatch):
     limits = []
 
-    def transcribe(media, settings, language=None):
-        limits.append(settings.max_duration_s)
+    def transcribe(media, settings, language=None, **_):
+        limits.append(settings.longest_sound_s)
         return tr.Transcript("en", 1.0, "small", [])
 
     monkeypatch.setattr(srv, "transcribe", transcribe)
@@ -298,7 +320,7 @@ def test_own_files_may_be_longer_than_links(clip, tmp_path, cache_env, monkeypat
     kept.parent.mkdir(parents=True, exist_ok=True)
     kept.write_bytes(clip.read_bytes())
     call("watch_file", {"path": str(kept), "frames": 1})
-    assert limits == [240 * 60, 30 * 60, 30 * 60]
+    assert limits == [720 * 60, 30 * 60 + LENGTH_SLACK_S, 30 * 60 + LENGTH_SLACK_S]
 
 
 def test_a_link_to_a_download_is_a_download(tmp_path, cache_env):
@@ -312,9 +334,3 @@ def test_a_link_to_a_download_is_a_download(tmp_path, cache_env):
     except OSError:
         pytest.skip("this account may not create symbolic links")
     assert dl.is_from_link(tmp_path / "own.mp4", settings)
-
-
-def test_transcribing_passes_the_limit_on(tmp_path):
-    path = make_video(tmp_path / "sound.mp4", seconds=2.0 + tr.LENGTH_SLACK_S, with_video=False)
-    with pytest.raises(ValueError, match="REEL_LENS_MAX_MINUTES"):
-        tr.transcribe(path, Settings(cache_dir=tmp_path / "cache", max_duration_s=1))

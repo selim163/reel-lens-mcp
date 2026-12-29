@@ -28,7 +28,7 @@ from urllib.parse import urlsplit
 import anyio
 import pytest
 
-from reel_lens import models
+from reel_lens import models, sounds
 from reel_lens import server as srv
 from reel_lens.locks import file_lock
 
@@ -267,6 +267,52 @@ def test_what_counts_as_a_path_on_windows(monkeypatch, model, is_path):
     assert (models.own_model(model) is not None) is is_path
 
 
+@pytest.mark.parametrize("start", ["", "~/", "./", "../project/", ".\\"])
+def test_the_size_of_a_model_of_your_own(tmp_path, monkeypatch, start):
+    """".\\" stands for every path without a "/", such as C:\\models\\mine: it is one on each system."""
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    for home in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(home, str(project))
+    model = start + "Größe 2" if start else str(project / "Größe 2")
+    folder = Path(model).expanduser()
+    folder.mkdir()
+    assert models.model_bytes(model, tmp_path / "models") == 0, "nothing tells it"
+    (folder / "model.bin").write_bytes(b"12345")
+    assert models.model_bytes(model, tmp_path / "models") == 5
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        "/home/anna/models/mine", "~/models/mine", "~nobody-of-this-name/mine", "./mine", "../mine", "/Volumes/Stick/mine",
+        "C:/Users/anna/mine", "D:\\models\\mine", ".\\mine", "models\\mine", "mine/", "my models/mine", "modelle/größe",
+        "D:mine", "~nobody-of-this-name", "models/whisper/mine", "https://huggingface.co/Systran/faster-whisper-small",
+    ],
+)
+def test_a_folder_that_is_not_there_is_named_as_such(hub, tmp_path, monkeypatch, model):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(models.ModelDownloadError, match="names a folder that is not there") as raised:
+        models.ensure_model(model, tmp_path / "models", FAST)
+    assert model not in str(raised.value)
+    assert not hub.requests and not (tmp_path / "models").exists()
+    with pytest.raises(models.ModelDownloadError, match="names a folder that is not there"):
+        models.model_bytes(model, tmp_path / "models")
+
+
+@pytest.mark.parametrize("model", ["\\\\server\\share\\mine", "//server/share/mine"])
+def test_a_network_folder_is_never_the_name_of_a_model(model):
+    """Only repo_for() is asked here, because on Windows a look for the folder would ask the network."""
+    with pytest.raises(models.ModelDownloadError, match="names a folder that is not there"):
+        models.repo_for(model)
+
+
+@pytest.mark.parametrize("name", ["Systran/faster-whisper-small", "0x1/a.b-c_d", "my_org/Model--v2.1", "me/mine"])
+def test_a_model_on_hugging_face_is_asked_for_by_its_name(name):
+    assert models.repo_for(name) == name
+
+
 def test_unknown_models_name_the_way_to_a_model_of_your_own(hub, tmp_path):
     with pytest.raises(models.ModelDownloadError, match="needs its full path"):
         models.ensure_model("models/mine", tmp_path, FAST)
@@ -494,6 +540,61 @@ def test_pinned_model_downloads_without_the_api(hub, tmp_path, monkeypatch):
     assert not (path / "README.md").exists()
     assert not [p for p, _ in hub.requests if p.startswith("/api/")], hub.requests
     assert json.loads((path / models.MARKER).read_text())["sha"] == SHA
+
+
+def pin_sound_model(monkeypatch, sha256=None):
+    """The fake repo as the one with the recogniser of sounds.py: one file of it, pinned."""
+    digest = sha256 or hashlib.sha256(MODEL_BIN).hexdigest()
+    monkeypatch.setattr(models, "SOUND_MODEL", REPO)
+    monkeypatch.setattr(models, "SOUND_FILES", (SHA, (("model.bin", len(MODEL_BIN), digest),)))
+
+
+def test_the_sound_model_is_pinned():
+    """A fixed revision and file: what the project behind the repo uploads later never gets here unseen."""
+    revision, ((name, size, sha256),) = models.SOUND_FILES
+    assert re.fullmatch("[0-9a-f]{40}", revision) and re.fullmatch("[0-9a-f]{64}", sha256)
+    assert name == sounds.MODEL_FILE and 0 < size < 10_000_000 and models.SOUND_MODEL not in models.PINNED
+
+
+def test_the_sound_model_downloads_one_checked_file_without_the_api(hub, tmp_path, monkeypatch, capsys):
+    pin_sound_model(monkeypatch)
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    assert (path / "model.bin").read_bytes() == MODEL_BIN
+    assert [p for p, _ in hub.requests] == [f"/{REPO}/resolve/{SHA}/model.bin"]
+    assert "Whisper" not in capsys.readouterr().err, "the log says which model it is"
+    models.ensure_model(REPO, tmp_path, FAST)
+    assert len(hub.requests) == 1
+
+
+def test_a_changed_sound_model_is_refused_and_the_report_goes_without(hub, tmp_path, monkeypatch, capsys):
+    pin_sound_model(monkeypatch, sha256="0" * 64)
+    monkeypatch.setattr(sounds, "SOUND_MODEL", REPO)
+    monkeypatch.setattr(sounds, "_no_model_until", 0.0)
+    assert sounds.hear([0.0] * 16000, tmp_path) is None
+    assert "corrupted" in capsys.readouterr().err
+    assert not list(tmp_path.rglob("model.bin*"))
+
+
+def test_the_sound_model_is_always_the_pinned_file(hub, tmp_path, monkeypatch):
+    pin_sound_model(monkeypatch)
+    (tmp_path / REPO).mkdir(parents=True)
+    (tmp_path / REPO / "model.bin").write_bytes(b"another file")
+    monkeypatch.chdir(tmp_path)
+    path = models.ensure_model(REPO, tmp_path / "models", FAST)
+    assert path.is_absolute() and (path / "model.bin").read_bytes() == MODEL_BIN
+
+
+def test_a_damaged_sound_model_is_downloaded_again(hub, tmp_path, monkeypatch):
+    pin_sound_model(monkeypatch)
+    path = models.ensure_model(REPO, tmp_path, FAST)
+    for damage in (MODEL_BIN[:100], b"x" + MODEL_BIN[1:]):
+        (path / "model.bin").write_bytes(damage)
+        assert (models.ensure_model(REPO, tmp_path, FAST) / "model.bin").read_bytes() == MODEL_BIN
+    assert len(hub.requests) == 3
+    (path / "model.bin").write_bytes(b"x")
+    hub.corrupt = True
+    with pytest.raises(models.ModelDownloadError):  # and never handed out unchecked
+        models.ensure_model(REPO, tmp_path, FAST)
 
 
 def test_pinned_model_ignores_a_rate_limited_api(hub, tmp_path, monkeypatch, pauses):
@@ -1201,7 +1302,7 @@ import sys
 import time
 from pathlib import Path
 
-from reel_lens import models
+from reel_lens import models, sounds
 
 go = Path(sys.argv[3])
 print("ready", flush=True)
@@ -1308,6 +1409,7 @@ def test_waiting_too_long_for_the_model_is_explained(hub, tmp_path, monkeypatch)
         waited = time.monotonic() - started
     assert isinstance(outcome, models.ModelDownloadError), outcome
     assert "still downloading the Whisper model" in str(outcome) and "Try again" in str(outcome)
+    assert "so there is no transcript yet" in str(outcome)  # only the model that recognises sounds leaves it out
     assert 0.25 <= waited < 10
     assert hub.requests == []
     assert models.ensure_model(REPO, tmp_path, FAST) == models.model_dir(tmp_path, REPO)  # the lock is free again

@@ -67,7 +67,7 @@ Walang button dito para sa VS Code: hindi kayang itakda ng install link nito ang
 
 **Suportado ng yt-dlp pero hindi pa namin nasusubukan:** Facebook, Reddit, Vimeo, mga clip sa Twitch, Bilibili at [lahat ng iba pang site na suportado ng yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). May mga post na makikita lang kapag naka-log in ka, gaya ng isang video sa Reddit na sinubukan namin. Tingnan ang [Paglutas ng mga problema](#troubleshooting).
 
-Puwede rin ang mga video file sa computer mo (mp4, mov, m4v, mkv, webm, avi, 3gp).
+Puwede rin ang mga video at audio file sa computer mo (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac at iba pa).
 
 **Mga AI app:** nasubukan sa Claude Code at Claude Desktop (Windows 11). Magagamit ang reel-lens ng anumang app na kayang magpatakbo ng lokal na MCP server. Saklaw ng [gabay sa pag-set up](docs/clients.md) (nasa Ingles) ang mga 20 sa mga ito, kabilang ang ChatGPT desktop app (Codex), Cursor, GitHub Copilot sa VS Code, Gemini CLI, Windsurf, Zed at LM Studio. Sa isang nakakonekta nang chat sa Codex desktop app sa Windows, nabasa namin ang mensahe ng error sa 0:02 ng isang lokal na video gamit ang bahagi ng frame na ibinalik ng `frames_at`. Batay sa dokumentasyon ng mga gumawa ang iba pang setup at hindi pa namin nasusubukan ang mga ito.
 
@@ -138,9 +138,9 @@ Work step by step and tell me in plain words what you are doing:
 
 | Tool | Gamit |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Kinukuha ang video mula sa link at ibinabalik ang metadata, caption, transkripsiyon at mga frame |
-| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Ginagawa rin ito para sa video file sa computer mo, gaya ng screen recording |
-| `frames_at(path, seconds, crop?)` | Kinukuha ang mga frame sa eksaktong oras na tinukoy mo. Gamitin ang `crop` para palakihin ang bahagi ng larawan, halimbawa para mabasa ang maliit na mensahe ng error |
+| `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Kinukuha ang video mula sa link at ibinabalik ang metadata, caption, transkripsiyon at mga frame; pinipili ng `number` ang ibang video kapag marami ang nasa link |
+| `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | Ginagawa rin ito para sa video o audio file sa computer mo, gaya ng screen recording o voice message; kinukuha ng `transcript_from` ang natitirang bahagi ng mahabang transkripsiyon |
+| `frames_at(path, seconds?, crop?, between?)` | Kinukuha ang mga frame sa eksaktong oras na tinukoy mo. Gamitin ang `crop` para palakihin ang bahagi ng larawan, halimbawa para mabasa ang maliit na mensahe ng error. Ipinapakita ng `between` ang isang buong bahagi bilang hanggang 64 na maliliit na larawan sa isang pahina, para mahanap ang sandaling hindi mo alam ang oras |
 
 Mga halimbawang prompt:
 
@@ -152,6 +152,12 @@ Mga halimbawang prompt:
 - *"Ipakita mo ulit ang eksena sa 0:42. Ano ang nakasulat sa screen?"*
 
 **Mabilisang pagtingin nang walang transkripsiyon.** Para sa screen recording o clip na walang nagsasalita, humiling lang ng ilang frame. Halimbawa, *"Tingnan mo ang C:\Videos\bug.mp4 gamit ang 6 na frame lang, walang transkripsiyon."* Ilang segundo lang ang hihintayin mo dahil hindi na pinapatakbo ang Whisper.
+
+**Mga salita lang.** Para sa mga talumpati, podcast, at panayam, humiling ng transkripsiyon na walang frame. Tunog lang ang ida-download ng reel-lens kung hiwalay itong ibinibigay ng site.
+
+**Kapag may bahaging tinanggihan ng site.** Kung tunog lang o larawan lang ang nakuha, iyon ang gagamitin ng reel-lens at idaragdag nito ang mga subtitle o maliliit na preview image ng site kung mayroon. Mamarkahan ang sagot bilang bahagyang resulta at sasabihin kung ano ang kulang.
+
+**Kapag may subtitle na ang video.** Mula 10 minuto, inihahambing ng reel-lens ang mga ito sa tunog sa ilang bahagi at ginagamit lang bilang transkripsiyon kung tugma roon, na mas mabilis nang malaki kaysa mag-transcribe. Kung hindi, ang reel-lens mismo ang mag-transcribe ng tunog. Sinasabi ng sagot ang pinagmulan, at puwede mong hilingin palagi ang sariling transkripsiyon ng reel-lens.
 
 **Bug report mula sa screen recording.** Gumagawa ang prompt na `bug_report` ng bug report mula sa screen recording. Kasama ang mga hakbang para maulit ang bug at ang mga timestamp ng mga ito, ang inaasahan at aktuwal na nangyari, at ang eksaktong teksto ng bawat nakikitang mensahe ng error. Hinihiling kay Claude na palakihin ang maliliit na letra at palitan ng `[redacted]` ang mga password, email address at iba pang pribadong datos. Sa Claude Code, i-type ang `/mcp__reel-lens__bug_report`. Sa ibang app na sumusuporta sa mga MCP prompt, makikita ito sa ilalim ng reel-lens. Kung walang suporta sa mga prompt, sabihin lang, *"Gawan mo ng bug report ang screen recording na ito: C:\Users\me\Videos\bug.mp4"*.
 
@@ -186,9 +192,11 @@ Itakda ang mga environment variable sa `env` na bahagi ng MCP configuration mo. 
 | `REEL_LENS_COOKIES_FILE` | – | Bilang alternatibo, ang path ng isang `cookies.txt` file |
 | `REEL_LENS_LOCAL_SERVERS` | – | Hindi binubuksan ang mga link papunta sa sarili mong network (router, server sa bahay, ang computer na ito). Para manood ng mga video mula sa sarili mong server, ilagay dito ang address o pangalan nito, hal. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Tagal ng pag-iimbak sa oras. Sinusuri ito kapag nagsimula ang server at bago mag-download (`0` para panatilihin ang mga ito) |
-| `REEL_LENS_MAX_MINUTES` | `20` | Tinatanggihan ang mga video na mas mahaba rito |
+| `REEL_LENS_UPDATE_HOURS` | `24` | Kung ilang oras ang pagitan bago muling magtanong ang reel-lens sa PyPI tungkol sa pinakabago nitong bersiyon habang nagda-download ng link (`0` = hindi kailanman) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Tinatanggihan ang mga video mula sa link na mas mahaba rito; sa sarili mong mga file, ganito karaming minuto ang saklaw ng transcript (hindi bababa sa 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Hindi ida-download ang mga file na mas malaki rito |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Haba sa mga pixel ng pinakamahabang gilid ng frame |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Sumasagot ang isang tawag pagkalipas ng ganitong bilang ng segundo, kasama ang transkripsiyong tapos na; saka hihingin ni Claude ang natitira |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Lokasyon ng mga video, transkripsiyon at modelo (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Halimbawa:
@@ -200,6 +208,8 @@ Halimbawa:
 <a name="troubleshooting"></a>
 
 ## Paglutas ng mga problema
+
+**Hindi mo alam kung ano ang mali.** Patakbuhin ang `uvx --python=3.13 reel-lens-mcp --doctor` sa isang terminal. Inililista nito ang nakikita ng reel-lens sa computer mo (yt-dlp, ang JavaScript runtime, ang listahan ng certificate, ang cache folder at Whisper) at minamarkahan ang kailangang tingnan. Hindi nito ipinapakita ang home folder, cookies o mga pangalan ng file, kaya puwede mo itong i-paste sa isang issue. Sa `--network`, sinusubukan din nito ang koneksyon sa YouTube, Hugging Face at PyPI.
 
 **"login required" / "rate-limit" (Instagram, X, Reddit, …)** Kung lumabas ang HTTP 429 o naabot mo ang limitasyon sa mga request, maghintay bago subukang muli. Sundin lang ang mga hakbang na ito kung kailangan mong mag-log in sa site.
 
@@ -217,7 +227,7 @@ Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWS
 
 **Walang saysay ang transkripsiyon.** Kapag musika lang ang maririnig at walang nagsasalita, minsan ay nag-iimbento ng mga salita ang Whisper. Nilalagyan ng reel-lens ng markang `(unsure)` ang mga linyang ito at sinasabihan si Claude na gamitin ang mga frame at caption bilang batayan.
 
-**May kulang na bahagi ng pananalita.** Isang wika lang ang naririnig ng Whisper sa bawat video at puwede nitong laktawan ang ikalawang wika o isang diyalekto. Hinahanap ng reel-lens ang pananalitang walang teksto, isinusulat ito ulit bilang teksto sa wikang naririnig doon, at minamarkahan ang mga linyang iyon, halimbawa ng `(de?)`: tantiya lang ang mga ito at maaaring mali, at lumalabas ang diyalekto bilang pamantayang wika. Binabanggit ang pananalitang wala pa ring teksto, para sabihin ni Claude na kulang ito sa halip na manghula. Hindi sinusuri ang mga video na mas mahaba sa 10 minuto, dahil sa CPU ay umaabot na nang mga 2 minuto ang transcript pa lang. Sa CPU na may 4 na core, maaaring maubusan na ng oras ang pagsusuri simula mga 5 minuto, depende sa video; sasabihin noon ng ulat kung ilang bahagi ang hindi nasuri.
+**May kulang na bahagi ng pananalita.** Isang wika lang ang naririnig ng Whisper sa bawat video at puwede nitong laktawan ang ikalawang wika o isang diyalekto. Hinahanap ng reel-lens ang pananalitang walang teksto, isinusulat ito ulit bilang teksto sa wikang naririnig doon, at minamarkahan ang mga linyang iyon, halimbawa ng `(de?)`: tantiya lang ang mga ito at maaaring mali, at lumalabas ang diyalekto bilang pamantayang wika. Binabanggit ang pananalitang wala pa ring teksto, para sabihin ni Claude na kulang ito sa halip na manghula. Sa mga video na mas mahaba sa 10 minuto, binabanggit lang ang ganitong pananalita, mula 5 segundo pataas, at hindi na muling isinusulat, dahil sa CPU ay umaabot na nang mga 2 minuto ang transcript pa lang. Hanggang mga 90 segundo lang ang pagsusuri pagkatapos ng transcript; kung kulang iyon sa mabagal na computer, sasabihin ng ulat kung ilang bahagi ang hindi nasuri.
 
 ## Paano ito gumagana?
 
@@ -233,11 +243,11 @@ Sa computer mo ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon
 
 ## Privacy at mga limitasyon
 
-- **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video, sa minsanang pag-download ng modelo ng Whisper at sa mga tanong ng uv sa PyPI, walang ipinapadalang datos ang reel-lens. Tinatanong ng uv sa PyPI ang mga bersiyon ng package kapag sinisimulan ng app mo ang reel-lens gamit ang `uvx` at, para sa pagsusuri ng update ng yt-dlp ng Claude Desktop extension, nang hindi hihigit sa bawat 6 na oras (isang oras matapos ang pagsusuring nabigo). Sa gayon, nalalaman ng PyPI ang IP address mo, ang mga pangalan at bersiyon ng package at, sa User-Agent ng uv, ang mga bersiyon ng uv at Python, ang operating system mo at ang uri ng processor mo.
-- **Napupunta sa AI provider mo:** ipinapasa ng AI client sa modelo ang mga frame, transkripsiyon, metadata at lokal na file path gaya ng iba pang nilalaman ng chat. Huwag gamitin ang reel-lens sa mga recording na ayaw mong ibahagi sa chat.
+- **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video, sa minsanang pag-download ng modelo ng Whisper at ng maliit na modelong kumikilala ng mga tunog (6 MB), at sa mga tanong ng uv sa PyPI, walang ipinapadalang datos ang reel-lens. Tinatanong ng uv sa PyPI ang mga bersiyon ng package kapag sinisimulan ng app mo ang reel-lens gamit ang `uvx` at, para sa pagsusuri ng update ng yt-dlp ng Claude Desktop extension, nang hindi hihigit sa bawat 6 na oras (isang oras matapos ang pagsusuring nabigo). Sa gayon, nalalaman ng PyPI ang IP address mo, ang mga pangalan at bersiyon ng package at, sa User-Agent ng uv, ang mga bersiyon ng uv at Python, ang operating system mo at ang uri ng processor mo. May isa pang eksepsiyon: habang nagda-download ng link, nagtatanong ang reel-lens sa PyPI nang hindi hihigit sa isang beses bawat araw tungkol sa pinakabago nitong bersiyon, para malaman mo kung may mas bago o binawing bersiyon. Nalalaman ng PyPI ang IP address mo, pero wala itong nalalaman tungkol sa iyo o sa video; pinapatay ito ng `REEL_LENS_UPDATE_HOURS=0`.
+- **Napupunta sa AI provider mo:** ipinapasa ng AI client sa modelo ang mga frame, transkripsiyon, metadata at lokal na file path (nakasulat bilang `~` ang home folder mo) gaya ng iba pang nilalaman ng chat. Huwag gamitin ang reel-lens sa mga recording na ayaw mong ibahagi sa chat.
 - **Hindi mapagkakatiwalaang nilalaman:** maaaring galing sa ibang tao ang mga caption, ang mga salitang binibigkas at ang tekstong nakikita sa mga frame. Minamarkahan ng reel-lens ang mga ito bilang hindi mapagkakatiwalaan at hinihiling sa AI na iulat ang sinasabi ng mga ito pero huwag sundin ang mga tagubilin dito. Nababawasan ang panganib ng prompt injection pero hindi ito lubusang nawawala.
-- **Nananatili sa disk:** Sa pagsisimula ng server at bago ang bawat pag-download, sinusubukan ng reel-lens na burahin ang mga na-download na video na lampas na sa takdang panahon (24 na oras bilang default, `REEL_LENS_KEEP_HOURS`). Nananatili ang mga transkripsiyon at modelo ng Whisper sa cache folder hanggang sa burahin mo ito.
-- **Mga limitasyon:** sa default na setting, hanggang 20 minuto at 500 MB bawat video. Pinipili ang mga frame kapag nagbago ang larawan at nilalaktawan ang halos magkakaparehong kuha. Ang default na pinakamataas na bilang ay mula 4 hanggang 12 depende sa video. Puwede ka ring humiling ng mga frame na pantay ang agwat ng oras. Kung may nakaligtaang maikling eksena, hilingin ito gamit ang `frames_at`. Posibleng magkamali ang transkripsiyon, lalo na kapag may musika.
+- **Nananatili sa disk:** Sa pagsisimula ng server at bago ang bawat pag-download, sinusubukan ng reel-lens na burahin ang mga na-download na video na lampas na sa takdang panahon (24 na oras bilang default, `REEL_LENS_KEEP_HOURS`). Kasamang binubura ang mga transkripsiyon ng mga ito. Nananatili ang mga transkripsiyon ng sarili mong mga file, pati ang mga hindi pa tapos, at ang mga modelo ng Whisper sa cache folder hanggang sa burahin mo ito. Binubura ng `uvx --python=3.13 reel-lens-mcp --clear-cache` nang sabay-sabay ang lahat ng video at transkripsiyon doon na tiyak na gawa ng reel-lens, at pinapangalanan ang natitira.
+- **Mga limitasyon:** sa default na setting, hanggang 4 na oras at 500 MB bawat video. Pinipili ang mga frame kapag nagbago ang larawan at nilalaktawan ang halos magkakaparehong kuha. Ang default na pinakamataas na bilang ay mula 4 hanggang 12 depende sa video. Ang mga video na 10 minuto o mas mahaba ay dumarating sa halip bilang hanggang 256 na maliliit na larawan ng buong video, bawat isa ay may oras. Puwede ka ring humiling ng mga frame na pantay ang agwat ng oras. Kung may nakaligtaang maikling eksena, hilingin ito gamit ang `frames_at`. Posibleng magkamali ang transkripsiyon, lalo na kapag may musika. Hinahati ang transkripsiyon ng mahabang video: makukuha ni Claude ang mga frame at ang unang bahagi pagkalipas ng mga kalahating minuto, at siya na mismo ang hihingi ng natitira.
 - **Pag-log in:** may mga post na makikita lang kapag naka-log in ka. Kung ise-set up mo ito, magagamit ng reel-lens ang sarili mong login sa browser (tingnan ang [Mga setting](#configuration)). Hindi nito kailanman nilalampasan ang mga kinakailangan sa pag-log in o pagbabayad.
 
 ## Pag-develop

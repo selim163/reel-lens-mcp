@@ -23,6 +23,7 @@ import pytest
 import yt_dlp
 from test_connection import https_site  # noqa: F401
 from test_download import _one_file, media_site  # noqa: F401
+from test_gaps import media, site  # noqa: F401
 from test_server import call
 from yt_dlp.networking import Request
 
@@ -254,6 +255,14 @@ def test_a_playlist_with_a_part_in_the_own_network(inside, media_site, tmp_path)
     assert "/a.m3u8" in media_site.requests and inside.asked == []
 
 
+def test_a_piece_of_a_stream_in_the_own_network(inside, media, site, tmp_path):  # noqa: F811
+    """yt-dlp goes on without a piece it may not get, so the report has to say that it is missing."""
+    lines = (media / "one.m3u8").read_text()
+    (media / "a_piece_inside.m3u8").write_text(lines.replace("one-4.ts", inside.url + "/one-4.ts"))
+    (gap,) = dl.download(f"{site.url}/a_piece_inside.m3u8", Settings(cache_dir=tmp_path / "cache")).gaps
+    assert inside.asked == [] and (gap.lost, gap.total) == (1, 10)
+
+
 def test_a_name_that_leads_into_the_own_network(inside, names, tmp_path):
     names["video.example"] = [inside.address]
     port = inside.server_address[1]
@@ -291,13 +300,15 @@ def test_a_name_with_an_address_outside_too(inside, names, media_site, clip, mon
 
 
 def test_the_first_address_is_looked_at_before_the_connection(media_site, clip, tmp_path, monkeypatch):  # noqa: F811
-    """A SOCKS proxy would get the start of the connection first."""
+    """For the page, the video and the site's pictures. A SOCKS proxy would get the start of the connection first."""
     media_site.put("a.mp4", clip)
     media_site.pages["a"] = _one_file("a.mp4")
     looked, original = [], ad.check_link
     monkeypatch.setattr(ad, "check_link", lambda url: (looked.append(url), original(url)))
     dl.download(media_site.page("a"), Settings(cache_dir=tmp_path / "cache"))
-    assert looked == [media_site.url + "/a.mp4"]
+    with dl.site_reader(tmp_path, Settings(cache_dir=tmp_path)) as read:
+        read(media_site.url + "/a.mp4?picture", {}, 10**9)
+    assert looked == [media_site.url + "/a.mp4", media_site.url + "/a.mp4?picture"]
 
 
 def test_what_an_error_without_a_cause_goes_back_to(monkeypatch):
@@ -317,6 +328,15 @@ def test_the_rule_is_put_in_force_once(monkeypatch):
     ad.watch()
     ad.watch()
     assert hooks == [ad._watch]
+
+
+def test_pictures_and_subtitles_of_a_site(leads_inside, inside, media_site, tmp_path):  # noqa: F811
+    """site_reader, which also loads the photos of a post."""
+    with dl.site_reader(tmp_path, Settings(cache_dir=tmp_path)) as read:
+        for url in (leads_inside, inside.url + "/a.jpg"):
+            with pytest.raises(yt_dlp.networking.exceptions.TransportError, match="is in the network of this computer"):
+                read(url, {}, 10**9)
+    assert inside.asked == []
 
 
 def test_only_yt_dlp_is_looked_at(inside):
@@ -607,24 +627,24 @@ def only_for_ffmpeg(media_site, monkeypatch):  # noqa: F811
     ],
     ids=["stream", "sound", "segment", "key"],
 )
-def test_ffmpeg_reads_no_playlist(inside, media_site, only_for_ffmpeg, tmp_path, monkeypatch, lines, scheme):  # noqa: F811
+def test_a_playlist_can_not_lead_ffmpeg_past_our_proxy(inside, media_site, only_for_ffmpeg, tmp_path, monkeypatch, lines, scheme):  # noqa: F811
     """yt-dlp leaves streams with another encryption than AES-128 to it."""
     reached = []
     monkeypatch.setattr(inside, "verify_request", lambda request, place: reached.append(place) or False)
-    only_for_ffmpeg["text"] = "\n".join(lines).format(f"{scheme}://{inside.url.partition('//')[2]}/a.ts")
+    only_for_ffmpeg["text"] = "\n".join(lines).format(f"{scheme}://{inside.url.partition('//')[2]}/reboot")
     error = fails(tmp_path, media_site.url + "/a.m3u8")
     assert only_for_ffmpeg["given"] and reached == []
     assert error.kind == "UNSUPPORTED_MEDIA" and "encrypted in a way reel-lens doesn't read" in str(error)
-    assert "ffmpeg is missing" not in str(error)
+    assert "ffmpeg is missing" not in str(error) and error.advice == str(error)
 
 
 def test_no_playlist_of_a_site_that_is_not_named(inside, media_site, only_for_ffmpeg, tmp_path, monkeypatch):  # noqa: F811
-    """Also not when only a part of the video is wanted."""
+    """A later yt-dlp could have parts cut out for any link."""
     monkeypatch.setattr(dl, "SITES_WITH_PARTS", dl.SITES_WITH_PARTS - {"LocalSite"})
     reached = []
     monkeypatch.setattr(inside, "verify_request", lambda request, place: reached.append(place) or False)
     place = inside.url.partition("//")[2]
-    only_for_ffmpeg["text"] = f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttpproxy://{place}/a.ts"
+    only_for_ffmpeg["text"] = f"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttpproxy://{place}/reboot"
     media_site.pages["a"] = lambda ie, base: {
         "id": "a", "title": "a", "url": base + "/a.m3u8", "ext": "mp4", "protocol": "m3u8_native", "section_end": 2,
     }
@@ -810,7 +830,7 @@ def test_ffmpeg_over_https(https_site, monkeypatch):  # noqa: F811
 
 
 def test_one_request_for_each_connection_of_ffmpeg(monkeypatch):
-    """Each one is looked at, as each connection is."""
+    """A second one down the same connection would go to the same server unseen."""
     servers = []
     with socket.create_server(("127.0.0.1", 0)) as server:
         place, password = to_gateway(ad._gateway(""))
@@ -821,6 +841,72 @@ def test_one_request_for_each_connection_of_ffmpeg(monkeypatch):
             with server.accept()[0] as connection:
                 assert connection.recv(65536) == b"GET / HTTP/1.1\r\nConnection: close\r\nHost: a\r\n\r\n"
     assert servers == [("video.example", 80)]
+
+
+def answer_to(*lines: str) -> bytes:
+    """What ffmpeg gets for a request."""
+    place, password = to_gateway(ad._gateway(""))
+    with socket.create_connection(place, timeout=30) as ffmpeg:
+        ffmpeg.sendall("\r\n".join([lines[0], password, *lines[1:], "", ""]).encode())
+        return ffmpeg.makefile("rb").read()
+
+
+def test_a_server_ffmpeg_does_not_reach(monkeypatch, capfd):
+    monkeypatch.setenv(ad.SETTING, "127.0.0.1")
+    with socket.create_server(("127.0.0.1", 0)) as nobody:
+        port = nobody.getsockname()[1]
+    assert answer_to(f"GET http://127.0.0.1:{port}/a HTTP/1.1").startswith(b"HTTP/1.1 502 ")
+    assert answer_to(f"CONNECT 127.0.0.1:{port} HTTP/1.1").startswith(b"HTTP/1.1 502 ")
+    assert capfd.readouterr().err.count("ffmpeg could not be connected: ConnectionRefusedError") == 2
+
+
+def test_a_request_that_makes_no_sense(capfd):
+    for line in ("GET", "GET http://[::1 HTTP/1.1", "CONNECT video.example:x HTTP/1.1"):
+        assert answer_to(line).startswith(b"HTTP/1.1 502 ")
+    assert capfd.readouterr().err.count("ffmpeg could not be connected: ValueError") == 3
+
+
+def test_an_error_nobody_expected_ends_only_that_connection(monkeypatch, capfd):
+    def fails(host, port):
+        raise RuntimeError("no idea")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ad, "_connect", fails)
+        assert answer_to("GET http://video.example/ HTTP/1.1") == b""
+    said = capfd.readouterr()
+    assert "a connection of ffmpeg ended: RuntimeError('no idea')" in said.err and said.out == ""
+    monkeypatch.delenv(ad.SETTING)
+    assert answer_to("GET http://127.0.0.2/ HTTP/1.1").startswith(b"HTTP/1.1 403 "), "the next one is served"
+
+
+@pytest.mark.parametrize("sent", [b"GET http://video.example/ HTTP/1.1\r\nA: b", b"A" * 3_000_000])
+def test_a_request_without_an_end(sent):
+    place, _ = to_gateway(ad._gateway(""))
+    with socket.create_connection(place, timeout=30) as ffmpeg:
+        try:
+            ffmpeg.sendall(sent)
+            if len(sent) < 1_000_000:
+                ffmpeg.shutdown(socket.SHUT_WR)
+            answer = ffmpeg.recv(1)
+        except ConnectionError:  # closed before all of it was sent
+            answer = b""
+    assert answer == b""
+
+
+def test_a_name_that_leads_nowhere(monkeypatch):
+    def unknown(*args, **kwargs):
+        raise socket.gaierror(socket.EAI_NONAME, "unknown")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unknown)
+    ad.check_address("video.example")  # whoever opens it says what is wrong
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [])
+    with pytest.raises(OSError, match="no address for video.example"):
+        ad._connect("video.example", 80)
+    for no_address in ("1.2.3.256", "1.2.3.4.5", "", "x"):
+        assert ad._address(no_address) is None
+    # macOS takes a number that is too large for the last address of all, which no link may lead to.
+    too_large = ad._address("0x1ffffffff")
+    assert too_large is None if sys.platform != "darwin" else ad.internal(too_large)
 
 
 @pytest.mark.parametrize(
@@ -855,7 +941,7 @@ def test_a_stream_only_another_protocol_offers(media_site, tmp_path):  # noqa: F
         "id": "a", "title": "a", "url": "rtmp://video.example/a", "ext": "flv", "protocol": "rtmp_ffmpeg",
     }
     error = fails(tmp_path, media_site.page("a"))
-    assert error.kind == "UNCHECKED_PROGRAM" and "use watch_file" in str(error)
+    assert error.kind == "UNCHECKED_PROGRAM" and "use watch_file" in str(error) and error.advice == str(error)
 
 
 def test_a_program_yt_dlp_starts(monkeypatch):

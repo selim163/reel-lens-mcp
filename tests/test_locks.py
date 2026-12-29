@@ -6,6 +6,7 @@ threads. All of them share one cache. Two downloads of one link wrote the same p
 one failed with "Unable to rename file ... .part" (6 of 6 runs with two processes).
 """
 
+import errno
 import functools
 import hashlib
 import http.server
@@ -23,7 +24,7 @@ import pytest
 from reel_lens import download as dl
 from reel_lens import locks
 from reel_lens.config import Settings
-from reel_lens.locks import LockTimeout, file_lock
+from reel_lens.locks import LockTimeout, NoFileLocks, file_lock
 
 SPREAD_S = 0.8  # how long the slow site takes to send the whole file
 
@@ -310,7 +311,30 @@ def test_threads_wait_for_each_other_where_the_os_lock_is_per_process(tmp_path, 
     assert _attempt(path, 0) == "acquired"
 
 
-@pytest.mark.parametrize("code", sorted(locks._NO_LOCKS))
+def test_a_passing_error_while_waiting_does_not_count_as_a_drive_without_locks(tmp_path, monkeypatch):
+    """Windows reports a network drive that dropped out for a moment with the same error (EINVAL). A lock
+    that was busy before shows that the drive has locks, so the call goes on waiting for its holder."""
+    answers = iter([False, NoFileLocks(errno.EINVAL, "no locks"), False, True])
+    asked = []
+
+    def answer(_fd):
+        asked.append(next(answers))
+        if isinstance(asked[-1], OSError):
+            raise asked[-1]
+        return asked[-1]
+
+    monkeypatch.setattr(locks, "_try_lock", answer)
+    monkeypatch.setattr(locks, "_unlock", lambda _fd: None)
+    monkeypatch.setattr(locks, "POLL_S", 0.001)
+    with file_lock(tmp_path / "work.lock", 5, "a test"):
+        assert len(asked) == 4
+
+
+# Written out, so that a code that goes missing in locks.py is noticed here.
+NO_LOCKS = {errno.EINVAL} if os.name == "nt" else {errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS}
+
+
+@pytest.mark.parametrize("code", sorted(NO_LOCKS))
 def test_a_drive_without_file_locks_does_not_count_as_busy(tmp_path, monkeypatch, capsys, code):
     """Regression: every error of the lock call counted as "busy", so on such a drive (some network drives)
     every call waited its whole time for a holder that cannot exist, and then failed."""

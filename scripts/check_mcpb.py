@@ -61,15 +61,18 @@ APP_SEARCH = [*APP_PATH.split(":"), "/usr/local/bin", "/opt/homebrew/bin"]
 # ("Application Support", "Claude Extensions"), and user names often have letters beyond ASCII.
 UNPACK_FOLDER = Path("Claude Extensions") / "reel lens Ä ü"
 
-# Run in the extension's environment: does the process that reads media files (reel_lens/reader.py) start there? If not,
-# the server reads them itself, without the limits, and says so only in its log.
+# Run in the extension's environment: do the two processes of its own start there? Without the one that reads media files
+# (reel_lens/reader.py) the server reads them itself, without the limits, and says so only in its log. Without the one that
+# downloads (reel_lens/loader.py) no link opens at all.
 READS = """
 import contextlib, sys
-from reel_lens import reader
+from reel_lens import helper, loader, reader
+from reel_lens.config import Settings
 with contextlib.suppress(Exception):
     reader.probe("missing.mp4")
-if not reader._works:
+if not helper._begun:
     sys.exit("the process that reads media files does not start here")
+loader.try_out(Settings.from_env(), 60)
 """
 
 

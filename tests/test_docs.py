@@ -106,7 +106,7 @@ def test_demo_has_alt_text(path):
 def test_csv_demo_has_a_caption_in_the_tools_section(path):
     # The heading is translated, but the tool signature is shared by every README.
     sections = re.split(r"^## ", prose(read(path)), flags=re.M)
-    (tools,) = [section for section in sections if "`frames_at(path, seconds, crop?)`" in section]
+    (tools,) = [section for section in sections if "`frames_at(path, seconds?, crop?, between?)`" in section]
     assert re.search(r"\]\(docs/demo\.gif\)\n\n\*\S[^\n]+\*$", tools, re.M)
 
 

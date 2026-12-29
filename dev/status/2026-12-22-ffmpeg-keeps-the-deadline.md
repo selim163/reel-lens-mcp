@@ -1,0 +1,10 @@
+# 2026-12-22, ffmpeg keeps the deadline of a download
+
+- The problem: yt-dlp hands a stream its own downloader cannot read to ffmpeg, for example an HLS playlist with an unknown encryption, and waits for it without a limit. ffmpeg reports nothing until it is done, so a trickle or a live stream that does not say so ran on until the size limit (still running after 20 s with a deadline of 1.5 s), and held the lock on the video for as long. Open since `2026-12-15-download-size-limit-and-time-rules.md`.
+- yt-dlp has no hook there, and ffmpeg's own switches limit CPU time, size and silence, not the whole duration. `ffmpeg_keeps_the_deadline` puts a `Popen` of its own into `yt_dlp.downloader.external`, whose wait ends with the deadline of the call. yt-dlp then stops ffmpeg by itself. The large version of a portrait video gets half of the time, as in every download.
+- An independent review failed the first version: it survived a missing `Popen` only. With the module moved, or `Popen` no longer a class, every download ended with an error, also without ffmpeg, and the Claude Desktop extension takes new yt-dlp versions by itself. Whatever goes wrong while the class is put in is now logged and the download goes on. The code for that and its three tests are the reviewer's.
+- How a new yt-dlp is noticed: `test_a_stream_handed_to_ffmpeg_ends_with_the_deadline` tests the behaviour, not the name, and `nightly.yml` runs it with yt-dlp's newest build on Linux, Windows and macOS.
+- Checked: each new test failed without the code, the three for a changed yt-dlp with the first version. 7 of 7 deliberate faults were caught.
+- Suite with exactly this code installed: 2848 passed, 11 skipped (Linux, Python 3.13).
+- Not tested: Windows, macOS, real sites, a real later yt-dlp.
+- Open: when `ffmpeg` is a wrapper that starts the real one (Chocolatey on Windows), only the wrapper ends and ffmpeg runs on (found by the reviewer; it ran on before, too). The rule for slow sites does not hold for ffmpeg, only the deadline (10 minutes).

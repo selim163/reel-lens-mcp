@@ -1,0 +1,24 @@
+# 2026-12-22, frames first, the transcript later
+
+Starting point: a call answered when Whisper was done. Apps stop waiting after 30 seconds (Copilot, Jan), 60 seconds (Codex, Junie, Roo Code) or a few minutes and tell no server when. Ten minutes of speech take Whisper `small` more than two minutes on 4 CPU cores, so such an app got neither text nor frames until the transcript happened to be in the cache.
+
+- Change: a transcription runs in a thread of its own (`background.py`). A call takes what is there when its time is up (`Settings.reply_seconds`, 25 s from the start of the call, the frames included): the whole transcript, or the text so far. The report then says NOT complete, where the text stops, about how long the rest takes, and which call brings it: `watch_file(path=<the local file above>, transcript_from=354.0)`. That call follows the same run, sends no frames and starts at that second. `transcript_from` is the only new parameter, and it is optional.
+- 25 s: under the shortest limit `docs/clients.md` names (30 s). The first try was 20 s, but a 30 s reel took 19.4 to 21.0 s here (4 cores, first call after the start), and short clips should need one call.
+- What happens to the work:
+  - The app cancels a call: the run goes on (MCP cannot stop a tool's thread anyway), and the next call follows it. A run no call has waited for or asked about for 10 minutes ends at its next line and says so in the log.
+  - Two calls for one file share one run. A second server waits for the file's lock as before (#156), answers in time that there is no text yet, and takes the transcript from the cache.
+  - The server ends: the run ends with it (0.3 s with real Whisper at work), and nothing unfinished is on disk. The next server starts anew; a call with `transcript_from` is told there is nothing new until it gets past that second.
+  - An error is told once, to the call that waits or to the next one; the call after that tries again.
+  - The language of the first call is part of the next one, because another language is another transcript. If the model leaves it out, a run that is still here decides.
+- Also new: a transcript over 60,000 characters was cut with no way to the rest; the same parameter reads on. A transcript with places nobody checked is not cached; it now stays in memory for 10 minutes, so the calls for its rest do not transcribe it again.
+- Measured (this container, 4 cores, no GPU, Whisper `small`, a minimal MCP client that does what the report says):
+  - 10 minutes of speech on `main` (57ac8cc): an app that waits 30 s fails five times and gets everything with the sixth call after 165 s, one that waits 60 s fails twice and gets it after 164 s, if it keeps asking.
+  - The same video now: 7 calls, the first six 25.0 s each, frames after 25 s, all text after 153 s. The 151 lines are the same as from `main`, one by one, with one Whisper run. With a single core every call also took 25.0 s.
+  - Cost: 15,623 instead of 11,434 characters of text for that video, roughly 1,050 tokens more, plus about 70 for each of the six further calls; with the twelve frames (about 9,400 tokens) 12 % more in all. Clips that fit into one call cost the same as before.
+- Tests: `tests/test_transcript_later.py`, 28 tests; the first (4.5 s of transcription against an app that waits 3 s) was written before the code and failed there with the app's time-out. Whole servers with a stand-in for Whisper for the time-out, cancelled call, killed server, two servers and shutdown; the rest in the test process, where the test says when Whisper hears a line. 31 deliberate mistakes in the new code, one at a time: all caught, five of them only after more tests. The tool list grew by 234 characters for the new parameter (limit in `test_tool_listing_stays_small`: 4,220 to 4,370). Suite, with the setting: 2249 passed, 5 skipped; the files the change touches also pass with the oldest versions `pyproject.toml` allows (Python 3.11, PyAV 14.1, faster-whisper 1.1.0); ruff clean.
+- In a commit of its own, because it touches `server.json` and `extension/manifest.json`: the setting `REEL_LENS_REPLY_SECONDS` (1 to 3600 s) with its row in the 20 READMEs, its registry entry and its form field. The commit before it works without it.
+- Not tested: real AI apps and models (whether each follows the report), Windows and macOS, a GPU.
+- Open:
+  - `RETRY_DEADLINE_S` (the search for missed speech ends 90 s after the start of the transcription) had one reason: a call had to end before the app gave up. That reason is gone. Counted from the end of the first pass, clips of about 5 to 10 minutes would be checked and cached on slow computers too. Not changed here, because it changes the decision of 2026-12-08.
+  - A download that takes longer than the app waits still ends in a time-out.
+  - `CLAUDE.md` and `AGENTS.md` do not name `background.py` yet.

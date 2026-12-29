@@ -28,7 +28,7 @@ jobs:
           - os: macos-15-intel
             python: "3.14"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -45,7 +45,7 @@ jobs:
         run: python scripts/ci_install.py --yt-dlp-nightly ${MAY_BUILD:+--may-build "$MAY_BUILD"}
         env:
           MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
-      - run: python -m pytest -q
+      - run: python scripts/ci_tests.py --minutes 35
 
   whisper-newest:
     # Real transcription with the newest faster-whisper, CTranslate2 and onnxruntime. Not named

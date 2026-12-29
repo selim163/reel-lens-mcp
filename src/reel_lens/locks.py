@@ -129,16 +129,18 @@ def file_lock(path: Path, timeout_s: float, what: str, *, without_file_locks: bo
     try:
         while True:
             fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
-            locked = False
+            locked = held = False
             try:
                 while True:
                     try:
                         locked = _try_lock(fd)
+                        held = not locked
                     except NoFileLocks as exc:
                         if not without_file_locks:
                             raise busy from exc
-                        log(f"{exc.strerror}: another reel-lens process could be busy with {what} too")
-                        break
+                        if not held:  # else someone had it a moment ago: the drive has locks, this is a passing error
+                            log(f"{exc.strerror}: another reel-lens process could be busy with {what} too")
+                            break
                     if locked:
                         break
                     if time.monotonic() >= deadline:

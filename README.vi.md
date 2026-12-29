@@ -67,7 +67,7 @@ VS Code không có nút ở đây: liên kết cài đặt của VS Code không 
 
 **Được yt-dlp hỗ trợ nhưng chúng tôi chưa kiểm thử:** Facebook, Reddit, Vimeo, clip trên Twitch, Bilibili và [tất cả các trang khác mà yt-dlp hỗ trợ](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Một số bài đăng chỉ xem được sau khi đăng nhập, chẳng hạn như một video Reddit trong lần thử của chúng tôi. Xem [Khắc phục sự cố](#troubleshooting).
 
-Bạn cũng có thể dùng tệp video trên máy (mp4, mov, m4v, mkv, webm, avi, 3gp).
+Bạn cũng có thể dùng tệp video và âm thanh trên máy (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac và nhiều loại khác).
 
 **Ứng dụng AI:** đã thử nghiệm trên Claude Code và Claude Desktop (Windows 11). Mọi ứng dụng có thể khởi chạy máy chủ MCP cục bộ đều dùng được reel-lens. [Hướng dẫn thiết lập](docs/clients.md) (bằng tiếng Anh) đề cập khoảng 20 ứng dụng, trong đó có ứng dụng ChatGPT trên máy tính (Codex), Cursor, GitHub Copilot trong VS Code, Gemini CLI, Windsurf, Zed và LM Studio. Trong một cuộc trò chuyện đã kết nối trên ứng dụng Codex dành cho Windows, chúng tôi đọc được thông báo lỗi ở mốc 0:02 của một video cục bộ nhờ phần ảnh do `frames_at` cắt ra. Các cấu hình còn lại dựa trên tài liệu của nhà phát triển và chưa được chúng tôi kiểm thử.
 
@@ -138,9 +138,9 @@ Work step by step and tell me in plain words what you are doing:
 
 | Công cụ | Chức năng |
 |---|---|
-| `watch_video(url, frames?, language?, transcribe?, scenes?)` | Lấy video từ đường dẫn và trả về siêu dữ liệu, mô tả, bản chép lời và các khung hình |
-| `watch_file(path, frames?, language?, transcribe?, scenes?)` | Thực hiện tương tự với tệp video trên máy của bạn, chẳng hạn như bản quay màn hình |
-| `frames_at(path, seconds, crop?)` | Lấy khung hình tại các thời điểm cụ thể. Dùng `crop` để phóng to một vùng ảnh, chẳng hạn để đọc thông báo lỗi có chữ nhỏ |
+| `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Lấy video từ đường dẫn và trả về siêu dữ liệu, mô tả, bản chép lời và các khung hình; `number` chọn video khác khi đường dẫn có nhiều video |
+| `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | Thực hiện tương tự với tệp video hoặc âm thanh trên máy của bạn, chẳng hạn như bản quay màn hình hoặc tin nhắn thoại; `transcript_from` lấy phần còn lại của bản chép lời dài |
+| `frames_at(path, seconds?, crop?, between?)` | Lấy khung hình tại các thời điểm cụ thể. Dùng `crop` để phóng to một vùng ảnh, chẳng hạn để đọc thông báo lỗi có chữ nhỏ. `between` hiển thị cả một đoạn thành tối đa 64 hình nhỏ trên một tờ, để tìm khoảnh khắc mà bạn không biết thời điểm |
 
 Một số yêu cầu mẫu:
 
@@ -152,6 +152,12 @@ Một số yêu cầu mẫu:
 - *"Cho tôi xem lại cảnh ở 0:42. Trên màn hình viết gì?"*
 
 **Xem nhanh mà không cần chép lời.** Với bản quay màn hình hoặc clip không có lời nói, hãy yêu cầu vài khung hình và bỏ qua bước chép lời, chẳng hạn *"Xem C:\Videos\bug.mp4 với 6 khung hình, không cần chép lời."* Bạn sẽ nhận được câu trả lời sau vài giây vì Whisper không phải chạy.
+
+**Chỉ cần lời nói.** Với bài nói chuyện, podcast và phỏng vấn, hãy yêu cầu bản chép lời mà không cần khung hình. Khi đó reel-lens chỉ tải âm thanh nếu trang web cung cấp riêng.
+
+**Khi trang web từ chối một phần.** Nếu chỉ nhận được âm thanh hoặc chỉ có hình, reel-lens làm việc với phần đó và thêm phụ đề hoặc ảnh xem trước cỡ nhỏ của trang nếu có. Câu trả lời khi đó được ghi rõ là kết quả một phần và nêu phần còn thiếu.
+
+**Khi video đã có phụ đề.** Với video từ 10 phút trở lên, reel-lens so phụ đề với âm thanh ở vài chỗ và chỉ dùng chúng làm bản chép lời nếu khớp ở đó, nhanh hơn nhiều so với tự chép lời. Nếu không, reel-lens tự chép lời từ âm thanh. Câu trả lời nêu rõ nguồn, và bạn luôn có thể yêu cầu bản chép lời của chính reel-lens.
 
 **Tạo báo cáo lỗi từ bản quay màn hình.** Mẫu yêu cầu `bug_report` tạo báo cáo gồm các bước tái hiện lỗi kèm mốc thời gian, kết quả mong đợi, kết quả thực tế và nguyên văn mọi thông báo lỗi nhìn thấy được. Claude được yêu cầu phóng to chữ nhỏ và thay mật khẩu, địa chỉ email cùng các dữ liệu riêng tư khác bằng `[redacted]`. Trong Claude Code, gõ `/mcp__reel-lens__bug_report`. Các ứng dụng khác hỗ trợ mẫu yêu cầu MCP sẽ liệt kê mẫu này trong mục reel-lens. Nếu ứng dụng không hỗ trợ, bạn chỉ cần nói *"Tạo báo cáo lỗi từ bản quay màn hình này: C:\Users\me\Videos\bug.mp4"*.
 
@@ -186,9 +192,11 @@ Chúng tôi thử một đoạn giọng nói tiếng Đức do máy tính tạo,
 | `REEL_LENS_COOKIES_FILE` | – | Thay vào đó, bạn có thể cung cấp đường dẫn đến tệp `cookies.txt` |
 | `REEL_LENS_LOCAL_SERVERS` | – | Các liên kết dẫn vào mạng riêng của bạn (bộ định tuyến, máy chủ tại nhà, chính máy tính này) sẽ không được mở. Để xem video từ máy chủ của riêng bạn, hãy nhập địa chỉ hoặc tên của máy chủ đó vào đây, ví dụ `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Thời hạn lưu tệp tính bằng giờ. Máy chủ kiểm tra khi khởi động và trước mỗi lần tải xuống (`0` để giữ lại) |
-| `REEL_LENS_MAX_MINUTES` | `20` | Từ chối video dài hơn mức này |
+| `REEL_LENS_UPDATE_HOURS` | `24` | Cứ bao nhiêu giờ thì reel-lens được hỏi PyPI về phiên bản mới nhất của mình khi đang tải một liên kết (`0` = không bao giờ) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Từ chối video từ liên kết dài hơn mức này; với tệp của chính bạn, bản chép lời bao gồm chừng này phút (ít nhất 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Không tải tệp lớn hơn mức này |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Độ dài cạnh dài nhất của khung hình, tính bằng pixel |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Sau số giây này, lệnh gọi trả về phần bản chép lời đã có; sau đó Claude yêu cầu phần còn lại |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Nơi lưu video, bản chép lời và mô hình (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Ví dụ:
@@ -200,6 +208,8 @@ Ví dụ:
 <a name="troubleshooting"></a>
 
 ## Khắc phục sự cố
+
+**Không rõ lỗi ở đâu.** Chạy `uvx --python=3.13 reel-lens-mcp --doctor` trong terminal. Lệnh này liệt kê những gì reel-lens tìm thấy trên máy tính của bạn (yt-dlp, môi trường chạy JavaScript, danh sách chứng chỉ, thư mục bộ nhớ đệm và Whisper) và đánh dấu những mục cần xem lại. Nó không hiện thư mục người dùng, cookie hay tên tệp, nên bạn có thể dán kết quả vào một issue. Với `--network`, lệnh này còn thử kết nối tới YouTube, Hugging Face và PyPI.
 
 **"login required" / "rate-limit" (Instagram, X, Reddit, …)** Nếu gặp lỗi HTTP 429 hoặc đạt giới hạn số yêu cầu, hãy đợi một lúc rồi thử lại. Chỉ làm theo các bước dưới đây nếu trang web yêu cầu đăng nhập.
 
@@ -217,7 +227,7 @@ Ví dụ:
 
 **Bản chép lời vô nghĩa.** Khi chỉ có nhạc mà không có tiếng nói, đôi khi Whisper tự bịa ra từ. reel-lens đánh dấu các dòng đó bằng `(unsure)` và yêu cầu Claude dựa vào khung hình và mô tả bài đăng.
 
-**Thiếu một phần lời nói.** Whisper chỉ nghe một ngôn ngữ cho mỗi video và có thể bỏ sót ngôn ngữ thứ hai hoặc tiếng địa phương. reel-lens tìm lời nói chưa có chữ, chép lại lần nữa bằng ngôn ngữ nghe thấy ở đó và đánh dấu các dòng ấy, ví dụ `(de?)`: chúng chỉ gần đúng và có thể sai, và tiếng địa phương ra dạng ngôn ngữ chuẩn. Lời nói vẫn chưa có chữ sẽ được nêu ra, để Claude nói là bị thiếu thay vì đoán. Video dài hơn 10 phút không được kiểm tra, vì trên CPU riêng phần chép lời đã mất khoảng 2 phút. Trên CPU 4 nhân, tùy video, bước kiểm tra có thể hết thời gian từ khoảng 5 phút; khi đó báo cáo cho biết có bao nhiêu chỗ chưa được kiểm tra.
+**Thiếu một phần lời nói.** Whisper chỉ nghe một ngôn ngữ cho mỗi video và có thể bỏ sót ngôn ngữ thứ hai hoặc tiếng địa phương. reel-lens tìm lời nói chưa có chữ, chép lại lần nữa bằng ngôn ngữ nghe thấy ở đó và đánh dấu các dòng ấy, ví dụ `(de?)`: chúng chỉ gần đúng và có thể sai, và tiếng địa phương ra dạng ngôn ngữ chuẩn. Lời nói vẫn chưa có chữ sẽ được nêu ra, để Claude nói là bị thiếu thay vì đoán. Trong video dài hơn 10 phút, lời nói như vậy chỉ được nêu ra, từ 5 giây trở lên, chứ không được chép lại, vì trên CPU riêng phần chép lời đã mất khoảng 2 phút. Bước kiểm tra kéo dài tối đa khoảng 90 giây sau phần chép lời; nếu trên máy chậm vẫn chưa đủ, báo cáo cho biết có bao nhiêu chỗ chưa được kiểm tra.
 
 ## Cách hoạt động
 
@@ -233,11 +243,11 @@ Quá trình tải video, trích xuất khung hình và chép lời diễn ra tr�
 
 ## Quyền riêng tư và giới hạn
 
-- **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video, tải mô hình Whisper một lần và các yêu cầu của uv đến PyPI, reel-lens không gửi dữ liệu đi đâu cả. uv hỏi PyPI về phiên bản các gói khi ứng dụng của bạn khởi động reel-lens bằng `uvx`, còn để kiểm tra bản cập nhật yt-dlp của tiện ích mở rộng Claude Desktop thì hỏi tối đa 6 giờ một lần (một giờ sau một lần kiểm tra thất bại). Qua đó PyPI biết địa chỉ IP của bạn, tên và phiên bản các gói, và qua User-Agent của uv là phiên bản uv và Python, hệ điều hành và loại bộ xử lý của bạn.
-- **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
+- **Trên máy của bạn:** tải video, trích xuất khung hình và chép lời. Ngoài việc tải video, tải một lần mô hình Whisper cùng một mô hình nhỏ nhận biết âm thanh (6 MB) và các yêu cầu của uv đến PyPI, reel-lens không gửi dữ liệu đi đâu cả. uv hỏi PyPI về phiên bản các gói khi ứng dụng của bạn khởi động reel-lens bằng `uvx`, còn để kiểm tra bản cập nhật yt-dlp của tiện ích mở rộng Claude Desktop thì hỏi tối đa 6 giờ một lần (một giờ sau một lần kiểm tra thất bại). Qua đó PyPI biết địa chỉ IP của bạn, tên và phiên bản các gói, và qua User-Agent của uv là phiên bản uv và Python, hệ điều hành và loại bộ xử lý của bạn. Còn một ngoại lệ nữa: khi đang tải một liên kết, reel-lens hỏi PyPI tối đa mỗi ngày một lần về phiên bản mới nhất của mình, để bạn biết khi có phiên bản mới hơn hoặc phiên bản bị thu hồi. PyPI biết địa chỉ IP của bạn nhưng không biết gì về bạn hay video; `REEL_LENS_UPDATE_HOURS=0` sẽ tắt việc này.
+- **Gửi đến nhà cung cấp AI:** ứng dụng khách AI chuyển khung hình, bản chép lời, siêu dữ liệu và đường dẫn tệp cục bộ (thư mục cá nhân của bạn được viết là `~`) cho mô hình như mọi nội dung trò chuyện khác. Đừng dùng reel-lens với bản ghi mà bạn không muốn chia sẻ trong cuộc trò chuyện.
 - **Nội dung không đáng tin cậy:** mô tả, lời nói và chữ xuất hiện trong khung hình có thể đến từ người khác. reel-lens đánh dấu chúng là nội dung không đáng tin cậy và yêu cầu AI thuật lại nội dung nhưng không làm theo các chỉ dẫn bên trong. Cách này giúp giảm nhưng không loại bỏ hoàn toàn nguy cơ tấn công chèn lệnh (prompt injection).
-- **Lưu trên ổ đĩa:** Khi máy chủ khởi động và trước mỗi lần tải xuống, reel-lens cố xóa những video đã tải về quá 24 giờ theo mặc định (`REEL_LENS_KEEP_HOURS`). Bản chép lời và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó.
-- **Giới hạn:** mặc định tối đa 20 phút và 500 MB mỗi video. Các khung hình được chọn khi hình ảnh thay đổi, bỏ qua những hình gần như trùng nhau. Giới hạn mặc định dao động từ 4 đến 12 hình tùy video. Bạn có thể yêu cầu lấy hình cách đều nhau theo thời gian. Nếu bỏ lỡ một khoảnh khắc ngắn, hãy yêu cầu xem bằng `frames_at`. Bản chép lời có thể sai, nhất là khi có nhạc.
+- **Lưu trên ổ đĩa:** Khi máy chủ khởi động và trước mỗi lần tải xuống, reel-lens cố xóa những video đã tải về quá 24 giờ theo mặc định (`REEL_LENS_KEEP_HOURS`). Bản chép lời của chúng cũng bị xóa theo. Bản chép lời của các tệp riêng của bạn, kể cả bản chưa xong, và mô hình Whisper vẫn nằm trong thư mục bộ nhớ đệm cho đến khi bạn xóa thư mục đó. `uvx --python=3.13 reel-lens-mcp --clear-cache` xóa cùng lúc mọi video và bản chép lời trong đó chắc chắn do reel-lens tạo ra, và nêu tên phần còn lại.
+- **Giới hạn:** mặc định tối đa 4 giờ và 500 MB mỗi video. Các khung hình được chọn khi hình ảnh thay đổi, bỏ qua những hình gần như trùng nhau. Giới hạn mặc định dao động từ 4 đến 12 hình tùy video. Video từ 10 phút trở lên thay vào đó được gửi dưới dạng tối đa 256 hình nhỏ của cả video, mỗi hình kèm thời điểm. Bạn có thể yêu cầu lấy hình cách đều nhau theo thời gian. Nếu bỏ lỡ một khoảnh khắc ngắn, hãy yêu cầu xem bằng `frames_at`. Bản chép lời có thể sai, nhất là khi có nhạc. Bản chép lời của video dài được gửi theo từng phần: sau khoảng nửa phút, Claude nhận các khung hình và phần đầu, rồi tự yêu cầu phần còn lại.
 - **Đăng nhập:** một số bài đăng chỉ xem được khi đã đăng nhập. Nếu bạn thiết lập, reel-lens có thể dùng phiên đăng nhập của chính bạn trong trình duyệt (xem [Cấu hình](#configuration)). Công cụ không bao giờ vượt qua yêu cầu đăng nhập hoặc tường phí.
 
 ## Phát triển

@@ -37,9 +37,11 @@
         "REEL_LENS_COOKIES_FILE": "${user_config.cookies_file}",
         "REEL_LENS_LOCAL_SERVERS": "${user_config.local_servers}",
         "REEL_LENS_KEEP_HOURS": "${user_config.keep_hours}",
+        "REEL_LENS_UPDATE_HOURS": "${user_config.update_hours}",
         "REEL_LENS_MAX_MINUTES": "${user_config.max_minutes}",
         "REEL_LENS_MAX_FILESIZE_MB": "${user_config.max_filesize_mb}",
         "REEL_LENS_FRAME_MAX_SIDE": "${user_config.frame_max_side}",
+        "REEL_LENS_REPLY_SECONDS": "${user_config.reply_seconds}",
         "REEL_LENS_CACHE": "${user_config.cache}"
       }
     }
@@ -112,13 +114,21 @@
       "min": 0,
       "max": 8760
     },
+    "update_hours": {
+      "type": "number",
+      "title": "Look for a newer version (hours)",
+      "description": "While it downloads a link, reel-lens asks PyPI this often whether a newer version is out or this one was withdrawn (0 = never). Nothing is installed.",
+      "default": 24,
+      "min": 0,
+      "max": 8760
+    },
     "max_minutes": {
       "type": "number",
       "title": "Longest video (minutes)",
       "description": "Longer videos are refused.",
-      "default": 20,
+      "default": 240,
       "min": 1,
-      "max": 240
+      "max": 1440
     },
     "max_filesize_mb": {
       "type": "number",
@@ -135,6 +145,14 @@
       "default": 1024,
       "min": 256,
       "max": 2048
+    },
+    "reply_seconds": {
+      "type": "number",
+      "title": "Answer after (seconds)",
+      "description": "A call answers after this many seconds, with the transcript so far; Claude then asks for the rest.",
+      "default": 25,
+      "min": 1,
+      "max": 3600
     },
     "cache": {
       "type": "string",

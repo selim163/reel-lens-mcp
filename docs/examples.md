@@ -33,6 +33,7 @@ For a full issue, ask for steps to reproduce, expected behaviour and actual beha
 ## When a detail is missing
 
 - **A quick action was skipped.** Ask for evenly spaced frames with `scenes=false`. For a known moment, ask for frames around it. For example, try 2.0, 2.2 and 2.4 seconds.
+- **Something was shown, but nobody knows when.** Ask for a part of the local file with `frames_at`, for example `between=["12:00", "20:00"]`. Up to 64 small pictures come on one sheet with the time above each. Then ask for single frames at the moment you found.
 - **Text is tiny.** Ask the assistant to reuse the local path from the first result with `frames_at`. For the top-right quarter at two seconds, use `seconds=[2]` and `crop=[0.5, 0, 1, 0.5]`.
 - **Speech is irrelevant.** Ask for `transcribe=false` on the first call to skip speech recognition.
 - **The transcript is in the wrong language.** Specify the spoken language, for example `language="de"` for German. Ask for translation separately.
