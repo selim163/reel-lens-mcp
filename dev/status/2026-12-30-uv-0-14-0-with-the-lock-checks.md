@@ -1,0 +1,7 @@
+# 2026-12-30, uv 0.14.0 with the lock checks
+
+- What: the change of `2026-12-24-uv-0-14-0-in-ci.md` (#173) on a `main` with 0.6.0 and the `uv.lock` checks. One conflict, in job `fresh-install` of `ci.yml`: it installs uv alone, because the check's MCP client runs in the installed environment. New on top: the job `lock` in `python-support.yml` and its test take 0.14.0 too, so every workflow installs the same uv.
+- Measured on Linux x64 against 0.13.13, which the lock checks were built with: `scripts/check_lock.py fresh` says the same, word for word, for the current `uv.lock` and for that of 0.6.0, there also with `FORCE_COLOR=1`. `fresh --update` writes the same `uv.lock`, byte for byte. The requirements and the SBOM (66 components) are the same apart from the tool's version, the SBOM's serial number and its time.
+- A wheel that uv 0.13.13 built from source is still there after `uv cache prune --ci`, and 0.14.0 takes it without building again. So the wheels kept for the Intel Mac jobs should stay usable; not tried on a Mac.
+- Ran with 0.14.0: the whole suite (5496 passed, 19 skipped; Python 3.13, locked versions), ruff, zizmor (no findings), pip-audit (nothing but the known exception CVE-2026-137940), `check_python_support.py` (same as its table), `check_fresh_install.py`, and `check_mcpb.py` with the extension's own yt-dlp update.
+- Not tested: Windows and macOS. There uv 0.14.0 trusts the system's certificates by default; the CI run of the pull request shows whether anything minds.
