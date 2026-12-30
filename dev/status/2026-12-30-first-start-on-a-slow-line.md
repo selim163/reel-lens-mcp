@@ -6,12 +6,12 @@
 
 - `pyproject.toml`: reel-lens has no dependencies any more. What it had is the extra `full`, plus `packaging`, which faster-whisper brings anyway. `dev` contains `full`, and the new dependency group `dev` gives `uv run reel-lens-mcp` in a checkout everything, as before. `uv.lock` changes only in reel-lens's own entry.
 - `launch.py`, the `reel-lens-mcp` command now, standard library only. Where all parts are installed in the versions reel-lens asks for, the server runs right there. Otherwise it answers what an app asks first (`greeting.py`, from `greeting.json`), fetches the parts, starts the real server and passes on what both say, byte for byte. A call that comes before waits for `REEL_LENS_REPLY_SECONDS` (25), then hears how far the download is.
-- `parts.py` fetches: the uv that started reel-lens, with the same settings, runs `uv tool run --from "reel-lens-mcp[full]==<this version>"`. Where pip installed reel-lens (also with pipx), pip adds the parts to the same environment. One such process at a time, which goes on when the app is closed. What uv says is in `<cache>/setup/uv.log`.
+- `parts.py` fetches: the uv that started reel-lens, with the same settings, runs `uv tool run --from "reel-lens-mcp[full]==<this version>"`. Where pip installed reel-lens (also with pipx), pip adds the parts to the same environment, and uv is not asked when pip fails, because it doesn't know what the user told pip. One such process at a time, which goes on when the app is closed. What uv says is in `<cache>/setup/uv.log`, for the user alone. With uv's cache switched off, uv keeps the parts in `<cache>/setup/uv`.
 - `greeting.json` holds what the real server answers to `initialize`, `server/discover` and the lists. After a change of a tool, its text or the instructions: `uv run --extra dev python scripts/make_greeting.py`. `tests/test_greeting.py` is red until then.
 - `terminal.py`: `--help`, `--version` and the hint at a terminal, moved from `server.py`.
 - The Claude Desktop extension pins `reel-lens-mcp[full]`, so everything there is as before, the updater too.
-- `check_dist.py`, `check_fresh_install.py`, `check_mcpb.py` and `check_python_support.py` know the extra. The CI job `extension` installs `mcp` for its own client instead of the wheel, which no longer brings it.
-- Tests changed because the place of the dependencies changed: `test_extension.py` and `test_release.py` (the pin, PyAV's floor), `test_lock.py` (all extras), `test_limits.py` (the list of places that start programs).
+- `check_dist.py`, `check_fresh_install.py`, `check_mcpb.py` and `check_python_support.py` know the extra. `check_fresh_install.py` starts the server twice: first where nothing is installed, with a small client of its own from the standard library, then with the MCP client of an environment that has all parts. The CI job `extension` installs `mcp` for its own client instead of the wheel, which no longer brings it. `check_lock.py` doesn't take reel-lens's own `full` for a package of others.
+- Tests changed because the place of the dependencies changed: `test_extension.py` and `test_release.py` (the pin, PyAV's floor), `test_lock.py` (all extras), `test_limits.py` (the list of places that start programs), `test_python.py` (the check's client comes from `reel-lens-mcp[full]`), `test_clients.py` (`pip install` in the guide names no Python).
 
 ## Measured
 
@@ -41,9 +41,18 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 - uv 0.6.17, 0.8.24, 0.10.12, 0.11.32, 0.13.13 and 0.14.0 work. Started with Python 3.14 or 3.15 it works too: for 3.15 onnxruntime has no wheels, so the parts come with 3.13. pip and pipx work.
 - Hashes: uv 0.13.13 refuses a file that differs from the hash in the index, uv 0.11.32 takes it, before and now alike. `uv.lock` never applied to users of `uvx`.
 - pip-audit and the SBOM of `uv.lock` still see all parts (`tests/test_light_package.py`).
-- 25 faults put in by hand are all caught. The end-to-end tests fail with the code of 0.6.0, 17 of 17.
-- Whole suite on Linux: newest versions without ffmpeg on PATH 5494 passed, 19 skipped; oldest versions with Python 3.11 5492 passed, 21 skipped (three of the new test files changed after that, nothing else).
+- uv's cache switched off, real packages, uv 0.14.0 and 0.10.12: everything is downloaded once, the second start answers a call after about 1 s. With `no-cache` in uv.toml, uv 0.10.12 makes no exception: nothing is downloaded, and the AI hears what to do.
+- 43 faults put in by hand are all caught, among them a missing `-P` for the process that downloads and for the server. The first 17 end-to-end tests all fail with the code of 0.6.0.
+- Whole suite on Linux, together with the packages that land before this: newest versions without ffmpeg on PATH 5643 passed, 19 skipped; oldest versions with Python 3.11 5641 passed, 21 skipped. No warning from `src/`.
+- `check_fresh_install.py`, `check_dist.py`, `check_mcpb.py` (with the update of yt-dlp), `check_python_support.py`, `check_lock.py fresh` and zizmor on Linux with uv 0.14.0: all passed.
 - Windows programs under Wine 9 (uv 0.13.13, Python 3.13.18): 16 of the 17 end-to-end tests; for the one with pip Wine lacks a function (`CopyFile2`) that Python's `venv` needs.
+
+## After two reviews
+
+- Security: pip stays with pip (before, uv silently took over, without the user's index or required hashes), the guide, the changelog and the README's privacy paragraph say who needs `[full]` and what is asked of PyPI, a test for each `-P`.
+- Behaviour: uv without a cache downloaded everything again without end; during a second attempt the AI heard the error of the first; where pip may not install, the answer now says how to.
+- Also: a waiting call gets the next attempt after 5 s instead of 60, `"cursor": null` is answered at once, a checkout is told `pip install -e ".[full]"`, importing `reel_lens.server` without the parts says what to install.
+- Left as it is: a script that writes everything at once and closes its end gets no answer to a tool call while the parts are missing; pip doesn't put the parts in a folder of their own where it may not install.
 
 ## Not tested
 
