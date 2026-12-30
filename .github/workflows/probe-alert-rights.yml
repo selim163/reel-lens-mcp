@@ -1,0 +1,32 @@
+# Only for a throwaway branch, never for main: does a real run get to read the two lists?
+# Put it on top of the finished head as .github/workflows/probe-alert-rights.yml and push that
+# commit as claude/probe-alert-rights. One short Linux job, read rights only, numbers in the log.
+# Expected before the merge: "Code scanning: 1 open, 0 judged before, 1 new" (alert 6 on main) and
+# "Dependabot: 1 open, 1 judged before, 0 new", so the job is red. "HTTP 403" means: not enough.
+name: Probe alert rights (temporary)
+
+on:
+  push:
+    branches: [claude/probe-alert-rights]
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: read
+      vulnerability-alerts: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Count the open alerts on main as it is now
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          main=$(git ls-remote "https://github.com/$REPO" refs/heads/main | cut -f1)
+          python3 -I scripts/security_alerts.py --repo "$REPO" --commit "$main"
