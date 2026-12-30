@@ -30,7 +30,15 @@ Check whether both tools ran and whether the word matches. If the app gets metad
 
 **Windows on ARM and Macs.** On Windows on ARM (for example laptops with a Snapdragon chip), reel-lens 0.5.0 and newer need nothing extra: uv takes an ARM64 Python, and the speech recognition (CTranslate2 4.9.3 and newer) has ARM packages. Our CI runs the tests, a real transcription and the Claude Desktop extension on Windows 11 on ARM. reel-lens 0.4.0 makes no transcripts there with the ARM64 Python; it needs the x64 Python, which Windows runs through its emulation (`--python=cpython-3.13-windows-x86_64-none` instead of `--python=3.13`). Macs with Apple silicon need macOS 14 or newer: for macOS 13 and older the newest PyAV has no packages, so uv would have to build it from source with FFmpeg's development files, which we haven't tested. Intel Macs need build tools before the first start: run `xcode-select --install` and `brew install openssl@3 rust`. cryptography, which the MCP SDK uses, has published no packages for Intel Macs since version 49, so uv builds it from source ([cryptography's instructions](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos)), which takes a few minutes: do the first start in a terminal as shown below. Our CI starts reel-lens this way on macOS 15 on Intel with Python 3.13. On an Intel Mac with macOS 11 or 12, onnxruntime has no packages for Python 3.13: write `--python=3.12` instead (checked only by resolving the packages, not run). The Claude Desktop extension doesn't work on Intel Macs, even with these steps: see [Which computers work](#which-computers-work).
 
-**The first start takes longer.** On its first start, `uvx` downloads reel-lens and everything it needs: 47 packages, about 190 MB to download and about 600 MB in uv's cache on disk (measured on Linux, December 2026). On a slow connection that takes a few minutes, and some apps give up after 10 to 30 seconds. Either raise the app's start timeout where this page shows how, or download everything once in a terminal before you add reel-lens to the app. On macOS and Linux:
+**The first start takes longer.** On its first start, `uvx` downloads Python 3.13 if it is missing (22 to 35 MB) and reel-lens itself (0.3 MB). Then the app is connected, and reel-lens downloads everything else in the background: 56 packages, about 215 MB on Linux (170 MB on Windows, 110 MB on a Mac) and about 600 MB in uv's cache on disk. If the AI uses reel-lens before that is done, it hears how far the download is and asks again. The download goes on when you close the app. Measured on Linux with a limited connection and without Python (December 2026):
+
+| Connection | Connected after | First video watched after |
+|---|---|---|
+| 50 Mbit/s | 8 seconds | 54 seconds |
+| 25 Mbit/s | 14 seconds | 99 seconds |
+| 10 Mbit/s | 31 seconds | 3 minutes 47 seconds |
+
+Some apps give up on a server after 10 to 30 seconds. With 10 Mbit/s, the download of Python alone takes longer than that on Linux: Claude Code, which waits 30 seconds, misses the start by about a second. On Windows and on a Mac Python is smaller, and by our estimate they need about 22 seconds (not measured there). If your app gives up, raise its start timeout where this page shows how, or download everything once in a terminal before you add reel-lens to the app. On macOS and Linux:
 
 ```sh
 uvx --python=3.13 reel-lens-mcp < /dev/null
@@ -42,7 +50,9 @@ On Windows, in Command Prompt (in PowerShell, wrap it as `cmd /c "uvx --python=3
 uvx --python=3.13 reel-lens-mcp < NUL
 ```
 
-The command ends on its own once everything is downloaded. After that, reel-lens starts in a few seconds.
+The command ends on its own once everything is downloaded. After that, the app is connected in less than a second.
+
+**Your own package index.** reel-lens starts uv a second time for the download in the background. uv takes its settings for that from the environment (such as `UV_DEFAULT_INDEX`) and from its [configuration file](https://docs.astral.sh/uv/concepts/configuration-files/), as always. Options typed after `uvx`, such as `--default-index`, apply only to reel-lens itself.
 
 **Long videos need time.** A 9:38 min YouTube video took about 3 minutes (download and transcript) on a Windows 11 PC without a GPU, see [How fast is it?](../README.md#how-fast-is-it). The first transcript also downloads the Whisper model once (about 480 MB). Some apps stop a tool call after 30 or 60 seconds. So reel-lens answers after about 25 seconds with the frames and the transcript so far, says that the rest is missing, and the AI asks for it in further calls; reel-lens keeps working in between. For an app that waits for minutes, a higher `REEL_LENS_REPLY_SECONDS` (default 25) means fewer calls. Only a download that takes longer than the app waits still ends in a time-out (asking again helps: a finished download is kept). Where an app lets you change the limit, this page sets it to 10 minutes.
 
@@ -158,7 +168,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Claude Code itself needs a paid Claude plan (Pro, Max, Ultra, Team or Enterprise), a Claude Console account or a supported cloud provider. `--scope user` makes reel-lens available in all your projects. Check it with `claude mcp list` (reel-lens should be connected) or with `/mcp` inside a session.
 
-Claude Code waits 30 seconds for a server to start. If the first start is slower, download everything first (see [Before you start](#before-you-start)) or start Claude Code once with a longer limit: `MCP_TIMEOUT=120000 claude` on macOS and Linux, `$env:MCP_TIMEOUT=120000; claude` in PowerShell. Tool calls have no short limit.
+Claude Code waits 30 seconds for a server to start. The first start can be slower where uv has to download Python over about 10 Mbit/s or less. Then download everything first (see [Before you start](#before-you-start)) or start Claude Code once with a longer limit: `MCP_TIMEOUT=120000 claude` on macOS and Linux, `$env:MCP_TIMEOUT=120000; claude` in PowerShell. Tool calls have no short limit.
 
 Sources: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp), [Environment variables](https://code.claude.com/docs/en/env-vars), [Quickstart](https://code.claude.com/docs/en/quickstart)
 

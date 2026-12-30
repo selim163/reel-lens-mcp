@@ -6,6 +6,11 @@ When a version is released, its entries move from "Unreleased" into a section wi
 
 ## [Unreleased]
 
+### Changed
+
+- The first start: `uvx reel-lens-mcp` now installs reel-lens alone, without any other package. It answers the AI app at once and has the same uv download the rest in the background, so apps no longer give up on it. Measured on Linux on a computer without Python: with 25 Mbit/s the app is connected after 14 seconds instead of 98, with 50 after 8 instead of more than 30, and with 10 after 31 seconds, of which Python itself takes 28. Claude Code waits 30 seconds, so with 10 Mbit/s its first start on Linux can still fail (see the [setup guide](docs/clients.md#before-you-start)). The first video can be watched as soon as before. A call that comes earlier hears how far the download is, the download goes on when the app is closed, and two apps that start at the same time download everything once.
+- `pip install reel-lens-mcp` brings reel-lens alone too, and its first start then adds the other packages to the same environment with pip. `pip install "reel-lens-mcp[full]"` installs everything at once; use that where another program imports `reel_lens`. The Claude Desktop extension installs everything at once, as before.
+
 ## [0.6.0] - 2026-12-30
 
 In short, measured against 0.5.3 on a computer with four cores and no graphics card (default model):
