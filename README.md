@@ -87,7 +87,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 **Claude Desktop as an extension**: install uv first (see above, Claude Desktop starts reel-lens with it), then download [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it or drag it into the Claude Desktop window (or Settings → Desktop app → Manage next to Extensions → Advanced settings → Install Extension…; in older versions Settings → Extensions). Claude Desktop shows reel-lens with its icon and asks before it installs; the settings from [Configuration](#configuration) become a form. The extension keeps yt-dlp current by itself: at most every 6 hours (an hour after a check that failed) it asks PyPI in the background for a newer yt-dlp that has been out for at least a day, and switches to it the next time Claude Desktop starts. Use either the extension or the config file below, not both, or every tool shows up twice. The extension doesn't work on Intel Macs: it installs the newest speech recognition packages, which have no builds for them (found by resolving the packages, not tested on an Intel Mac). Use the config file there, as described in [which computers work](docs/clients.md#which-computers-work).
 
-**Claude Desktop with the config file**: add this to `claude_desktop_config.json` (Settings → Developer → Edit Config) and restart Claude Desktop:
+**Claude Desktop with the config file**: add this to `claude_desktop_config.json` (Settings → Developer → Edit Config; if you have no Developer tab, the setup guide says where the file is) and restart Claude Desktop:
 
 ```json
 {

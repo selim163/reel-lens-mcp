@@ -116,7 +116,7 @@ SHAPES: dict[str, list[Shape]] = {
         Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, 3600),)),
     ],
     # milliseconds; the source default for the first connection is 20 s
-    "Continue": [Shape(listed=True, fields=(*STDIO, ("connectionTimeout", 120000)))],
+    "Continue": [Shape(listed=True, fields=(*STDIO, ("connectionTimeout", 600000)))],
     "LM Studio": [PLAIN],
     "AnythingLLM": [Shape(timeouts=((("mcpServers", NAME, "anythingllm", "timeout"), 600, None),))],  # seconds; defaults to 60
     "Cherry Studio": [Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, None),))],  # seconds; defaults to 60
@@ -182,6 +182,8 @@ CLI_OPTIONS: dict[str, dict[str, tuple[int, int | None] | None]] = {
     "copilot": {"--timeout": (600_000, 4_294_967_295)},  # milliseconds, default 30000
     "kiro-cli": {"--timeout": (60_000, None), "--scope": None},  # milliseconds for the start; for all folders
     "jan": {"--active": None},  # otherwise the server is added switched off
+    "gemini": {"--timeout": (600_000, None), "--scope": None},  # milliseconds; for all folders
+    "vibe": {"--startup-timeout-sec": (60, 3600), "--tool-timeout-sec": (600, 3600)},  # defaults 10 and 60
 }
 
 
@@ -360,14 +362,10 @@ def test_commands_start_reel_lens_the_same_way(heading, line):
     if "--command" in tokens:  # Kiro CLI, Jan, Vibe: --command uvx --arg(s) … per argument
         assert tokens[tokens.index("--command") + 1] == COMMAND
         flag = "--args" if "--args" in tokens else "--arg"
-        given = [
-            tokens[i + 1] if t == flag else t.removeprefix(f"{flag}=")
-            for i, t in enumerate(tokens)
-            if t == flag or t.startswith(f"{flag}=")
-        ]
-        assert given == ARGS
-        if tokens[0] == "vibe":  # a dash value needs the = form there
-            assert f"--arg={PYTHON_ARG}" in tokens, (heading, line)
+        if tokens[0] == "vibe":  # a value with a dash needs the = form there, and its default transport is HTTP
+            assert f"--arg={PYTHON_ARG}" in tokens and "--transport stdio" in line, (heading, line)
+            tokens = shlex.split(line.replace("--arg=", "--arg "))
+        assert [tokens[i + 1] for i, t in enumerate(tokens) if t == flag] == ARGS
     else:
         rest = tokens[tokens.index(COMMAND) + 1 :]
         if rest[:1] == ["--"]:  # Gemini CLI, Qwen Code: the server's arguments follow --

@@ -200,7 +200,7 @@ Sources: [Connect to local MCP servers](https://modelcontextprotocol.io/docs/dev
 
 ## ChatGPT desktop app and Codex
 
-Since 9 July 2026 the Codex app is part of the new ChatGPT desktop app for Windows and macOS (for Linux there is a preview, which we haven't tried with reel-lens), with Chat, Work and Codex. Codex comes with every plan, including Free; Work needs a paid plan. The previous desktop app, now called ChatGPT Classic, doesn't include Codex and is retired on 30 January 2027, so use the new one. On Intel Macs the new app is officially supported until 15 January 2027.
+Since 9 July 2026 the Codex app is part of the new ChatGPT desktop app for Windows and macOS (for Linux there is a preview, which we haven't tried with reel-lens), with Chat, Work and Codex. Codex comes with every plan, including Free; Work needs a paid plan. The previous desktop app, now called ChatGPT Classic, doesn't include Codex, and OpenAI plans to retire it on 30 January 2027, so use the new one. On Intel Macs the new app is officially supported until 15 January 2027.
 
 reel-lens can only run in the chats that run on your computer: Codex, and Work chats that run locally. Chat, and Work chats that run in the cloud, can't start it.
 
@@ -405,7 +405,7 @@ Source: [Add MCP servers](https://docs.trae.ai/ide/add-mcp-servers)
 Since 18 June 2026, users of Google's free tier and Google One no longer get Gemini CLI: Antigravity CLI replaced it. If that is you, use [Antigravity](#antigravity).
 
 ```sh
-gemini mcp add --scope user reel-lens uvx -- --python=3.13 reel-lens-mcp
+gemini mcp add --scope user --timeout 600000 reel-lens uvx -- --python=3.13 reel-lens-mcp
 ```
 
 Without `--scope user` the server goes into the current project only (`.gemini/settings.json`). Or add it to `~/.gemini/settings.json` yourself:
@@ -422,7 +422,7 @@ Without `--scope user` the server goes into the current project only (`.gemini/s
 }
 ```
 
-`timeout` (milliseconds) covers three limits: connecting (default 60 seconds), listing the tools (10 seconds) and each tool call (10 minutes). If you added reel-lens with the command, check that your entry has it. `/mcp` inside Gemini CLI shows whether reel-lens is connected.
+`timeout` (milliseconds) covers three limits: connecting (default 60 seconds), listing the tools (10 seconds) and each tool call (10 minutes); the command above writes it. `/mcp` inside Gemini CLI shows whether reel-lens is connected.
 
 Sources: [MCP servers with Gemini CLI](https://geminicli.com/docs/tools/mcp-server), [CLI cheatsheet](https://geminicli.com/docs/cli/cli-reference)
 
@@ -468,7 +468,7 @@ Sources: [Connect Qwen Code to tools via MCP](https://qwenlm.github.io/qwen-code
 
 JetBrains is moving to **JetBrains Air**. AI Assistant gets no support or updates after 8 January 2027, and the Junie plugin inside the IDE is being retired (JetBrains' pages name different dates, the earliest 3 December 2026).
 
-**JetBrains Air in IDEs** (IDE 2026.2 or newer; part of the IDE from 2026.3): Settings (Ctrl+Alt+S) → AI → Air → MCP Servers → Edit MCPs opens `~/.jetbrains/mcp/mcp.json` (Windows: `%USERPROFILE%\.jetbrains\mcp\mcp.json`). Add the block below, save, reload the list, leave reel-lens switched on and click OK. It applies from the next session. Air's pages describe no time limit setting, so download everything first (see [Before you start](#before-you-start)).
+**JetBrains Air in IDEs** (IDE 2026.2 or newer; not in Android Studio): it is part of the IDE from 2026.3; in 2026.2, install the Air in IDEs plugin from the JetBrains Marketplace first. Then Settings (Ctrl+Alt+S) → AI → Air → MCP Servers → Edit MCPs opens `~/.jetbrains/mcp/mcp.json` (Windows: `%USERPROFILE%\.jetbrains\mcp\mcp.json`). Add the block below, save, reload the list, leave reel-lens switched on and click OK. It applies from the next session. Air's pages describe no time limit setting, so download everything first (see [Before you start](#before-you-start)).
 
 **AI Assistant** (until it ends): Settings → Tools → AI Assistant → Model Context Protocol (MCP) → Add. Choose STDIO, paste the same block and set the server level to Global. If reel-lens is already in Claude Desktop, Import from Claude copies it.
 
@@ -576,14 +576,14 @@ mcpServers:
     args:
       - "--python=3.13"
       - reel-lens-mcp
-    connectionTimeout: 120000
+    connectionTimeout: 600000
 ```
 
-Continue gives up on a server that hasn't connected within 20 seconds (read in its source code), so `connectionTimeout` (milliseconds) gives the first start two minutes.
+Continue gives up on a server that hasn't connected within 20 seconds (read in its source code), so `connectionTimeout` (milliseconds) is set to 10 minutes; the same number also limits each tool call. Continue doesn't pass images from MCP tools on to the model (also read in its source code): expect the transcript and the video details but no still frames, and an "unsupported item" error line for each picture.
 
 For all workspaces, add the `mcpServers` entry (without the first three lines) to `~/.continue/config.yaml` (Windows: `%USERPROFILE%\.continue\config.yaml`). The JSON block from [Claude Desktop](#claude-desktop) also works as a file in `.continue/mcpServers/`, but then with the 20-second limit.
 
-Sources: [MCP in Continue](https://docs.continue.dev/customize/deep-dives/mcp), [config.yaml reference](https://docs.continue.dev/reference), [MCP connection code](https://github.com/continuedev/continue/blob/main/core/context/mcp/MCPConnection.ts)
+Sources: [MCP in Continue](https://docs.continue.dev/customize/deep-dives/mcp), [config.yaml reference](https://docs.continue.dev/reference), [MCP connection code](https://github.com/continuedev/continue/blob/main/core/context/mcp/MCPConnection.ts), [tool call code](https://github.com/continuedev/continue/blob/main/core/tools/callTool.ts)
 
 ## LM Studio
 
@@ -840,10 +840,10 @@ Source: [MCP](https://ampcode.com/docs/customize/mcp)
 ## Mistral Vibe
 
 ```sh
-vibe mcp add reel-lens --transport stdio --command uvx --arg=--python=3.13 --arg reel-lens-mcp
+vibe mcp add reel-lens --transport stdio --command uvx --arg=--python=3.13 --arg reel-lens-mcp --startup-timeout-sec 120 --tool-timeout-sec 600
 ```
 
-Keep the `=` in `--arg=--python=3.13`: with a space instead, Vibe 3.2.8 refused the command (tried on Linux without signing in; we did not try whether Vibe then starts reel-lens). The command writes to `~/.vibe/config.toml` without time limits, and Vibe waits only 10 seconds for a server to start and 60 seconds for a tool call. Open that file and add the last two lines to the entry:
+Keep the `=` in `--arg=--python=3.13`: with a space instead, Vibe 3.2.8 refused the command (tried on Linux without signing in; we did not try whether Vibe then starts reel-lens). Keep the last two options too: without them, Vibe waits only 10 seconds for a server to start and 60 seconds for a tool call. The command writes to `~/.vibe/config.toml` (Windows: `%USERPROFILE%\.vibe\config.toml`). You can also add the entry there by hand:
 
 ```toml
 [[mcp_servers]]
