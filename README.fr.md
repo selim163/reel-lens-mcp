@@ -77,7 +77,7 @@ Il vous faut [uv](https://docs.astral.sh/uv/getting-started/installation/) (Wind
 
 Sur un Mac avec puce Apple, il faut macOS 14 ou plus récent. Sur un Mac Intel, lancez d'abord `xcode-select --install` et `brew install openssl@3 rust` : uv y compile un paquet (cryptography) depuis les sources, ce qui prend quelques minutes au premier démarrage.
 
-Facultatif, pour YouTube : [Deno](https://deno.com) (Windows : `winget install DenoLand.Deno`, macOS : `brew install deno`) ou Node.js 22 ou plus récent. yt-dlp s'en sert pour résoudre les défis JavaScript de YouTube. Sans lui, YouTube fonctionne encore, mais avec moins de formats vidéo, et yt-dlp s'attend à ce que cela empire. Les autres sites n'en ont pas besoin.
+Facultatif, pour YouTube : [Deno](https://deno.com) (Windows : `winget install DenoLand.Deno`, macOS : `brew install deno`) ou Node.js 22 ou plus récent. yt-dlp s'en sert pour résoudre les défis JavaScript de YouTube. Sans aucun des deux, YouTube fonctionne encore, mais avec moins de formats vidéo, et yt-dlp s'attend à ce que cela empire. Les autres sites n'en ont pas besoin.
 
 **Claude Code**
 
@@ -85,7 +85,7 @@ Facultatif, pour YouTube : [Deno](https://deno.com) (Windows : `winget install D
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop en extension** : installez d'abord uv (voir plus haut, Claude Desktop lance reel-lens avec), puis téléchargez [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) puis double-cliquez dessus ou faites-le glisser dans la fenêtre de Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop affiche reel-lens avec son icône et demande votre accord avant l'installation ; les réglages de la section [Configuration](#configuration) deviennent un formulaire. L'extension tient yt-dlp à jour d'elle-même : au plus toutes les 6 heures (une heure après une vérification qui a échoué), elle demande en arrière-plan à PyPI s'il existe un yt-dlp plus récent publié depuis au moins un jour, et passe à cette version au prochain démarrage de Claude Desktop. Utilisez l'extension ou le fichier de configuration ci-dessous, pas les deux, sinon chaque outil apparaît en double. L'extension ne fonctionne pas sur les Mac Intel : elle installe les paquets de reconnaissance vocale les plus récents, qui n'ont pas de version compilée pour eux (constaté en résolvant les paquets, pas testé sur un Mac Intel). Utilisez-y le fichier de configuration, comme décrit dans [quels ordinateurs fonctionnent](docs/clients.md#which-computers-work).
+**Claude Desktop en extension** : installez d'abord uv (voir plus haut, Claude Desktop s'en sert pour lancer reel-lens), puis téléchargez [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) puis double-cliquez dessus ou faites-le glisser dans la fenêtre de Claude Desktop (ou Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop affiche reel-lens avec son icône et demande votre accord avant l'installation ; les réglages de la section [Configuration](#configuration) deviennent un formulaire. L'extension tient yt-dlp à jour d'elle-même : au plus toutes les 6 heures (une heure après une vérification qui a échoué), elle demande en arrière-plan à PyPI s'il existe un yt-dlp plus récent publié depuis au moins un jour, et passe à cette version au prochain démarrage de Claude Desktop. Utilisez l'extension ou le fichier de configuration ci-dessous, pas les deux, sinon chaque outil apparaît en double. L'extension ne fonctionne pas sur les Mac Intel : elle installe les paquets de reconnaissance vocale les plus récents, qui n'ont pas de version compilée pour eux (constaté en résolvant les paquets, pas testé sur un Mac Intel). Sur ces Mac, utilisez le fichier de configuration, comme décrit dans [quels ordinateurs fonctionnent](docs/clients.md#which-computers-work).
 
 **Claude Desktop avec le fichier de configuration** : ajoutez ceci à `claude_desktop_config.json` (Settings → Developer → Edit Config) et redémarrez Claude Desktop :
 
@@ -138,7 +138,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Ouvre un lien et renvoie métadonnées, légende, transcription et images fixes ; `number` choisit une autre vidéo si le lien en contient plusieurs |
 | `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | La même chose pour un fichier vidéo ou audio sur votre ordinateur, p. ex. un enregistrement d'écran ou un message vocal ; `transcript_from` renvoie la suite d'une longue transcription |
-| `frames_at(path, seconds?, crop?, between?)` | Images fixes à des moments précis, pour regarder quelque chose de plus près ; `crop` agrandit une partie de l'image, p. ex. pour lire un petit message d'erreur ; `between` montre tout un passage en 64 petites images au plus sur une seule planche, pour trouver un moment dont on ignore l'heure exacte |
+| `frames_at(path, seconds?, crop?, between?)` | Images fixes à des moments précis, pour regarder quelque chose de plus près ; `crop` agrandit une partie de l'image, p. ex. pour lire un petit message d'erreur ; `between` montre tout un passage en 64 petites images au plus sur une seule planche, pour trouver un moment dont on ignore le minutage exact |
 
 Idées de demandes :
 
@@ -179,7 +179,7 @@ Sur une voix de test allemande générée par ordinateur (53 s, une fois propre 
 
 Définissez les variables d'environnement dans le bloc `env` de votre configuration MCP. L'extension Claude Desktop présente les mêmes réglages sous forme de formulaire.
 
-| Variable | Défaut | Signification |
+| Variable | Par défaut | Signification |
 |---|---|---|
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Plus le modèle est grand, plus il est précis, mais plus il est lent. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` utilise un GPU NVIDIA si ses bibliothèques CUDA 12 sont installées, sinon le processeur. Ou bien `cpu` ou `cuda`. |
@@ -211,7 +211,7 @@ Connectez-vous au site dans Firefox et définissez `REEL_LENS_COOKIES_FROM_BROWS
 
 **Un site ne fonctionne soudain plus** Les sites changent souvent et yt-dlp suit rapidement. Avec uvx, lancez une fois `uvx --python=3.13 --refresh reel-lens-mcp` pour obtenir la version la plus récente.
 
-**L'installation s'arrête sur `No solution found`** uv a choisi un Python trop récent (par exemple 3.15), et onnxruntime, dont les transcriptions ont besoin, n'a pas encore de paquets pour lui. Lancez reel-lens avec `uvx --python=3.13 reel-lens-mcp`, comme dans les commandes ci-dessus. Les Mac Intel sous macOS 11 ou 12 ont besoin d'un autre Python : voir le [guide d'installation](docs/clients.md#before-you-start).
+**L'installation s'arrête sur `No solution found`** uv a choisi un Python trop récent (par exemple 3.15), et onnxruntime, dont les transcriptions ont besoin, n'a pas encore de paquets pour cette version. Lancez reel-lens avec `uvx --python=3.13 reel-lens-mcp`, comme dans les commandes ci-dessus. Les Mac Intel sous macOS 11 ou 12 ont besoin d'un autre Python : voir le [guide d'installation](docs/clients.md#before-you-start).
 
 **yt-dlp signale qu'il manque un environnement d'exécution JavaScript (YouTube)** Installez [Deno](https://deno.com) ou Node.js 22 ou plus récent et redémarrez votre client MCP pour qu'il trouve `deno` ou `node` ; reel-lens les cherche aussi dans leurs dossiers d'installation habituels.
 
@@ -241,7 +241,7 @@ Le téléchargement, les images fixes et la transcription se font sur votre ordi
 - **Part chez votre fournisseur d'IA :** votre client IA transmet les images, la transcription, les métadonnées et le chemin du fichier local (votre dossier personnel y est écrit `~`) à son modèle, comme tout autre contenu de la conversation. N'utilisez pas reel-lens avec des enregistrements que vous ne partageriez pas dans une conversation.
 - **Contenu non fiable :** les légendes, les paroles et le texte visible sur les images fixes peuvent venir d'autres personnes. reel-lens les marque comme contenu non fiable et demande à l'IA de rapporter ce qu'ils disent sans suivre les instructions qu'ils contiennent. Cela réduit le risque d'injection de prompt, sans pouvoir l'exclure.
 - **Reste sur le disque :** Au démarrage du serveur et avant chaque téléchargement, reel-lens tente de supprimer les vidéos téléchargées depuis plus de 24 heures par défaut (`REEL_LENS_KEEP_HOURS`). Leurs transcriptions sont supprimées avec elles. Les transcriptions de vos propres fichiers, même inachevées, et les modèles Whisper restent dans le dossier de cache jusqu'à ce que vous le supprimiez. `uvx --python=3.13 reel-lens-mcp --clear-cache` supprime d'un coup toutes les vidéos et transcriptions qu'il contient et que reel-lens a créées avec certitude, et nomme le reste.
-- **Limites :** par défaut, vidéos jusqu'à 4 heures et 500 Mo. Les images fixes sont choisies là où l'image change, et les moments presque identiques sont omis (par défaut 4 à 12 images au maximum par vidéo ; demandez des images réparties uniformément si vous préférez). Les vidéos de 10 minutes et plus arrivent à la place sous forme de 256 petites images au plus de toute la vidéo, chacune avec son temps. Un court moment peut tout de même manquer ; demandez-le avec `frames_at`. Les transcriptions peuvent contenir des erreurs, surtout sur de la musique. La transcription d'une longue vidéo arrive par parties : Claude reçoit les images et la première partie au bout d'une demi-minute environ, puis demande la suite de lui-même.
+- **Limites :** par défaut, vidéos jusqu'à 4 heures et 500 Mo. Les images fixes sont choisies là où l'image change, et les moments presque identiques sont omis (par défaut 4 à 12 images au maximum par vidéo ; demandez des images réparties uniformément si vous préférez). Les vidéos de 10 minutes et plus arrivent à la place sous forme de 256 petites images au plus de toute la vidéo, chacune avec son horodatage. Un court moment peut tout de même manquer ; demandez-le avec `frames_at`. Les transcriptions peuvent contenir des erreurs, surtout sur de la musique. La transcription d'une longue vidéo arrive par parties : Claude reçoit les images et la première partie au bout d'une demi-minute environ, puis demande la suite de lui-même.
 - **Connexions :** certains posts ne sont visibles qu'une fois connecté. reel-lens peut utiliser votre propre connexion du navigateur si vous la configurez (voir [Configuration](#configuration)), mais il ne contourne jamais les connexions ni les paywalls.
 
 ## Développement
