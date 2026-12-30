@@ -1316,6 +1316,11 @@ def test_a_wait_gives_what_the_work_does_in_time(work, given, noted, capsys):
     assert noted in said if noted else not said
 
 
+def test_a_wait_gives_the_work_all_of_its_time():
+    """Not a tenth of it: each of the site's subtitle files has ten seconds."""
+    assert background.within(10, lambda: time.sleep(1.1) or "there") == "there"
+
+
 def test_a_wait_ends_while_the_work_goes_on(capsys):
     go_on, done = threading.Event(), threading.Event()
     assert background.within(0.05, lambda: go_on.wait(20) and done.set()) is None
