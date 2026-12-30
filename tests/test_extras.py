@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 import yt_dlp
-from conftest import make_video
+from conftest import make_video, quick
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image
 
@@ -422,15 +422,17 @@ def test_the_rest_of_whispers_own_text_is_whispers_too(site, talk, monkeypatch):
     assert "Von Whisper gehört." in server.watch_file(path, language="de", transcript_from=0)[0] and len(talk) == 1
 
 
-def test_whisper_does_not_wait_for_headers_without_end(site, talk, monkeypatch):
+def test_whisper_does_not_wait_for_headers_without_end(site, talk, monkeypatch, machine):
     """Regression: no limit on a read ends an answer whose first header never ends, so Whisper never began. Here the
-    time for such a file is up after half a second, and the one that arrives has all of its own, however slow the
-    computer is (in CI on Windows it once took longer than half a second too)."""
+    time for such a file is up after half a second. The one that arrives is there in as much, unless the computer stands
+    still or is busy: in CI on Windows it once took longer."""
     within, given = background.within, []
 
     def shortened(seconds, fetch):
         given.append(seconds)
-        return within(0.5 if fetch.args[-1].url.endswith("other.json3") else seconds, fetch)
+        if fetch.args[-1].url.endswith("other.json3"):
+            return within(0.5, fetch)
+        return quick(machine, lambda: within(seconds, fetch), 0.5)
 
     monkeypatch.setattr(background, "within", shortened)
     site.endless = {"other.json3"}

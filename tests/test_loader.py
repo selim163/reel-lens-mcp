@@ -108,8 +108,7 @@ def serve():
 
 
 def videos(settings: Settings) -> list[str]:
-    """Nothing also when the process was ended before it made the folder, as on a computer that stood still."""
-    return [path.name for path in (settings.cache_dir / "videos").glob("*") if path.suffix != ".lock"]
+    return [path.name for path in (settings.cache_dir / "videos").iterdir() if path.suffix != ".lock"]
 
 
 # --- what comes back ---
@@ -334,7 +333,8 @@ STEPS = """
     ([(0, 5.5)], 5, 60, "done"),
 ])
 def test_the_pages_have_a_time_of_their_own(tmp_path, monkeypatch, instead, steps, pages_s, all_s, message, machine):
-    """One that needs less than its 5 seconds runs out of time all the same where the computer stands still for 4 of them."""
+    """One that needs less than its 5 seconds runs out of time all the same where the computer stands still for 4 of them,
+    or before it has made the folder for the videos. Otherwise that folder stays: it holds those of other calls."""
     monkeypatch.setattr(loader, "PAGES_SECONDS", pages_s)
     monkeypatch.setattr(loader, "SECONDS", all_s)
     instead(STEPS.format(steps=steps))
@@ -347,7 +347,7 @@ def test_the_pages_have_a_time_of_their_own(tmp_path, monkeypatch, instead, step
         if message != "done":
             assert failure.value.kind == "DOWNLOAD_LIMIT_EXCEEDED" and videos(settings) == []
 
-    undisturbed(machine, attempt)
+    undisturbed(machine, attempt, (AssertionError, FileNotFoundError))
 
 
 class Slow(http.server.BaseHTTPRequestHandler):

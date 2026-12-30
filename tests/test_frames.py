@@ -6,6 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
+from conftest import quick
 from hypothesis import example, given, settings, strategies as st
 from PIL import Image, ImageDraw
 
@@ -1606,6 +1607,11 @@ def test_only_past_the_time_budget_keyframes_are_decoded_alone(tmp_path, monkeyp
     # One a second; the first came out of the decoder before the time was checked.
     assert 5 <= len(decoded) < 60 and all(frame.key_frame for frame in decoded)
     assert len(selection.times) == 3 and selection.times == sorted(set(selection.times))
+
+
+def test_an_ordinary_search_needs_far_less_than_its_limit(clip, machine):
+    """It has 3 seconds. The other tests give it a minute, so they pass however slow it gets."""
+    assert len(quick(machine, lambda: _scenes(clip), 1.5).times) == 2
 
 
 def test_slow_scan_gives_up(clip, monkeypatch):

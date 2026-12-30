@@ -1020,15 +1020,25 @@ def test_the_time_limit_holds_when_nobody_takes_the_output(tmp_path):
         ci_tests.main(["--minutes", "0.01"])
     """
     args = [sys.executable, "-c", dedent(code)]
-    with subprocess.Popen(args, cwd=script.parents[1], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as run:
+    here = os.environ | dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(tmp_path))  # nobody removes the folder of such a run
+    with subprocess.Popen(args, cwd=script.parents[1], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=here) as run:
         try:
             assert run.wait(60) == 1
         finally:
             run.kill()
 
 
-def test_the_end_of_a_run_nobody_listens_to_takes_the_running_files_with_it(processes, tmp_path, monkeypatch):
+@pytest.mark.parametrize("refused", [False, True], ids=["", "one can't be ended"])
+def test_the_end_of_a_run_nobody_listens_to_takes_the_running_files_with_it(processes, tmp_path, monkeypatch, refused):
+    """Windows refuses to end a process that is ending already and can't. The run and the others end all the same."""
     running, ended = [], []
+
+    def kill(self):
+        self.returncode = -9
+        if refused and self is processes[0]:
+            raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Process, "kill", kill)
     monkeypatch.setattr(ci_tests.os, "_exit", lambda code: ended.append((code, [process.returncode for process in processes])))
 
     def too_late(_seconds):

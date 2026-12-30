@@ -7,7 +7,7 @@ from pathlib import Path
 import av
 import imageio_ffmpeg
 import pytest
-from conftest import sound_of
+from conftest import quick, sound_of
 
 from reel_lens import cut_short, server
 from reel_lens import transcribe as tr
@@ -104,9 +104,16 @@ def test_the_search_is_short_and_gives_no_verdict_when_it_takes_too_long(whole, 
     needed = next(looks) - 1  # it looks at the clock once for each packet
     assert needed < there / 2
 
-    looks = itertools.count()
-    monkeypatch.setattr(cut_short, "SEARCH_SECONDS", needed - 5)
-    assert cut_short.data_ends(short, SECONDS) is None
+    for limit, found in ((needed + 1, True), (needed - 5, False)):  # it gets all of its time, and no more
+        looks = itertools.count()
+        monkeypatch.setattr(cut_short, "SEARCH_SECONDS", limit)
+        assert (cut_short.data_ends(short, SECONDS) is not None) == found, limit
+
+
+def test_an_ordinary_search_needs_far_less_than_its_limit(whole, tmp_path, time_enough, machine):
+    """It has 2 seconds. The other tests give it a minute, so they pass however slow it gets."""
+    short = _cut(whole[".mp4"], tmp_path, 0.35)
+    assert quick(machine, lambda: cut_short.data_ends(short, SECONDS), 1) == pytest.approx(SECONDS * 0.35, abs=1.5)
 
 
 def test_a_file_whose_end_nobody_could_look_for_counts_as_whole(monkeypatch, capsys):

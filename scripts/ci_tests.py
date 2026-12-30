@@ -61,6 +61,10 @@ class Run:
     def seconds(self) -> float:
         return time.monotonic() - self.started
 
+    def kill(self) -> None:
+        with contextlib.suppress(OSError):  # Windows refuses it where the process is ending and can't: the others must go
+            self.process.kill()
+
     def said(self) -> str:
         return self.output.read_text(errors="replace").strip()  # pytest writes as this Python would
 
@@ -101,7 +105,7 @@ def summary(total: collections.Counter[str]) -> str:
 def give_up(running: list[Run]) -> None:
     """The end of a run that is out of time and can't say so, because nobody takes its output any more."""
     for run in list(running):
-        run.process.kill()
+        run.kill()
     os._exit(1)  # sys.exit() would wait for the print that hangs
 
 
@@ -142,7 +146,7 @@ def run_all(
             time.sleep(0.05)
     finally:  # out of time or stopped by hand: say where it was
         for run in running:  # all of them before the first print, which can wait for good
-            run.process.kill()
+            run.kill()
         for run in running:
             with contextlib.suppress(subprocess.TimeoutExpired):
                 run.process.wait(STOP_S)

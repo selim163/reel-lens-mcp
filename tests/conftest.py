@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import socket
 import threading
 import time
@@ -172,6 +173,44 @@ def undisturbed(seen, attempt, failures=AssertionError):
             time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
             if n == 2 or seen.stopped <= STILL_S:
                 raise
+
+
+def computing() -> float:
+    """The seconds this process has computed, and the programs it started and saw end, such as ffmpeg (not on Windows)."""
+    times = os.times()
+    return time.process_time() + times.children_user + times.children_system
+
+
+def crowded_out(computed: float) -> float:
+    """How long something waited for a core that computed for so many seconds, by how long this process waits right now:
+    not at all on a computer with room, 14 times as long on a core that 14 other programs want too. The middle one of
+    three looks, because a machine that stands still once during one of them is not a busy one."""
+    shares = []
+    for _ in range(3):
+        began, worked = time.perf_counter(), time.process_time()
+        while (now := time.process_time() - worked) < 0.15:  # Windows counts it in steps of 0.016 s
+            sum(range(1000))
+        shares.append((time.perf_counter() - began) / now - 1)
+    return computed * max(0.0, sorted(shares)[1])
+
+
+def in_good_time(took: float, computed: float, bound: float) -> bool:
+    """Whether something was done in under `bound` seconds, or would have been without waiting for a core."""
+    return took < bound or took - crowded_out(computed) < bound
+
+
+def quick(seen, work, bound: float):
+    """What work() returns, which has to be there in under `bound` seconds where the computer lets it run. For what would
+    pass with a real delay too, because the limit in the code is made longer than a slow computer needs."""
+
+    def attempt(_):
+        began, worked = time.perf_counter(), computing()
+        found = work()
+        took, worked = time.perf_counter() - began, computing() - worked
+        assert in_good_time(took, worked, bound), f"took {took:.2f} s, not under {bound:g} s, and computed for {worked:.2f} s"
+        return found
+
+    return undisturbed(seen, attempt)
 
 
 @pytest.fixture

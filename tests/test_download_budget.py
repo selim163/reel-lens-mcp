@@ -34,7 +34,7 @@ from types import SimpleNamespace
 
 import brotli
 import pytest
-from conftest import STILL_S, heartbeat, undisturbed
+from conftest import STILL_S, computing, crowded_out, heartbeat, in_good_time, undisturbed
 from test_extras import CHUNKED, STUCK
 
 from reel_lens import download as dl
@@ -454,25 +454,6 @@ def in_time(call, limit_s: float):
     thread.join(limit_s)
     assert not thread.is_alive(), f"the call was still running after {limit_s} s"
     return outcome[0], outcome[1]
-
-
-def computing() -> float:
-    """The seconds this process has computed, and the programs it started and saw end, such as ffmpeg (not on Windows)."""
-    times = os.times()
-    return time.process_time() + times.children_user + times.children_system
-
-
-def crowded_out(computed: float) -> float:
-    """How long something waited for a core that computed for so many seconds, by how long this process waits right now:
-    not at all on a computer with room, 14 times as long on a core that 14 other programs want too. The middle one of
-    three looks, because a machine that stands still once during one of them is not a busy one."""
-    shares = []
-    for _ in range(3):
-        began, worked = time.perf_counter(), time.process_time()
-        while (now := time.process_time() - worked) < 0.15:  # Windows counts it in steps of 0.016 s
-            sum(range(1000))
-        shares.append((time.perf_counter() - began) / now - 1)
-    return computed * max(0.0, sorted(shares)[1])
 
 
 def ends_in_time(site: ByteSite, call, bound: float, timed=in_time, waited=crowded_out):
@@ -1712,6 +1693,12 @@ def test_a_call_on_a_busy_computer_is_in_time_when_it_would_have_been_alone(took
         assert not passes and f"try 1 took {took:.2f} s" in str(late) and f"waited about {waited:.2f} s for a core" in str(late)
 
 
+@pytest.mark.parametrize("took, waited, passes", [(2.9, 0.0, True), (3.0, 0.0, False), (4.4, 1.5, True), (4.5, 1.5, False)])
+def test_in_good_time_takes_off_only_the_wait_for_a_core(monkeypatch, took, waited, passes):
+    monkeypatch.setattr("conftest.crowded_out", lambda computed: 10 * computed)
+    assert in_good_time(took, waited / 10, 3.0) is passes
+
+
 def test_only_a_wait_for_a_core_counts_as_one(monkeypatch):
     """On clocks this test moves: how long the loop takes, and how much of it the process computes."""
     for share, waited in ((1.0, 0.0), (0.25, 6.0), (2.0, 0.0)):  # the last with a second thread that computes too
@@ -1726,19 +1713,45 @@ def test_only_a_wait_for_a_core_counts_as_one(monkeypatch):
     assert crowded_out(2.0) == pytest.approx(0.0, abs=0.2)
 
 
+def test_a_call_waits_for_a_core_only_with_what_it_computed_itself(byte_site):
+    """Not with the time on the clock, nor with what this process and its programs computed before the call. Else a real
+    delay on a busy computer would pass for a wait."""
+    program = [sys.executable, "-c", "import time\nwhile time.process_time() < 0.3: pass"]
+    subprocess.run(program, check=True)
+    asked = []
+
+    def waits_and_computes(n: int):
+        time.sleep(1.5)
+        subprocess.run(program, check=True)
+
+    with pytest.raises(AssertionError, match="^try [123] took"):
+        ends_in_time(byte_site, waits_and_computes, 0.2, waited=lambda computed: asked.append(computed) or 0.0)
+    assert 0 <= asked[0] < 1.5
+    assert os.name == "nt" or asked[0] > 0.2  # Windows doesn't count the programs, others do in steps of 0.01 s
+
+
 @pytest.mark.parametrize("reading", [0, 0.8], ids=["", "the code comes from a slow disk"])
 def test_a_call_that_took_too_long_says_where_it_was(byte_site, monkeypatch, reading):
     """Only the call is kept waiting here, so the machine is no excuse. In many short waits, each of which a machine
-    that stands still makes longer: so none of that hides in the 0.6 s. Before the call and after it it can, once."""
+    that stands still makes longer: so none of that hides in the 0.6 s. Around the call it can, and costs a try."""
     lines = traceback.format_stack
     monkeypatch.setattr(traceback, "format_stack", lambda *args: time.sleep(reading) or lines(*args))
 
+    spent = []
+
     def kept_waiting(n: int):
+        began = time.perf_counter()
         for _ in range(60):
             time.sleep(0.01)
+        spent.append(time.perf_counter() - began)
 
-    with pytest.raises(AssertionError, match=r"(?s)^try [12] took \d\.\d\d s, not under 0\.20 s.*, in kept_waiting\n"):
-        ends_in_time(byte_site, kept_waiting, 0.2, waited=lambda _: 0.0)  # its look at the computer would hide a missing wait
+    def attempt(_):
+        with pytest.raises(AssertionError) as late:
+            ends_in_time(byte_site, kept_waiting, 0.2, waited=lambda _: 0.0)  # its look at the computer would hide a missing wait
+        said = re.match(r"(?s)try [12] took (\d+\.\d\d) s, not under 0\.20 s.*, in kept_waiting\n", str(late.value))
+        assert said and float(said[1]) < spent[-1] + 0.4, late.value  # the call itself, without the reading
+
+    undisturbed(byte_site, attempt)
 
 
 @pytest.mark.parametrize("measure", ["late", "held_up"])
@@ -2064,17 +2077,24 @@ def test_a_site_that_drips_does_not_hold_the_call(byte_site, tmp_path, monkeypat
 
 @pytest.mark.parametrize("how", ["the lines before the answer", "the size of a chunk"])
 def test_a_video_whose_site_dripped_can_be_asked_for_again(byte_site, tmp_path, monkeypatch, fitting_deadline, how):
-    """The lock of the video is free again, although the site still holds the connection of the first call."""
+    """The lock of the video is free again, although the site still holds the connection of the first call. Every attempt
+    has both calls: one that found the video of the last attempt in the cache would always be quick."""
     monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 20)  # a busy computer lets the site send its next byte late
-    settings = Settings(cache_dir=tmp_path / "cache")
-    outcome, _ = in_time(lambda: dl.download(drip(byte_site, "clip", "file", how), settings), fitting_deadline + 10)
-    assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(fitting_deadline))
-    left = [t for t in threading.enumerate() if t.name == "reel-lens fetch"]
-    assert len(left) == (how == "the lines before the answer") and all(t.daemon for t in left)  # none holds up the exit
-    link = offer(byte_site, "clip", lambda b: fmt(f"{b}/sized/5000"))
-    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), fitting_deadline - 0.1)
-    assert outcome.path.stat().st_size == 5000
-    assert all(t.is_alive() for t in left)  # it did not wait for the end of that connection
+
+    def attempt(n: int) -> None:
+        settings, before = Settings(cache_dir=tmp_path / f"cache{n}"), threading.enumerate()
+        outcome, _ = in_time(lambda: dl.download(drip(byte_site, "clip", "file", how), settings), fitting_deadline + 10)
+        assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(fitting_deadline))
+        left = [t for t in threading.enumerate() if t.name == "reel-lens fetch" and t not in before]
+        assert len(left) == (how == "the lines before the answer") and all(t.daemon for t in left)  # none holds up the exit
+        link = offer(byte_site, "clip", lambda b: fmt(f"{b}/sized/5000"))
+        worked = computing()
+        outcome, took = in_time(lambda: dl.download(link, settings), fitting_deadline + 10)
+        assert in_good_time(took, computing() - worked, fitting_deadline - 0.1), f"it took {took:.2f} s"
+        assert isinstance(outcome, dl.VideoMeta) and outcome.path.stat().st_size == 5000, outcome
+        assert all(t.is_alive() for t in left)  # it did not wait for the end of that connection
+
+    undisturbed(byte_site, attempt)
 
 
 @pytest.mark.parametrize("how", ["gzip", "chunks"])

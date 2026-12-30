@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import anyio
 import av
 import pytest
+from conftest import quick
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image, ImageDraw
 from test_frames import (
@@ -156,6 +157,12 @@ def test_a_part_shorter_than_a_tenth_gives_one_picture(tmp_path, time_enough):
 
 
 # --- In limited time ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("end", [1000, 8], ids=["keyframes", "every picture"])
+def test_ordinary_sheets_need_far_less_than_their_limit(film, time_enough, machine, end):
+    """They have 4 seconds. The other tests give them a minute, so they pass however slow it gets."""
+    assert picture_count(quick(machine, lambda: overview(film, 0, end, 1, 1024), 2).sheets) >= min(end, 64)
 
 
 def test_when_time_is_short_the_pictures_are_still_spread_over_the_whole(film, monkeypatch):

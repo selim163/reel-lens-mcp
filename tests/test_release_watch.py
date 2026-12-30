@@ -19,12 +19,14 @@ import json
 import socket
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from conftest import undisturbed
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("release_watch", ROOT / "scripts" / "release_watch.py")
@@ -1233,38 +1235,44 @@ def test_a_reply_that_comes_slowly_stops_at_the_end_of_the_budget(monkeypatch):
 
 
 @pytest.mark.parametrize("framing", ["length", "chunked"])
-def test_a_real_server_that_sends_a_byte_at_a_time_is_stopped_at_the_end_of_the_budget(framing):
+def test_a_real_server_that_sends_a_byte_at_a_time_is_stopped_at_the_end_of_the_budget(framing, machine):
     """Each byte comes long before the socket's timeout, so only the budget can stop the read. Every look at the clock
-    moves it on by a second, so the budget is used up after 60 of them, however slow the computer is."""
-    server = socket.create_server(("127.0.0.1", 0))
-    stop = threading.Event()
+    moves it on by a second, so the budget is used up after 60 of them, however slow the computer is. A wait that has
+    nothing to do with a look shows only on a real clock: from one look to the next, and from the last to the end."""
     head = {"length": b"Content-Length: 100000\r\n\r\n", "chunked": b"Transfer-Encoding: chunked\r\n\r\n186a0\r\n"}
 
-    def serve():
-        connection, _ = server.accept()
-        with connection:
-            connection.recv(65536)
-            connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" + head[framing])
-            while not stop.wait(0.01):
-                connection.sendall(b" ")
+    def attempt(_):
+        server = socket.create_server(("127.0.0.1", 0))
+        stop = threading.Event()
 
-    threading.Thread(target=serve, daemon=True).start()
-    outcome, looks = [], itertools.count()
-    web = watch.Web(REPO, "", "gh", budget=60, clock=lambda: next(looks))
+        def serve():
+            connection, _ = server.accept()
+            with connection:
+                connection.recv(65536)
+                connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" + head[framing])
+                while not stop.wait(0.01):
+                    connection.sendall(b" ")
 
-    def read():
-        try:
-            web._get(f"http://127.0.0.1:{server.getsockname()[1]}/x", "pypi", {})
-        except watch.OutOfTime:
-            outcome.append(next(looks))
+        threading.Thread(target=serve, daemon=True).start()
+        looks, ended = [], []
+        web = watch.Web(REPO, "", "gh", budget=60, clock=lambda: looks.append(time.monotonic()) or len(looks))
 
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
-    reader.join(30)
-    stop.set()
-    server.close()
-    reader.join(5)
-    assert outcome == [61], "it goes on after its time, or waits for more than a look at the clock allows"
+        def read():
+            try:
+                web._get(f"http://127.0.0.1:{server.getsockname()[1]}/x", "pypi", {})
+            except watch.OutOfTime:
+                ended.append(time.monotonic())
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        reader.join(30)
+        stop.set()
+        server.close()
+        reader.join(5)
+        assert ended and len(looks) == 61, "it goes on after its time, or waits for more than a look at the clock allows"
+        assert max(b - a for a, b in itertools.pairwise(looks + ended)) < 2
+
+    undisturbed(machine, attempt)
 
 
 @pytest.mark.parametrize("what", ["file", "page"])

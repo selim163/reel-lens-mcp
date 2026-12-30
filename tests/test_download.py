@@ -19,6 +19,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from conftest import in_good_time, undisturbed
 from hypothesis import example, given, strategies as st
 from hypothesis import settings as hypothesis_settings
 
@@ -1976,11 +1977,11 @@ def test_errors_that_a_newer_yt_dlp_may_fix_get_the_note_without_yt_dlps_sentenc
     assert "NOTE" not in dl.explain_download_error(message)  # no note given, none added
 
 
-def test_a_site_cannot_make_the_error_text_take_long_to_read():
+def test_a_site_cannot_make_the_error_text_take_long_to_read(machine):
     """Regression: the pattern for yt-dlp's "please report" sentence took cubic time on a long run of
     spaces (1,500 of them: 20 s; 4,000: no end in sight), and the site writes the error text. Run in
-    a process of its own, because a pattern that never ends would hang the test run. What counts is the time it
-    computes: a computer that is busy or stands still says nothing about the pattern."""
+    a process of its own, because a pattern that never ends would hang the test run. What the pattern costs is the
+    time it computes, whatever else the computer does. The clock is for what waits instead of computing."""
     import subprocess
 
     code = (
@@ -1989,7 +1990,7 @@ def test_a_site_cannot_make_the_error_text_take_long_to_read():
         "sentence = '; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the "
         "appropriate issue template. Confirm you are on the latest version using  yt-dlp -U'\n"
         "n = 100_000\n"
-        "worst = 0.0\n"
+        "computed = took = 0.0\n"
         "for text in (\n"
         "    'ERROR: [Foo] abc: Unable to extract' + ' ' * n + sentence,\n"
         "    'ERROR: [Foo] abc: Unable to extract' + ' ' * n + 'x',\n"
@@ -2001,17 +2002,24 @@ def test_a_site_cannot_make_the_error_text_take_long_to_read():
         "    '\\t' * n + sentence,\n"
         "):\n"
         "    for explain in (dl.explain_download_error, dl.explain_cookie_load_error):\n"
-        "        started = time.process_time()\n"
+        "        began, worked = time.perf_counter(), time.process_time()\n"
         "        explain(text)\n"
-        "        worst = max(worst, time.process_time() - started)\n"
-        "print(worst)\n"
+        "        computed = max(computed, time.process_time() - worked)\n"
+        "        took = max(took, time.perf_counter() - began)\n"
+        "print(computed, took)\n"
     )
-    try:
-        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
-    except subprocess.TimeoutExpired:
-        pytest.fail("reading an error text with a long run of spaces took more than a minute")
-    assert done.returncode == 0, done.stderr
-    assert float(done.stdout) < 1.0
+
+    def attempt(_):
+        try:
+            done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            pytest.fail("reading an error text with a long run of spaces took more than a minute")
+        assert done.returncode == 0, done.stderr
+        computed, took = map(float, done.stdout.split())
+        assert in_good_time(took, computed, 1.0), f"it took {took:.2f} s and computed for {computed:.2f} s of them"
+        return computed
+
+    assert undisturbed(machine, attempt) < 1.0
 
 
 @pytest.mark.parametrize(
