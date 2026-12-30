@@ -95,10 +95,11 @@ SHAPES: dict[str, list[Shape]] = {
     "Windsurf (Devin Desktop)": [PLAIN],
     # milliseconds as text: TRAE takes both times from env
     "TRAE": [Shape(fields=(("env", {"START_MCP_TIMEOUT_MS": "120000", "RUN_MCP_TIMEOUT_MS": "600000"}),))],
-    "Gemini CLI": [PLAIN],
+    # milliseconds; covers connecting (default 60 s), tool discovery (10 s) and each call (10 min)
+    "Gemini CLI": [Shape(timeouts=((("mcpServers", NAME, "timeout"), 600_000, None),))],
     # seconds, for the connection and for each tool call; defaults 300 and 180
     "Antigravity": [Shape(timeouts=((("mcpServers", NAME, "timeoutSeconds"), 600, None),))],
-    "JetBrains IDEs (AI Assistant and Junie)": [
+    "JetBrains IDEs (Air, AI Assistant and Junie)": [
         PLAIN,
         # Junie: milliseconds from 1000 to 3600000; anything else falls back to 60 s
         Shape(timeouts=((("mcpServers", NAME, "timeout"), 600_000, 3_600_000),)),
@@ -114,9 +115,10 @@ SHAPES: dict[str, list[Shape]] = {
         # Roo Code: seconds from 1 to 3600, default 60
         Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, 3600),)),
     ],
-    "Continue": [Shape(listed=True, fields=STDIO)],
+    # milliseconds; the source default for the first connection is 20 s
+    "Continue": [Shape(listed=True, fields=(*STDIO, ("connectionTimeout", 120000)))],
     "LM Studio": [PLAIN],
-    "AnythingLLM": [PLAIN],
+    "AnythingLLM": [Shape(timeouts=((("mcpServers", NAME, "anythingllm", "timeout"), 600, None),))],  # seconds; defaults to 60
     "Cherry Studio": [Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, None),))],  # seconds; defaults to 60
     "Goose": [  # timeout in seconds
         Shape(
@@ -154,6 +156,13 @@ SHAPES: dict[str, list[Shape]] = {
         )
     ],
     "Amp": [Shape(path=("amp.mcpServers",))],
+    "Mistral Vibe": [  # seconds; defaults 10 and 60
+        Shape(
+            path=("mcp_servers",),
+            listed=True,
+            fields=(("transport", "stdio"), ("startup_timeout_sec", 120), ("tool_timeout_sec", 600)),
+        )
+    ],
 }
 
 # How each CLI's `mcp add` takes the command, from the vendor pages linked in the guide.
@@ -164,10 +173,10 @@ AFTER_DASHES = {  # NAME [options] -- uvx …
 # after --, as Gemini CLI's own example shows (`gemini mcp add python-server python server.py --
 # --server-arg my-value`); Qwen Code uses the same parser.
 AFTER_NAME = {"gemini", "qwen"}
-# --command uvx --arg(s) --python=3.13 --arg(s) reel-lens-mcp, one flag per argument; both CLIs
-# accept values that start with a dash there (clap's allow_hyphen_values). The name follows `add`
-# (None) or this option.
-AS_OPTIONS: dict[str, str | None] = {"jan": None, "kiro-cli": "--name"}
+# --command uvx --arg(s) --python=3.13 --arg(s) reel-lens-mcp, one flag per argument. Jan and Kiro
+# accept values that start with a dash there (clap's allow_hyphen_values); Vibe wants them as
+# --arg=--python=3.13 (tried with 3.2.8, a space is refused). The name follows `add` (None) or this option.
+AS_OPTIONS: dict[str, str | None] = {"jan": None, "kiro-cli": "--name", "vibe": None}
 # Options a CLI needs for reel-lens: a number in a range (None: no highest one), or None for a plain switch.
 CLI_OPTIONS: dict[str, dict[str, tuple[int, int | None] | None]] = {
     "copilot": {"--timeout": (600_000, 4_294_967_295)},  # milliseconds, default 30000
@@ -329,8 +338,8 @@ def test_codex_waits_long_enough():
     """Codex's defaults (10 s to start, 60 s per tool call) are too short for a first start or a long video."""
     tables = [
         tomllib.loads(code)["mcp_servers"][NAME]
-        for _, lang, code in config_blocks()
-        if lang == "toml"
+        for heading, lang, code in config_blocks()
+        if lang == "toml" and heading == "ChatGPT desktop app and Codex"
     ]
     assert tables
     for table in tables:
@@ -348,10 +357,17 @@ def test_commands_start_reel_lens_the_same_way(heading, line):
     if "setup" in tokens:  # the one-time setup command, checked in test_setup_commands_work
         assert tokens[:4] == [COMMAND, PYTHON_ARG, f"{PACKAGE}@latest", "setup"], (heading, line)
         return
-    if "--command" in tokens:  # Kiro CLI, Jan: --command uvx --arg(s) … per argument
+    if "--command" in tokens:  # Kiro CLI, Jan, Vibe: --command uvx --arg(s) … per argument
         assert tokens[tokens.index("--command") + 1] == COMMAND
         flag = "--args" if "--args" in tokens else "--arg"
-        assert [tokens[i + 1] for i, t in enumerate(tokens) if t == flag] == ARGS
+        given = [
+            tokens[i + 1] if t == flag else t.removeprefix(f"{flag}=")
+            for i, t in enumerate(tokens)
+            if t == flag or t.startswith(f"{flag}=")
+        ]
+        assert given == ARGS
+        if tokens[0] == "vibe":  # a dash value needs the = form there
+            assert f"--arg={PYTHON_ARG}" in tokens, (heading, line)
     else:
         rest = tokens[tokens.index(COMMAND) + 1 :]
         if rest[:1] == ["--"]:  # Gemini CLI, Qwen Code: the server's arguments follow --
