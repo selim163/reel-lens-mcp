@@ -77,7 +77,7 @@ Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windo
 
 Auf einem Mac mit Apple-Chip brauchst du macOS 14 oder neuer. Auf einem Intel-Mac führst du vorher `xcode-select --install` und `brew install openssl@3 rust` aus: uv baut dort ein Paket (cryptography) selbst, das dauert beim ersten Start einige Minuten.
 
-Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) oder Node.js 22 oder neuer. yt-dlp löst damit die JavaScript-Aufgaben von YouTube. Ohne Deno funktioniert YouTube weiter, aber mit weniger Videoformaten, und laut yt-dlp wird das schlechter. Andere Seiten brauchen es nicht.
+Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) oder Node.js 22 oder neuer. yt-dlp löst damit die JavaScript-Aufgaben von YouTube. Ohne Deno und Node.js funktioniert YouTube weiter, aber mit weniger Videoformaten, und laut yt-dlp wird das schlechter. Andere Seiten brauchen es nicht.
 
 **Claude Code**
 

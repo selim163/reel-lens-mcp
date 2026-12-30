@@ -77,7 +77,7 @@ Cursor (тоже нужен uv): нажмите кнопку, затем под�
 
 На Mac с процессором Apple нужна macOS 14 или новее. На Mac с процессором Intel сначала выполните `xcode-select --install` и `brew install openssl@3 rust`: там uv собирает один пакет (cryptography) из исходников, и первый запуск занимает несколько минут.
 
-Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) или Node.js 22 и новее. С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
+Необязательно, для YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) или Node.js 22 и новее. С его помощью yt-dlp решает JavaScript-задачи YouTube. Без Deno и Node.js YouTube работает, но с меньшим числом видеоформатов, и, по оценке yt-dlp, со временем станет хуже. Другим сайтам он не нужен.
 
 **Claude Code**
 

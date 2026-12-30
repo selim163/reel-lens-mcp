@@ -77,7 +77,7 @@ VS Code 这里没有安装按钮：它的安装链接无法设置 reel-lens 在 
 
 Apple 芯片的 Mac 需要 macOS 14 或更高版本。在 Intel Mac 上，请先运行 `xcode-select --install` 和 `brew install openssl@3 rust`：uv 会从源码构建一个包（cryptography），首次启动需要几分钟。
 
-YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`，macOS：`brew install deno`），或 Node.js 22 及以上。yt-dlp 用它来解决 YouTube 的 JavaScript 验证。没有它 YouTube 也能用，但可用的视频格式更少，而且 yt-dlp 预计情况会越来越差。其他网站不需要它。
+YouTube 可选：[Deno](https://deno.com)（Windows：`winget install DenoLand.Deno`，macOS：`brew install deno`），或 Node.js 22 及以上。yt-dlp 用它来通过 YouTube 的 JavaScript 验证。没有它 YouTube 也能用，但可用的视频格式更少，而且 yt-dlp 预计情况会越来越差。其他网站不需要它。
 
 **Claude Code**
 
@@ -155,7 +155,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **网站拒绝提供某一部分时：** 如果只拿到声音或只拿到画面，reel-lens 会使用这一部分，并在网站提供的情况下加上字幕或小幅预览图。这时回答会标明是部分结果，并说明缺少什么。
 
-**视频已有字幕时：** 对于 10 分钟以上的视频，reel-lens 会在几处把字幕与声音对比，只有在这些地方吻合时才把它用作文字稿，这比自己转写快得多。否则由 reel-lens 自己转写声音。回答会注明来源，你也可以随时要求 reel-lens 自己转写的文字稿。
+**视频已有字幕时：** 对于 10 分钟以上的视频，reel-lens 会在几处把字幕与声音对比，只有在这些地方吻合时才把它用作文字稿，这比自己转写快得多。否则由 reel-lens 自己转写声音。回答会注明来源，你也可以随时要求使用 reel-lens 自己转写的文字稿。
 
 **从屏幕录像生成错误报告：** 提示词 `bug_report` 能把屏幕录像整理成错误报告：带时间戳的复现步骤、预期行为与实际行为，以及画面上出现的每条错误信息（逐字照录）。Claude 会按指示放大画面来读小字，并把密码、电子邮件地址和其他个人信息替换为 `[redacted]`。在 Claude Code 中输入 `/mcp__reel-lens__bug_report`；其他支持 MCP 提示词的应用会在 reel-lens 下列出它。如果应用不支持提示词，直接这样问即可：*“把这段屏幕录像整理成错误报告：C:\Users\me\Videos\bug.mp4”*。
 
@@ -192,7 +192,7 @@ Work step by step and tell me in plain words what you are doing:
 | `REEL_LENS_MAX_MINUTES` | `240` | 链接中更长的视频会被拒绝；对于你自己的文件，转写覆盖开头的这么多分钟（至少 720） |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | 更大的文件不会下载 |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | 静态画面最长边的像素数 |
-| `REEL_LENS_REPLY_SECONDS` | `25` | 调用在这么多秒后返回已完成的文字稿；其余部分由 Claude 随后获取 |
+| `REEL_LENS_REPLY_SECONDS` | `25` | 调用在这么多秒后返回目前已完成的文字稿；其余部分由 Claude 随后获取 |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | 视频、文字稿和模型的存放位置（Windows：`%USERPROFILE%\.cache\reel-lens`） |
 
 示例：
@@ -215,7 +215,7 @@ Work step by step and tell me in plain words what you are doing:
 
 **yt-dlp 提示缺少 JavaScript 运行时（YouTube）** 安装 [Deno](https://deno.com) 或 Node.js 22 及以上，然后重启你的 MCP 客户端，让它能找到 `deno` 或 `node`；reel-lens 也会在它们的常用安装目录中查找。
 
-**`certificate verify failed`** 代理、VPN、杀毒软件或公司网络用自己的证书重新签发了 HTTPS。此时 reel-lens 还会用你的电脑信任的证书来校验，但从不关闭校验。如果仍然失败，请向网络管理方获取根证书（`.pem` 文件），并把 `SSL_CERT_FILE` 设为它的路径（写在 MCP 配置的 `env` 块中）。
+**`certificate verify failed`** 代理、VPN、杀毒软件或公司网络用自己的证书重新签发了 HTTPS 证书。此时 reel-lens 还会用你的电脑信任的证书来校验，但从不关闭校验。如果仍然失败，请向网络管理方获取根证书（`.pem` 文件），并把 `SSL_CERT_FILE` 设为它的路径（写在 MCP 配置的 `env` 块中）。
 
 **生成文字稿很慢** 使用 `REEL_LENS_WHISPER_MODEL=base`，或在 NVIDIA 显卡上设置 `REEL_LENS_WHISPER_DEVICE=cuda`（需要 NVIDIA 的 CUDA 12 和 cuDNN 9 库）。
 

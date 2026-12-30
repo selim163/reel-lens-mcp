@@ -77,7 +77,7 @@ Cursor(마찬가지로 uv 필요): 버튼을 클릭한 다음 Cursor에서 설�
 
 Apple 실리콘 Mac에는 macOS 14 이상이 필요합니다. Intel Mac에서는 먼저 `xcode-select --install`과 `brew install openssl@3 rust`를 실행하세요. uv가 패키지 하나(cryptography)를 소스에서 빌드하므로 첫 실행에 몇 분이 걸립니다.
 
-YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) 또는 Node.js 22 이상. yt-dlp는 YouTube의 JavaScript 챌린지를 풀 때 Deno를 사용합니다. 없어도 YouTube는 작동하지만 받을 수 있는 동영상 형식이 줄어들고, yt-dlp는 앞으로 더 나빠질 것으로 봅니다. 다른 사이트에는 필요하지 않습니다.
+YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) 또는 Node.js 22 이상. yt-dlp는 YouTube의 JavaScript 챌린지를 풀 때 둘 중 하나를 사용합니다. 둘 다 없어도 YouTube는 작동하지만 받을 수 있는 동영상 형식이 줄어들고, yt-dlp는 앞으로 더 나빠질 것으로 봅니다. 다른 사이트에는 필요하지 않습니다.
 
 **Claude Code**
 
