@@ -14,11 +14,11 @@ import hashlib
 import http.client
 import importlib.util
 import io
+import itertools
 import json
 import socket
 import sys
 import threading
-import time
 import urllib.error
 import urllib.parse
 from datetime import UTC, datetime, timedelta
@@ -1234,7 +1234,8 @@ def test_a_reply_that_comes_slowly_stops_at_the_end_of_the_budget(monkeypatch):
 
 @pytest.mark.parametrize("framing", ["length", "chunked"])
 def test_a_real_server_that_sends_a_byte_at_a_time_is_stopped_at_the_end_of_the_budget(framing):
-    """Each byte comes long before the socket's timeout, so only the budget can stop the read."""
+    """Each byte comes long before the socket's timeout, so only the budget can stop the read. Every look at the clock
+    moves it on by a second, so the budget is used up after 60 of them, however slow the computer is."""
     server = socket.create_server(("127.0.0.1", 0))
     stop = threading.Event()
     head = {"length": b"Content-Length: 100000\r\n\r\n", "chunked": b"Transfer-Encoding: chunked\r\n\r\n186a0\r\n"}
@@ -1244,26 +1245,26 @@ def test_a_real_server_that_sends_a_byte_at_a_time_is_stopped_at_the_end_of_the_
         with connection:
             connection.recv(65536)
             connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" + head[framing])
-            while not stop.wait(0.05):
+            while not stop.wait(0.01):
                 connection.sendall(b" ")
 
     threading.Thread(target=serve, daemon=True).start()
-    outcome = []
+    outcome, looks = [], itertools.count()
+    web = watch.Web(REPO, "", "gh", budget=60, clock=lambda: next(looks))
 
     def read():
-        start = time.monotonic()
         try:
-            watch.Web(REPO, "", "gh", budget=1)._get(f"http://127.0.0.1:{server.getsockname()[1]}/x", "pypi", {})
+            web._get(f"http://127.0.0.1:{server.getsockname()[1]}/x", "pypi", {})
         except watch.OutOfTime:
-            outcome.append(time.monotonic() - start)
+            outcome.append(next(looks))
 
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
-    reader.join(10)
+    reader.join(30)
     stop.set()
     server.close()
     reader.join(5)
-    assert outcome and outcome[0] < 3
+    assert outcome == [61], "it goes on after its time, or waits for more than a look at the clock allows"
 
 
 @pytest.mark.parametrize("what", ["file", "page"])

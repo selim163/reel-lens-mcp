@@ -1979,7 +1979,8 @@ def test_errors_that_a_newer_yt_dlp_may_fix_get_the_note_without_yt_dlps_sentenc
 def test_a_site_cannot_make_the_error_text_take_long_to_read():
     """Regression: the pattern for yt-dlp's "please report" sentence took cubic time on a long run of
     spaces (1,500 of them: 20 s; 4,000: no end in sight), and the site writes the error text. Run in
-    a process of its own, because a pattern that never ends would hang the test run."""
+    a process of its own, because a pattern that never ends would hang the test run. What counts is the time it
+    computes: a computer that is busy or stands still says nothing about the pattern."""
     import subprocess
 
     code = (
@@ -2000,9 +2001,9 @@ def test_a_site_cannot_make_the_error_text_take_long_to_read():
         "    '\\t' * n + sentence,\n"
         "):\n"
         "    for explain in (dl.explain_download_error, dl.explain_cookie_load_error):\n"
-        "        started = time.perf_counter()\n"
+        "        started = time.process_time()\n"
         "        explain(text)\n"
-        "        worst = max(worst, time.perf_counter() - started)\n"
+        "        worst = max(worst, time.process_time() - started)\n"
         "print(worst)\n"
     )
     try:

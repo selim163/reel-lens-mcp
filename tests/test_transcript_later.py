@@ -141,13 +141,16 @@ def every_line(count: int) -> list[str]:
 def test_a_long_video_reaches_an_app_that_stops_waiting(tmp_path, clip):
     """Regression: every call failed in an app that waits for less time than Whisper needs, until the
     transcript was in the cache. For 10 minutes of speech that is two minutes and more on a CPU, against
-    limits of 30 and 60 s; here it is 7.5 s against 5 s."""
+    limits of 30 and 60 s; here it is 7.5 s of speech, and each answer waits for one of them, in which Whisper hears three
+    or four of the 25 lines. Counted in lines, because on a computer that stands still for a while the app's clock runs on,
+    and Whisper hears nothing."""
 
     async def run():
-        async with app(tmp_path, clip, limit=5, every=0.3, lines=25, reply=1) as ai:
-            return await ai.watch(clip), ai.pictures
+        async with app(tmp_path, clip, limit=60, every=0.3, lines=25, reply=1) as ai:
+            return await ai.watch(clip), ai.pictures, ai.reports
 
-    lines, pictures = anyio.run(run)
+    lines, pictures, reports = anyio.run(run)
+    assert max(len(re.findall(r"line \d+\.", report)) for report in reports) <= 8, "an answer waits far longer than its second"
     assert lines == every_line(25)  # all of it, in order, and nothing twice
     assert pictures[0] > 0 and not any(pictures[1:])  # the frames come first, and once
     assert record(tmp_path).count("run None") == 1

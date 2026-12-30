@@ -423,8 +423,16 @@ def test_the_rest_of_whispers_own_text_is_whispers_too(site, talk, monkeypatch):
 
 
 def test_whisper_does_not_wait_for_headers_without_end(site, talk, monkeypatch):
-    """Regression: no limit on a read ends an answer whose first header never ends, so Whisper never began."""
-    monkeypatch.setattr(server, "SUBTITLES_FETCH_S", 0.5)
+    """Regression: no limit on a read ends an answer whose first header never ends, so Whisper never began. Here the
+    time for such a file is up after half a second, and the one that arrives has all of its own, however slow the
+    computer is (in CI on Windows it once took longer than half a second too)."""
+    within, given = background.within, []
+
+    def shortened(seconds, fetch):
+        given.append(seconds)
+        return within(0.5 if fetch.args[-1].url.endswith("other.json3") else seconds, fetch)
+
+    monkeypatch.setattr(background, "within", shortened)
     site.endless = {"other.json3"}
     site.info["subtitles"] = {"de": site.file("other.json3")}
     waited = threading.Timer(20, site.done.set)
@@ -434,6 +442,7 @@ def test_whisper_does_not_wait_for_headers_without_end(site, talk, monkeypatch):
         site.info |= {"id": "another", "subtitles": {"de": site.file("other.json3"), "en": site.file("fitting.json3")}}
         assert "satz 57 hat hier genau fünf" in watch(site, frames=1)[0] and len(talk) == 1, "the next file has its own time"
         assert not site.done.is_set()
+        assert given == [10.0] * 3, "each file has the same time, from its own start"
     finally:
         waited.cancel()
 
