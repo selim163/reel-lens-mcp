@@ -29,6 +29,7 @@ from types import SimpleNamespace
 
 import pytest
 import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
+from conftest import undisturbed
 
 from reel_lens import PYTHON
 
@@ -943,15 +944,20 @@ def test_a_test_that_hangs_ends_the_run_and_the_log_shows_where(tmp_path, monkey
     assert re.search(r"tests/test_hangs\.py: stopped after -?\d+ s\n\.\n", capsys.readouterr().out)  # the first one had passed
 
 
-def test_the_log_says_where_a_test_is_that_takes_very_long(tmp_path, monkeypatch, capsys):
+def test_the_log_says_where_a_test_is_that_takes_very_long(tmp_path, monkeypatch, capsys, machine):
     """Without it a test that hung on one Mac left only the name of its file. It doesn't count as failed for that."""
     project(tmp_path, test_slow="import time\ndef wait(): time.sleep(5)\ndef test_one(): wait()\n")
     monkeypatch.setattr(ci_tests, "HANGS_S", 2)  # counted from before the test: a slow computer must be in wait() by then
     monkeypatch.setattr(ci_tests, "ROOT", tmp_path)
     monkeypatch.setattr(ci_tests, "test_files", lambda: ["tests/test_slow.py"])
-    ci_tests.main([])
-    said = capsys.readouterr().out
-    assert re.search(r'test_slow\.py", line 2 in wait\n.*test_slow\.py", line 3 in test_one\n', said) and "ci_tests: 1 passed" in said
+
+    def attempt(n):
+        ci_tests.main([])
+        said = capsys.readouterr().out
+        assert re.search(r'test_slow\.py", line 2 in wait\n.*test_slow\.py", line 3 in test_one\n', said), said
+        assert "ci_tests: 1 passed" in said
+
+    undisturbed(machine, attempt)
 
 
 class Process:

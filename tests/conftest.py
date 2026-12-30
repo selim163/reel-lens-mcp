@@ -3,8 +3,11 @@ from __future__ import annotations
 import ipaddress
 import json
 import socket
+import threading
+import time
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -122,6 +125,53 @@ def empty_packets(path: Path, kind: str) -> int:
 
     with av.open(str(path)) as media:
         return sum(1 for packet in media.demux(**{kind: 0}) if not packet.size and packet.buffer_ptr)
+
+
+STILL_S = 0.075  # a machine that lets a process wait this much longer than asked is only inexact
+
+
+def heartbeat(seen, clock=time.perf_counter, nap=time.sleep, every=0.01, worked=time.process_time) -> None:
+    """Until seen.done: keeps in seen.held_up how much later than asked the longest of its short waits
+    came back, which is how long this whole process stood still. In seen.stopped the time the process computed
+    meanwhile (`worked`) doesn't count: then code of its own kept the interpreter to itself, not the machine.
+
+    The pages of a test site measure only their own pauses. Before a page's first piece, between two requests and while
+    one is silent no page measures, and a machine that is held up there keeps the bytes back just the
+    same. The clock and the wait are the real ones (taken when this file is read), whatever a test puts in
+    their place.
+    """
+    while not seen.done.is_set():
+        due, before = clock() + every, worked()
+        nap(every)
+        late = clock() - due
+        seen.held_up = max(seen.held_up, late)
+        seen.stopped = max(seen.stopped, late - (worked() - before))
+
+
+@pytest.fixture
+def machine():
+    """What heartbeat() keeps, for undisturbed()."""
+    seen = SimpleNamespace(done=threading.Event(), held_up=0.0, stopped=0.0)
+    threading.Thread(target=heartbeat, args=(seen,), daemon=True).start()
+    yield seen
+    seen.done.set()
+
+
+def undisturbed(seen, attempt, failures=AssertionError):
+    """What attempt(n) returns, where it has to be quick on a real clock.
+
+    When the machine stands still meanwhile, the clock runs on and nothing else does. A try that failed then says nothing
+    about reel-lens, so it is made again, at most twice. One that failed although this process was let run
+    (seen.stopped) fails at once, and so does the third.
+    """
+    for n in range(3):
+        seen.stopped = 0.0
+        try:
+            return attempt(n)
+        except failures:
+            time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
+            if n == 2 or seen.stopped <= STILL_S:
+                raise
 
 
 @pytest.fixture

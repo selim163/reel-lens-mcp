@@ -14,6 +14,7 @@ waiting when the test ends.
 import gzip
 import http.server
 import io
+import itertools
 import os
 import re
 import shutil
@@ -33,6 +34,7 @@ from types import SimpleNamespace
 
 import brotli
 import pytest
+from conftest import STILL_S, heartbeat, undisturbed
 from test_extras import CHUNKED, STUCK
 
 from reel_lens import download as dl
@@ -160,24 +162,6 @@ class ByteSite:
 
     def total_sent(self) -> int:
         return sum(self.sent.values())
-
-
-def heartbeat(site: ByteSite, clock=time.perf_counter, nap=time.sleep, every=0.01, worked=time.process_time) -> None:
-    """Until the site closes: keeps in site.held_up how much later than asked the longest of its short waits
-    came back, which is how long this whole process stood still. In site.stopped the time the process computed
-    meanwhile (`worked`) doesn't count: then code of its own kept the interpreter to itself, not the machine.
-
-    The pages measure only their own pauses. Before a page's first piece, between two requests and while
-    /hiccup is silent no page measures, and a machine that is held up there keeps the bytes back just the
-    same. The clock and the wait are the real ones (taken when this file is read), whatever a test puts in
-    their place.
-    """
-    while not site.done.is_set():
-        due, before = clock() + every, worked()
-        nap(every)
-        late = clock() - due
-        site.held_up = max(site.held_up, late)
-        site.stopped = max(site.stopped, late - (worked() - before))
 
 
 @pytest.fixture
@@ -472,7 +456,26 @@ def in_time(call, limit_s: float):
     return outcome[0], outcome[1]
 
 
-def ends_in_time(site: ByteSite, call, bound: float, timed=in_time):
+def computing() -> float:
+    """The seconds this process has computed, and the programs it started and saw end, such as ffmpeg (not on Windows)."""
+    times = os.times()
+    return time.process_time() + times.children_user + times.children_system
+
+
+def crowded_out(computed: float) -> float:
+    """How long something waited for a core that computed for so many seconds, by how long this process waits right now:
+    not at all on a computer with room, 14 times as long on a core that 14 other programs want too. The middle one of
+    three looks, because a machine that stands still once during one of them is not a busy one."""
+    shares = []
+    for _ in range(3):
+        began, worked = time.perf_counter(), time.process_time()
+        while (now := time.process_time() - worked) < 0.15:  # Windows counts it in steps of 0.016 s
+            sum(range(1000))
+        shares.append((time.perf_counter() - began) / now - 1)
+    return computed * max(0.0, sorted(shares)[1])
+
+
+def ends_in_time(site: ByteSite, call, bound: float, timed=in_time, waited=crowded_out):
     """What call(n) returns or raises, which has to be there in under `bound` seconds.
 
     No deadline inside a process holds while the machine stands still. In CI on Windows one of these calls came back
@@ -480,6 +483,10 @@ def ends_in_time(site: ByteSite, call, bound: float, timed=in_time):
     long is made again, at most twice, but only when this process was not let run (site.stopped) for so long that the
     call was in time without it. Every other one fails at once and says where it was when its time was up: code of
     reel-lens that computes on and on, a file, a lookup or a program it waits for.
+
+    On a computer that is busy all the time the next try takes as long. There a call is in time when it would have been
+    without waiting for a core. That is measured by what a loop of our own takes, not by a download: so reel-lens can't
+    be the reason, and on a computer with room `bound` stays what it is.
     """
     for n in range(3):
         caller, where = [], []
@@ -492,7 +499,7 @@ def ends_in_time(site: ByteSite, call, bound: float, timed=in_time):
             frame = sys._current_frames().get(caller[0])
             where.extend(traceback.format_stack(frame)[-8:] if frame else ["it had just ended"])
 
-        site.stopped = 0.0
+        site.stopped, worked = 0.0, computing()
         timer = threading.Timer(bound, look)
         timer.start()
         try:
@@ -500,13 +507,26 @@ def ends_in_time(site: ByteSite, call, bound: float, timed=in_time):
         finally:
             timer.cancel()
             timer.join()  # look() reads the lines of code from the disk: that can take longer than the rest of the call
-        if took < bound:
+        if took < bound or took - (crowd := waited(computing() - worked)) < bound:
             return outcome
         time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
         assert n < 2 and site.stopped > PACE_SLACK_S and took - site.stopped < bound, (
             f"try {n + 1} took {took:.2f} s, not under {bound:.2f} s, and gave {outcome!r}. The process was not let run for "
-            f"at most {site.stopped:.2f} s of it. When the time was up, the call was here:\n{''.join(where)}"
+            f"at most {site.stopped:.2f} s of it at a time, and waited about {crowd:.2f} s for a core. When the time was up, "
+            f"the call was here:\n{''.join(where)}"
         )
+
+
+def comes_in_time(site: ByteSite, link: str, folder: Path, bound: float) -> None:
+    """The smaller version of _portrait() is there in under `bound` seconds. A machine that stands still for a part of
+    them can also end the call in time with an error, because the clock of its deadline ran on."""
+
+    def attempt(n: int) -> None:
+        call = lambda again: dl.download(link, Settings(cache_dir=folder / f"cache{n}-{again}"))
+        outcome = ends_in_time(site, call, bound)
+        assert isinstance(outcome, dl.VideoMeta) and outcome.path.stat().st_size == 1000, outcome
+
+    undisturbed(site, attempt)
 
 
 # --- the size limit on every path ---
@@ -950,10 +970,7 @@ def test_a_portrait_video_over_the_limit_comes_in_its_smaller_version(byte_site,
 @pytest.mark.parametrize("large", [f"slow/{CAP}", "drip/200/the%20size%20of%20a%20chunk", "drip/200/the%20first%20line"])
 def test_a_portrait_video_that_takes_too_long_comes_in_its_smaller_version(byte_site, tmp_path, fitting_deadline, large):
     """The large version gets half of the time, so that the small one has a chance within the same deadline."""
-    link = _portrait(byte_site, large)
-    call = lambda n: dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}"))
-    outcome = ends_in_time(byte_site, call, fitting_deadline + 1.6)
-    assert outcome.path.stat().st_size == 1000
+    comes_in_time(byte_site, _portrait(byte_site, large), tmp_path, fitting_deadline + 1.6)
 
 
 # Each needs far longer than the call has time to answer, and says so early, or not at all.
@@ -972,14 +989,18 @@ def test_a_portrait_video_too_large_for_the_line_is_given_up_early(byte_site, tm
     link = _portrait(byte_site, large)
     rest = max(1.5, 6 * plain_takes(byte_site, tmp_path))
 
-    def call(n):
-        byte_site.sent.clear()
-        return dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}", reply_seconds=1.5))
+    def attempt(n):
+        def call(again):
+            byte_site.sent.clear()
+            return dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}-{again}", reply_seconds=1.5))
 
-    meta = ends_in_time(byte_site, call, 1.5 + rest)  # a second and a half of patience, and the rest
-    assert meta.path.stat().st_size == 1000
-    assert byte_site.total_sent() < CAP / 2
-    assert "a smaller version (480x854)" in meta.note and "taken too long" in meta.note
+        meta = ends_in_time(byte_site, call, 1.5 + rest)  # a second and a half of patience, and the rest
+        assert meta.path.stat().st_size == 1000
+        assert byte_site.total_sent() < CAP / 2
+        assert "a smaller version (480x854)" in meta.note and "taken too long" in meta.note
+
+    # Where the first bytes come late, the large version may take that much longer: a standstill there counts twice.
+    undisturbed(byte_site, attempt)
 
 
 def test_a_portrait_video_in_time_comes_in_its_large_version(byte_site, tmp_path, monkeypatch):
@@ -1249,8 +1270,12 @@ def test_a_replacement_gets_no_more_time_than_the_call_has(monkeypatch):
 def test_a_wait_the_site_asks_for_is_no_standstill(byte_site, tmp_path, monkeypatch):
     """Regression: a wait longer than the window in which some bytes must come ended every download, in any format."""
     monkeypatch.setattr(dl, "PROGRESS_WINDOW_S", 2.0)
-    link = offer(byte_site, "ad", lambda b: fmt(f"{b}/paced/{MIB}/16384/0.001", available_at=int(time.time()) + 4))
-    assert dl.download(link, Settings(cache_dir=tmp_path / "cache")).path.stat().st_size == MIB
+
+    def attempt(n):
+        link = offer(byte_site, f"ad{n}", lambda b: fmt(f"{b}/paced/{MIB}/16384/0.001", available_at=int(time.time()) + 4))
+        assert dl.download(link, Settings(cache_dir=tmp_path / "cache")).path.stat().st_size == MIB
+
+    undisturbed(byte_site, attempt, dl.DownloadError)
 
 
 @pytest.mark.parametrize("pause", ["to connect", "after an error", "between two files"])
@@ -1505,6 +1530,27 @@ def test_a_stopped_download_is_tried_again_only_when_the_site_fell_behind(late, 
     assert seen == list(range(tries))
 
 
+@pytest.mark.parametrize("stopped, tries, error", [
+    ([0.0], 1, AssertionError),  # this process was let run: reel-lens is too slow
+    ([STILL_S], 1, AssertionError),
+    ([0.5, 0.0], 2, AssertionError),  # what the first try measured doesn't excuse the second
+    ([0.5, 0.5, 0.5], 3, AssertionError),
+    ([0.5], 1, KeyError),  # not one that a standstill explains
+])
+def test_an_attempt_is_made_again_only_when_the_machine_stood_still(stopped, tries, error):
+    seen, made = types.SimpleNamespace(stopped=9.0), []
+
+    def attempt(n: int):
+        made.append((n, seen.stopped))
+        seen.stopped = stopped[n]
+        raise error
+
+    with pytest.raises(error):
+        undisturbed(seen, attempt)
+    assert made == [(n, 0.0) for n in range(tries)]
+    assert undisturbed(seen, lambda n: n) == 0
+
+
 def test_the_site_notices_when_a_piece_comes_late(byte_site, monkeypatch):
     """Twice the slack late, and asked to be over the slack: a sleep and a clock are only so exact (in CI on
     Windows with Python 3.11 a pause 0.1 s too long once measured 0.0989 s on the clock used before)."""
@@ -1650,24 +1696,49 @@ def test_a_call_that_took_too_long_is_made_again_only_when_the_machine_stood_sti
         return call(), took
 
     if passes:
-        assert ends_in_time(site, lambda n: n, 3.0, timed=timed) == len(tries) - 1
+        assert ends_in_time(site, lambda n: n, 3.0, timed, lambda _: 0.0) == len(tries) - 1
     else:
         with pytest.raises(AssertionError, match=rf"try {len(tries)} took \d\.\d\d s, not under 3\.00 s, and gave {len(tries) - 1}\."):
-            ends_in_time(site, lambda n: n, 3.0, timed=timed)
+            ends_in_time(site, lambda n: n, 3.0, timed, lambda _: 0.0)
     assert not left, "a try was not made"
+
+
+@pytest.mark.parametrize("took, waited, passes", [(4.4, 1.5, True), (4.5, 1.5, False), (4.4, 0.0, False)])
+def test_a_call_on_a_busy_computer_is_in_time_when_it_would_have_been_alone(took, waited, passes):
+    site = ByteSite(Path("."), "http://127.0.0.1:1")
+    try:
+        assert ends_in_time(site, lambda n: n, 3.0, lambda call, _: (call(), took), lambda _: waited) == 0 and passes
+    except AssertionError as late:
+        assert not passes and f"try 1 took {took:.2f} s" in str(late) and f"waited about {waited:.2f} s for a core" in str(late)
+
+
+def test_only_a_wait_for_a_core_counts_as_one(monkeypatch):
+    """On clocks this test moves: how long the loop takes, and how much of it the process computes."""
+    for share, waited in ((1.0, 0.0), (0.25, 6.0), (2.0, 0.0)):  # the last with a second thread that computes too
+        now = [0.0]
+        monkeypatch.setattr(time, "perf_counter", lambda: now[0])
+        monkeypatch.setattr(time, "process_time", lambda: now.append(now.pop() + 0.01) or now[0] * share)
+        assert crowded_out(2.0) == pytest.approx(waited, abs=0.2), share
+
+    times = itertools.count()  # nine seconds of standstill in one of the three looks
+    monkeypatch.setattr(time, "perf_counter", lambda: 9.0 * (next(times) > 2) + now[0])
+    monkeypatch.setattr(time, "process_time", lambda: now.append(now.pop() + 0.01) or now[0])
+    assert crowded_out(2.0) == pytest.approx(0.0, abs=0.2)
 
 
 @pytest.mark.parametrize("reading", [0, 0.8], ids=["", "the code comes from a slow disk"])
 def test_a_call_that_took_too_long_says_where_it_was(byte_site, monkeypatch, reading):
-    """Only the call is kept waiting here, so the machine is no excuse."""
+    """Only the call is kept waiting here, so the machine is no excuse. In many short waits, each of which a machine
+    that stands still makes longer: so none of that hides in the 0.6 s. Before the call and after it it can, once."""
     lines = traceback.format_stack
     monkeypatch.setattr(traceback, "format_stack", lambda *args: time.sleep(reading) or lines(*args))
 
     def kept_waiting(n: int):
-        time.sleep(0.6)
+        for _ in range(60):
+            time.sleep(0.01)
 
-    with pytest.raises(AssertionError, match=r"(?s)^try 1 took 0\.\d\d s, not under 0\.20 s.*, in kept_waiting\n"):
-        ends_in_time(byte_site, kept_waiting, 0.2)
+    with pytest.raises(AssertionError, match=r"(?s)^try [12] took \d\.\d\d s, not under 0\.20 s.*, in kept_waiting\n"):
+        ends_in_time(byte_site, kept_waiting, 0.2, waited=lambda _: 0.0)  # its look at the computer would hide a missing wait
 
 
 @pytest.mark.parametrize("measure", ["late", "held_up"])
@@ -1798,9 +1869,7 @@ def test_a_stream_handed_to_ffmpeg_ends_with_the_deadline(byte_site, tmp_path, m
 def test_a_large_version_handed_to_ffmpeg_leaves_time_for_the_smaller_one(byte_site, tmp_path, fitting_deadline, segment):
     """The large version of a portrait video gets half of the time, whoever downloads it."""
     link = _portrait(byte_site, f"hls/parts/200/0.2/{segment.name}/3.m3u8", **A_PART)
-    call = lambda n: dl.download(link, Settings(cache_dir=tmp_path / f"cache{n}"))
-    outcome = ends_in_time(byte_site, call, fitting_deadline + 1.6)
-    assert outcome.path.stat().st_size == 1000
+    comes_in_time(byte_site, link, tmp_path, fitting_deadline + 1.6)
 
 
 def test_a_smaller_version_handed_to_ffmpeg_ends_with_the_deadline_too(byte_site, tmp_path, short_deadline, segment):
@@ -1816,31 +1885,34 @@ def test_a_smaller_version_handed_to_ffmpeg_ends_with_the_deadline_too(byte_site
     assert cache_files(settings) == ["videos"]
 
 
-def test_two_downloads_at_once_keep_a_deadline_each():
+def test_two_downloads_at_once_keep_a_deadline_each(machine):
     """The class yt-dlp starts ffmpeg from is there once for the whole server, so each thread looks up its own budget."""
     import yt_dlp.utils
     from yt_dlp.downloader import external
 
-    both, took = threading.Barrier(2), {}
+    def attempt(n: int) -> None:
+        both, took = threading.Barrier(2), {}
 
-    def wait(deadline_s: float) -> None:
-        start = time.monotonic()
-        with dl.ffmpeg_keeps_the_deadline(dl.Budget(MIB, start + deadline_s, 30, MIB)):
-            both.wait(10)
-            with external.Popen([sys.executable, "-c", "import time; time.sleep(30)"]) as process:
-                try:
-                    process.wait()
-                except yt_dlp.utils.DownloadCancelled:
-                    process.kill()
-                    took[deadline_s] = time.monotonic() - start
+        def wait(deadline_s: float) -> None:
+            start = time.monotonic()
+            with dl.ffmpeg_keeps_the_deadline(dl.Budget(MIB, start + deadline_s, 30, MIB)):
+                both.wait(10)
+                with external.Popen([sys.executable, "-c", "import time; time.sleep(30)"]) as process:
+                    try:
+                        process.wait()
+                    except yt_dlp.utils.DownloadCancelled:
+                        process.kill()
+                        took[deadline_s] = time.monotonic() - start
 
-    threads = [threading.Thread(target=wait, args=(deadline_s,), daemon=True) for deadline_s in (1.0, 4.0)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(20)
-    # Windows waits in whole milliseconds, so the wait can end just before the time by the clock.
-    assert 0.9 < took[1.0] < 3 and 3.9 < took[4.0] < 6
+        threads = [threading.Thread(target=wait, args=(deadline_s,), daemon=True) for deadline_s in (1.0, 4.0)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(20)
+        # Windows waits in whole milliseconds, so the wait can end just before the time by the clock.
+        assert 0.9 < took[1.0] < 3 and 3.9 < took[4.0] < 6
+
+    undisturbed(machine, attempt)
 
 
 def test_the_deadline_holds_for_an_ffmpeg_without_the_other_limits(monkeypatch):
@@ -1934,6 +2006,7 @@ def test_a_yt_dlp_that_starts_ffmpeg_another_way_still_downloads(byte_site, tmp_
 
 def test_pages_that_lead_on_and_on_end_with_the_deadline(byte_site, tmp_path, monkeypatch, short_deadline):
     """Regression: the deadline held for the download alone, not for the pages before it."""
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 20)  # no page may end it: on a computer that stands still one comes late
     settings = Settings(cache_dir=tmp_path / "cache")
     # Asked for a page it doesn't know, yt-dlp loads all its extractors: seconds on some computers, and longer than the
     # short deadline. So a page that leads nowhere has them all loaded first, with time enough.
@@ -1992,32 +2065,38 @@ def test_a_site_that_drips_does_not_hold_the_call(byte_site, tmp_path, monkeypat
 @pytest.mark.parametrize("how", ["the lines before the answer", "the size of a chunk"])
 def test_a_video_whose_site_dripped_can_be_asked_for_again(byte_site, tmp_path, monkeypatch, fitting_deadline, how):
     """The lock of the video is free again, although the site still holds the connection of the first call."""
-    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 3)  # a busy computer lets the site send its next byte late
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 20)  # a busy computer lets the site send its next byte late
     settings = Settings(cache_dir=tmp_path / "cache")
     outcome, _ = in_time(lambda: dl.download(drip(byte_site, "clip", "file", how), settings), fitting_deadline + 10)
     assert isinstance(outcome, dl.DownloadError) and str(outcome).startswith(time_message(fitting_deadline))
     left = [t for t in threading.enumerate() if t.name == "reel-lens fetch"]
     assert len(left) == (how == "the lines before the answer") and all(t.daemon for t in left)  # none holds up the exit
     link = offer(byte_site, "clip", lambda b: fmt(f"{b}/sized/5000"))
-    outcome, took = in_time(lambda: dl.download(link, settings), fitting_deadline + 10)
-    assert outcome.path.stat().st_size == 5000 and took < fitting_deadline - 0.1
+    outcome = ends_in_time(byte_site, lambda n: dl.download(link, settings), fitting_deadline - 0.1)
+    assert outcome.path.stat().st_size == 5000
     assert all(t.is_alive() for t in left)  # it did not wait for the end of that connection
 
 
 @pytest.mark.parametrize("how", ["gzip", "chunks"])
 def test_a_slow_answer_that_gets_to_its_end_is_read_whole(byte_site, tmp_path, monkeypatch, clip, how):
-    """The lines before it and the answer itself each take longer than one read may, for the page and for the file."""
-    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 0.8)
+    """The lines before it and the answer itself each take longer than one read may, for the page and for the file.
+    A pause of the site may be eight times as long as asked."""
+    monkeypatch.setattr(dl, "SOCKET_TIMEOUT_S", 1.6)
     data = clip.read_bytes()
     (byte_site.root / "clip.mp4").write_bytes(data)
-    slow = f"/coded/clip.mp4/{how}/0.1"
+    slow = f"/coded/clip.mp4/{how}/0.2"
     byte_site.first["page"] = slow
     links = [offer(byte_site, "page", fmt(f"{byte_site.url}/file/clip.mp4")), offer(byte_site, "file", fmt(byte_site.url + slow))]
-    settings = Settings(cache_dir=tmp_path / "cache")
-    with ThreadPoolExecutor() as pool:
-        for meta in pool.map(lambda link: dl.download(link, settings), links):
-            assert meta.path.read_bytes() == data
-    assert byte_site.requests.count(slow) == 2
+
+    def attempt(n: int) -> None:
+        byte_site.requests.clear()
+        settings = Settings(cache_dir=tmp_path / f"cache{n}")
+        with ThreadPoolExecutor() as pool:
+            for meta in pool.map(lambda link: dl.download(link, settings), links):
+                assert meta.path.read_bytes() == data
+        assert byte_site.requests.count(slow) == 2
+
+    undisturbed(byte_site, attempt, (AssertionError, dl.DownloadError))
 
 
 def test_an_answer_built_otherwise_is_read_as_it_is():

@@ -25,6 +25,7 @@ from math import inf
 from pathlib import Path
 
 import pytest
+from conftest import undisturbed
 from mcp.server.mcpserver.exceptions import ToolError
 from test_server import call
 
@@ -107,7 +108,8 @@ def serve():
 
 
 def videos(settings: Settings) -> list[str]:
-    return [path.name for path in (settings.cache_dir / "videos").iterdir() if path.suffix != ".lock"]
+    """Nothing also when the process was ended before it made the folder, as on a computer that stood still."""
+    return [path.name for path in (settings.cache_dir / "videos").glob("*") if path.suffix != ".lock"]
 
 
 # --- what comes back ---
@@ -331,16 +333,21 @@ STEPS = """
     ([(3, 0), (3, 0)], 5, 60, "done"),
     ([(0, 5.5)], 5, 60, "done"),
 ])
-def test_the_pages_have_a_time_of_their_own(tmp_path, monkeypatch, instead, steps, pages_s, all_s, message):
+def test_the_pages_have_a_time_of_their_own(tmp_path, monkeypatch, instead, steps, pages_s, all_s, message, machine):
+    """One that needs less than its 5 seconds runs out of time all the same where the computer stands still for 4 of them."""
     monkeypatch.setattr(loader, "PAGES_SECONDS", pages_s)
     monkeypatch.setattr(loader, "SECONDS", all_s)
     instead(STEPS.format(steps=steps))
-    settings, began = Settings(cache_dir=tmp_path), time.monotonic()
-    with pytest.raises(dl.DownloadError, match=message) as failure:
-        loader.download(LINK, settings)
-    assert time.monotonic() - began < 40, "at the time for the pages, not at that for all of it"
-    if message != "done":
-        assert failure.value.kind == "DOWNLOAD_LIMIT_EXCEEDED" and videos(settings) == []
+
+    def attempt(n):
+        settings, began = Settings(cache_dir=tmp_path / f"cache{n}"), time.monotonic()
+        with pytest.raises(dl.DownloadError, match=message) as failure:
+            loader.download(LINK, settings)
+        assert time.monotonic() - began < 40, "at the time for the pages, not at that for all of it"
+        if message != "done":
+            assert failure.value.kind == "DOWNLOAD_LIMIT_EXCEEDED" and videos(settings) == []
+
+    undisturbed(machine, attempt)
 
 
 class Slow(http.server.BaseHTTPRequestHandler):
