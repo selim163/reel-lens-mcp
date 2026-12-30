@@ -212,7 +212,7 @@ Then restart the ChatGPT desktop app, open Plugins → Personal, select reel-len
 
 **Using only the Codex CLI?** Run `uvx --python=3.13 reel-lens-mcp@latest setup chatgpt`, then `codex plugin add reel-lens@personal-plugins` to install the plugin. You don't need to edit `config.toml`.
 
-The part after `@` names your personal marketplace. Setup uses `personal-plugins` for a new marketplace file and keeps the name in an existing file. Check the `Marketplace:` line in the setup output. If it shows a different name, Codex won't find `reel-lens@personal-plugins`. Put the name shown there after `@` in both the add and remove commands.
+The part after `@` names your personal marketplace. Setup uses `personal-plugins` for a new marketplace file and keeps the name in an existing file. Check the `Marketplace:` line in the setup output. If it shows a different name, Codex won't find `reel-lens@personal-plugins`. Put the name shown there after `@` in both the add and remove commands. Versions after 0.6.0 print the finished commands themselves, at the end of setup and of `--remove`.
 
 In tests with Codex CLI 0.180.0 on Linux, `codex plugin list` showed reel-lens as `installed, enabled` after installation. `codex mcp get reel-lens` showed `startup_timeout_sec` of 120 and `tool_timeout_sec` of 600. We didn't try watching a video this way or running these commands on Windows or macOS.
 

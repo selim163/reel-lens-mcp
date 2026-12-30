@@ -380,6 +380,46 @@ def test_plugin_starts_uvx_by_full_path_without_resolving_links(home, tmp_path, 
     assert os.path.normcase(command) == os.path.normcase(str(links / name))
 
 
+def codex_commands(err: str) -> list[str]:
+    return [line.partition("codex plugin ")[2] for line in err.splitlines() if "codex plugin " in line]
+
+
+@pytest.mark.parametrize("name", [None, "Team_1-x"])
+def test_setup_names_the_command_for_the_codex_cli(home, capsys, name):
+    if name:
+        marketplace(home).parent.mkdir(parents=True)
+        marketplace(home).write_text(json.dumps({"name": name, "plugins": [{"name": "other"}]}), encoding="utf-8")
+    where = name or "personal-plugins"
+    assert setup() == 0
+    assert codex_commands(capsys.readouterr().err) == [f"add reel-lens@{where}"]
+    assert setup("--remove") == 0
+    assert codex_commands(capsys.readouterr().err) == [f"remove reel-lens@{where}"]
+
+
+@pytest.mark.parametrize("name", ["", "my plugins", "läden", "a.b", "x; echo hello", "x\n", 7, None])
+def test_a_name_codex_refuses_gets_into_no_command(home, capsys, name):
+    marketplace(home).parent.mkdir(parents=True)
+    marketplace(home).write_text(json.dumps({"name": name, "plugins": []}), encoding="utf-8")
+    assert setup() == 0
+    err = capsys.readouterr().err
+    assert codex_commands(err) == [] and "Codex CLI can't install" in err
+    assert setup("--remove") == 0
+    assert codex_commands(capsys.readouterr().err) == []
+
+
+def test_no_codex_command_when_nothing_changed(home, capsys):
+    assert setup("--dry-run") == 0
+    assert setup("--remove") == 0
+    assert codex_commands(capsys.readouterr().err) == []
+    assert setup() == 0
+    capsys.readouterr()
+    assert setup("--remove", "--dry-run") == 0
+    assert codex_commands(capsys.readouterr().err) == []
+    marketplace(home).write_text('{"name": "mine", "plugins": []}', encoding="utf-8")  # only the folder is left
+    assert setup("--remove") == 0
+    assert codex_commands(capsys.readouterr().err) == [] and not plugin(home).exists()
+
+
 def test_missing_uvx_falls_back_and_warns(home, no_uvx, capsys):
     assert setup() == 0
     assert read_json(plugin(home) / ".mcp.json")["mcpServers"]["reel-lens"]["command"] == "uvx"

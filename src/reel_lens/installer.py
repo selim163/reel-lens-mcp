@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -136,6 +137,17 @@ def home_dir() -> Path:
 def codex_home(home: Path) -> Path:
     value = os.environ.get("CODEX_HOME", "")
     return Path(value) if value else home / ".codex"
+
+
+def _codex_cli(action: str, catalog: dict) -> str | None:
+    """The Codex CLI's own command for the plugin; None if Codex refuses the marketplace's name.
+
+    The name can come from a file somebody else wrote and the command is made to be pasted into a
+    terminal, so only what Codex itself accepts gets into it."""
+    name = catalog.get("name")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        return None
+    return f"codex plugin {action} {PLUGIN_NAME}@{name}"
 
 
 def _load_marketplace(path: Path) -> dict | None:
@@ -294,6 +306,13 @@ def install(home: Path, *, dry_run: bool = False) -> None:
         )
     log("Next: restart the ChatGPT desktop app, open Plugins > Personal, select reel-lens and the plus button.")
     log("Then start a new Work or Codex chat and paste a video link.")
+    if cli := _codex_cli("add", new):
+        log(f"Only the Codex CLI, without the app? Run this now and after every setup: {cli}")
+    else:
+        log(
+            "Note: the Codex CLI can't install from this marketplace, because its name may only have "
+            "letters without accents, digits, - and _."
+        )
 
 
 def remove(home: Path, *, dry_run: bool = False) -> None:
@@ -338,6 +357,8 @@ def remove(home: Path, *, dry_run: bool = False) -> None:
         "Removed. If you installed reel-lens in the app, uninstall it there too "
         "(Plugins > Installed > reel-lens > Uninstall plugin)."
     )
+    if changed and (cli := _codex_cli("remove", new)):
+        log(f"The Codex CLI keeps a copy of its own. If you installed reel-lens there, run this too: {cli}")
 
 
 class _Parser(argparse.ArgumentParser):
