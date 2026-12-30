@@ -175,7 +175,7 @@ def test_mpeg_1_and_2_are_read_without_threads_for_slices(tmp_path, monkeypatch,
     monkeypatch.setattr(frames, "packets", noted)
     assert extract_frames(path, [0.0, 0.2], 320)
     stills = len(seen)
-    pick_scenes(path, probe(path).duration, 4)
+    pick_scenes(path, probe(path).duration, 4, 20.0)  # with time enough
     assert stills and len(seen) > stills and set(seen) == {threads}
 
 

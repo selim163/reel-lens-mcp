@@ -61,7 +61,7 @@ def test_two_seconds_less_than_stated_are_no_cut_file(whole):
 
 @pytest.mark.parametrize("share", [0.85, 0.5, 0.2])
 @pytest.mark.parametrize("ending", KINDS)
-def test_the_end_of_a_cut_file_is_found(whole, tmp_path, ending, share):
+def test_the_end_of_a_cut_file_is_found(whole, tmp_path, ending, share, time_enough):
     short = _cut(whole[ending], tmp_path, share)
     assert probe(short).duration == pytest.approx(SECONDS, abs=0.2)
     assert cut_short.data_ends(short, SECONDS) == pytest.approx(SECONDS * share, abs=1.5)
@@ -93,6 +93,7 @@ def test_sound_or_picture_alone_may_end_early(tmp_path):
 
 def test_the_search_is_short_and_gives_no_verdict_when_it_takes_too_long(whole, tmp_path, monkeypatch):
     """Three hours of video must not be read from the beginning, and half a search would name the wrong end."""
+    assert cut_short.SEARCH_SECONDS == 2.0, "the tests of what is found give it more, so only this one sees the number"
     short = _cut(whole[".mp4"], tmp_path, 0.35)
     with av.open(str(short)) as container:
         there = sum(1 for _ in container.demux())
@@ -117,7 +118,7 @@ def test_a_file_whose_end_nobody_could_look_for_counts_as_whole(monkeypatch, cap
     assert "took longer than 60 seconds" in capsys.readouterr().err
 
 
-def test_a_short_clip_can_be_cut_too(tmp_path):
+def test_a_short_clip_can_be_cut_too(tmp_path, time_enough):
     clip = tmp_path / "clip.flac"
     _ffmpeg("-f", "lavfi", "-i", "anoisesrc=a=0.1:d=5", clip)
     assert cut_short.data_ends(clip, 5) is None

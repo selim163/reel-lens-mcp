@@ -396,7 +396,7 @@ def test_exact_non_keyframe_boundary_with_uneven_timestamps(tmp_path):
     assert [_dominant(frame.jpeg) for frame in frames] == ["red", "blue", "blue"]
 
 
-def test_scene_selection_preserves_fractional_cut_time(tmp_path):
+def test_scene_selection_preserves_fractional_cut_time(tmp_path, time_enough):
     pictures = [Image.new("RGB", SIZE, colour) for colour in ("red", "blue")]
     path = _write(tmp_path / "cut.mp4", pictures, fps=3)
     selection = _scenes(path)
@@ -1067,7 +1067,7 @@ def test_audio_only_file_has_no_frames(tmp_path):
     assert extract_frames(audio_only, [1.0], max_side=512) == []
 
 
-def test_theora_keeps_the_pictures_it_repeats(tmp_path):
+def test_theora_keeps_the_pictures_it_repeats(tmp_path, time_enough):
     """Regression: libtheora stores a repeated picture as an empty packet, and FFmpeg's decoder refused the
     first one (EINVAL), so a Theora video gave no frame and no scenes at all."""
     import subprocess
@@ -1268,21 +1268,21 @@ def _shots(plan, fps: int = 10):
     return pictures
 
 
-def test_scenes_one_frame_per_colour(clip):
+def test_scenes_one_frame_per_colour(clip, time_enough):
     selection = _scenes(clip)
     assert selection.scenes == 2
     frames = extract_frames(clip, selection.times, max_side=256)
     assert [_dominant(f.jpeg) for f in frames] == ["red", "blue"]
 
 
-def test_scenes_static_video_needs_one_frame(tmp_path):
+def test_scenes_static_video_needs_one_frame(tmp_path, time_enough):
     path = _write(tmp_path / "static.mp4", [_look(1)] * 40)
     selection = _scenes(path)
     assert len(selection.times) == 1 and selection.scenes == 1
     assert 0 <= selection.times[0] <= 4
 
 
-def test_scenes_cut_back_to_the_same_shot_is_shown_once(tmp_path):
+def test_scenes_cut_back_to_the_same_shot_is_shown_once(tmp_path, time_enough):
     a, b = _look(1), _look(2)
     plan = [(1.0, "a"), (2.0, "b"), (1.5, "a")]
     path = _write(tmp_path / "aba.mp4", _shots([(1.0, a), (2.0, b), (1.5, a)]))
@@ -1395,7 +1395,7 @@ def test_it_does_not_matter_in_which_rows_scenes_differ(plan, budget, rows):
 
 
 @pytest.mark.parametrize("reverse", [False, True])
-def test_repeated_shot_covers_the_quiet_end_without_an_extra_frame(tmp_path, reverse):
+def test_repeated_shot_covers_the_quiet_end_without_an_extra_frame(tmp_path, reverse, time_enough):
     # Keeping the longer appearance of B leaves over four seconds uncovered at one end.
     # The shorter appearance covers that end while still showing every distinct shot.
     plan = [(1, "a"), (2.5, "b"), (0.5, "c"), (0.5, "d"), (0.5, "e"), (5, "f"), (2, "b")]
@@ -1410,7 +1410,7 @@ def test_repeated_shot_covers_the_quiet_end_without_an_extra_frame(tmp_path, rev
     assert max(b - a for a, b in zip(edges, edges[1:])) <= 4.0
 
 
-def test_scenes_notice_a_dialog_box_and_its_text(tmp_path):
+def test_scenes_notice_a_dialog_box_and_its_text(tmp_path, time_enough):
     """A screen recording: an error dialog appears, then the first line of its message gets shorter."""
     screen = _look(3)
 
@@ -1428,7 +1428,7 @@ def test_scenes_notice_a_dialog_box_and_its_text(tmp_path):
     assert _seconds_of(selection.times, plan) == ["screen", "dialog", "new text"]
 
 
-def test_scenes_ignore_a_moving_mouse_pointer(tmp_path):
+def test_scenes_ignore_a_moving_mouse_pointer(tmp_path, time_enough):
     screen = _look(4)
     pictures = []
     for i in range(40):
@@ -1440,7 +1440,7 @@ def test_scenes_ignore_a_moving_mouse_pointer(tmp_path):
     assert len(selection.times) == 1
 
 
-def test_scenes_skip_fades_and_black_frames(tmp_path):
+def test_scenes_skip_fades_and_black_frames(tmp_path, time_enough):
     """Fade in from black: one frame of the scene itself, not a dark one."""
     scene = _look(5)
     black = Image.new("RGB", SIZE)
@@ -1460,7 +1460,7 @@ def _page(background, ink, text: str) -> Image.Image:
     return page
 
 
-def test_a_nearly_empty_page_is_a_scene(tmp_path):
+def test_a_nearly_empty_page_is_a_scene(tmp_path, time_enough):
     """Regression: a page with one line on it, such as an error page, counted as a blank frame and was left
     out. A page with nothing on it still is."""
     screen, blank = _look(6), Image.new("RGB", SIZE, "white")
@@ -1472,7 +1472,7 @@ def test_a_nearly_empty_page_is_a_scene(tmp_path):
 
 
 @pytest.mark.parametrize("background, ink", [("white", "black"), ("#f9fafb", "#9ca3af"), ("#1f2937", "#4b5563")])
-def test_small_text_on_an_empty_page_is_a_scene(tmp_path, background, ink):
+def test_small_text_on_an_empty_page_is_a_scene(tmp_path, background, ink, time_enough):
     """Regression: a page was found only with large text on it. Twelve letters in 16 px text on a 1080p page
     are a few pale dots in a thumbnail, but more than noise: a blank frame with film grain is still left out."""
     import av
@@ -1497,7 +1497,7 @@ def test_small_text_on_an_empty_page_is_a_scene(tmp_path, background, ink):
     assert len(selection.times) == 2 and any(1 <= t < 2 for t in selection.times)
 
 
-def test_a_title_that_fades_in_from_black_is_one_scene(tmp_path):
+def test_a_title_that_fades_in_from_black_is_one_scene(tmp_path, time_enough):
     """The half-visible title is the same scene as the full one, not a second frame."""
     black, title = Image.new("RGB", SIZE), _page("black", "white", "Chapter one: the beginning")
     fade = [Image.blend(black, title, k / 20) for k in range(1, 21)]
@@ -1505,7 +1505,7 @@ def test_a_title_that_fades_in_from_black_is_one_scene(tmp_path):
     assert len(selection.times) == 1 and selection.times[0] > 1
 
 
-def test_scenes_keep_the_budget_and_the_opening(tmp_path):
+def test_scenes_keep_the_budget_and_the_opening(tmp_path, time_enough):
     plan = [(1.0, n) for n in range(6)]
     path = _write(tmp_path / "six.mp4", _shots([(1.0, _look(10 + n)) for n in range(6)]))
     selection = _scenes(path, count=3)
@@ -1646,7 +1646,7 @@ def one_decoder(monkeypatch):
 
 
 @pytest.mark.parametrize("gop", [20, 500])  # keyframes every 2 s, or only the first
-def test_a_large_video_shows_a_message_between_keyframes(tmp_path, monkeypatch, gop):
+def test_a_large_video_shows_a_message_between_keyframes(tmp_path, monkeypatch, gop, time_enough):
     """Regression: over 20 s of 1080p only keyframes were looked at, so an error message shown for one second
     between two of them was missed (18 of 39 self-made recordings of 30 to 120 s)."""
     monkeypatch.setattr(frames_module, "FULL_SCAN_PIXELS", 0)  # any video counts as large
@@ -1657,7 +1657,7 @@ def test_a_large_video_shows_a_message_between_keyframes(tmp_path, monkeypatch, 
     assert selection.coarse is None
 
 
-def test_a_long_video_is_looked_at_twice_a_second(tmp_path):
+def test_a_long_video_is_looked_at_twice_a_second(tmp_path, time_enough):
     """Regression: samples were duration / 240 apart, 1.25 s in this clip, so a one second message fell between two."""
     path = _recording(tmp_path / "long.mp4", 300, (200.5, 201.5), fps=2)
     selection = _scenes(path)
@@ -1665,7 +1665,7 @@ def test_a_long_video_is_looked_at_twice_a_second(tmp_path):
     assert selection.coarse is None
 
 
-def test_videos_over_the_sample_limit_say_how_far_apart_the_samples_are(tmp_path, monkeypatch):
+def test_videos_over_the_sample_limit_say_how_far_apart_the_samples_are(tmp_path, monkeypatch, time_enough):
     monkeypatch.setattr(frames_module, "MAX_SAMPLES", 10)
     selection = _scenes(_recording(tmp_path / "long.mp4", 20, (0, 0)))
     assert selection.coarse == frames_module.CoarseRest(0.0, 2.0)
@@ -1681,6 +1681,8 @@ def test_wide_steps_before_the_time_ran_out_are_named_too(monkeypatch):
 
 def test_time_budget_leaves_keyframes_for_the_rest_and_says_so(tmp_path, monkeypatch, one_decoder):
     """The first part is looked at closely; after that a message between keyframes is missed, and `coarse` covers it."""
+    limits = (frames_module.SCAN_SECONDS, frames_module.KEYFRAME_SECONDS)
+    assert limits == (3.0, 3.0), "the tests of what is found give them more, so only this one sees the numbers"
     path = _recording(tmp_path / "budget.mp4", 40, (32.5, 33.5), gop=20, changes=(5, 25))
     monkeypatch.setattr(frames_module, "time", _Clock(frames_module.SCAN_SECONDS / 100))  # about 10 s of the video
     selection = _scenes(path, count=6, slowed=1.0)
@@ -1703,7 +1705,7 @@ def test_beside_whisper_the_same_part_is_looked_at_closely(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("ends", [False, True], ids=["in between", "at the end"])
-def test_a_message_that_is_one_long_frame_is_seen(tmp_path, ends):
+def test_a_message_that_is_one_long_frame_is_seen(tmp_path, ends, time_enough):
     """Regression: a recorder that writes a frame only when the screen changes stores a message as one frame.
     It came 0.1 s after a sample, the next frame when the message was gone, or none at all."""
     import av
@@ -1857,7 +1859,7 @@ def test_thinning_folds_the_least_telling_scenes_into_a_neighbour():
     assert [s.seconds for s in frames_module._thin(scenes, 6)] == [0, 1, 2, 3, 4, 5]
 
 
-def test_budget_drops_short_near_copies_first(tmp_path):
+def test_budget_drops_short_near_copies_first(tmp_path, time_enough):
     """Four long, different shots, each followed by a short, slightly changed copy: the long shots stay."""
     plan, shots = [], []
     for n in range(4):
@@ -1939,7 +1941,7 @@ def test_scenes_cover_a_continuous_pan(tmp_path):
     assert max(b - a for a, b in zip(edges, edges[1:])) <= 2 * 30 / 8
 
 
-def test_scenes_follow_a_slow_fade_in(tmp_path):
+def test_scenes_follow_a_slow_fade_in(tmp_path, time_enough):
     """A dialog fades in over 4 s: each step is small, but the end result must be shown."""
     screen = _look(70)
     dialog = screen.copy()
@@ -1950,14 +1952,14 @@ def test_scenes_follow_a_slow_fade_in(tmp_path):
     assert selection.times[-1] >= 6.0
 
 
-def test_scene_times_land_on_the_sampled_frames(tmp_path):
+def test_scene_times_land_on_the_sampled_frames(tmp_path, time_enough):
     """Times are rounded down, so extract_frames picks the sampled frame and not the one after it."""
     path = _write(tmp_path / "six.mp4", _shots([(1.0, _look(80 + n)) for n in range(6)]))
     for t in _scenes(path).times:
         assert round(t, 1) - 0.011 < t <= round(t, 1) + 1e-9
 
 
-def test_scenes_of_a_clip_that_does_not_start_at_zero(tmp_path):
+def test_scenes_of_a_clip_that_does_not_start_at_zero(tmp_path, time_enough):
     """Some files start at a later timestamp; scene times count from the first frame like sample_times."""
     import av
 

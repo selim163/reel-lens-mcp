@@ -137,10 +137,12 @@ def cache_env(tmp_path, monkeypatch):
 def time_enough(monkeypatch):
     """For tests of what is found in a video, not of how long that may take: a computer can be slow (in CI on a Mac the
     3 seconds for the search once passed with four pictures seen)."""
-    from reel_lens import frames, server, sheets
+    from reel_lens import cut_short, frames, server, sheets
 
+    monkeypatch.setattr(cut_short, "SEARCH_SECONDS", 60.0)
     monkeypatch.setattr(sheets, "SECONDS", 60.0)
     monkeypatch.setattr(frames, "SCAN_SECONDS", 60.0)
+    monkeypatch.setattr(frames, "KEYFRAME_SECONDS", 60.0)
     look, pick = server.overview, server.pick_scenes  # in a process of their own
     monkeypatch.setattr(server, "overview", lambda *args, **options: look(*args, **{**options, "slowed": 20.0}))
     monkeypatch.setattr(server, "pick_scenes", lambda path, duration, count, *_slowed: pick(path, duration, count, 20.0))

@@ -110,7 +110,7 @@ def test_several_decoders_work_at_the_same_time(tmp_path, monkeypatch):
     assert [f.seconds for f in extract_frames(path, [1.0, 1.4, 4.0, 7.0, 10.0], 64)] == [1.0, 1.4, 4.0, 7.0, 10.0]
 
 
-def test_everything_that_was_opened_is_closed(tmp_path, opened):
+def test_everything_that_was_opened_is_closed(tmp_path, opened, time_enough):
     path = _encode(tmp_path / "clip.mp4", *KINDS["h264.mp4"])
     _scenes(path)
     extract_frames(path, [1.0, 4.0, 7.0, 10.0], 64)
@@ -330,7 +330,7 @@ def test_a_decoder_that_gives_nothing_is_not_waited_for(tmp_path, monkeypatch):
         assert len(read) == 7
 
 
-def test_a_video_with_one_keyframe_is_decoded_in_one_go(tmp_path, monkeypatch):
+def test_a_video_with_one_keyframe_is_decoded_in_one_go(tmp_path, monkeypatch, time_enough):
     path = _recording(tmp_path / "one.mp4", 12, (6.4, 7.4))
     monkeypatch.setattr(streams, "in_order", None)
     assert any(6.4 <= t < 7.4 for t in _scenes(path).times)
