@@ -168,9 +168,10 @@ AFTER_NAME = {"gemini", "qwen"}
 # accept values that start with a dash there (clap's allow_hyphen_values). The name follows `add`
 # (None) or this option.
 AS_OPTIONS: dict[str, str | None] = {"jan": None, "kiro-cli": "--name"}
-# Options a CLI needs for reel-lens: a number in a range, or None for a plain switch.
-CLI_OPTIONS: dict[str, dict[str, tuple[int, int] | None]] = {
+# Options a CLI needs for reel-lens: a number in a range (None: no highest one), or None for a plain switch.
+CLI_OPTIONS: dict[str, dict[str, tuple[int, int | None] | None]] = {
     "copilot": {"--timeout": (600_000, 4_294_967_295)},  # milliseconds, default 30000
+    "kiro-cli": {"--timeout": (60_000, None), "--scope": None},  # milliseconds for the start; for all folders
     "jan": {"--active": None},  # otherwise the server is added switched off
 }
 
@@ -459,7 +460,8 @@ def test_mcp_add_follows_its_cli(heading, line):
         assert option in options, (heading, line, option)
         if bounds is not None:
             value = options[options.index(option) + 1]
-            assert value.isdigit() and bounds[0] <= int(value) <= bounds[1], (heading, line)
+            low, high = bounds
+            assert value.isdigit() and low <= int(value) and (high is None or int(value) <= high), (heading, line)
 
 
 def test_every_cli_with_rules_is_in_the_guide():

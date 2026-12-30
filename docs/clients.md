@@ -6,7 +6,7 @@ reel-lens is a local MCP server that talks over stdio. Every AI app that can sta
 uvx --python=3.13 reel-lens-mcp
 ```
 
-This page shows where to enter it in each app. Every section links the vendor documentation it is based on, checked on 5 December 2026. Apps move their menus often: if a step looks different, the linked page is the reference.
+This page shows where to enter it in each app. Every section links the vendor documentation it is based on, checked between 5 and 24 December 2026. Apps move their menus often: if a step looks different, the linked page is the reference.
 
 **What we checked on Windows.** We checked the Claude Code and Claude Desktop configurations. In an already connected Codex desktop chat, `watch_file` returned a still at 0:02 from a five-second silent test video. In the crops returned by `frames_at`, we could read the error code at 2.00 and 2.90 seconds. It was absent at 1.90 and 3.00 seconds. This check covered local images only. We did not test a fresh installation, the ChatGPT interface, links or transcription in that check. The other setups below follow vendor documentation and still need testing.
 
@@ -45,6 +45,8 @@ uvx --python=3.13 reel-lens-mcp < NUL
 The command ends on its own once everything is downloaded. After that, reel-lens starts in a few seconds.
 
 **Long videos need time.** A 9:38 min YouTube video took about 3 minutes (download and transcript) on a Windows 11 PC without a GPU, see [How fast is it?](../README.md#how-fast-is-it). The first transcript also downloads the Whisper model once (about 480 MB). Some apps stop a tool call after 30 or 60 seconds. So reel-lens answers after about 25 seconds with the frames and the transcript so far, says that the rest is missing, and the AI asks for it in further calls; reel-lens keeps working in between. For an app that waits for minutes, a higher `REEL_LENS_REPLY_SECONDS` (default 25) means fewer calls. Only a download that takes longer than the app waits still ends in a time-out (asking again helps: a finished download is kept). Where an app lets you change the limit, this page sets it to 10 minutes.
+
+**If your app's file already exists,** save a copy of it, then add only the `reel-lens` entry under the key the block shows (in JSON: `"reel-lens": { … }`) and keep everything else. Some of these files hold all of the app's settings.
 
 **Windows: "uvx not found".** An app started from the Start menu doesn't always see the same `PATH` as your terminal. Find the full path of `uvx` with:
 
@@ -789,7 +791,7 @@ This writes to `~/.factory/mcp.json` for all projects; `.factory/mcp.json` in a 
 }
 ```
 
-Droid reloads automatically when `mcp.json` changes. Check whether reel-lens is connected with `droid mcp list` in the terminal or `/mcp` inside Droid.
+Droid reloads automatically when `mcp.json` changes. Check whether reel-lens is connected with `droid mcp list` in the terminal or `/mcp` inside Droid. If `droid mcp list` says `No MCP servers configured.` although the file has some, the file has a typo: correct it before you run `droid mcp add`, which would replace the whole file.
 
 Source: [Model Context Protocol (MCP)](https://docs.factory.ai/cli/configuration/mcp)
 
