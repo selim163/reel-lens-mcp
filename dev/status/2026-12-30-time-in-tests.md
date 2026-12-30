@@ -1,0 +1,48 @@
+# 2026-12-30, time in tests
+
+Tests went red in CI although nothing was wrong with reel-lens: the computer stood still for a moment or had other work to do (Windows and macOS, December 29). Looked at were the 109 tests in 28 files that wait for a clock or hold something to a time. Only tests and `scripts/ci_tests.py` changed.
+
+## Which tests went red without a reason
+
+Measured on Linux with 4 cores and Python 3.13, before (9901ea6) and after. How long and how often was fixed before the first run: a standstill of 1 s and one of 4 s, as the red runs on Windows and macOS showed, each at eight points of every test (the process group is frozen, the clock runs on); one core shared with 14 busy programs, three times; every wait 0.07 s longer, as on an Intel Mac, three times. Without any of that no test was red in 1,976 runs. After the change it is the same 1,976 runs without a red one.
+
+| Computer | Runs | Before | After |
+|---|---|---|---|
+| stands still for 1 s | 1,976 | 9 tests, 55 runs | 0 |
+| stands still for 4 s | 1,976 | 17 tests, 107 runs | 0 |
+| busy | 741 | 5 tests, 18 runs | 0 |
+| waits 0.07 s longer | 741 | 0 | 0 |
+
+Together 24 tests of the 109. Three more (a portrait video too large for the line, a wait the site asks for, a Theora video) and one more case of a loader test were green in the first count by luck and turned up while measuring again; the numbers after are those of a second full round with these repaired.
+
+## Changed
+
+- What is not about time no longer depends on it. A test of what is found in a video has time enough (`time_enough`, now also for the search for the end of a cut file and for the look at keyframes; 20 tests of the scene search got it as well, found by letting the search time run out in a copy). A server that sends a byte at a time is read on a clock that moves by a second with every look. A long transcript is counted in lines heard, not in seconds. The pattern for yt-dlp's error text is held to the time it computes.
+- A limit is short only for what must run into it: the subtitle file that never ends, the program that hangs. Its neighbour, which has to arrive, keeps the real limit.
+- Where the time is the point, the bound stays. `undisturbed` (in `conftest.py`) makes such a try again, at most twice, and only when this process demonstrably was not let run meanwhile; `ends_in_time` did that already for single downloads.
+- On a computer that is busy all the time the next try takes as long. There `ends_in_time` takes off what the call waited for a core, by what a loop of the test's own takes right then. On a computer with room that is nothing, so the bound is what it was.
+- `scripts/ci_tests.py --minutes` holds also when nobody takes its output any more: a print then waits for good, and the limit was looked at in the same loop. A thread of its own ends the run two minutes after the limit.
+- No test got weaker: for every bound that changed a fault was built in (40 in all, such as a deadline that ends 1.8 s late, or a call that computes 1.8 s longer), and each is red with the old tests and with the new ones.
+
+## Four files at a time stay
+
+Measured with the tests as they were, on three cores that each also had a busy program, the 28 files alone:
+
+| Way | False alarms | Time |
+|---|---|---|
+| as many files as cores (today) | 0 | 418 s |
+| one core left free | 0 | 605 s |
+| the ten files whose tests went red afterwards, one by one | 0 until then | stopped after 505 s, nine files to go |
+
+So the other files are not what turns a test red, a computer that stands still is, and that takes everything with it. Leaving room costs more than the 20 % that were allowed and brought nothing.
+
+## Not tested
+
+- Windows and macOS. Every number here is from Linux.
+- `ends_in_time` on a busy computer with Windows: there the time that programs such as ffmpeg compute can't be read, so only that of the test's own process is taken off.
+
+## Open
+
+- A loader test can go red without any load, rarely (seen once in about 1,500 runs on December 29), because the stand-in `_Here` in `conftest.py` lets several threads share one process. Not about time, not changed.
+- `test_a_download_that_slows_down_later_is_stopped` can still go red where one wait in ten is up to 0.7 s longer (2 of 10 runs); no computer was seen that does so, and a wider bound would let a late stop pass.
+- `PYTHONUNBUFFERED=1` with a program that is frozen while it writes 18 MB: Python loses the rest of its output. Nothing here sets it, but a computer that does would see `test_a_program_over_a_limit_is_ended` red.
