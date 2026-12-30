@@ -33,8 +33,23 @@ After it there are more runs, because tests came with it (114, 253 cases): the c
 - The limit of half a second for a silent site holds only for the case with the dropped connection, which has to run into it. With an ad before the video nothing is asked for a second time.
 - A server that sends a byte at a time is read on a clock that moves by a second with every look. A long transcript is counted in lines heard, and the pattern for yt-dlp's error text is held to the time it computes, both besides the clock.
 - Whatever a test puts down to the computer is a warning in the log (`Excused`) with the reason and the failure, and the last line of `scripts/ci_tests.py` counts them ("3 excused").
+- Three gaps the review of the first version found are closed: the test of the clock in the process that reads a file passed without that clock (the computer stood still before it mattered), nothing checked that `quick` refuses what takes too long, and `scripts/video_corpus.py` could stop a program that hangs too early (`test_a_crash_or_a_hang_costs_one_link`).
 - `scripts/ci_tests.py --minutes` holds also when nobody takes its output any more: a print then waits for good, and the limit was looked at in the same loop. A thread of its own ends the run two minutes after the limit.
 - The test of the time for the pages puts the video of another call into the folder itself: before, one that a busy computer ended early found no folder, and a clean-up that deletes the videos of others was not noticed.
+
+## A small file that closes slowly
+
+The first run of this change in CI had one red test on Windows (run 52845466926, Python 3.13): `test_a_hung_site_is_stopped_long_before_the_deadline` took 4.89 s and not under 3.17 s, with the right message. The computer didn't stand still. When the time was up the call was in `gc.collect()`, where reel-lens deletes the folder of a download that failed: the collector closes the file that yt-dlp had left open. Held back for 3 s, exactly this close gives the same red test with the same place in the log. That Windows was slow to close it is assumed; it had been for a lock file once (run 52750777908), and the test only knew of `os.close`, not of the files that Python closes itself.
+
+So every small file that one of the 109 tests, or a program it starts, closes after writing, closes in its own folder or deletes was held back for 3 s, one per run: 1,211 runs, before and after.
+
+| Who waits for the file | Before | After |
+|---|---|---|
+| the process of the tests | 107 runs red, 31 cases | 0 runs red |
+| another program (ffmpeg, a process of reel-lens) | 20 runs red, 12 cases | 25 runs red, 13 cases |
+
+- `time_files` (now in `conftest.py`) also measures the files that Python opened, whoever closes them: the code itself, the end of the last name, or the collector, and also when an earlier test had left the file open. Taken off is only what the call waited for one small file, never a pipe, a large file, what was computed meanwhile, or an object of reel-lens that waits while it is collected.
+- `undisturbed` and `explained` take such a wait for a reason as they do a standstill, the longer of the two. `test_the_waiting_call_returns_soon_after_the_first` takes it off as well.
 
 ## What was tried and dropped
 
@@ -49,10 +64,11 @@ So, for the next test that is red without a reason: don't lengthen the limit, do
 
 ## Faults that must be red
 
-- The 58 of the earlier rounds, in the old tests and in these: 58 and 58 red. Among them the ones the reviews found: a search that is slow for one kind of video only, or gets a thousandth of its time there.
+- The 58 of the earlier rounds, in the old tests and in these: 58 and 58 red, again after the change for small files. Among them the ones the reviews found: a search that is slow for one kind of video only, or gets a thousandth of its time there.
 - 60 for the tests found last, among them no time for the search, a search slow for WMV only, no SIGTERM for the children, a list of files without a limit, subtitles that are never asked for, a photo's limit that is not held: 59 red with the new tests, 54 with the old ones. The 60th gives a sheet 4 ms, and whether that is enough is luck (old 1 to 2 of 7 runs red, new 2 of 7).
 - The race: old 4 and new 4 of 4 runs red. A hundredth of the time for `background.within`, and another clock for `scripts/release_watch.py`: red in every run, old and new.
-- 36 in the helpers themselves (the clock, what is taken off, what the log tells): all red.
+- 36 in the helpers themselves (the clock, what is taken off, what the log tells): all red. 22 more in how the wait for a file is measured and in what it excuses, and 2 in how long `scripts/video_corpus.py` waits: all red.
+- 9 in how reel-lens cleans up (an object of its own that sleeps, computes or waits for a program or a pipe while it is collected, a clean-up that waits, a smaller version that starts late): all red, old and new.
 
 ## Four files at a time stay
 
@@ -68,11 +84,11 @@ So the other files are not what turns a test red, a computer that stands still i
 
 ## The whole suite
 
-Newest versions with Python 3.13: 5,435 passed, 19 skipped, 564 s, for most of the time next to other measurements. Oldest versions with Python 3.11: 5,433 passed, 21 skipped, 504 s. Each put two things down to the computer, none of them in what is found in a video. After these runs only main moved on (#178, files this change doesn't touch).
+Together with the lock file of #180, newest versions with Python 3.13: 5,554 passed, 19 skipped, 452 s. Oldest versions with Python 3.11: 5,552 passed, 21 skipped, 499 s. One thing was put down to the computer in the two: the clock of the searches stood still for 0.15 s.
 
 ## Not tested
 
-- Windows and macOS. Every number here is from Linux. The four tight tests, which use the same helpers for a download, were green there in CI at the first try (runs 52810700435 and 52817624148).
+- Windows and macOS were seen only in CI, not held up on purpose; every number above is from Linux. In the first run there (52845466926) the clock of the searches stood still with the computer 47 times in 10 jobs, for up to 1.9 s on a Mac, and no test was red for it. The one red test is the one above.
 - `ends_in_time` on a busy computer with Windows: there the time that programs such as ffmpeg compute can't be read, so only that of the test's own process is taken off.
 - The whole suite next to 14 busy programs; only the 28 files.
 
@@ -82,4 +98,5 @@ Newest versions with Python 3.13: 5,435 passed, 19 skipped, 564 s, for most of t
 - The clock is as exact as the heartbeat is on time. Where the heartbeat itself comes late, a limit of a few milliseconds can pass unseen; the real ones are 2 to 4 s.
 - `test_a_download_that_slows_down_later_is_stopped` can still go red where one wait in ten is up to 0.7 s longer (2 of 10 runs); no computer was seen that does so, and a wider bound would let a late stop pass.
 - `PYTHONUNBUFFERED=1` with a program that is frozen while it writes 18 MB: Python loses the rest of its output. Nothing here sets it, but a computer that does would see `test_a_program_over_a_limit_is_ended` red.
+- What another program waits for a file (ffmpeg, or a process of reel-lens that reads one) can't be seen from the test: those runs above are still red. So is what opening or moving a file takes. None of it was seen in CI.
 - `undisturbed` and `ends_in_time` still make a call again after a standstill, where the time is the point. A race in such a call that only a standstill shows is excused once; the log names it.

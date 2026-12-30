@@ -710,13 +710,13 @@ def test_the_computers_time_holds_in_a_process_for_a_file(clip, computers_time, 
     instead("""
         import signal, subprocess
         frames.SCAN_SECONDS = frames.KEYFRAME_SECONDS = 1.0
-        prepare = frames._prepare
-        def stand_still(stream):
-            frames._prepare = prepare
+        thumb = frames._thumb  # the first picture it looks at: a search in several parts begins its time anew before
+        def stand_still(*picture):
+            frames._thumb = thumb
             subprocess.Popen(["/bin/sh", "-c", f"sleep 2; kill -CONT {os.getpid()}"])
             os.kill(os.getpid(), signal.SIGSTOP)
-            prepare(stream)
-        frames._prepare = stand_still
+            return thumb(*picture)
+        frames._thumb = stand_still
         reader.main()
     """)
     found = reader.pick_scenes(clip, 4.0, 3)

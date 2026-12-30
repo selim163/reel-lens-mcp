@@ -197,7 +197,7 @@ def test_what_the_program_left_behind_does_not_hold_the_call_up(machine, leaves)
 @pytest.mark.parametrize("closed, lost, fine", [(True, 0, True), (False, 9, False), (None, 0.6, True), (None, 0.4, False)])
 def test_only_a_computer_that_stood_still_excuses_pipes_left_alone(excused, closed, lost, fine):
     run = SimpleNamespace(stdout=None if closed is None else SimpleNamespace(closed=closed))
-    assert nobody_holds_its_pipes(run, SimpleNamespace(lost=lost)) is fine
+    assert nobody_holds_its_pipes(run, SimpleNamespace(lost=lost, file_waits=[])) is fine
     assert len(excused()) == (closed is None and fine)
 
 

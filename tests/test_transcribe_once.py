@@ -10,7 +10,7 @@ import threading
 import time
 
 import pytest
-from conftest import computing, in_good_time, without_standstills
+from conftest import computing, in_good_time, time_files, without_standstills
 
 from reel_lens import locks
 from reel_lens import transcribe as tr
@@ -80,8 +80,8 @@ def test_two_calls_for_one_file_transcribe_it_once(tmp_path, clip, model):
 
 
 def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model, monkeypatch, machine):
-    """What a slow computer needs for the sound and the model doesn't count: in CI on a Mac all of it once took longer
-    than three runs of this model, although only one ran."""
+    """What a slow computer needs for the sound, the model and to close a small file doesn't count: in CI on a Mac all of it
+    once took longer than three runs of this model, although only one ran."""
     tr.transcribe(clip, Settings(cache_dir=tmp_path / "before"))  # loads the libraries, which takes long the first time
     model.runs, worked = 0, []
 
@@ -97,10 +97,11 @@ def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model, mo
 
     monkeypatch.setattr(tr, "load_audio", timed(tr.load_audio))
     monkeypatch.setattr(model, "transcribe", timed(model.transcribe))
+    time_files(machine, monkeypatch, clock=lambda: without_standstills(machine))
     settings = Settings(cache_dir=tmp_path / "cache")
     started = without_standstills(machine)
     _in_parallel([lambda: tr.transcribe(clip, settings) for _ in range(3)])
-    waited = without_standstills(machine) - started - sum(worked)
+    waited = without_standstills(machine) - started - sum(worked) - sum(seconds for _, seconds in machine.file_waits)
 
     assert model.runs == 1 and len(worked) == 2
     assert waited < model.seconds, "a run of its own would not take the waiting call much longer"

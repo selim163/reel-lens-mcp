@@ -12,6 +12,7 @@ waiting when the test ends.
 """
 
 import contextlib
+import gc
 import gzip
 import http.server
 import io
@@ -37,7 +38,7 @@ from types import SimpleNamespace
 
 import brotli
 import pytest
-from conftest import BEAT_S, STILL_S, Excused, computing, crowded_out, explained, heartbeat, in_good_time, undisturbed, without_standstills
+from conftest import BEAT_S, STILL_S, Excused, computing, crowded_out, explained, heartbeat, in_good_time, quick, time_files, undisturbed, without_standstills
 from test_extras import CHUNKED, STUCK
 
 from reel_lens import download as dl
@@ -461,37 +462,6 @@ def in_time(call, limit_s: float):
     thread.join(limit_s)
     assert not thread.is_alive(), f"the call was still running after {limit_s} s"
     return outcome[0], outcome[1]
-
-
-def time_files(site: ByteSite, monkeypatch, clock=time.perf_counter, worked=time.process_time) -> None:
-    """Keeps in site.file_waits how long closing or deleting a small file took, where that was long.
-
-    It takes a fraction of a millisecond, waits for nothing of reel-lens, and reel-lens can't end it. In CI on Windows
-    closing the lock file of a download that had ended in time once took two seconds, and the rest of the process ran on
-    (run 52750777908): so the heartbeat saw nothing. Not counted are what the process computed meanwhile, a large file, which
-    can take long because of its size, and a pipe, whose other end can be reel-lens's own.
-    """
-
-    def timed(call, look):
-        def one(*args, **options):
-            try:
-                found = look(*args, **options)
-                small = stat.S_ISDIR(found.st_mode) or stat.S_ISREG(found.st_mode) and found.st_size < 2**20
-            except OSError:
-                small = False
-            began, before = clock(), worked()
-            try:
-                return call(*args, **options)
-            finally:
-                waited = clock() - began - (worked() - before)
-                if small and waited > STILL_S:
-                    site.file_waits.append((threading.get_ident(), waited))
-
-        return one
-
-    monkeypatch.setattr(os, "close", timed(os.close, os.fstat))
-    for name in ("remove", "rmdir", "unlink"):
-        monkeypatch.setattr(os, name, timed(getattr(os, name), os.lstat))
 
 
 def ends_in_time(site: ByteSite, call, bound: float, timed=in_time, waited=crowded_out):
@@ -1100,7 +1070,7 @@ def test_a_large_replacement_too_slow_for_the_line_gives_way_to_a_smaller_one(by
     meta = dl.download(link, Settings(cache_dir=tmp_path / "cache", reply_seconds=1.5))
     assert meta.path.read_bytes() == clip.read_bytes()
     assert "a smaller version (360x640)" in meta.note and "taken too long" in meta.note
-    assert byte_site.total_sent() < CAP / 2
+    assert byte_site.total_sent() < CAP / 2 or explained(byte_site, "the site sent more until its file was closed", 2)
 
 
 def _two_attempts(monkeypatch) -> list:
@@ -1569,27 +1539,38 @@ def test_a_stopped_download_is_tried_again_only_when_the_site_fell_behind(late, 
     assert [f"try {n} is made again" in said for n, said in enumerate(excused(), 1)] == [True] * (tries - 1)
 
 
-@pytest.mark.parametrize("stopped, tries, error", [
+@pytest.mark.parametrize("why", ["the computer stood still for 0.50 s", "small files took 0.50 s to close or to go"])
+@pytest.mark.parametrize("held, tries, error", [
     ([0.0], 1, AssertionError),  # this process was let run: reel-lens is too slow
     ([STILL_S], 1, AssertionError),
     ([0.5, 0.0], 2, AssertionError),  # what the first try measured doesn't excuse the second
     ([0.5, 0.5, 0.5], 3, AssertionError),
     ([0.5], 1, KeyError),  # not one that a standstill explains
 ])
-def test_an_attempt_is_made_again_only_when_the_machine_stood_still(stopped, tries, error, excused):
-    seen, made = types.SimpleNamespace(stopped=9.0), []
+def test_an_attempt_is_made_again_only_when_the_machine_held_it_back(held, tries, error, why, excused):
+    seen, made = types.SimpleNamespace(stopped=9.0, file_waits=[(0, 9.0)]), []
 
     def attempt(n: int):
-        made.append((n, seen.stopped))
-        seen.stopped = stopped[n]
+        made.append((n, seen.stopped, len(seen.file_waits)))
+        if "files" in why:
+            seen.file_waits.extend([(0, held[n] / 2), (1, held[n] / 2)])
+        else:
+            seen.stopped = held[n]
         raise error("the reason")
 
     with pytest.raises(error):
         undisturbed(seen, attempt)
-    assert made == [(n, 0.0) for n in range(tries)]
-    told = [f"try {n} is made again, because the computer stood still for 0.50 s: AssertionError('the reason')" for n in (1, 2)]
-    assert excused() == told[: tries - 1]
+    assert made == [(n, 0.0, 0) for n in range(tries)]
+    assert excused() == [f"try {n} is made again, because {why}: AssertionError('the reason')" for n in range(1, tries)]
     assert undisturbed(seen, lambda n: n) == 0
+
+
+@pytest.mark.parametrize("lost, files, fine", [(0.6, 0.0, True), (0.5, 0.0, False), (0.0, 0.6, True), (0.0, 0.5, False), (0.3, 0.4, False)])
+def test_an_outcome_is_explained_only_by_what_held_the_test_back(lost, files, fine, excused):
+    """A file waits too while the computer stands still, so only the longer of the two counts."""
+    seen = types.SimpleNamespace(lost=lost, file_waits=[(0, files)])
+    assert explained(seen, "it is late", 0.5) is fine
+    assert excused() == ["it is late, because " + ("the computer stood still for 0.60 s" if lost else "small files took 0.60 s to close or to go")] * fine
 
 
 def test_the_site_notices_when_a_piece_comes_late(byte_site, monkeypatch):
@@ -1808,6 +1789,12 @@ def test_a_busy_computer_can_stand_still_too(stopped, waited, passes, excused):
     assert len(excused()) == passes and len(left) == 1 - passes
 
 
+def test_what_has_to_be_quick_is_held_to_its_bound(machine):
+    with pytest.raises(AssertionError, match=r"^took \d+\.\d\d s, not under 0\.2 s"):
+        quick(machine, lambda: time.sleep(0.4), 0.2)
+    assert quick(machine, lambda: "there", 5) == "there"
+
+
 @pytest.mark.parametrize("took, waited, passes", [(2.9, 0.0, True), (3.0, 0.0, False), (4.4, 1.5, True), (4.5, 1.5, False)])
 def test_in_good_time_takes_off_only_the_wait_for_a_core(monkeypatch, took, waited, passes, excused):
     monkeypatch.setattr("conftest.crowded_out", lambda computed: 10 * computed)
@@ -1901,6 +1888,99 @@ def test_only_a_small_file_can_make_the_call_wait(tmp_path, computing):
     assert not waits("unlink", large) and not list(tmp_path.iterdir())
 
 
+def _in_a_circle(path: Path, mode: str) -> None:
+    kept = [open(path, mode)]
+    kept.append(kept)
+
+
+@pytest.mark.parametrize("mode, close", [
+    ("wb", lambda path, mode: open(path, mode).close()),
+    ("w", lambda path, mode: open(path, mode).close()),
+    ("r+b", lambda path, mode: os.fdopen(os.open(path, os.O_RDWR), mode).close()),
+    ("wb", lambda path, mode: path.open(mode) and None),  # nothing names it any more
+    ("wb", lambda path, mode: _in_a_circle(path, mode) or gc.collect()),
+], ids=["closed", "text", "of a descriptor", "let go", "found by the collector"])
+@pytest.mark.filterwarnings("ignore::ResourceWarning")
+def test_a_file_of_python_can_make_the_call_wait(monkeypatch, tmp_path, excused, mode, close):
+    """In CI on Windows the call waited for the garbage collector, which closed a file (run 52845466926). On a clock this
+    test moves: closing a file takes 2.2 s, whoever does it, and the rest of the call 1.7 s or 3.7 s."""
+    site, now, python_open = ByteSite(Path("."), "http://127.0.0.1:1"), [0.0], io.open
+
+    def slow(*args, **options):
+        file = python_open(*args, **options)
+        raw = getattr(file, "buffer", file).raw
+        closed = raw.close
+
+        def one():
+            now[0] += 0 if raw.closed else 2.2
+            closed()
+
+        raw.close = one
+        return file
+
+    def timed(call, limit_s):
+        began = now[0]
+        return call(), now[0] - began
+
+    def call(own: float, size: int = 0):
+        def one(n):
+            now[0] += own
+            close(path, mode)
+
+        path = tmp_path / "a"
+        path.touch()
+        if size:
+            monkeypatch.setattr(os, "fstat", lambda fd: SimpleNamespace(st_mode=stat.S_IFREG, st_size=size))
+        return ends_in_time(site, one, 3.6, timed, lambda _: 0.0)
+
+    monkeypatch.setattr(io, "open", slow)
+    time_files(site, monkeypatch, clock=lambda: now[0], worked=lambda: 0.0)
+    call(1.3)
+    assert not excused() and now == [pytest.approx(3.5)]
+    call(1.7)
+    assert len(excused()) == 1
+    with pytest.raises(AssertionError, match=r"^try 1 took 5.90 s, not .*, and the call 2.20 s for a file"):
+        call(3.7)  # reel-lens itself is late
+    with pytest.raises(AssertionError, match=r"^try 1 took 3.90 s, not .*, and the call 0.00 s for a file"):
+        call(1.7, 2**20)
+
+
+@pytest.mark.filterwarnings("ignore::ResourceWarning")
+def test_timing_a_file_of_python_leaves_it_as_it_was(monkeypatch, tmp_path):
+    """It closes once nothing names it any more, one without a buffer too, and counts once. A pipe never does. On a clock
+    that goes on by a second whenever it is read."""
+    site, clock = ByteSite(Path("."), "http://127.0.0.1:1"), itertools.count()
+    time_files(site, monkeypatch, clock=lambda: next(clock), worked=lambda: 0.0)
+    for buffering, waits in ((0, 0), (-1, 1)):
+        file = open(tmp_path / "a", "wb", buffering)
+        fd = file.fileno()
+        del file
+        with pytest.raises(OSError):
+            os.fstat(fd)
+        assert site.file_waits == [(threading.get_ident(), 1)] * waits
+    for fd, mode in zip(os.pipe(), ("rb", "wb"), strict=True):
+        open(fd, mode).close()
+    with open(tmp_path / "a", "rb") as file:
+        file.raw.close()
+        file.raw.close()
+    assert site.file_waits == [(threading.get_ident(), 1)] * 2
+
+
+def test_a_file_that_an_earlier_test_left_open_counts_too(tmp_path):
+    """The collector closes it in the middle of a later call, which waits for it as for its own."""
+    earlier, later, clock = types.SimpleNamespace(), types.SimpleNamespace(), itertools.count()
+    with pytest.MonkeyPatch.context() as patch:
+        time_files(earlier, patch, clock=lambda: next(clock), worked=lambda: 0.0)
+        file = open(tmp_path / "a", "wb")
+        open(tmp_path / "b", "wb").close()
+        assert len(earlier.file_waits) == 1
+    with pytest.MonkeyPatch.context() as patch:
+        time_files(later, patch)
+        assert not later.file_waits
+        file.close()
+    assert later.file_waits == [(threading.get_ident(), 1)]
+
+
 def test_an_ordinary_download_waits_for_no_file(byte_site, tmp_path):
     """What ends_in_time takes off for a file must be the exception. Of five downloads one shows it, on a slow computer too."""
     link, waits = offer(byte_site, "plain", lambda b: fmt(f"{b}/sized/1000")), []
@@ -1976,7 +2056,7 @@ def test_a_call_that_took_too_long_says_where_it_was(byte_site, monkeypatch, rea
 
 
 @pytest.mark.parametrize("measure", ["late", "held_up"])
-def test_a_download_stopped_while_the_site_fell_behind_is_tried_again(measure):
+def test_a_download_stopped_while_the_site_fell_behind_is_tried_again(measure, excused):
     site, seen = ByteSite(Path("."), "http://127.0.0.1:1"), []
 
     def attempt(n: int):
@@ -1988,6 +2068,7 @@ def test_a_download_stopped_while_the_site_fell_behind_is_tried_again(measure):
 
     assert goes_through(site, attempt) == "the video"
     assert seen == [0, 1]
+    assert len(excused()) == 1  # and so it doesn't stand in the sum of every run
 
 
 def test_a_trickle_is_stopped_long_before_the_deadline(byte_site, tmp_path, progress_rule):

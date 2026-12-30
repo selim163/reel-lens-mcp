@@ -144,6 +144,8 @@ def test_a_crash_or_a_hang_costs_one_link(code, limit, expected, tmp_path, monke
     command = shlex.join([sys.executable, "-c", code])
     corpus.main(["run", str(links), str(out), "--pause", "0", "--limit", limit, "--with", command])
     assert [result["outcome"] for result in results(out)] == [expected, expected]
+    if expected == "timeout":
+        assert min(result["took"] for result in results(out)) >= 1, "each has its limit and GRACE_S, half a second each"
 
 
 @pytest.mark.parametrize(("limit", "told"), [(0.5, "1"), (240, "240"), (7200, "3600")])
