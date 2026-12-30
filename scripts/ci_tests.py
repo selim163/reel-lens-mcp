@@ -79,11 +79,12 @@ def test_files(root: Path = ROOT) -> list[str]:
 
 
 def command(file: str, folder: Path, data: Path | None = None) -> list[str]:
-    """pytest for one file. -u, so that what it has written so far can be read while it runs."""
+    """pytest for one file. -u, so that what it has written so far can be read while it runs. -X faulthandler, so that a crash
+    while Python ends says where, too: pytest watches only until its tests are over, and then puts back what was before."""
     measured = ["-m", "coverage", "run", "--data-file", str(data)] if data else []
     # The cache of failed tests is one file for all; the folder for temporary files must be its own.
     options = ["-q", "-rfEs", "-p", "no:cacheprovider", "-o", f"faulthandler_timeout={HANGS_S}", "--basetemp", str(folder)]
-    return [sys.executable, "-u", *measured, "-m", "pytest", *options, file]
+    return [sys.executable, "-u", "-X", "faulthandler", *measured, "-m", "pytest", *options, file]
 
 
 def for_the_log(said: str) -> str:
