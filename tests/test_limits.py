@@ -633,13 +633,18 @@ def starts(package):
 
 def test_no_program_is_started_past_the_limits():
     """updater.py starts only uv, and only standard library modules may be loaded there. helper.py starts the shell that
-    ends a process with the server, and doctor.py nothing that reads a video."""
+    ends a process with the server, and doctor.py nothing that reads a video. launch.py starts the server itself, and
+    parts.py uv or pip, before there is one."""
     dl.import_yt_dlp()
     assert {place for place in starts(reel_lens) if not place.startswith("updater.py")} == {
         "limits.py: subprocess.Popen",
         "helper.py: subprocess.Popen",
         "doctor.py: subprocess.Popen",
         "doctor.py: subprocess.run",
+        "launch.py: subprocess.Popen",
+        "launch.py: subprocess.run",
+        "parts.py: subprocess.Popen",
+        "parts.py: subprocess.run",
     }
     assert starts(sys.modules["yt_dlp"]) == {"utils/_utils.py: subprocess.Popen"}
 

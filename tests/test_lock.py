@@ -135,7 +135,7 @@ def install_plan(lock: dict, computer: str, minor: int) -> tuple[set[str], set[s
     for pkg in lock["package"]:
         versions.setdefault(pkg["name"], []).append(pkg)
     (project,) = versions["reel-lens-mcp"]
-    todo = project["dependencies"] + project["optional-dependencies"]["dev"]
+    todo = project.get("dependencies", []) + [dep for extra in project["optional-dependencies"].values() for dep in extra]
     seen, missing, built = set(), set(), set()
     while todo:
         dep = todo.pop()

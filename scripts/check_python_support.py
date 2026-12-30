@@ -2,7 +2,7 @@
 
     python scripts/check_python_support.py
 
-uv resolves the dependencies in pyproject.toml for every Python in VERSIONS and every platform in
+uv resolves the parts of reel-lens (the extra `full` in pyproject.toml) for every Python in VERSIONS and every platform in
 PLATFORMS (`uv pip compile --python-platform ... --python-version ...`), so it only reads package
 indexes and installs nothing. Several dependencies ship only wheels (onnxruntime, ctranslate2), so
 a Python version works on a platform only once they publish wheels for it. Others ship a source
@@ -90,7 +90,7 @@ def _compile(version: str, platform: str, *extra: str) -> dict[str, str] | None:
     if macos:
         env["MACOSX_DEPLOYMENT_TARGET"] = macos
     result = subprocess.run(
-        ["uv", "pip", "compile", "pyproject.toml", "--no-config", "--quiet", "--no-header",
+        ["uv", "pip", "compile", "pyproject.toml", "--extra", "full", "--no-config", "--quiet", "--no-header",
          "--no-annotate", "--python-platform", target, "--python-version", version, *extra],
         cwd=ROOT, env=env, capture_output=True, text=True, timeout=300,
     )

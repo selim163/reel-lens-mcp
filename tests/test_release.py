@@ -48,7 +48,7 @@ def test_pyav_requirement_excludes_older_versions(python, refused):
     import av
     from packaging.requirements import Requirement
 
-    dependencies = tomllib.loads(PYPROJECT)["project"]["dependencies"]
+    dependencies = tomllib.loads(PYPROJECT)["project"]["optional-dependencies"]["full"]
     where = {"python_version": python} if python else {}  # nothing: this Python
     wanted = [req for req in map(Requirement, dependencies) if req.name == "av" and req.marker.evaluate(where)]
     assert len(wanted) == 1 and refused not in wanted[0].specifier
@@ -67,7 +67,7 @@ def test_one_version_everywhere():
     extension = (ROOT / "extension" / "pyproject.toml").read_text(encoding="utf-8")
     assert manifest["version"] == version
     assert re.search(r'^version = "([^"]+)"$', extension, re.M).group(1) == version
-    assert f'"reel-lens-mcp=={version}"' in extension
+    assert f'"reel-lens-mcp[full]=={version}"' in extension
 
 
 def test_server_json_points_to_the_pypi_package():
@@ -223,7 +223,7 @@ def test_release_workflow_prepares_everything_before_it_publishes():
     (notes,) = [step for step in prepare["steps"] if step.get("id") == "notes"]
     assert '--existing "$RUNNER_TEMP/tags.txt" -- "$TAG" >> "$GITHUB_OUTPUT"' in notes["run"]
     (sbom,) = [step for step in prepare["steps"] if "uv export" in step.get("run", "")]
-    # The server's dependencies as locked: no extras, groups or dev tools (`--only-dev` gave 0).
+    # The server's parts as locked, which the group `dev` names: no dev tools (tests/test_light_package.py).
     assert sbom["run"].splitlines()[-1].strip() == (
         "uv export --quiet --frozen --preview-features sbom-export --format cyclonedx1.5"
         ' --output-file "release/reel-lens-mcp-${TAG#v}-sbom.cdx.json"'

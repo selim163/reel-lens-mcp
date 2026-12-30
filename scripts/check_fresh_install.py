@@ -14,8 +14,10 @@ and runs it the way a new user would: uv may only use Pythons it downloads itsel
 folder (UV_PYTHON_PREFERENCE=only-managed), with an empty cache and no uv config, and without
 building any package from source (UV_NO_BUILD=1), because most users have no compiler; CI runners
 do, so a build there would hide what users get. `--from <wheel>`
-installs this commit's code in place of the PyPI release. In that environment it loads the native
-libraries (PyAV, CTranslate2, onnxruntime) and writes a two-second clip, then starts the server,
+installs this commit's code in place of the PyPI release. First it starts the server as an app does
+(first_start): reel-lens must answer at once, while it downloads the packages it needs, and says how
+long both took. Then, in an environment with all these packages, it loads the native
+libraries (PyAV, CTranslate2, onnxruntime) and writes a two-second clip, starts the server again,
 lists the tools and calls `watch_file` (without transcript) and `frames_at` on the clip over MCP
 stdio, with the MCP client of that same environment, so the Python that runs this script needs
 nothing but the standard library: on Intel Macs, installing mcp there built cryptography a second
@@ -44,12 +46,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "docs" / "clients.md"
 PACKAGE = "reel-lens-mcp"
 TOOLS = ["frames_at", "watch_file", "watch_video"]
+SETTING_UP = "make the same call again"  # what reel_lens.launch says to a call while the parts are not there
 START_TIMEOUT_S = 900  # the first start downloads Python and about 190 MB of packages
 # Runs with the Python of the installed environment: loads the native libraries and writes a
 # silent two-second clip, red then blue, to the path in argv[1].
@@ -143,8 +148,8 @@ def fresh_env(home: Path, may_build: bool = False) -> dict[str, str]:
 
 
 def built_packages(uv_output: str) -> list[str]:
-    """Packages uv built from source, from its `Built <name>==<version>` lines."""
-    return sorted(set(re.findall(r"^\s*Built (\S+?)==\S+$", uv_output, re.M)))
+    """Packages uv built from source, from its `Built <name>==<version>` lines, also in the server's log."""
+    return sorted(set(re.findall(r"^(?:\[uv\])?\s*Built (\S+?)==\S+$", uv_output, re.M)))
 
 
 def downloaded_pythons(folder: Path) -> list[str]:
@@ -162,11 +167,61 @@ def expect_pythons(pythons: list[str], platform: str) -> None:
         fail(f"expected a {platform} Python, uv downloaded {', '.join(pythons) or 'none'}")
 
 
-def prepare(uvx_and_options: list[str], wheel: Path, clip: Path, env: dict[str, str], cwd: Path) -> list[str]:
-    """Install the environment, load its native libraries and write the test clip.
+def first_start(command: list[str], env: dict[str, str], cwd: Path) -> list[str]:
+    """Start the server where nothing is installed yet, and call a tool until its parts are there. With the standard
+    library, because no MCP package is there either.
 
     Returns the packages uv built from source."""
-    command = [*uvx_and_options, "--from", str(wheel), "python", "-c", PREPARE, str(clip)]
+    began, log = time.monotonic(), cwd / "first.log"
+
+    def reached(what: str) -> None:
+        print(f"check_fresh_install: {what} after {time.monotonic() - began:.1f} s", file=sys.stderr)
+
+    try:
+        with log.open("wb") as err, subprocess.Popen(
+            command, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, bufsize=0
+        ) as server:
+            late = threading.Timer(START_TIMEOUT_S, server.stdin.close)  # it then ends, and with it the wait for an answer
+            late.daemon = True
+            late.start()
+
+            def ask(number: int | None, method: str, **params: object) -> object:
+                message = {"jsonrpc": "2.0", "method": method, "params": params, **({} if number is None else {"id": number})}
+                try:
+                    server.stdin.write(json.dumps(message).encode() + b"\n")
+                except OSError:
+                    pass  # it has ended, and so has its stdout
+                for line in server.stdout if number is not None else ():
+                    answer = json.loads(line)
+                    if answer.get("id") == number:
+                        return answer["result"]
+                return None
+
+            hello = ask(1, "initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={"name": "check", "version": "1"})
+            ask(None, "notifications/initialized")
+            if not hello or not ask(2, "tools/list"):
+                fail("reel-lens ended at its first start before it said a word (its log above)")
+            reached("connected")
+            number, text = 3, SETTING_UP
+            while SETTING_UP in text:  # it answers after REEL_LENS_REPLY_SECONDS
+                text = json.dumps(ask(number, "tools/call", name="watch_file", arguments={"path": str(cwd / "no.mp4")}))
+                number += 1
+            if "File not found" not in text:
+                fail(f"at the first start watch_file answered {text}")
+            reached("all parts there")
+            late.cancel()
+    finally:
+        said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        sys.stderr.write(said)
+    return built_packages(said)
+
+
+def prepare(uvx_and_options: list[str], whole: str, clip: Path, env: dict[str, str], cwd: Path) -> list[str]:
+    """Install the environment, `whole` being reel-lens with all its parts, load its native libraries and write the
+    test clip.
+
+    Returns the packages uv built from source."""
+    command = [*uvx_and_options, "--from", whole, "python", "-c", PREPARE, str(clip)]
     result = subprocess.run(
         command, env=env, cwd=cwd, timeout=START_TIMEOUT_S, check=False,
         stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
@@ -246,7 +301,13 @@ def main() -> None:
         home = Path(tmp)
         env = fresh_env(home, may_build=bool(args.may_build))
         clip = home / "clip.mp4"
-        built = prepare([uvx, *options], wheel, clip, env, home)
+        command = [uvx, *options, "--from", str(wheel), PACKAGE]
+        whole = f"{PACKAGE}[full] @ {wheel.as_uri()}"
+        try:
+            built = first_start(command, env, home)
+        except (OSError, ValueError, KeyError) as exc:  # its log is above
+            fail(f"`{shown}` did not work at its first start: {exc!r}")
+        built += prepare([uvx, *options], whole, clip, env, home)
         print(f"check_fresh_install: built from source: {', '.join(built) or 'nothing'}", file=sys.stderr)
         if unexpected := sorted(set(built) - set(args.may_build)):
             fail(f"uv built {unexpected} from source, which users without a compiler can't do")
@@ -254,9 +315,8 @@ def main() -> None:
         print(f"check_fresh_install: uv downloaded {', '.join(pythons) or 'no Python'}", file=sys.stderr)
         if args.expect_python:
             expect_pythons(pythons, args.expect_python)
-        command = [uvx, *options, "--from", str(wheel), PACKAGE]
         try:
-            names, images = start([uvx, *options, "--from", str(wheel), "python"], command, env, home, clip)
+            names, images = start([uvx, *options, "--from", whole, "python"], command, env, home, clip)
         except Exception as exc:  # uv's own message is in the log above
             fail(f"`{shown}` did not start on a computer without Python: {exc!r}")
     if names != TOOLS:

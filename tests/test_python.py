@@ -154,6 +154,7 @@ def test_fresh_install_check_stops_on_another_python_before_it_starts(tmp_path, 
     wheel.write_bytes(b"")
     started = []
     monkeypatch.setattr(fresh, "shutil", types.SimpleNamespace(which=lambda name: f"/bin/{name}"))
+    monkeypatch.setattr(fresh, "first_start", lambda *args: [])
     monkeypatch.setattr(fresh, "prepare", lambda *args: [])
     monkeypatch.setattr(fresh, "downloaded_pythons", lambda folder: ["cpython-3.13.18-windows-x86_64-none"])
     monkeypatch.setattr(fresh, "start", lambda *args: started.append(args) or (fresh.TOOLS, {"watch_file": 4, "frames_at": 2}))
@@ -166,7 +167,8 @@ def test_fresh_install_check_stops_on_another_python_before_it_starts(tmp_path, 
     assert len(started) == 1
     assert "uv downloaded cpython-3.13.18-windows-aarch64-none" in capsys.readouterr().err
     python, command = started[0][:2]  # the client runs in the environment the server runs in
-    assert python == [*command[:-1], "python"] and command[-1] == fresh.PACKAGE
+    whole = f"{fresh.PACKAGE}[full] @ {wheel.as_uri()}"  # which has an MCP client; reel-lens alone has none
+    assert python == [*command[:-2], whole, "python"] and command[-1] == fresh.PACKAGE
     assert command[:2] == ["/bin/uvx", f"--python={PYTHON}"] and command[-3:-1] == ["--from", str(wheel)]
 
 
