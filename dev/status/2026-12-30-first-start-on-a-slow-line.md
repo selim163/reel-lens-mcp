@@ -19,18 +19,22 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 
 | | before (0.6.0) | now |
 |---|---|---|
-| 50 Mbit/s, connected within 30 s | 0 of 5 | 5 of 5, after 7.8 to 8.4 s |
-| 25 Mbit/s | 0 of 5 | 5 of 5, after 14.0 to 14.4 s |
-| 10 Mbit/s | 0 of 5 | 0 of 5; with 60 s 5 of 5, after 31.1 to 31.5 s |
+| 50 Mbit/s, connected | after 43.1 and 43.3 s | after 6.5 to 6.8 s (5 runs) |
+| 25 Mbit/s | after 83.8 s (2 runs) | after 12.0 to 12.6 s (5 runs) |
+| 10 Mbit/s | after 205 s (1 run) | after 29.3 to 29.8 s (6 runs) |
+| 9.45 Mbit/s, about what arrives over a line of 10 (calculated) | not measured | after 31.0 to 31.3 s (5 runs) |
 | 10 Mbit/s, Python 3.13 there already | not measured | 5 of 5, after 0.2 s |
-| 25 Mbit/s, first clip answered | 98.4 and 98.8 s | 98.7 and 99.7 s |
+| first clip answered, 50 Mbit/s | 43.5 and 43.8 s | 44.6 and 45.3 s |
+| 25 Mbit/s | 84.2 s (2 runs) | 84.8 and 85.2 s |
+| 10 Mbit/s | 206 s (1 run) | 206 s (1 run) |
 | everything there, connected (median) | 0.53 s | 0.05 s |
 | everything there, first clip answered (median of 15) | 0.70 s | 0.82 s |
 | the same, more than 10 minutes later (uv asks PyPI again) | 0.89 and 1.08 s | 0.15 and 1.25 s |
 | memory of all processes | 140 MB | 129 MB |
 
-- The limit at 10 Mbit/s is Python itself: 34.8 MB on Linux take 28 s. With as many bytes as Python has for Windows it was 22.4 to 22.7 s, 5 of 5.
-- 10 Mbit/s: the first clip was answered after 227 s (one run).
+- Before that, an app of our own that gives up after 30 s was connected in 0 of 15 first starts with 0.6.0 and in 10 of 15 now (none at 10 Mbit/s). The line of that measurement let through only 9.1, 21 and 40 of the 10, 25 and 50 Mbit/s, before and after alike. The table is from the repaired one.
+- The limit at 10 Mbit/s is Python itself: 35.7 MB on Linux take about 29 s. Of the rest, reel-lens has about half a second, and at 9.45 Mbit/s 1.0 to 1.3 s are missing. Only Python 3.11 would be small enough (30.8 MB), but PyAV has only an older FFmpeg for it. With as many bytes as Python has for Windows it was 19.0 s (1 run).
+- Where the computer has Python 3.12 or 3.13, `uvx "--python=>=3.12,<3.14" reel-lens-mcp` is connected after 0.2 to 0.3 s at 10 Mbit/s (tried with 3.12, first clip too). Not in the guide: the signs `<` and `>` mean something else at a terminal, above all on Windows, and downloading everything first helps everybody.
 - Both ways install the same 55 other packages in the same versions.
 - With the real packages: no network at the first start, the line cut in the middle, a full disk, everything killed in the middle, two apps at once: each time the AI hears what is wrong, and the next call or start works. After a killed download uv begins only the unfinished files again.
 - 0.6.0, then this, then back: 0 MB more each time, exit code 0. `setup chatgpt --dry-run` and `--version` need no download; `--doctor` and `--clear-cache` fetch the parts first.
@@ -49,7 +53,7 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 
 ## Open
 
-- Claude Code on Linux at 10 Mbit/s misses the first start by about a second; `docs/clients.md` says so.
+- Claude Code on Linux at 10 Mbit/s just makes the first start or just misses it; `docs/clients.md` says so.
 - Whoever imports `reel_lens` in a program of their own needs `reel-lens-mcp[full]` now.
 - Options typed after `uvx` don't apply to the parts (`docs/clients.md`).
 - A call that comes during the download can be answered after 25 s and once more after 25 s by the server.

@@ -399,9 +399,11 @@ def test_setup_command_in_the_text_matches_the_block():
 
 def test_commands_in_the_text_ask_for_the_tested_python():
     """Steps for an app's form and other prose name the command too: each asks for the tested
-    Python. A form with one field per argument lists `--python=3.13` before `reel-lens-mcp`."""
+    Python. A form with one field per argument lists `--python=3.13` before `reel-lens-mcp`. pip has no
+    such option: it installs for the Python it belongs to."""
     prose = FENCE.sub("", text())
-    spans = [m for m in re.finditer(r"`([^`\n]+)`", prose) if PACKAGE in m.group(1)]
+    with_pip = {f"pip install {PACKAGE}", f'pip install "{PACKAGE}[full]"'}
+    spans = [m for m in re.finditer(r"`([^`\n]+)`", prose) if PACKAGE in m.group(1) and m.group(1) not in with_pip]
     assert len(spans) >= 5
     for match in spans:
         code = match.group(1)
