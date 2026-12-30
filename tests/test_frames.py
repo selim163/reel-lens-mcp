@@ -1068,7 +1068,7 @@ def test_audio_only_file_has_no_frames(tmp_path):
     assert extract_frames(audio_only, [1.0], max_side=512) == []
 
 
-def test_theora_keeps_the_pictures_it_repeats(tmp_path, time_if_held_up):
+def test_theora_keeps_the_pictures_it_repeats(tmp_path, computers_time):
     """Regression: libtheora stores a repeated picture as an empty packet, and FFmpeg's decoder refused the
     first one (EINVAL), so a Theora video gave no frame and no scenes at all."""
     import subprocess

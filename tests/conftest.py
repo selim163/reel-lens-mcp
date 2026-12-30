@@ -4,15 +4,14 @@ import ipaddress
 import json
 import os
 import socket
-import stat
 import threading
 import time
+import warnings
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from _pytest.runner import runtestprotocol  # once more, as the plugin pytest-rerunfailures does it
 
 from reel_lens import addresses
 
@@ -137,66 +136,37 @@ def heartbeat(seen, clock=time.perf_counter, nap=time.sleep, every=0.01, worked=
     """Until seen.done: keeps in seen.held_up how much later than asked the longest of its short waits
     came back, which is how long this whole process stood still. In seen.stopped the time the process computed
     meanwhile (`worked`) doesn't count: then code of its own kept the interpreter to itself, not the machine. seen.lost is
-    the sum of those standstills.
+    the sum of those standstills, and seen.now the time without them.
 
     The pages of a test site measure only their own pauses. Before a page's first piece, between two requests and while
     one is silent no page measures, and a machine that is held up there keeps the bytes back just the
     same. The clock and the wait are the real ones (taken when this file is read), whatever a test puts in
     their place.
     """
+    now, computed = clock(), worked()
     while not seen.done.is_set():
-        due, before = clock() + every, worked()
         nap(every)
-        late = clock() - due
+        began, before, now, computed = now, computed, clock(), worked()  # no gap for a standstill between two of them
+        late = now - began - every
         seen.held_up = max(seen.held_up, late)
-        still = late - (worked() - before)
-        if still > seen.stopped:  # not max(): files_too() could write between its call and this line
-            seen.stopped = still
+        still = late - (computed - before)
+        seen.stopped = max(seen.stopped, still)
         if still > STILL_S:
             seen.lost += still
-
-
-def files_too(seen, monkeypatch, clock=time.perf_counter, worked=time.process_time) -> None:
-    """From now on a file that takes long to close or to delete counts in seen.stopped like a standstill.
-
-    Then only the thread that does it waits, and the heartbeat sees nothing: in CI on Windows closing a lock file once took
-    two seconds instead of a fraction of a millisecond (run 52750777908). reel-lens can't shorten that, and nothing of its
-    own is in it: what the process computed meanwhile doesn't count, nor does closing a pipe, whose other end can be ours.
-    """
-
-    def timed(call, counts):
-        def one(*args, **options):
-            if not counts(*args):
-                return call(*args, **options)
-            began, before = clock(), worked()
-            try:
-                return call(*args, **options)
-            finally:
-                still = clock() - began - (worked() - before)
-                if still > seen.stopped:
-                    seen.stopped = still
-
-        return one
-
-    def a_file(fd=-1) -> bool:
-        try:
-            return stat.S_ISREG(os.fstat(fd).st_mode)
-        except OSError:
-            return False
-
-    monkeypatch.setattr(os, "close", timed(os.close, a_file))
-    for name in ("remove", "rmdir", "unlink"):
-        monkeypatch.setattr(os, name, timed(getattr(os, name), lambda *path: True))
+        seen.now = now - seen.lost
 
 
 @pytest.fixture
-def machine(monkeypatch):
-    """What heartbeat() and files_too() keep, for undisturbed()."""
-    seen = SimpleNamespace(done=threading.Event(), held_up=0.0, stopped=0.0, lost=0.0)
-    files_too(seen, monkeypatch)
+def machine():
+    """What heartbeat() keeps, for undisturbed() and computers_time."""
+    seen = SimpleNamespace(done=threading.Event(), held_up=0.0, stopped=0.0, lost=0.0, now=time.perf_counter())
     threading.Thread(target=heartbeat, args=(seen,), daemon=True).start()
     yield seen
     seen.done.set()
+
+
+class Excused(UserWarning):
+    """What a test puts down to the computer instead of failing. scripts/ci_tests.py says at its end how often that was."""
 
 
 def undisturbed(seen, attempt, failures=AssertionError):
@@ -204,16 +174,18 @@ def undisturbed(seen, attempt, failures=AssertionError):
 
     When the machine stands still meanwhile, the clock runs on and nothing else does. A try that failed then says nothing
     about reel-lens, so it is made again, at most twice. One that failed although this process was let run
-    (seen.stopped) fails at once, and so does the third.
+    (seen.stopped) fails at once, and so does the third. The log tells of every try that failed, and with what.
     """
     for n in range(3):
         seen.stopped = 0.0
         try:
             return attempt(n)
-        except failures:
+        except failures as failure:
             time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
             if n == 2 or seen.stopped <= STILL_S:
                 raise
+            why = f"try {n + 1} is made again, because the computer stood still for {seen.stopped:.2f} s: {failure!r}"
+            warnings.warn(why, Excused, stacklevel=2)
 
 
 def computing() -> float:
@@ -237,7 +209,12 @@ def crowded_out(computed: float) -> float:
 
 def in_good_time(took: float, computed: float, bound: float) -> bool:
     """Whether something was done in under `bound` seconds, or would have been without waiting for a core."""
-    return took < bound or took - crowded_out(computed) < bound
+    if took < bound:
+        return True
+    if took - (waited := crowded_out(computed)) >= bound:
+        return False
+    warnings.warn(f"in time, because {waited:.2f} s of {took:.2f} s were a wait for a core", Excused, stacklevel=2)
+    return True
 
 
 def quick(seen, work, bound: float):
@@ -277,75 +254,19 @@ def time_enough(monkeypatch):
 
 
 @pytest.fixture
-def time_if_held_up(request, monkeypatch, machine):
+def computers_time(monkeypatch, machine):
     """For the other tests of what is found in a video. They have the real limits, because a search that is slow for one
-    kind of video only, or that gets too little time there, shows nowhere else.
-
-    Where such a test failed although the computer held it up, pytest_runtest_protocol() makes it once more. Then there
-    is time enough, but every search in this process still has to be done within its limit, without what the computer
-    took. The value: how many times as much time a test has to give a search in a process of its own.
-    """
-    request.node.machine = machine
-    if not getattr(request.node, "again", False):
-        yield 1.0
-        return
+    kind of video only, or that gets too little time there, shows nowhere else. Only the clock of the searches in this
+    process is another: it stands still while the computer does. So a computer that stands still turns no test red, none
+    has to be made again, and one that finds something wrong is red at once. A search in a process of its own has the
+    real clock. The log tells when the clock stood still."""
     from reel_lens import cut_short, frames, sheets
 
-    late = []
-    for owner, name, limit in (
-        (cut_short, "_search", cut_short.SEARCH_SECONDS),
-        (frames, "_scan_with", frames.SCAN_SECONDS),
-        (sheets._Gathering, "looks", sheets.SECONDS),
-    ):
-        monkeypatch.setattr(owner, name, _watched(machine, getattr(owner, name), limit, late))
-    request.getfixturevalue("time_enough")
-    monkeypatch.setattr(cut_short, "SEARCH_SECONDS", 60.0)
-    monkeypatch.setattr(frames, "KEYFRAME_SECONDS", 60.0)
-    yield 20.0
-    assert not late, late
-
-
-def _watched(seen, search, limit: float, late: list[str]):
-    """`search`, noting in `late` when it took longer than `limit` seconds without the computer being the reason."""
-
-    def timed(*args, **options):
-        began, worked, lost = time.perf_counter(), computing(), seen.lost
-        try:
-            return search(*args, **options)
-        finally:
-            if (took := time.perf_counter() - began) >= limit:
-                time.sleep(0.05)  # the heartbeat's turn
-                stood = seen.lost - lost
-                if not in_good_time(took - stood, computing() - worked, limit):
-                    late.append(f"{search.__name__} took {took:.2f} s, not under {limit:g}; the computer stood still for {stood:.2f}")
-
-    return timed
-
-
-@pytest.hookimpl(tryfirst=True)
-def pytest_runtest_protocol(item, nextitem):
-    """A test with time_if_held_up that failed while the computer stood still, or let it wait for a core for more than
-    half of the time, is made once more from the start: new fixtures, new folders. A warning tells of the first run."""
-    if "time_if_held_up" not in getattr(item, "fixturenames", ()):
-        return None
-    item.ihook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
-    reports = runtestprotocol(item, log=False, nextitem=nextitem)
-    if any(report.failed for report in reports) and held_up(getattr(item, "machine", None)):
-        item.again = True
-        why = next(report.longreprtext for report in reports if report.failed).splitlines()[-1:]
-        item.warn(pytest.PytestWarning(f"made once more, because the computer held it up: {item.nodeid} {why}"))
-        reports = runtestprotocol(item, log=False, nextitem=nextitem)
-    for report in reports:
-        item.ihook.pytest_runtest_logreport(report=report)
-    item.ihook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)
-    return True
-
-
-def held_up(seen) -> bool:
-    if seen is None:  # it failed before it began
-        return False
-    time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
-    return seen.stopped > STILL_S or crowded_out(1.0) > 1.0
+    for module in (cut_short, frames, sheets):
+        monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: machine.now))
+    yield
+    if machine.lost:
+        warnings.warn(f"the clock of the searches stood still with the computer for {machine.lost:.2f} s", Excused, stacklevel=1)
 
 
 @pytest.fixture(scope="session")

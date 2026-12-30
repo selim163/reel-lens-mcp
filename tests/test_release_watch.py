@@ -1234,6 +1234,14 @@ def test_a_reply_that_comes_slowly_stops_at_the_end_of_the_budget(monkeypatch):
     assert 600 <= clock.now < 650
 
 
+def test_the_budget_runs_on_a_clock_that_goes_on_while_it_waits():
+    """The other tests bring a clock of their own."""
+    web = watch.Web(REPO, "", "gh", budget=0.2)
+    time.sleep(0.3)
+    with pytest.raises(watch.OutOfTime):
+        web.left("pypi")
+
+
 @pytest.mark.parametrize("framing", ["length", "chunked"])
 def test_a_real_server_that_sends_a_byte_at_a_time_is_stopped_at_the_end_of_the_budget(framing, machine):
     """Each byte comes long before the socket's timeout, so only the budget can stop the read. Every look at the clock

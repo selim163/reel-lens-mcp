@@ -1113,6 +1113,21 @@ def test_a_long_value_makes_no_long_name(request, value):
     assert len(request.node.nodeid) < 100 and "value" in request.node.name
 
 
+def test_the_sum_tells_what_was_put_down_to_the_computer(tmp_path):
+    """And the log says why, though the test is green. Class and words as conftest.py has them."""
+    excused = """
+import warnings
+from conftest import Excused
+def test_one(): warnings.warn("try 1 is made again", Excused)
+def test_two(): warnings.warn("something else: Excused: no")
+"""
+    script = project(tmp_path, test_a=excused, test_b="def test_one(): pass\n")
+    (tmp_path / "tests" / "conftest.py").write_text("class Excused(UserWarning): pass\n")
+    result = python(script, cwd=tmp_path)
+    assert result.returncode == 0 and "\nci_tests: 3 passed, 1 excused in 2 files" in result.stdout
+    assert ": Excused: try 1 is made again\n" in result.stdout
+
+
 def test_counts_are_read_from_pytests_last_line():
     said = "...\n5 passed in the text\n12 failed, 1 error, 45 passed, 2 warnings in 61.20s (0:01:01)\nCoverageWarning: x"
     assert ci_tests.counts(said) == {"failed": 12, "error": 1, "passed": 45}

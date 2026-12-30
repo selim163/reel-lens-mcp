@@ -612,12 +612,12 @@ def test_the_sound_is_read_on_after_the_call_has_ended(clip, processes):
     assert len(first) + sum(len(more) for _, more in read) == 4 * len(sound_of(clip))
 
 
-def test_each_job_has_its_time(clip, monkeypatch, time_if_held_up):
+def test_each_job_has_its_time(clip, monkeypatch):
     asked, original = [], helper.Helper.do
     monkeypatch.setattr(helper.Helper, "do", lambda self, *args: asked.append(args[:2]) or original(self, *args))
     reader.read_through(clip)
     reader.probe(clip)
-    reader.pick_scenes(clip, 4.0, 3, time_if_held_up)
+    reader.pick_scenes(clip, 4.0, 3)
     reader.extract_frames(clip, [0.5], 64)
     assert asked == [("read_through", 600), ("probe", 60), ("pick_scenes", 30), ("extract_frames", 240)]
 
@@ -685,22 +685,22 @@ reader.main()
 SEVERAL = [0.2, 1.2, 2.2, 3.2]
 
 
-def test_after_a_crash_one_decoder_does_it_once_more(clip, instead, capfd, time_if_held_up):
+def test_after_a_crash_one_decoder_does_it_once_more(clip, instead, capfd):
     """What the first process had made doesn't count twice, and the rest of the call has one decoder from the start."""
     plain = reader.extract_frames(clip, SEVERAL, 64)
     started = instead(CRASHES.format(when="frames.DECODERS > 1", wait=0.5))
     with helper.one_call():
         assert reader.extract_frames(clip, SEVERAL, 64) == plain and len(plain) == 4
         assert [process.returncode is None for process in started] == [False, True], "never two at a time"
-        assert reader.pick_scenes(clip, 4.0, 3, time_if_held_up) and reader.extract_frames(clip, SEVERAL, 64) == plain
+        assert reader.pick_scenes(clip, 4.0, 3) and reader.extract_frames(clip, SEVERAL, 64) == plain
         assert len(started) == 2, "the second process stays for the rest of the call"
     assert reader.extract_frames(clip, SEVERAL, 64) == plain and len(started) == 3, "no crash any more"
     assert capfd.readouterr().err.count("once more, with one decoder") == 1
 
 
-def test_after_a_crash_the_sheets_have_one_decoder_too(clip, instead, time_if_held_up):
+def test_after_a_crash_the_sheets_have_one_decoder_too(clip, instead):
     started = instead(CRASHES.format(when="frames.DECODERS > 1", wait=0))
-    found = reader.overview(clip, 0.0, 4.0, 1, 256, slowed=time_if_held_up)
+    found = reader.overview(clip, 0.0, 4.0, 1, 256)
     assert len(found.sheets) == 1 and found.gap < 1.5 and len(started) == 2
 
 

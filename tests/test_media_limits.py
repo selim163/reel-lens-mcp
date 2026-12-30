@@ -163,7 +163,7 @@ def test_large_pictures_get_fewer_threads(monkeypatch, width, height, bits, intr
 @pytest.mark.parametrize(
     ("codec", "threads"), [("mpeg1video", "FRAME"), ("mpeg2video", "FRAME"), ("mpeg4", "AUTO")]
 )
-def test_mpeg_1_and_2_are_read_without_threads_for_slices(tmp_path, monkeypatch, codec, threads, time_if_held_up):
+def test_mpeg_1_and_2_are_read_without_threads_for_slices(tmp_path, monkeypatch, codec, threads, computers_time):
     """See NO_SLICE_THREADS."""
     path = encode(tmp_path / "clip.mkv", [(320, 240)], codec=codec, pictures=6)
     packets, seen = frames.packets, []

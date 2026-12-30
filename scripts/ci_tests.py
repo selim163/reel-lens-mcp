@@ -12,7 +12,8 @@ The run fails unless pytest ended with 0 and its count of tests for every single
 without a test (pytest's code 5) or one that ends its own process is a failure as well, and so is
 one of which an option (-k, -m, --deselect, also from PYTEST_ADDOPTS or pyproject.toml) leaves a
 test out. What a file skipped stands in the log with its reason. At the end it prints the sum over
-all files and names those that failed.
+all files and names those that failed. "2 excused" there: so often a test put something down to the
+computer instead of failing. The log of the file says what, at "Excused:" (tests/conftest.py).
 With --minutes the run ends itself after that time, fails and prints what the files still running
 had written: GitHub's own limit stops only the shell around this script, and all of that is lost.
 When nobody takes the output any more, a print waits for good, and the time limit with it. So a thread
@@ -47,6 +48,7 @@ LAST_S = 120.0  # what the end of a run that is out of time may take, the log of
 STOP_S = 10.0  # for a process to be gone after kill(): the system can keep one that waits for a disk
 LINE = 5000  # characters: what a line of pytest has more is not printed, only counted
 COUNTED = ("failed", "error", "passed", "skipped", "deselected", "xfailed", "xpassed")
+EXCUSED = re.compile(r"^  \S.*:\d+: Excused: ", re.MULTILINE)  # in pytest's list of warnings
 
 
 @dataclass
@@ -99,7 +101,7 @@ def counts(said: str) -> collections.Counter[str]:
 
 
 def summary(total: collections.Counter[str]) -> str:
-    return ", ".join(f"{total[word]} {word}" for word in COUNTED if total[word]) or "no tests"
+    return ", ".join(f"{total[word]} {word}" for word in (*COUNTED, "excused") if total[word]) or "no tests"
 
 
 def give_up(running: list[Run]) -> None:
@@ -123,7 +125,7 @@ def run_all(
                 running.remove(run)
                 said, code = run.said(), run.process.returncode
                 found = counts(said)
-                total += found
+                total += found + collections.Counter(EXCUSED.sub("excused", x) for x in EXCUSED.findall(said))
                 wrong = f"exit {code}" if code else "" if found else "exit 0, no result"
                 if not wrong and found["deselected"]:
                     wrong = f"{found['deselected']} deselected"
