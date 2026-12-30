@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.request
@@ -966,7 +967,7 @@ class Process:
     def kill(self):
         self.returncode = -9
 
-    def wait(self):
+    def wait(self, timeout=None):
         assert self.returncode is not None
 
 
@@ -997,6 +998,64 @@ def test_files_that_had_no_turn_yet_are_named_when_the_time_is_over(processes, t
     total, failed = ci_tests.run_all([f"tests/test_{number}.py" for number in range(3)], 2, tmp_path, seconds=0)
     assert not total and [p.returncode for p in processes] == [-9, -9]
     assert failed == ["tests/test_0.py (still running)", "tests/test_1.py (still running)", "tests/test_2.py (not started)"]
+    assert capsys.readouterr().out.count("stopped after 0 s\n....") == 2
+
+
+def test_the_time_limit_holds_when_nobody_takes_the_output(tmp_path):
+    """Regression: the limit was looked at in the loop that also prints. With a runner that takes nothing any more, a print
+    waits for good, and so did the run."""
+    script = project(tmp_path, test_good="def test_one(): pass\n", test_hangs="import time\ndef test_one(): time.sleep(60)\n")
+    code = """
+        import sys
+        sys.path.insert(0, "scripts")
+        import ci_tests
+        ci_tests.LAST_S = 0.5
+        ci_tests.for_the_log = lambda said: "x" * 10_000_000  # more than any pipe holds
+        ci_tests.main(["--minutes", "0.01"])
+    """
+    args = [sys.executable, "-c", dedent(code)]
+    with subprocess.Popen(args, cwd=script.parents[1], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as run:
+        try:
+            assert run.wait(60) == 1
+        finally:
+            run.kill()
+
+
+def test_the_end_of_a_run_nobody_listens_to_takes_the_running_files_with_it(processes, tmp_path, monkeypatch):
+    running, ended = [], []
+    monkeypatch.setattr(ci_tests.os, "_exit", lambda code: ended.append((code, [process.returncode for process in processes])))
+
+    def too_late(_seconds):
+        ci_tests.give_up(running)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ci_tests.time, "sleep", too_late)
+    with pytest.raises(KeyboardInterrupt):
+        ci_tests.run_all(["tests/test_a.py", "tests/test_b.py"], 4, tmp_path, running=running)
+    assert ended == [(1, [-9, -9])]
+
+
+def test_a_run_that_ends_by_itself_is_not_ended_later(tmp_path, monkeypatch):
+    """The thread that would end it goes with it: main() also runs in this process."""
+    monkeypatch.setattr(ci_tests, "test_files", list)
+    before = threading.enumerate()
+    with pytest.raises(SystemExit, match="no test files"):
+        ci_tests.main(["--minutes", "35"])
+    for thread in set(threading.enumerate()) - set(before):
+        thread.join(10)
+        assert not thread.is_alive()
+
+
+def test_a_process_the_system_does_not_end_holds_nobody_up(processes, tmp_path, monkeypatch, capsys):
+    """Regression: the wait after kill() had no limit."""
+
+    def never_gone(self, timeout=None):
+        assert timeout is not None and timeout <= 10
+        raise subprocess.TimeoutExpired(self.file, timeout)
+
+    monkeypatch.setattr(Process, "wait", never_gone)
+    _, failed = ci_tests.run_all(["tests/test_a.py", "tests/test_b.py"], 2, tmp_path, seconds=0)
+    assert failed == ["tests/test_a.py (still running)", "tests/test_b.py (still running)"]
     assert capsys.readouterr().out.count("stopped after 0 s\n....") == 2
 
 
