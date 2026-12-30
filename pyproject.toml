@@ -25,7 +25,12 @@ classifiers = [
     "Topic :: Multimedia :: Video",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-dependencies = [
+# Nothing, so that `uvx reel-lens-mcp` answers the AI app after a few seconds even on a slow line: it then fetches the
+# extra `full` itself (src/reel_lens/launch.py, parts.py). An app gives up on a server after 30 or 60 seconds.
+dependencies = []
+
+[project.optional-dependencies]
+full = [
     "mcp>=2.3,<3",
     # default: yt-dlp-ejs (YouTube challenge solver) at the version this yt-dlp expects.
     # 2026.7.4 is the first release without a known advisory: 2026.6.9 fixed CVE-2026-50023 (shortcut files
@@ -49,10 +54,13 @@ dependencies = [
     # unpacks it in small steps, as it does gzip; the limit in pages.py needs that.
     "urllib3>=2.8.1,<3",
     "brotli>=1.2; implementation_name == 'cpython'",
+    "packaging>=22",  # parts.py checks these versions with it; faster-whisper brings it anyway
 ]
+dev = ["reel-lens-mcp[full]", "pytest>=8", "ruff>=0.17", "hypothesis>=6.170", "coverage>=7.18"]
 
-[project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.17", "hypothesis>=6.170", "coverage>=7.18"]
+[dependency-groups]
+# uv installs this group in a checkout by itself, so `uv run reel-lens-mcp` has everything there.
+dev = ["reel-lens-mcp[full]"]
 
 [project.urls]
 # PyPI shows these names with icons (well-known labels, PEP 753).
@@ -64,7 +72,7 @@ Issues = "https://github.com/selim163/reel-lens-mcp/issues"
 Funding = "https://github.com/sponsors/selim163"
 
 [project.scripts]
-reel-lens-mcp = "reel_lens.server:main"
+reel-lens-mcp = "reel_lens.launch:main"
 
 [tool.uv]
 # uv.lock holds one version of each package for every computer, the newest that has a wheel for any
