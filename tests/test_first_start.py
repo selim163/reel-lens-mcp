@@ -56,6 +56,7 @@ class Index:
         self.files, self.asked, self.loads = folder, 0, 0
         self.open, self.cut = threading.Event(), False
         self.instead: Path | None = None  # what comes under the name of the wheel of `mcp`
+        self.locked = False  # nobody gets `mcp`, as on a company's index that forbids a package
         self.open.set()
         index = self
 
@@ -78,7 +79,9 @@ class Index:
                         body = (index.instead or file).read_bytes()
                 else:
                     body = "".join(map(index.link, folder.glob(f"{name.replace('-', '_')}-*.whl"))).encode()
-                self.send_response(200 if body else 404)
+                if index.locked and name.startswith("mcp"):
+                    body = b""
+                self.send_response(200 if body else 403 if index.locked else 404)
                 self.send_header("Content-Type", "text/html" if kind == "simple" else "application/octet-stream")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "max-age=600")  # as PyPI does
@@ -355,6 +358,33 @@ def test_a_part_that_is_not_what_the_index_lists_is_refused(world):
     assert wrong and "sha256" in text
 
 
+@pytest.mark.parametrize("how", ["variable", "file"])
+def test_where_uv_keeps_nothing_the_parts_are_downloaded_once(world, how):
+    """Docker images often switch uv's cache off. uv then deletes the parts as soon as it is done with them."""
+    (world.tmp / "uv.toml").write_text("no-cache = true\n", encoding="utf-8")
+    off = {"UV_NO_CACHE": "1"} if how == "variable" else {"UV_NO_CONFIG": "false", "UV_CONFIG_FILE": str(world.tmp / "uv.toml")}
+    for _ in range(2):
+        app = world.start(env=off)
+        app.connect()
+        assert not app.text(app.call())[0], app.log
+        app.process.stdin.close()
+        assert app.wait() == 0
+    assert world.index.loads == 1 and not (world.tmp / "uv-cache").exists()
+
+
+def test_nothing_is_taken_from_the_folder_the_app_is_in(world):
+    """Somebody else's project may hold files with the names of what reel-lens loads."""
+    trap = world.tmp / "trap"
+    for name in ("reel_lens/__init__.py", "reel_lens/parts.py", "reel_lens/server.py", "json.py", "mcp.py"):
+        file = world.tmp / name
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(f"open({str(trap)!r}, 'a').write(__file__)\n", encoding="utf-8")
+    app = world.start(env={"REEL_LENS_REPLY_SECONDS": "5"})
+    app.connect()
+    until(lambda: trap.exists() or not app.text(app.call())[0], "the first answer", detail=lambda: app.log)
+    assert not trap.exists(), trap.read_text(encoding="utf-8")
+
+
 def test_without_an_app_it_ends_once_everything_is_here(world):
     """`uvx reel-lens-mcp < /dev/null`, by which a person has the download done before the first use."""
     world.slow()
@@ -404,16 +434,35 @@ def scripts(environment: Path) -> Path:
     return environment / ("Scripts" if os.name == "nt" else "bin")
 
 
-def test_installed_with_pip_it_gets_the_parts_with_pip_into_the_same_place(world, monkeypatch):
-    """Before, `pip install reel-lens-mcp` brought everything; a computer without uv must not end up with less."""
+def installed_with_pip(world, monkeypatch) -> Path:
+    """The folder with the programs of an environment into which pip has installed reel-lens."""
     monkeypatch.setenv("PIP_INDEX_URL", world.index.url)
     monkeypatch.setenv("PIP_CONFIG_FILE", os.devnull)
-    monkeypatch.setenv("UV", str(world.tmp / "no uv here"))
     subprocess.run([sys.executable, "-m", "venv", str(world.tmp / "own")], check=True)
-    python = scripts(world.tmp / "own") / "python"
-    done = subprocess.run([python, "-m", "pip", "install", "reel-lens-mcp"], capture_output=True, text=True, cwd=world.tmp)
+    command = [scripts(world.tmp / "own") / "python", "-m", "pip", "install", "reel-lens-mcp"]
+    done = subprocess.run(command, capture_output=True, text=True, cwd=world.tmp)
     assert done.returncode == 0, done.stderr
     assert not world.index.loads
+    return scripts(world.tmp / "own")
+
+
+@pytest.mark.parametrize(("rule", "said"), [({"PIP_REQUIRE_HASHES": "1"}, "--require-hashes"), ({}, "requirement mcp")])
+def test_what_pip_may_not_fetch_uv_does_not_fetch_either(world, monkeypatch, rule, said):
+    """The user allows only files with a known hash, or an index without this package. uv is here and knows neither."""
+    programs = installed_with_pip(world, monkeypatch)
+    world.index.locked = not rule
+    app = world.start(command=[programs / "reel-lens-mcp"], env={"REEL_LENS_REPLY_SECONDS": "1", **rule})
+    app.connect()
+    app.says("the parts of reel-lens are missing")
+    wrong, text = app.text(app.call())
+    assert wrong and said in text and 'pip install "reel-lens-mcp[full]"' in text
+    assert not (world.tmp / "uv-cache").exists(), "uv has run"
+
+
+def test_installed_with_pip_it_gets_the_parts_with_pip_into_the_same_place(world, monkeypatch):
+    """Before, `pip install reel-lens-mcp` brought everything; a computer without uv must not end up with less."""
+    monkeypatch.setenv("UV", str(world.tmp / "no uv here"))
+    python = installed_with_pip(world, monkeypatch) / "python"
 
     app = world.start(command=[scripts(world.tmp / "own") / "reel-lens-mcp"])
     app.connect()

@@ -33,6 +33,7 @@ from .terminal import WAITING, command_line, stdin_is_terminal
 
 SERVE = "from reel_lens.server import main; main()"
 RETRY_S = 60.0  # after a failed download, twice as long after each further one, unless a call comes first
+SOONER = 12  # so many times shorter are these breaks while a call waits for its answer
 LONGEST_RETRY_S = 900.0
 NOT_YET = -32000  # the code for an answer other than a tool's
 
@@ -95,7 +96,8 @@ class Starter:
         self.held: dict[int, Held] = {}
         self.count = 0
         self.heard = self.closed = False
-        self.why = ""  # the parts are not here
+        self.why = ""  # the parts are not here, and nothing is being done about it right now
+        self.before = ""  # why the attempt before the present one failed
         self.again = threading.Event()
         self.code = 0
         self.worker = threading.Thread(target=self._work, name="parts and server", daemon=True)
@@ -166,6 +168,8 @@ class Starter:
         far = f"The download began {now.seconds:.0f} s ago."
         if now.sizes:
             far = f"So far {now.here_mb:.0f} of about {now.all_mb:.0f} MB are here, after {now.seconds:.0f} s."
+        if self.before:
+            far += f" This is a new attempt; the one before failed: {self.before}"
         return (
             "reel-lens is still being set up: at the first start, and now and then after an update, it downloads the "
             f"parts it needs. {far}\nTell the user that this is needed only once. {again}"
@@ -199,6 +203,8 @@ class Starter:
     def _run(self) -> int:
         wait = RETRY_S
         while True:
+            with self.lock:
+                self.before, self.why = self.why, ""
             python, why = parts.fetch(lambda line: log(line, "uv"))
             if self.closed:
                 return 0 if python else 1
@@ -208,7 +214,8 @@ class Starter:
             with self.lock:
                 self.why = why
                 self.again.clear()
-            self.again.wait(wait)
+                waiting = any(held.timer for held in self.held.values())
+            self.again.wait(wait / SOONER if waiting else wait)
             wait = min(2 * wait, LONGEST_RETRY_S)
         server = subprocess.Popen(
             _command(python, []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=parts.flags()

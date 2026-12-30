@@ -30,6 +30,13 @@ def test_the_package_itself_needs_nothing():
     assert PROJECT["project"]["scripts"] == {"reel-lens-mcp": "reel_lens.launch:main"}
 
 
+@pytest.mark.parametrize("name", ["reel_lens.server", "reel_lens.download"])
+def test_who_imports_it_without_its_parts_reads_how_to_get_them(name):
+    code = f"import sys; sys.modules['mcp'] = sys.modules['pydantic'] = None; import {name}"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 1 and done.stderr.rstrip().endswith('pip install "reel-lens-mcp[full]"'), done.stderr
+
+
 def test_a_checkout_and_the_tests_get_all_parts():
     whole = "reel-lens-mcp[full]"
     assert whole in PROJECT["project"]["optional-dependencies"]["dev"]

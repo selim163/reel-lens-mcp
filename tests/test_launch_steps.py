@@ -187,6 +187,46 @@ def test_after_a_failure_a_call_starts_the_next_attempt(start, monkeypatch, ende
     assert one.out.wait(3)[-1]["id"] == 1 and len(tries) == 2
 
 
+def test_while_a_new_attempt_is_under_way_it_is_told_and_not_the_old_failure(start, monkeypatch, ended):
+    """On a slow line the AI heard for minutes that the download had failed, while the next one was well on its way."""
+    under_way, tries = threading.Event(), []
+
+    def fetch(tell):
+        tries.append(1)
+        if len(tries) == 1:
+            return None, "connection reset"
+        (parts._folder() / parts.SAID).write_text(f"{time.time()}\nDownloading av (28.3MiB)\n")
+        under_way.set()
+        assert start.here.wait(20)
+        return sys.executable, ""
+
+    monkeypatch.setattr(parts, "fetch", fetch)
+    monkeypatch.setattr(launch, "RETRY_S", 0.01)
+    one = start(0.1)
+    one.worker.start()
+    assert under_way.wait(20)
+    one.from_app(line("tools/call", 1))
+    text = one.out.wait(1)[0]["result"]["content"][0]["text"]
+    assert "still being set up" in text and "So far 0 of about 30 MB" in text and "could not download" not in text
+    assert "the one before failed: connection reset" in text
+
+
+@pytest.mark.parametrize(("method", "breaks"), [("tools/call", [5, 10, 20]), ("subscriptions/listen", [60, 120, 240])])
+def test_a_call_that_waits_gets_a_new_attempt_soon(start, monkeypatch, ended, method, breaks):
+    """After a short cut the call that was waiting for the first attempt waited its whole time for nothing."""
+    waits = []
+    one = start()
+
+    def wait(seconds):
+        waits.append(seconds)
+        one.closed = len(waits) == 3
+
+    monkeypatch.setattr(parts, "fetch", lambda tell: (None, "connection reset"))
+    monkeypatch.setattr(one.again, "wait", wait)
+    one.from_app(line(method, 1))
+    assert one._run() == 1 and waits == breaks
+
+
 def test_failures_are_followed_by_ever_longer_breaks(start, monkeypatch, ended):
     waits = []
     one = start()

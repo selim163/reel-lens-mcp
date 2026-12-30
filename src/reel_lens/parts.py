@@ -4,12 +4,13 @@
 extra `full`, and the first start asks the uv that started reel-lens for it. So it comes the way everything came before:
 the same uv with the same settings (UV_* variables, uv.toml) picks the versions and takes them from the same index. Only
 options typed after `uvx` don't hold for the second time. The version of reel-lens itself is always that of the one that
-asks. After `pip install reel-lens-mcp`, which brought everything before, pip adds the parts where it put reel-lens.
+asks. After `pip install reel-lens-mcp`, which brought everything before, pip adds the parts where it put reel-lens, and
+only pip: uv doesn't know what the user told pip, such as another index or that every file needs a known hash.
 
 uv runs in a process of its own (load) that outlives the server: apps give up on a server, or are closed, before a slow
 line is done, and uv begins again with every file that was not complete. Only one such process works at a time, because
 Claude Desktop starts every server twice and uv would download everything twice as well. What uv says goes to a file, in
-which every server can read how far it is.
+which every server can read how far it is. Where uv is told to keep nothing, it keeps the parts in reel-lens's folder.
 
 Standard library only.
 """
@@ -35,7 +36,17 @@ from .programs import find_program
 
 PACKAGE = "reel-lens-mcp"
 EXTRA = "full"
+BY_HAND = (
+    f'Install "{PACKAGE}[{EXTRA}]" instead, the way reel-lens was installed and with the same options, for example: '
+    f'pip install "{PACKAGE}[{EXTRA}]"'
+)
+FROM_SOURCE = f'this reel-lens runs from its source code. Install its parts in that folder: pip install -e ".[{EXTRA}]"'
+KEEPS_NOTHING = (
+    "uv is told to keep nothing it downloads (no-cache in its settings), and this uv can't make an exception. Update uv, "
+    f'or start reel-lens with all its parts: uvx --python={PYTHON} --from "{PACKAGE}[{EXTRA}]" {PACKAGE}'
+)
 FOLDER = "setup"  # in the cache
+KEPT = "uv"  # in that folder, where uv has no cache of its own
 SAID = "uv.log"  # when uv began the last time, and what it said
 BUSY = "busy.lock"
 MOST_S = 3600.0  # 215 MB take half an hour at 1 Mbit/s
@@ -109,6 +120,21 @@ def _pythons() -> list[str]:
     return [base] if sys.version_info[:2] == tuple(map(int, PYTHON.split("."))) else [base, PYTHON]
 
 
+def _keeps(uv: str, env: dict[str, str] | None = None) -> bool:
+    """Whether what uv downloads is still there for the server. With UV_NO_CACHE (common in Docker) or `no-cache` in
+    uv.toml it is not: uv then works in a new temporary folder each time and deletes it at the end."""
+
+    def cache() -> str:
+        command = [uv, "cache", "dir"]
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, env=env, creationflags=NO_WINDOW, timeout=60)
+        return done.stdout.decode("utf-8", "replace").strip()
+
+    try:
+        return os.path.isdir(where := cache()) or where == cache()
+    except (OSError, subprocess.TimeoutExpired):
+        return True  # what is wrong with it, the download will say
+
+
 def _folder() -> Path | None:
     """Where uv's messages and the lock are. None without a home folder; the server then says what to set."""
     from .config import Settings, _default_cache_dir, cache_folder
@@ -132,18 +158,33 @@ def load() -> None:
         sys.stdout.flush()
 
 
+def _reason(text: str) -> str:
+    """What went wrong, for the user: from the first error on, where uv and pip name it, and its causes below it."""
+    from .updater import _tail
+
+    lines = [line for line in text.splitlines() if line.strip()]
+    first = next((number for number, line in enumerate(lines) if line.lower().startswith("error")), None)
+    if first is None:
+        return _tail(text)
+    if first and lines[first - 1].startswith("WARNING"):
+        first -= 1  # pip says there that it got no connection, and then only that it found nothing
+    return _tail("\n".join(lines[first:first + 6]), 6)
+
+
 def _fetch(said: Path) -> dict[str, str]:
     """Let pip or uv fetch the parts and say which Python has them."""
+    if not said.exists():
+        said.touch(0o600)  # the address of an index can hold a key
     said.write_text(f"{time.time()}\n", encoding="utf-8")
     until, why = time.monotonic() + MOST_S, []
 
-    def run(command: list[str], python: str | None = None) -> str | None:
+    def run(command: list[str], python: str | None = None, env: dict[str, str] | None = None) -> str | None:
         """The Python the command names, or `python`, once it has done its work. Else `why` gets its last words."""
         with said.open("ab") as out:
             before = out.tell()
             try:
                 done = subprocess.run(
-                    command, stdin=subprocess.DEVNULL, stdout=out if python else subprocess.PIPE, stderr=out,
+                    command, stdin=subprocess.DEVNULL, stdout=out if python else subprocess.PIPE, stderr=out, env=env,
                     creationflags=NO_WINDOW, timeout=max(1.0, until - time.monotonic()),
                 )
             except (OSError, subprocess.TimeoutExpired) as exc:
@@ -155,24 +196,28 @@ def _fetch(said: Path) -> dict[str, str]:
         why.append(said.read_bytes()[before:].decode("utf-8", "replace"))
         return None
 
-    wanted = source()
-    if wanted and (own := pip()):
+    wanted, env = source(), None
+    if wanted is None:
+        return {"why": FROM_SOURCE}
+    if own := pip():
         if run([*own, "install", "--no-input", "--disable-pip-version-check", wanted], sys.executable):
             return {"python": sys.executable}
-    if wanted and (program := uv()):
+        return {"why": f"{_reason(why[0])}\npip could not add them to reel-lens by itself. {BY_HAND}"}
+    if program := uv():
+        if not _keeps(program):
+            env = {**os.environ, "UV_NO_CACHE": "false", "UV_CACHE_DIR": str(said.with_name(KEPT))}
+            if said == Path(os.devnull) or not _keeps(program, env):  # uv 0.13 makes an exception, 0.10 only from UV_NO_CACHE
+                return {"why": KEEPS_NOTHING}
         for python in _pythons():
             command = [program, "tool", "run", f"--python={python}", "--from", wanted, *WHERE]
-            if path := run(command):
+            if path := run(command, env=env):
                 return {"python": path}
             # uv believes for 10 minutes that a package has no newer version than the last time it asked, which a new
             # reel-lens may need. And without a network, what was here the last time does.
             again = "--refresh" if "No solution found" in why[-1] else "--offline"
-            if path := run([*command[:3], again, *command[3:]]):
+            if path := run([*command[:3], again, *command[3:]], env=env):
                 return {"python": path}
-    from .updater import _tail
-
-    nobody = f"neither uv nor pip can be used here. Install them with: pip install \"{PACKAGE}[{EXTRA}]\""
-    return {"why": _tail(why[0]) if why else nobody}
+    return {"why": _reason(why[0]) if why else f"neither uv nor pip can be used here. {BY_HAND}"}
 
 
 @dataclass

@@ -64,6 +64,16 @@ def test_an_older_app_hears_the_same_as_from_the_server(both, version):
     assert len(here) == 6 and here[0]["result"]["serverInfo"]["version"] == __version__
 
 
+def test_the_first_page_can_be_asked_for_in_two_ways():
+    """Some apps write out that they have no page to go on from."""
+    hello = {"protocolVersion": HANDSHAKE_PROTOCOL_VERSIONS[-1], "capabilities": {}, "clientInfo": make_greeting.CLIENT}
+    messages = [
+        {"id": 0, "method": "initialize", "params": hello}, {"method": "notifications/initialized"},
+        {"id": 1, "method": "tools/list", "params": {"cursor": None}},
+    ]
+    assert light(messages) == make_greeting.plain(make_greeting.ask(messages))
+
+
 @pytest.mark.parametrize("version", [*MODERN_PROTOCOL_VERSIONS, UNKNOWN])
 def test_a_newer_app_hears_the_same_as_from_the_server(both, version):
     server, here = both(make_greeting.modern, version)

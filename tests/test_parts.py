@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
@@ -146,9 +147,12 @@ def runs(monkeypatch, installed, cache_env):
     monkeypatch.setattr(parts, "_pythons", lambda: ["/base/python", "3.13"])
     asked, answers = [], []
 
-    def run(command, *, stdout, stderr, timeout, **options):
+    def run(command, *, timeout, stdout=None, stderr=None, **options):
         assert options["stdin"] == subprocess.DEVNULL and 0 < timeout <= parts.MOST_S
+        if command == ["/uv", "cache", "dir"]:
+            return subprocess.CompletedProcess(command, 0, run.cache(options["env"]).encode())
         asked.append(command)
+        run.envs.append(options["env"])
         code, path, said = answers.pop(0)
         if isinstance(code, Exception):
             raise code
@@ -156,7 +160,8 @@ def runs(monkeypatch, installed, cache_env):
         return subprocess.CompletedProcess(command, code, path.encode())
 
     monkeypatch.setattr(parts.subprocess, "run", run)
-    run.asked, run.answers = asked, answers
+    run.asked, run.answers, run.envs = asked, answers, []
+    run.cache = lambda env: "/uv's cache\n"
     return run
 
 
@@ -211,11 +216,83 @@ def test_pip_installs_into_this_environment(runs, capfd, monkeypatch):
     assert runs.asked == [["/python", "-m", "pip", "install", "--no-input", "--disable-pip-version-check", "reel-lens-mcp[full]==1.2.3"]]
 
 
-def test_where_pip_may_not_uv_does_it(runs, capfd, monkeypatch):
+@pytest.mark.parametrize("said", [
+    "ERROR: In --require-hashes mode, all requirements must have their versions pinned with ==. These do not:",
+    "ERROR: HTTP error 403 while getting https://index.example/av.whl",
+    "error: externally-managed-environment",
+])
+def test_where_pip_may_not_uv_is_not_asked(runs, capfd, monkeypatch, said):
+    """uv knows nothing of pip's settings: it would fetch what the user has forbidden pip."""
     monkeypatch.setattr(parts, "pip", lambda: ["/python", "-m", "pip"])
-    runs.answers[:] = [(1, "", "error: externally-managed-environment\n"), (0, sys.executable, "")]
+    runs.answers[:] = [(1, "", f"Collecting av\n{said}\n"), (0, sys.executable, "")]
+    why = fetched(capfd)["why"]
+    assert why.startswith(said.split("/av")[0])
+    assert "with the same options" in why and why.endswith('pip install "reel-lens-mcp[full]"')
+    assert len(runs.asked) == 1
+
+
+def cache(off, heeded):
+    """uv's answer to `uv cache dir`: with its cache switched `off`, a new temporary folder each time, unless it takes
+    the exception reel-lens asks for as `heeded`."""
+    count = iter(range(9))
+
+    def answer(env):
+        if heeded and env:
+            assert env["UV_NO_CACHE"] == "false"
+            return env["UV_CACHE_DIR"]
+        return f"/tmp/.tmp{next(count)}" if off else "/uv's cache"
+
+    return answer
+
+
+@pytest.mark.parametrize("off", [True, False])
+def test_uv_keeps_the_parts_where_it_is_told_to_keep_nothing(runs, capfd, off):
+    """UV_NO_CACHE is common in Docker. uv then deletes the environment it has just made, and the next attempt
+    downloaded all of it again, without end."""
+    runs.cache = cache(off, True)
+    runs.answers[:] = [(1, "", "error: x"), (0, sys.executable, "")]
     assert fetched(capfd) == {"python": sys.executable}
-    assert len(runs.asked) == 2
+    own = str(parts._folder() / "uv")
+    assert [env and env["UV_CACHE_DIR"] for env in runs.envs] == ([own] * 2 if off else [None] * 2)
+
+
+def test_where_uv_makes_no_exception_nothing_is_downloaded_in_vain(runs, capfd):
+    runs.cache = cache(True, False)
+    why = fetched(capfd)["why"]
+    assert 'uvx --python=3.13 --from "reel-lens-mcp[full]" reel-lens-mcp' in why and not runs.asked
+
+
+def test_a_uv_that_cannot_say_where_its_cache_is_gets_its_chance(runs, capfd):
+    def broken(env):
+        raise OSError
+
+    runs.cache = broken
+    runs.answers[:] = [(0, sys.executable, "")]
+    assert fetched(capfd) == {"python": sys.executable}
+
+
+@pytest.mark.parametrize(("said", "why"), [
+    ("Resolved\nerror: Failed to download `av`\n  cause: Hash mismatch for `av`\n   Expected:\n     1\n   Computed:\n     2\nhint: x\n",
+     "error: Failed to download `av` | cause: Hash mismatch for `av` | Expected: | 1 | Computed: | 2"),
+    ("WARNING: Retrying: connection refused\nERROR: No matching distribution found for av\n",
+     "WARNING: Retrying: connection refused | ERROR: No matching distribution found for av"),
+    ("a\nb\n\nc\nd\n", "b | c | d"),
+])
+def test_the_reason_begins_with_the_error(runs, capfd, said, why):
+    runs.answers[:] = [(1, "", said), *[(1, "", "")] * 3]
+    assert fetched(capfd) == {"why": why}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such rights")
+def test_nobody_else_reads_what_uv_said(runs, capfd):
+    runs.answers[:] = [(0, sys.executable, "")]
+    fetched(capfd)
+    assert (parts._folder() / parts.SAID).stat().st_mode & 0o077 == 0
+
+
+def test_a_checkout_without_its_parts_is_not_replaced_by_a_release(runs, capfd, installed):
+    installed({"direct_url.json": json.dumps({"url": "file:///a/b", "dir_info": {"editable": True}})})
+    assert fetched(capfd)["why"].endswith('pip install -e ".[full]"') and not runs.asked
 
 
 def test_without_uv_and_pip_it_says_what_to_do(runs, capfd, monkeypatch):

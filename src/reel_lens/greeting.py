@@ -112,7 +112,7 @@ class Greeting:
         return found
 
     def _list(self, message: dict[str, Any], method: str) -> dict[str, Any] | None:
-        if params_of(message).keys() - {"_meta"}:
+        if any(value is not None for name, value in params_of(message).items() if name != "_meta"):
             return None  # a further page, or whatever else an app may ask for
         result = self.known["lists"].get(method)
         return None if result is None else {"result": result}

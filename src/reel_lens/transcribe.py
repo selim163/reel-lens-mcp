@@ -28,9 +28,14 @@ from itertools import chain, islice
 from pathlib import Path
 from types import SimpleNamespace
 
-from pydantic import TypeAdapter
+from . import IMPORT, long_audio, streams, waiting
 
-from . import long_audio, streams, waiting
+try:
+    from pydantic import TypeAdapter
+except ModuleNotFoundError as exc:
+    exc.add_note(IMPORT)
+    raise
+
 from .config import LONGEST_MINUTES, Settings, cache_folder
 from .frames import file_start, open_media, packets
 from .locks import LockTimeout, file_lock

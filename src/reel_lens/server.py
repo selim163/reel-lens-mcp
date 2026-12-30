@@ -23,12 +23,17 @@ from typing import Annotated
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
-from mcp.server.mcpserver import Context, Image
-from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import Icon, ToolAnnotations
-from pydantic import Field
+from . import IMPORT, __version__, background, bugreport, newer
 
-from . import __version__, background, bugreport, newer
+try:
+    from mcp.server.mcpserver import Context, Image
+    from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.types import Icon, ToolAnnotations
+    from pydantic import Field
+except ModuleNotFoundError as exc:
+    exc.add_note(IMPORT)
+    raise
+
 from .apps import ANSWER_BYTES, Made, answer_bytes, call_seconds, fit_pictures
 from .arguments import Moment, Moments, Server
 from .config import Settings
