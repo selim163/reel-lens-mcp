@@ -12,12 +12,13 @@ import re
 import threading
 import time
 import types
+import warnings
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 import yt_dlp
-from conftest import computing, in_good_time, make_video
+from conftest import Excused, computing, crowded_out, in_good_time, make_video
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image
 
@@ -628,8 +629,33 @@ def test_a_slow_site_does_not_hold_the_answer(site, monkeypatch, tmp_path, due):
     assert len(images) == 1
 
 
+def was_asked(site, machine, name):
+    """Whether the site was asked for `name` before the 3 s of these tests were over. If not, the test says nothing, and
+    the only excuse is a computer that stood still or was busy with something else for most of them."""
+    if name in site.asked:
+        return True
+    crowd = crowded_out(computing() - machine.computed)
+    time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
+    said = f"{name} was not asked for: the computer stood still for {machine.lost:.2f} s, and there were {crowd:.2f} s of waiting for a core"
+    assert machine.lost + crowd > 2, said
+    warnings.warn(said, Excused, stacklevel=2)
+    return False
+
+
+@pytest.mark.parametrize("lost, crowd, passes", [(2.1, 0.0, True), (1.5, 0.6, True), (1.5, 0.4, False), (0.0, 0.0, False)])
+def test_only_a_computer_that_was_held_up_excuses_a_question_never_asked(monkeypatch, excused, lost, crowd, passes):
+    monkeypatch.setattr("test_extras.crowded_out", lambda computed: crowd)
+    machine = types.SimpleNamespace(lost=lost, computed=0.0)
+    assert was_asked(types.SimpleNamespace(asked=["a"]), machine, "a") and not excused()
+    try:
+        assert not was_asked(types.SimpleNamespace(asked=["a"]), machine, "b") and passes
+    except AssertionError as never:
+        assert not passes and "b was not asked for" in str(never)
+    assert len(excused()) == passes
+
+
 @pytest.mark.parametrize("how", STUCK)
-def test_a_site_that_never_gets_to_the_answer_does_not_hold_the_call(site, monkeypatch, how):
+def test_a_site_that_never_gets_to_the_answer_does_not_hold_the_call(site, monkeypatch, machine, how):
     """Regression: the time was looked at between two blocks of the file only, so a site that sent anything else now and
     then held the call for as long as it liked."""
     monkeypatch.setattr(dl, "EXTRAS_DEADLINE_S", 3)  # a busy computer can take over half a second to ask the site
@@ -639,7 +665,7 @@ def test_a_site_that_never_gets_to_the_answer_does_not_hold_the_call(site, monke
     threading.Timer(20, site.done.set).start()
     text, _, images = watch(site, frames=1)
     assert not site.done.is_set()
-    assert "manual.vtt" in site.asked
+    was_asked(site, machine, "manual.vtt")
     assert "so there is no sound and no transcript" in text
     assert len(images) == 1
 
@@ -654,17 +680,23 @@ def test_in_time():
     let_go.set()
 
 
-def test_what_came_before_a_site_got_stuck_stays(site, monkeypatch):
+def test_what_came_before_a_site_got_stuck_stays(site, monkeypatch, machine):
     monkeypatch.setattr(dl, "EXTRAS_DEADLINE_S", 3)
     site.refuse = {"video.mp4": 403, "audio.m4a": 403}
     site.info["subtitles"] = {"de": site.file("manual.vtt")}
     site.stuck = {"sheet1.png": "the lines before the answer"}
     threading.Timer(20, site.done.set).start()
-    text, _, images = watch(site, frames=4)
+    try:
+        text, _, images = watch(site, frames=4)
+    except ToolError:  # what comes before it didn't come in time either
+        if was_asked(site, machine, "sheet1.png"):
+            raise
+        return
+    assert not site.done.is_set()
+    if not was_asked(site, machine, "sheet1.png"):
+        return
     assert "\n0:00 Tom & Anna <3>" in text
     assert [shade(image) for image in images] == [3, 11]
-    assert "sheet1.png" in site.asked
-    assert not site.done.is_set()
     left = fetches()
     assert left and all(thread.daemon for thread in left), "it must not keep the server from ending"
     site.done.set()

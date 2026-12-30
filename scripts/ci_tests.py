@@ -12,9 +12,12 @@ The run fails unless pytest ended with 0 and its count of tests for every single
 without a test (pytest's code 5) or one that ends its own process is a failure as well, and so is
 one of which an option (-k, -m, --deselect, also from PYTEST_ADDOPTS or pyproject.toml) leaves a
 test out. What a file skipped stands in the log with its reason. At the end it prints the sum over
-all files and names those that failed.
+all files and names those that failed. "2 excused" there: so often a test put something down to the
+computer instead of failing. The log of the file says what, at "Excused:" (tests/conftest.py).
 With --minutes the run ends itself after that time, fails and prints what the files still running
 had written: GitHub's own limit stops only the shell around this script, and all of that is lost.
+When nobody takes the output any more, a print waits for good, and the time limit with it. So a thread
+of its own ends the run LAST_S after the limit, without another word.
 With --coverage each file is measured into data of its own, and all of it is combined into
 .coverage, as `coverage run -m pytest` writes it, for `coverage report`; a file without data fails.
 
@@ -25,12 +28,14 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import math
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,8 +44,11 @@ ROOT = Path(__file__).resolve().parents[1]
 AT_ONCE = 4
 NEWS_S = 60.0  # how often the files still running are named
 HANGS_S = 300  # a test that takes so long goes on, but the log says where each of its threads is
+LAST_S = 120.0  # what the end of a run that is out of time may take, the log of every file still running included
+STOP_S = 10.0  # for a process to be gone after kill(): the system can keep one that waits for a disk
 LINE = 5000  # characters: what a line of pytest has more is not printed, only counted
 COUNTED = ("failed", "error", "passed", "skipped", "deselected", "xfailed", "xpassed")
+EXCUSED = re.compile(r"^  \S.*:\d+: Excused: ", re.MULTILINE)  # in pytest's list of warnings
 
 
 @dataclass
@@ -54,6 +62,10 @@ class Run:
 
     def seconds(self) -> float:
         return time.monotonic() - self.started
+
+    def kill(self) -> None:
+        with contextlib.suppress(OSError):  # Windows refuses it where the process is ending and can't: the others must go
+            self.process.kill()
 
     def said(self) -> str:
         return self.output.read_text(errors="replace").strip()  # pytest writes as this Python would
@@ -89,14 +101,22 @@ def counts(said: str) -> collections.Counter[str]:
 
 
 def summary(total: collections.Counter[str]) -> str:
-    return ", ".join(f"{total[word]} {word}" for word in COUNTED if total[word]) or "no tests"
+    return ", ".join(f"{total[word]} {word}" for word in (*COUNTED, "excused") if total[word]) or "no tests"
+
+
+def give_up(running: list[Run]) -> None:
+    """The end of a run that is out of time and can't say so, because nobody takes its output any more."""
+    for run in list(running):
+        run.kill()
+    os._exit(1)  # sys.exit() would wait for the print that hangs
 
 
 def run_all(
-    files: list[str], at_once: int, work: Path, coverage: bool = False, seconds: float = math.inf
+    files: list[str], at_once: int, work: Path, coverage: bool = False, seconds: float = math.inf, running: list[Run] | None = None
 ) -> tuple[collections.Counter[str], list[str]]:
-    """Run every file, for `seconds` at most; the sum of what pytest counted and the files that failed."""
-    waiting, running = collections.deque(enumerate(files)), []
+    """Run every file, for `seconds` at most; the sum of what pytest counted and the files that failed. In `running` are
+    those that run at any moment."""
+    waiting, running = collections.deque(enumerate(files)), [] if running is None else running
     total, failed = collections.Counter(), []
     news, end = time.monotonic() + NEWS_S, time.monotonic() + seconds
     try:
@@ -105,7 +125,7 @@ def run_all(
                 running.remove(run)
                 said, code = run.said(), run.process.returncode
                 found = counts(said)
-                total += found
+                total += found + collections.Counter(EXCUSED.sub("excused", x) for x in EXCUSED.findall(said))
                 wrong = f"exit {code}" if code else "" if found else "exit 0, no result"
                 if not wrong and found["deselected"]:
                     wrong = f"{found['deselected']} deselected"
@@ -127,9 +147,11 @@ def run_all(
                 print("\n... still running: " + ", ".join(f"{r.file} ({r.seconds():.0f} s)" for r in running), flush=True)
             time.sleep(0.05)
     finally:  # out of time or stopped by hand: say where it was
+        for run in running:  # all of them before the first print, which can wait for good
+            run.kill()
         for run in running:
-            run.process.kill()
-            run.process.wait()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                run.process.wait(STOP_S)
             print(f"\n=== {run.file}: stopped after {run.seconds():.0f} s\n{for_the_log(run.said())}", flush=True)
     return total, failed
 
@@ -143,13 +165,20 @@ def main(argv: list[str] | None = None) -> None:
 
     files, started = test_files(), time.monotonic()
     at_once = min(AT_ONCE, os.cpu_count() or 1)
-    print(f"ci_tests: {len(files)} files, {at_once} at a time", flush=True)
-    with tempfile.TemporaryDirectory(prefix="reel-lens-tests-", ignore_cleanup_errors=True) as work:
-        total, failed = run_all(files, at_once, Path(work), args.coverage, args.minutes * 60)
-        if args.coverage and not failed:
-            data = [str(Path(work) / f"{number}.coverage") for number in range(len(files))]
-            subprocess.run([sys.executable, "-m", "coverage", "combine", "--quiet", *data], cwd=ROOT, check=True)
-    print(f"\nci_tests: {summary(total)} in {len(files)} files, {time.monotonic() - started:.0f} s", flush=True)
+    running: list[Run] = []
+    last = threading.Timer(min(args.minutes * 60 + LAST_S, threading.TIMEOUT_MAX), give_up, [running])
+    last.daemon = True
+    last.start()
+    try:
+        print(f"ci_tests: {len(files)} files, {at_once} at a time", flush=True)
+        with tempfile.TemporaryDirectory(prefix="reel-lens-tests-", ignore_cleanup_errors=True) as work:
+            total, failed = run_all(files, at_once, Path(work), args.coverage, args.minutes * 60, running)
+            if args.coverage and not failed:
+                data = [str(Path(work) / f"{number}.coverage") for number in range(len(files))]
+                subprocess.run([sys.executable, "-m", "coverage", "combine", "--quiet", *data], cwd=ROOT, check=True)
+        print(f"\nci_tests: {summary(total)} in {len(files)} files, {time.monotonic() - started:.0f} s", flush=True)
+    finally:
+        last.cancel()
     if failed or not files:
         sys.exit("ci_tests: failed: " + (", ".join(failed) or "no test files"))
 

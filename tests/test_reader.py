@@ -92,7 +92,7 @@ def not_in_the_server(*args, **kwargs):
 # --- the results ---
 
 
-def test_the_results_are_those_of_the_same_work_in_the_server(clip, silent_clip):
+def test_the_results_are_those_of_the_same_work_in_the_server(clip, silent_clip, computers_time):
     for path in (clip, silent_clip):
         info = reader.probe(path)
         assert info == frames.probe(path)
@@ -612,7 +612,7 @@ def test_the_sound_is_read_on_after_the_call_has_ended(clip, processes):
     assert len(first) + sum(len(more) for _, more in read) == 4 * len(sound_of(clip))
 
 
-def test_each_job_has_its_time(clip, monkeypatch):
+def test_each_job_has_its_time(clip, monkeypatch, computers_time):
     asked, original = [], helper.Helper.do
     monkeypatch.setattr(helper.Helper, "do", lambda self, *args: asked.append(args[:2]) or original(self, *args))
     reader.read_through(clip)
@@ -685,7 +685,7 @@ reader.main()
 SEVERAL = [0.2, 1.2, 2.2, 3.2]
 
 
-def test_after_a_crash_one_decoder_does_it_once_more(clip, instead, capfd):
+def test_after_a_crash_one_decoder_does_it_once_more(clip, computers_time, instead, capfd):
     """What the first process had made doesn't count twice, and the rest of the call has one decoder from the start."""
     plain = reader.extract_frames(clip, SEVERAL, 64)
     started = instead(CRASHES.format(when="frames.DECODERS > 1", wait=0.5))
@@ -698,10 +698,29 @@ def test_after_a_crash_one_decoder_does_it_once_more(clip, instead, capfd):
     assert capfd.readouterr().err.count("once more, with one decoder") == 1
 
 
-def test_after_a_crash_the_sheets_have_one_decoder_too(clip, instead):
+def test_after_a_crash_the_sheets_have_one_decoder_too(clip, computers_time, instead):
     started = instead(CRASHES.format(when="frames.DECODERS > 1", wait=0))
     found = reader.overview(clip, 0.0, 4.0, 1, 256)
     assert len(found.sheets) == 1 and found.gap < 1.5 and len(started) == 2
+
+
+@pytest.mark.skipif(os.name != "posix", reason="signals")
+def test_the_computers_time_holds_in_a_process_for_a_file(clip, computers_time, instead):
+    """computers_time in conftest.py: here the process has a second for the search, and stands still for two of it."""
+    instead("""
+        import signal, subprocess
+        frames.SCAN_SECONDS = frames.KEYFRAME_SECONDS = 1.0
+        prepare = frames._prepare
+        def stand_still(stream):
+            frames._prepare = prepare
+            subprocess.Popen(["/bin/sh", "-c", f"sleep 2; kill -CONT {os.getpid()}"])
+            os.kill(os.getpid(), signal.SIGSTOP)
+            prepare(stream)
+        frames._prepare = stand_still
+        reader.main()
+    """)
+    found = reader.pick_scenes(clip, 4.0, 3)
+    assert found == frames.pick_scenes(clip, 4.0, 3) and found.coarse is None
 
 
 @pytest.mark.parametrize("room", [True, False])

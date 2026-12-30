@@ -6,6 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
+from conftest import quick
 from hypothesis import example, given, settings, strategies as st
 from PIL import Image, ImageDraw
 
@@ -74,7 +75,7 @@ def untimed_recording(request, tmp_path):
     return path
 
 
-def test_missing_duration_keeps_later_mcp_requests(untimed_recording, cache_env):
+def test_missing_duration_keeps_later_mcp_requests(untimed_recording, cache_env, computers_time):
     import base64
 
     import anyio
@@ -89,7 +90,7 @@ def test_missing_duration_keeps_later_mcp_requests(untimed_recording, cache_env)
 
 
 @pytest.mark.parametrize("with_video", [False, True])
-def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with_video):
+def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with_video, computers_time):
     from contextlib import contextmanager
     from types import SimpleNamespace
 
@@ -123,7 +124,7 @@ def test_missing_duration_ignores_cover_art(untimed_recording, monkeypatch, with
     assert info.duration == pytest.approx(3.0 if with_video else 0.0)
 
 
-def test_missing_duration_uses_the_latest_presentation_time(tmp_path):
+def test_missing_duration_uses_the_latest_presentation_time(tmp_path, computers_time):
     from fractions import Fraction
 
     import av
@@ -186,7 +187,7 @@ def test_missing_duration_discards_packets_before_a_read_error(untimed_recording
     assert probe(untimed_recording).duration == 0
 
 
-def test_missing_duration_never_reports_a_partial_scan(untimed_recording, monkeypatch):
+def test_missing_duration_never_reports_a_partial_scan(untimed_recording, monkeypatch, computers_time):
     from types import SimpleNamespace
 
     # Expire after the first packet. Reporting its end as the file length would clamp later requests.
@@ -216,7 +217,7 @@ def _starts_late(path, starts_at):
 
 @pytest.mark.parametrize("starts_at", [1, 7])
 @pytest.mark.parametrize("name", ["late.mkv", "late.nut", "late.wmv"])
-def test_duration_leaves_out_the_time_before_a_late_start(tmp_path, name, starts_at):
+def test_duration_leaves_out_the_time_before_a_late_start(tmp_path, name, starts_at, computers_time):
     """FFmpeg writes when the recording ends on its own clock, 5 or 11 s, where its length belongs."""
     import av
 
@@ -844,7 +845,7 @@ def test_moments_before_the_first_picture_get_it_once_at_its_own_time(tmp_path):
     assert [(f.seconds, f.first) for f in extract_frames(path, [1.19], 320)] == [(1.7, True)]
 
 
-def test_missing_duration_counts_from_the_sound_that_comes_first(tmp_path):
+def test_missing_duration_counts_from_the_sound_that_comes_first(tmp_path, computers_time):
     path = _camera_on_late(tmp_path / "untimed.mkv", 1.7, {"live": "1"})
     with frames_module.open_media(path) as media:
         assert not media.duration
@@ -1067,7 +1068,7 @@ def test_audio_only_file_has_no_frames(tmp_path):
     assert extract_frames(audio_only, [1.0], max_side=512) == []
 
 
-def test_theora_keeps_the_pictures_it_repeats(tmp_path):
+def test_theora_keeps_the_pictures_it_repeats(tmp_path, computers_time):
     """Regression: libtheora stores a repeated picture as an empty packet, and FFmpeg's decoder refused the
     first one (EINVAL), so a Theora video gave no frame and no scenes at all."""
     import subprocess
@@ -1608,6 +1609,11 @@ def test_only_past_the_time_budget_keyframes_are_decoded_alone(tmp_path, monkeyp
     assert len(selection.times) == 3 and selection.times == sorted(set(selection.times))
 
 
+def test_an_ordinary_search_needs_far_less_than_its_limit(clip, machine):
+    """It has 3 seconds. The other tests give it a minute, so they pass however slow it gets."""
+    assert len(quick(machine, lambda: _scenes(clip), 1.5).times) == 2
+
+
 def test_slow_scan_gives_up(clip, monkeypatch):
     monkeypatch.setattr(frames_module, "SCAN_SECONDS", -1.0)  # deadline already passed, whatever the clock resolution
     monkeypatch.setattr(frames_module, "KEYFRAME_SECONDS", -1.0)
@@ -1681,6 +1687,8 @@ def test_wide_steps_before_the_time_ran_out_are_named_too(monkeypatch):
 
 def test_time_budget_leaves_keyframes_for_the_rest_and_says_so(tmp_path, monkeypatch, one_decoder):
     """The first part is looked at closely; after that a message between keyframes is missed, and `coarse` covers it."""
+    limits = (frames_module.SCAN_SECONDS, frames_module.KEYFRAME_SECONDS)
+    assert limits == (3.0, 3.0), "the tests of what is found give them more, so only this one sees the numbers"
     path = _recording(tmp_path / "budget.mp4", 40, (32.5, 33.5), gop=20, changes=(5, 25))
     monkeypatch.setattr(frames_module, "time", _Clock(frames_module.SCAN_SECONDS / 100))  # about 10 s of the video
     selection = _scenes(path, count=6, slowed=1.0)

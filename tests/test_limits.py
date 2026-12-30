@@ -20,6 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import explained
 
 import reel_lens
 from reel_lens import addresses, limits
@@ -48,6 +49,13 @@ def nothing_told(monkeypatch):
 def program(code, starter=False, cls=limits.Program, **options):
     code = "import sys, time\n" + textwrap.dedent(code)
     return cls([sys.executable, "-c", *([STARTER] if starter else []), code], **PIPES | options)
+
+
+def nobody_holds_its_pipes(run, machine) -> bool:
+    """communicate() waits for a second until they are closed, and leaves them alone then."""
+    if run.stdout is None:
+        return explained(machine, "its pipes were not closed within a second", 0.5)
+    return run.stdout.closed
 
 
 # --- within the limits ---
@@ -120,14 +128,15 @@ def test_a_program_that_is_missing_is_named_as_before(tmp_path):
     ],
     ids=["memory", "answer", "time"],
 )
-def test_a_program_over_a_limit_is_ended(monkeypatch, code, error, words, starter):
+def test_a_program_over_a_limit_is_ended(monkeypatch, machine, code, error, words, starter):
     """With all it started, so nobody holds its pipes any more."""
     monkeypatch.setattr(limits, "MOST_BYTES", 200 * MB)
     monkeypatch.setattr(limits, "SYSTEM_BYTES", 300 * MB)
     began = time.monotonic()
     with pytest.raises(error, match=words), program(code, starter) as run:
         run.communicate(timeout=3 if error is TooSlow else 50)
-    assert run.returncode not in (None, 0) and time.monotonic() - began < 40 and run.stdout.closed
+    assert run.returncode not in (None, 0) and time.monotonic() - began < 40
+    assert nobody_holds_its_pipes(run, machine)
 
 
 @pytest.mark.parametrize("error", [TooMuch, TooSlow])
@@ -175,14 +184,21 @@ def test_the_system_sets_a_limit_by_itself(monkeypatch, starter):
 
 
 @pytest.mark.parametrize("leaves", [False, True])
-def test_what_the_program_left_behind_does_not_hold_the_call_up(leaves):
+def test_what_the_program_left_behind_does_not_hold_the_call_up(machine, leaves):
     """It is ended, and where it has left the group of processes, nobody waits for it."""
     code = f"import subprocess; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], start_new_session={leaves})"
     began = time.monotonic()
     with pytest.raises(TooSlow), program(code) as run:
         run.communicate(timeout=3)
     assert time.monotonic() - began < 20
-    assert leaves and sys.platform != "win32" or run.stdout.closed
+    assert leaves and sys.platform != "win32" or nobody_holds_its_pipes(run, machine)
+
+
+@pytest.mark.parametrize("closed, lost, fine", [(True, 0, True), (False, 9, False), (None, 0.6, True), (None, 0.4, False)])
+def test_only_a_computer_that_stood_still_excuses_pipes_left_alone(excused, closed, lost, fine):
+    run = SimpleNamespace(stdout=None if closed is None else SimpleNamespace(closed=closed))
+    assert nobody_holds_its_pipes(run, SimpleNamespace(lost=lost)) is fine
+    assert len(excused()) == (closed is None and fine)
 
 
 def test_an_answer_over_the_limit_counts_after_the_end_too(monkeypatch):
