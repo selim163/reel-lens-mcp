@@ -1,0 +1,68 @@
+name: Crash hunt on Windows on ARM
+
+# Runs the first 15 tests of tests/test_sheets.py again and again, as they ran when Python crashed once, and keeps a small
+# dump of every crash on the runner, where dumps.py prints modules and offsets. Only for this branch, reads only, uploads
+# nothing.
+on:
+  push:
+    branches: [claude/hunt-windows-arm]
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: windows-11-arm
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hunt
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 17df33eb6c8878edafb5144c9f65c67576b195c4 # the state that crashed
+          path: old
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.17"
+      - run: python -m pip install uv==0.13.13
+      - name: Install as the job that crashed did, with its PyAV
+        working-directory: old
+        run: |
+          python scripts/ci_install.py --expect-platform win-arm64
+          uv pip install --python "$(python -c 'import sys; sys.stdout.write(sys.executable)')" av==19.1.0
+          python -c "import av, numpy, PIL; print(av.__version__, av.library_versions, numpy.__version__, PIL.__version__)"
+      - name: Would a crash leave a dump (else stop here), does the page heap work
+        id: check
+        working-directory: old
+        run: |
+          python ../hunt/hunt/crash_hunt.py check
+          python ../hunt/hunt/dumps.py crash-hunt/check
+      - name: Pictures with swscale's threads and without, with a page heap
+        if: matrix.part == 1 && steps.check.outputs.heap == 'yes'
+        continue-on-error: true
+        timeout-minutes: 6
+        working-directory: old
+        run: python ../hunt/hunt/crash_hunt.py pictures
+      - name: The tests with a page heap
+        if: matrix.part == 1 && steps.check.outputs.heap == 'yes'
+        continue-on-error: true
+        timeout-minutes: 20
+        working-directory: old
+        run: python ../hunt/hunt/crash_hunt.py run page-heap 24 12 --page-heap --at-once 2 --stop 1
+      - name: The tests as they are
+        working-directory: old
+        run: python ../hunt/hunt/crash_hunt.py run asis 720 30
+      - name: Where it happened
+        if: always()
+        working-directory: old
+        run: python ../hunt/hunt/dumps.py crash-hunt/asis; python ../hunt/hunt/dumps.py crash-hunt/page-heap
