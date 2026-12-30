@@ -1,6 +1,6 @@
 # Set up reel-lens in your AI app
 
-reel-lens is a local MCP server that talks over stdio. Every AI app that can start a local MCP server can use it, not only Claude. The command is the same everywhere:
+reel-lens is a local MCP server that talks over stdio. AI apps that can start a local MCP server can start it, not only Claude; for the still frames, the app must also pass images to a model that can see them. The command is the same everywhere:
 
 ```sh
 uvx --python=3.13 reel-lens-mcp
@@ -68,7 +68,7 @@ uvx --python=3.13 --refresh reel-lens-mcp < /dev/null
 
 **Your model has to see images.** reel-lens sends still frames as images. With a model that only reads text, which is common for small local models in LM Studio, Jan or AnythingLLM, only the transcript and the video details help.
 
-**Where it runs.** reel-lens runs on your computer, so it needs an app on your computer that starts it. It does not work in claude.ai in the browser or in the Claude mobile app. ChatGPT on the web (Business, Enterprise and Edu plans) can reach it only through a tunnel, with tight limits, and its mobile app can't (see [below](#chatgpt-in-the-browser-and-on-the-phone)).
+**Where it runs.** reel-lens runs on your computer, so it needs an app on your computer that starts it. claude.ai in the browser and the Claude mobile app can't start it by themselves, and we have not tried it from them. ChatGPT on the web (Business, Enterprise and Edu plans) can reach it only through a tunnel, with tight limits, and its mobile app can't (see [below](#chatgpt-in-the-browser-and-on-the-phone)).
 
 ### Which computers work
 
@@ -202,7 +202,7 @@ Sources: [Connect to local MCP servers](https://modelcontextprotocol.io/docs/dev
 
 Since 9 July 2026 the Codex app is part of the new ChatGPT desktop app for Windows and macOS (for Linux there is a preview, which we haven't tried with reel-lens), with Chat, Work and Codex. Codex comes with every plan, including Free; Work needs a paid plan. The previous desktop app, now called ChatGPT Classic, doesn't include Codex and is retired on 30 January 2027, so use the new one. On Intel Macs the new app is officially supported until 15 January 2027.
 
-reel-lens works in the chats that run on your computer: Codex, and Work chats that run locally. Chat, and Work chats that run in the cloud, can't start it.
+reel-lens can only run in the chats that run on your computer: Codex, and Work chats that run locally. Chat, and Work chats that run in the cloud, can't start it.
 
 **The quick way: one command.** In a terminal (on Windows: PowerShell or Command Prompt), run:
 
