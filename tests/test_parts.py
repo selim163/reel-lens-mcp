@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from importlib.metadata import Distribution, PackageNotFoundError
+from pathlib import Path
 
 import pytest
 
@@ -119,11 +120,11 @@ def test_the_uv_that_started_it_comes_first(monkeypatch, tmp_path):
     assert parts.uv() == "/found/uv", "nothing from the working folder"
 
 
-@pytest.mark.parametrize(("installer", "there", "used"), [("pip\n", True, True), ("pip", False, False), ("uv", True, False), ("", True, False)])
+@pytest.mark.parametrize(("installer", "there", "used"), [("pip\n", True, True), ("pip", False, []), ("uv", True, None), ("", True, None)])
 def test_pip_is_asked_only_where_it_installed_reel_lens(installed, monkeypatch, installer, there, used):
     installed({"INSTALLER": installer})
     monkeypatch.setattr(parts, "find_spec", lambda name: object() if there else None)
-    assert parts.pip() == ([sys.executable, "-P", "-m", "pip"] if used else None)
+    assert parts.pip() == ([sys.executable, "-P", "-m", "pip"] if used else used)
 
 
 def test_the_python_of_the_guides_is_the_second_choice(monkeypatch):
@@ -149,7 +150,7 @@ def runs(monkeypatch, installed, cache_env):
 
     def run(command, *, timeout, stdout=None, stderr=None, **options):
         assert options["stdin"] == subprocess.DEVNULL and 0 < timeout <= parts.MOST_S
-        if command == ["/uv", "cache", "dir"]:
+        if command == ["/uv", "cache", "dir", "--project", Path(sys.prefix).anchor]:
             return subprocess.CompletedProcess(command, 0, run.cache(options["env"]).encode())
         asked.append(command)
         run.envs.append(options["env"])
@@ -231,6 +232,13 @@ def test_where_pip_may_not_uv_is_not_asked(runs, capfd, monkeypatch, said):
     assert len(runs.asked) == 1
 
 
+def test_where_pip_is_not_in_the_environment_uv_is_not_asked_either(runs, capfd, monkeypatch):
+    """`pip --python <environment> install`, or a Docker image that throws pip away at the end."""
+    monkeypatch.setattr(parts, "pip", lambda: [])
+    why = fetched(capfd)["why"]
+    assert why.endswith('pip install "reel-lens-mcp[full]"') and not runs.asked
+
+
 def cache(off, heeded):
     """uv's answer to `uv cache dir`: with its cache switched `off`, a new temporary folder each time, unless it takes
     the exception reel-lens asks for as `heeded`."""
@@ -288,6 +296,25 @@ def test_nobody_else_reads_what_uv_said(runs, capfd):
     runs.answers[:] = [(0, sys.executable, "")]
     fetched(capfd)
     assert (parts._folder() / parts.SAID).stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.parametrize(("said", "left"), [
+    ("WARNING: Retrying (Retry(total=4)) after connection broken by 'NewConnectionError(\"x: /y\")': /KEY/simple/av/",
+     "WARNING: Retrying (Retry(total=4)) after connection broken by 'NewConnectionError(\"x: /y\")': /..."),
+    ("HTTPSConnectionPool(host='h', port=443): Max retries exceeded with url: /KEY/simple/av/ (Caused by SSLError())",
+     "HTTPSConnectionPool(host='h', port=443): Max retries exceeded with url: /... (Caused by SSLError())"),
+    ("Looking in indexes: https://h/KEY/simple", "Looking in indexes: https://h"),
+    ("Downloading av (36.1MiB)", "Downloading av (36.1MiB)"),
+])
+def test_a_key_in_the_address_of_an_index_gets_neither_to_the_app_nor_to_the_ai(runs, capfd, monkeypatch, said, left):
+    """pip names the path of an address without its host."""
+    runs.answers[:] = [(1, "", f"{said}\nERROR: none found\n"), *[(1, "", "")] * 3]
+    assert "KEY" not in fetched(capfd)["why"]
+    log = parts._folder() / parts.SAID
+    loader(monkeypatch, f"open({str(log)!r}, 'w').write('2\\n' + {said!r} + '\\n'); sys.stdout.write('{{}}')")
+    told = []
+    parts.fetch(told.append)
+    assert told == [left]
 
 
 def test_a_checkout_without_its_parts_is_not_replaced_by_a_release(runs, capfd, installed):

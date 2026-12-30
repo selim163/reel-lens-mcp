@@ -24,6 +24,7 @@ import pytest
 from test_updater import WAIT_S, find_uv, until, wheel
 
 import reel_lens
+from reel_lens import parts
 
 VERSION = reel_lens.__version__
 SERVER = '''import json, os, sys
@@ -221,6 +222,12 @@ class World:
         command = [self.uv, "tool", "run", "--no-cache", "--from", "mcp", "python", "-c", "import mcp"]
         return subprocess.run(command, capture_output=True, cwd=self.tmp).returncode == 0
 
+    def uv_makes_an_exception(self, off: dict[str, str]) -> bool:
+        """Whether uv itself, without reel-lens, keeps something for once when its settings say no-cache."""
+        kept = str(self.tmp / "kept")
+        env = {**os.environ, **off, "UV_NO_CACHE": "false", "UV_CACHE_DIR": kept}
+        return subprocess.run([self.uv, "cache", "dir"], env=env, capture_output=True, text=True).stdout.strip() == kept
+
     def slow(self) -> None:
         self.index.open.clear()
 
@@ -363,13 +370,30 @@ def test_where_uv_keeps_nothing_the_parts_are_downloaded_once(world, how):
     """Docker images often switch uv's cache off. uv then deletes the parts as soon as it is done with them."""
     (world.tmp / "uv.toml").write_text("no-cache = true\n", encoding="utf-8")
     off = {"UV_NO_CACHE": "1"} if how == "variable" else {"UV_NO_CONFIG": "false", "UV_CONFIG_FILE": str(world.tmp / "uv.toml")}
+    able = how == "variable" or world.uv_makes_an_exception(off)
     for _ in range(2):
-        app = world.start(env=off)
+        app = world.start(env=off if able else {**off, "REEL_LENS_REPLY_SECONDS": "1"})
         app.connect()
-        assert not app.text(app.call())[0], app.log
-        app.process.stdin.close()
-        assert app.wait() == 0
-    assert world.index.loads == 1 and not (world.tmp / "uv-cache").exists()
+        if able:
+            assert not app.text(app.call())[0], app.log
+            app.process.stdin.close()
+            assert app.wait() == 0
+        else:
+            app.says(parts.KEEPS_NOTHING)
+            wrong, text = app.text(app.call())
+            assert wrong and parts.KEEPS_NOTHING in text
+    assert world.index.loads == able and not (world.tmp / "uv-cache").exists()
+
+
+@pytest.mark.parametrize("name", ["uv.toml", "pyproject.toml"])
+def test_what_a_project_tells_uv_does_not_count(world, name):
+    """An app may start reel-lens in the folder of any project. uvx takes no settings from there, so reel-lens must not."""
+    (world.tmp / name).write_text(f"{'[tool.uv]' if name == 'pyproject.toml' else ''}\nno-cache = true\n", encoding="utf-8")
+    home = str(world.tmp / "home")  # the settings of whoever runs the tests
+    app = world.start(env={"UV_NO_CONFIG": "false", "XDG_CONFIG_HOME": home, "XDG_CONFIG_DIRS": home, "APPDATA": home})
+    app.connect()
+    assert not app.text(app.call())[0], app.log
+    assert world.index.loads == 1 and not (world.cache / parts.FOLDER / parts.KEPT).exists()
 
 
 def test_nothing_is_taken_from_the_folder_the_app_is_in(world):

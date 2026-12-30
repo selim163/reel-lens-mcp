@@ -58,6 +58,8 @@ WHERE = ["python", "-I", "-X", "utf8", "-c", "import sys; print(end=sys.executab
 LOAD = "from reel_lens.parts import load; load()"
 _BEGUN = re.compile(r"^Downloading (\S+) .*?\(([\d.]+)([KMG])iB\)$", re.M)
 _DONE = re.compile(r"^ ?Downloaded (\S+)", re.M)
+# Where pip names an address without its host, which `_mask` of the updater needs.
+_PATH = re.compile(r"((?:after connection broken by .*|with url): )/\S*")
 _MB = {"K": 1024 / 1e6, "M": 1024**2 / 1e6, "G": 1024**3 / 1e6}
 
 
@@ -101,10 +103,11 @@ def uv() -> str | None:
 
 
 def pip() -> list[str] | None:
-    """The pip that installed this reel-lens, also with pipx. None where another program did or pip has gone."""
+    """The pip that installed this reel-lens, also with pipx. Empty where it is not in this environment (any more), None
+    where another program installed it."""
     with suppress(PackageNotFoundError):
-        if (distribution(PACKAGE).read_text("INSTALLER") or "").strip() == "pip" and find_spec("pip"):
-            return [sys.executable, "-P", "-m", "pip"]  # -P: nothing from the working folder
+        if (distribution(PACKAGE).read_text("INSTALLER") or "").strip() == "pip":
+            return [sys.executable, "-P", "-m", "pip"] if find_spec("pip") else []  # -P: nothing from the working folder
     return None
 
 
@@ -122,10 +125,13 @@ def _pythons() -> list[str]:
 
 def _keeps(uv: str, env: dict[str, str] | None = None) -> bool:
     """Whether what uv downloads is still there for the server. With UV_NO_CACHE (common in Docker) or `no-cache` in
-    uv.toml it is not: uv then works in a new temporary folder each time and deletes it at the end."""
+    uv.toml it is not: uv then works in a new temporary folder each time and deletes it at the end.
+
+    `uv cache` also reads the uv.toml of the project it is started in, `uv tool run` doesn't. The app may have started us in
+    a project of anybody, so `uv cache` gets a folder that is none. Not as its working folder: UV_CONFIG_FILE can be relative."""
 
     def cache() -> str:
-        command = [uv, "cache", "dir"]
+        command = [uv, "cache", "dir", "--project", Path(sys.prefix).anchor]
         done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, env=env, creationflags=NO_WINDOW, timeout=60)
         return done.stdout.decode("utf-8", "replace").strip()
 
@@ -158,10 +164,18 @@ def load() -> None:
         sys.stdout.flush()
 
 
+def _safe(text: str) -> str:
+    """The same with every address cut to its host: that of an index can hold a key."""
+    from .updater import _mask
+
+    return _mask(_PATH.sub(r"\1/...", text))
+
+
 def _reason(text: str) -> str:
     """What went wrong, for the user: from the first error on, where uv and pip name it, and its causes below it."""
     from .updater import _tail
 
+    text = _safe(text)
     lines = [line for line in text.splitlines() if line.strip()]
     first = next((number for number, line in enumerate(lines) if line.lower().startswith("error")), None)
     if first is None:
@@ -199,14 +213,17 @@ def _fetch(said: Path) -> dict[str, str]:
     wanted, env = source(), None
     if wanted is None:
         return {"why": FROM_SOURCE}
-    if own := pip():
+    own = pip()
+    if own == []:
+        return {"why": f"pip installed reel-lens but is not in the same environment, so it can't add them there. {BY_HAND}"}
+    if own:
         if run([*own, "install", "--no-input", "--disable-pip-version-check", wanted], sys.executable):
             return {"python": sys.executable}
         return {"why": f"{_reason(why[0])}\npip could not add them to reel-lens by itself. {BY_HAND}"}
     if program := uv():
         if not _keeps(program):
             env = {**os.environ, "UV_NO_CACHE": "false", "UV_CACHE_DIR": str(said.with_name(KEPT))}
-            if said == Path(os.devnull) or not _keeps(program, env):  # uv 0.13 makes an exception, 0.10 only from UV_NO_CACHE
+            if said == Path(os.devnull) or not _keeps(program, env):  # uv 0.11 makes none from uv.toml
                 return {"why": KEEPS_NOTHING}
         for python in _pythons():
             command = [program, "tool", "run", f"--python={python}", "--from", wanted, *WHERE]
@@ -279,7 +296,7 @@ def fetch(tell: Callable[[str], None]) -> tuple[str | None, str]:
             continue  # what it said the last time
         for line in lines[told:-1]:
             if line.strip():
-                tell(line.rstrip())
+                tell(_safe(line.rstrip()))
         told = max(told, len(lines) - 1)
     try:
         found = json.loads(loader.stdout.read())
