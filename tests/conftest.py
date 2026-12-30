@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import socket
+import stat
 import threading
 import time
 from fractions import Fraction
@@ -149,15 +150,50 @@ def heartbeat(seen, clock=time.perf_counter, nap=time.sleep, every=0.01, worked=
         late = clock() - due
         seen.held_up = max(seen.held_up, late)
         still = late - (worked() - before)
-        seen.stopped = max(seen.stopped, still)
+        if still > seen.stopped:  # not max(): files_too() could write between its call and this line
+            seen.stopped = still
         if still > STILL_S:
             seen.lost += still
 
 
+def files_too(seen, monkeypatch, clock=time.perf_counter, worked=time.process_time) -> None:
+    """From now on a file that takes long to close or to delete counts in seen.stopped like a standstill.
+
+    Then only the thread that does it waits, and the heartbeat sees nothing: in CI on Windows closing a lock file once took
+    two seconds instead of a fraction of a millisecond (run 52750777908). reel-lens can't shorten that, and nothing of its
+    own is in it: what the process computed meanwhile doesn't count, nor does closing a pipe, whose other end can be ours.
+    """
+
+    def timed(call, counts):
+        def one(*args, **options):
+            if not counts(*args):
+                return call(*args, **options)
+            began, before = clock(), worked()
+            try:
+                return call(*args, **options)
+            finally:
+                still = clock() - began - (worked() - before)
+                if still > seen.stopped:
+                    seen.stopped = still
+
+        return one
+
+    def a_file(fd=-1) -> bool:
+        try:
+            return stat.S_ISREG(os.fstat(fd).st_mode)
+        except OSError:
+            return False
+
+    monkeypatch.setattr(os, "close", timed(os.close, a_file))
+    for name in ("remove", "rmdir", "unlink"):
+        monkeypatch.setattr(os, name, timed(getattr(os, name), lambda *path: True))
+
+
 @pytest.fixture
-def machine():
-    """What heartbeat() keeps, for undisturbed()."""
+def machine(monkeypatch):
+    """What heartbeat() and files_too() keep, for undisturbed()."""
     seen = SimpleNamespace(done=threading.Event(), held_up=0.0, stopped=0.0, lost=0.0)
+    files_too(seen, monkeypatch)
     threading.Thread(target=heartbeat, args=(seen,), daemon=True).start()
     yield seen
     seen.done.set()

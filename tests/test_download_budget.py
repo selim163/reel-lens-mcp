@@ -34,12 +34,13 @@ from types import SimpleNamespace
 
 import brotli
 import pytest
-from conftest import STILL_S, computing, crowded_out, heartbeat, in_good_time, undisturbed
+from conftest import STILL_S, computing, crowded_out, files_too, heartbeat, in_good_time, undisturbed
 from test_extras import CHUNKED, STUCK
 
 from reel_lens import download as dl
 from reel_lens import limits
 from reel_lens.config import Settings
+from reel_lens.locks import file_lock
 
 MIB = 1024 * 1024
 LIMIT = 1 * MIB  # Settings(max_filesize_mb=1)
@@ -155,7 +156,7 @@ class ByteSite:
         self.last_piece = 0.0  # when /hiccup went silent
         self.late = 0.0  # the most a piece of a page with a pause, or the request after a /hiccup, came after its time
         self.held_up = 0.0  # the longest this whole process stood still, in seconds (heartbeat keeps it)
-        self.stopped = 0.0  # the longest of it in which the process did not compute: it was not let run
+        self.stopped = 0.0  # the longest of it in which the process did not compute: it was not let run (or files_too)
         self.lost = 0.0  # all of these together, without what is only inexact
 
     def page(self, name: str) -> str:
@@ -363,6 +364,7 @@ def byte_site(tmp_path, monkeypatch):
     threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     site = ByteSite(root, f"http://127.0.0.1:{httpd.server_address[1]}")
     threading.Thread(target=heartbeat, args=(site,), daemon=True).start()
+    files_too(site, monkeypatch)
 
     class ByteSiteIE(InfoExtractor):
         IE_NAME = "byte:site"
@@ -462,9 +464,9 @@ def ends_in_time(site: ByteSite, call, bound: float, timed=in_time, waited=crowd
 
     No deadline inside a process holds while the machine stands still. In CI on Windows one of these calls came back
     after 9.3 s instead of 1.6 s, with the right message, and nothing told why (run 49823547254). So a call that took too
-    long is made again, at most twice, but only when this process was not let run (site.stopped) for so long that the
-    call was in time without it. Every other one fails at once and says where it was when its time was up: code of
-    reel-lens that computes on and on, a file, a lookup or a program it waits for.
+    long is made again, at most twice, but only when this process was not let run, or a file took to close or to delete
+    (site.stopped), for so long that the call was in time without it. Every other one fails at once and says where it was
+    when its time was up: code of reel-lens that computes on and on, a lock, a lookup or a program it waits for.
 
     On a computer that is busy all the time the next try takes as long. There a call is in time when it would have been
     without waiting for a core. That is measured by what a loop of our own takes, not by a download: so reel-lens can't
@@ -493,9 +495,9 @@ def ends_in_time(site: ByteSite, call, bound: float, timed=in_time, waited=crowd
             return outcome
         time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
         assert n < 2 and site.stopped > PACE_SLACK_S and took - site.stopped < bound, (
-            f"try {n + 1} took {took:.2f} s, not under {bound:.2f} s, and gave {outcome!r}. The process was not let run for "
-            f"at most {site.stopped:.2f} s of it at a time, and waited about {crowd:.2f} s for a core. When the time was up, "
-            f"the call was here:\n{''.join(where)}"
+            f"try {n + 1} took {took:.2f} s, not under {bound:.2f} s, and gave {outcome!r}. The process was not let run, "
+            f"or waited for a file, for at most {site.stopped:.2f} s of it at a time, and waited about {crowd:.2f} s for a "
+            f"core. When the time was up, the call was here:\n{''.join(where)}"
         )
 
 
@@ -1641,6 +1643,87 @@ def test_the_heartbeat_runs_beside_the_site(byte_site):
         n *= 2
 
 
+@pytest.mark.parametrize("computing", [0.0, 1.0], ids=["", "another thread keeps the interpreter to itself"])
+def test_a_file_that_takes_long_to_close_or_to_delete_counts_like_a_standstill(tmp_path, computing):
+    """On clocks this test moves. Closing a pipe doesn't count: that can wait for what is at its other end."""
+    site, now, busy, long = ByteSite(Path("."), "http://127.0.0.1:1"), [0.0], [0.0], 2.2
+
+    def slow(call):
+        def one(*args):
+            now[0] += long
+            busy[0] += long * computing
+            return call(*args)
+
+        return one
+
+    def counted(name: str, what) -> float:
+        site.stopped = 0.0
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(os, name, slow(getattr(os, name)))
+            files_too(site, patch, clock=lambda: now[0], worked=lambda: busy[0])
+            getattr(os, name)(what)
+        return site.stopped
+
+    reads, writes = os.pipe()
+    assert counted("close", reads) == counted("close", writes) == 0
+    for name in "abc":
+        (tmp_path / name).mkdir() if name == "c" else (tmp_path / name).touch()
+    assert counted("close", os.open(tmp_path / "a", os.O_RDWR)) == pytest.approx(long * (1 - computing))
+    for how, name in (("remove", "a"), ("unlink", "b"), ("rmdir", "c")):
+        assert counted(how, tmp_path / name) == pytest.approx(long * (1 - computing)), how
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_fixtures_count_files_too(machine, byte_site, tmp_path):
+    """Also a call that fails in the end, and a quick one after it changes nothing."""
+
+    class Slow:
+        def __fspath__(self) -> str:
+            time.sleep(2 * STILL_S)
+            return str(tmp_path / "missing")
+
+    machine.stopped = byte_site.stopped = 0.0
+    with pytest.raises(FileNotFoundError):
+        os.unlink(Slow())
+    os.close(os.open(tmp_path / "a", os.O_RDWR | os.O_CREAT))
+    assert min(machine.stopped, byte_site.stopped) > STILL_S
+
+
+@pytest.mark.parametrize("own, closing, tries, passes", [
+    (1.7, [2.2, 0.0], 2, True),  # the red run on Windows
+    (1.7, [1.0], 1, True),
+    (1.7, [2.2, 2.2, 0.0], 3, True),
+    (1.7, [2.2, 2.2, 2.2], 3, False),
+    (3.7, [0.0], 1, False),  # reel-lens itself is late
+    (3.7, [2.2], 1, False),
+])
+def test_a_call_whose_lock_file_took_long_to_close_is_made_again(monkeypatch, tmp_path, own, closing, tries, passes):
+    """Each try, on a clock this test moves: how long the call takes on its own, and then how long closing its lock file does."""
+    site, now, left, close = ByteSite(Path("."), "http://127.0.0.1:1"), [0.0], list(closing), os.close
+
+    def slow(fd: int) -> None:
+        now[0] += left.pop(0)
+        close(fd)
+
+    def call(n: int) -> int:
+        with file_lock(tmp_path / "a.lock", 5, "this test"):
+            now[0] += own
+        return n
+
+    def timed(call, limit_s):
+        began = now[0]
+        return call(), now[0] - began
+
+    monkeypatch.setattr(os, "close", slow)
+    files_too(site, monkeypatch, clock=lambda: now[0], worked=lambda: 0.0)
+    if passes:
+        assert ends_in_time(site, call, 3.6, timed, lambda _: 0.0) == tries - 1
+    else:
+        with pytest.raises(AssertionError, match=rf"^try {tries} took {own + closing[-1]:.2f} s, not under 3\.60 s"):
+            ends_in_time(site, call, 3.6, timed, lambda _: 0.0)
+    assert len(closing) - len(left) == tries
+
+
 @pytest.mark.parametrize(
     "tries, passes",
     [
@@ -2170,8 +2253,6 @@ def test_many_small_fragments_are_no_empty_answers(byte_site, tmp_path):
 
 
 def test_waiting_for_another_call_ends_with_the_deadline(byte_site, tmp_path, short_deadline):
-    from reel_lens.locks import file_lock
-
     settings = Settings(cache_dir=tmp_path / "cache")
     link = offer(byte_site, "busy", lambda b: fmt(f"{b}/sized/5000"))
     (settings.cache_dir / "videos").mkdir(parents=True)
@@ -2184,8 +2265,6 @@ def test_waiting_for_another_call_ends_with_the_deadline(byte_site, tmp_path, sh
 def test_waiting_for_another_call_does_not_count_against_the_progress_rule(byte_site, tmp_path, progress_rule):
     """The first window starts when this call downloads, not while it waits for another call's lock: the
     other call may end without a file after more than a window."""
-    from reel_lens.locks import file_lock
-
     link = offer(byte_site, "after", lambda b: fmt(f"{b}/paced/{256 * 1024}/16384/0.125"))
 
     def attempt(n: int):

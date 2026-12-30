@@ -64,6 +64,20 @@ The test of the time for the pages puts the video of another call into the folde
 
 So for the next change of a limit: a pin of the number (`SEARCH_SECONDS == 2.0`) doesn't show that it arrives, counted steps don't show what happens between them, and a helper that forgives one thing more (a folder that is missing) forgives it everywhere. The safest is not to make it longer at all, and to try again with more time only where the computer was the reason.
 
+## A file that takes long to close
+
+On December 30 a test of a download that has to end with its deadline went red on Windows (run 52750777908, 3.93 s instead of 3.60 s): the download had ended in time, then closing its lock file took about two seconds instead of a fraction of a millisecond. Why is not known. Only the thread that closes waits then, so the heartbeat saw no standstill, and the test was not made again. Held back like that on Linux, it was red in 10 of 10 runs, also with the change described so far.
+
+`files_too` in `conftest.py` now measures how long closing or deleting a file takes (`os.close`, `os.remove`, `os.unlink`, `os.rmdir`) and counts it like a standstill, without what the process computed meanwhile. Closing a pipe doesn't count, because its other end can be reel-lens's own. As before that alone makes no test green: the next try has to be in time, there are three at most, and there is none where the call was late without the file, too. It holds for every test with `machine` or `byte_site`.
+
+| First closing or deleting held back, in the 29 cases with a bound for a download | Held back | Red before | Red after |
+|---|---|---|---|
+| closing the lock file, 4 s | 25 | 16 | 1 |
+| deleting a file, 4 s | 26 | not measured | 0 |
+| deleting a folder, 4 s | 26 | not measured | 0 |
+
+The one that stays red closes the lock file as a Python file object, after reading it (see "Open"). The red test itself was green in 30 of 30 runs with the closing held back for 2.2 s once, and red with every closing held back. Six faults at the end of a download (it ends 2.2 s late, always or every second time; 2.2 s of waiting before or after the closing, or before the deleting; a thread that computes while the file closes) are red before and after, with and without a closing held back at the same time. Twelve faults in the measurement and its use are red as well. The 16 tests with such a bound and the three new ones went through a standstill of 4 s, a busy computer and longer waits again: 342 runs, none red.
+
 ## Four files at a time stay
 
 Measured with the tests as they were, on three cores that each also had a busy program, the 28 files alone:
@@ -83,6 +97,7 @@ So the other files are not what turns a test red, a computer that stands still i
 
 ## Open
 
+- A file that Python closes itself (`open()`, `Path.read_bytes()`, or the collection of a download's unfinished file) is not measured, nor is listing a folder. Held back for 2.2 s they still turn the test of the section "A file that takes long to close" red.
 - A loader test can go red without any load, rarely (seen once in about 1,500 runs on December 29), because the stand-in `_Here` in `conftest.py` lets several threads share one process. Not about time, not changed.
 - `test_a_download_that_slows_down_later_is_stopped` can still go red where one wait in ten is up to 0.7 s longer (2 of 10 runs); no computer was seen that does so, and a wider bound would let a late stop pass.
 - `PYTHONUNBUFFERED=1` with a program that is frozen while it writes 18 MB: Python loses the rest of its output. Nothing here sets it, but a computer that does would see `test_a_program_over_a_limit_is_ended` red.
