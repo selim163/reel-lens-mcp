@@ -1,4 +1,5 @@
 import re
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from hypothesis import settings as hypothesis_settings
 
 from reel_lens.download import VideoMeta
 from reel_lens.frames import Frame, MediaInfo
-from reel_lens.report import CAPTION_LIMIT, moments, render, timestamp
+from reel_lens.report import CAPTION_LIMIT, moments, no_controls, render, timestamp
 from reel_lens.transcribe import Segment, Transcript
 from reel_lens.report import FIELD_LIMIT, MISSED_LISTED
 from reel_lens.transcribe import Missed
@@ -531,6 +532,13 @@ def test_every_control_character_in_a_caption_becomes_a_space(char):
     text = render(source="s", media=MediaInfo(5.0, True, False), frames=[], meta=meta)
     assert "Caption:\nbefore after\n" in text
     assert not _controls_left(text) - {"\t"}
+
+
+def test_nothing_but_control_characters_becomes_a_space():
+    """The other way round: the Spanish ¡, right behind the last control character, is one of those that stay."""
+    every = "".join(map(chr, range(sys.maxunicode + 1)))
+    changed = {before for before, after in zip(every, no_controls(every), strict=True) if after != before}
+    assert changed == {c for c in every if unicodedata.category(c) == "Cc"} - {"\t", "\n"}
 
 
 def test_line_breaks_and_tabs_stay_in_a_caption():

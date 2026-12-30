@@ -51,11 +51,9 @@ NO_DECODED_FRAMES = (
 # Half of an emoji, left by a site that cut a title in the middle of a surrogate pair. A tool result
 # that holds one cannot be written as UTF-8, and the MCP SDK's stdout writer then ends the server.
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
-# C0 and C1 controls, DEL included. Escape sequences in a title would reach every terminal and log that
-# shows the report; line separators among them are also whitespace, which `split()` below turns into spaces.
-_CONTROL = re.compile("[\x00-\x1f\x7f-\x9f]")
-# The same without tab and line feed, for text that may run over several lines (caption, transcript).
-_FREE_TEXT_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+# C0 and C1 controls, DEL included, become spaces: escape sequences in a title or a caption would reach every terminal
+# and log that shows the report. Tab and line feed stay, for text that may run over several lines.
+_BLANKED = {code: " " for code in (*range(0x20), *range(0x7F, 0xA0)) if chr(code) not in "\t\n"}
 
 # Tag characters: nobody sees them, and an AI reads them like letters. Only the flags of England, Scotland and Wales
 # (gbeng, gbsct, gbwls) are made with them.
@@ -71,6 +69,11 @@ def _encodable(text: str) -> str:
     return _LONE_SURROGATE.sub("\ufffd", text)
 
 
+def no_controls(text: str) -> str:
+    """The text with a space for each control character but tab and line feed."""
+    return text.translate(_BLANKED)
+
+
 def seen(text: str) -> str:
     """The text without tag characters, except in flags."""
     return _UNSEEN.sub(lambda found: found[1] or "", text)
@@ -78,8 +81,8 @@ def seen(text: str) -> str:
 
 def _one_line(value: object, limit: int = FIELD_LIMIT) -> str:
     """Third-party metadata on a single, bounded line, so it cannot fake report structure."""
-    # str.split() also splits at U+0085, U+2028 and U+2029; the controls it leaves are blanked first.
-    text = " ".join(_CONTROL.sub(" ", seen(str(value))).split())
+    # str.split() also splits at tabs, line feeds, U+2028 and U+2029; the controls it leaves are blanked first.
+    text = " ".join(no_controls(seen(str(value))).split())
     return text if len(text) <= limit else text[:limit] + " […]"
 
 
@@ -87,7 +90,7 @@ def _free_text(text: str) -> str:
     """Caption or transcript line: the fence keeps it from faking the report's structure, but an escape
     sequence, a bell or a lone carriage return (which rewinds the line on a terminal) would still reach every
     terminal and log that shows the report. Those become spaces; line breaks (CR LF counts as one) and tabs stay."""
-    return _FREE_TEXT_CONTROL.sub(" ", seen(text).replace("\r\n", "\n"))
+    return no_controls(seen(text).replace("\r\n", "\n"))
 
 
 def _printable(seconds: float) -> float:
