@@ -201,8 +201,9 @@ def test_the_real_pyproject_requires_yt_dlp_with_an_extra():
 def test_names_required_with_an_extra_are_found_in_every_group_and_spelling():
     pyproject = {
         "project": {
+            "name": "own-name",
             "dependencies": ["a>=1", " B_c.d [x,y] >=2 ; python_version < '3.13'", "e @ https://x/e[1].whl"],
-            "optional-dependencies": {"dev": ["f[g]"], "docs": ["h"]},
+            "optional-dependencies": {"dev": ["f[g]", "own-name[docs]"], "docs": ["h"]},
         }
     }
     assert check_lock.required_with_extra(pyproject) == {"b-c-d", "f"}

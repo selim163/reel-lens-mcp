@@ -22,6 +22,7 @@ WORKFLOWS = {path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for pat
 
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_fresh_install  # noqa: E402
+import check_lock  # noqa: E402
 
 
 def test_the_package_itself_needs_nothing():
@@ -63,9 +64,8 @@ def test_the_list_of_parts_in_a_release_has_all_of_them_and_no_tool_of_ours():
 
 
 def test_the_search_for_known_faults_sees_all_parts():
-    done = subprocess.run(command("ci.yml", "uv export"), cwd=ROOT, capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    listed = {line.split("==")[0] for line in done.stdout.splitlines() if "==" in line and not line.startswith((" ", "#"))}
+    """The job `security` gives pip-audit what `check_lock.py audit` writes."""
+    listed = {line.split("==")[0] for lines in check_lock.audit_files(check_lock.load()) for line in lines}
     assert {Requirement(text).name for text in FULL} <= listed
 
 
