@@ -111,6 +111,32 @@ def pip() -> list[str] | None:
     return None
 
 
+def _writable(folder: str) -> bool:
+    """Whether this user can put files there, found out by doing it: on Windows the rights of a folder don't tell."""
+    if not os.path.isabs(folder):  # "~/..." of a user without a home
+        return False
+    while not os.path.exists(folder) and folder != os.path.dirname(folder):
+        folder = os.path.dirname(folder)
+    trial = Path(folder, f"reel-lens-{os.urandom(8).hex()}")
+    try:
+        trial.touch(exist_ok=False)
+        trial.unlink()
+    except OSError:
+        return False
+    return True
+
+
+def _locked() -> str | None:
+    """The folder pip would add the parts to and may not. pip itself finds that out only after it has downloaded all of
+    them, each time anew where it has no cache. Like pip, this takes the user's own folder for the second choice."""
+    import site
+    import sysconfig
+
+    folders = sorted({sysconfig.get_path("purelib"), sysconfig.get_path("platlib")})
+    locked = next((folder for folder in folders if not _writable(folder)), None)
+    return None if locked and site.ENABLE_USER_SITE and _writable(site.getusersitepackages()) else locked
+
+
 def flags() -> int:
     """No console window for a server an app started; at a terminal its own window stays in use."""
     return 0 if sys.stderr is not None and sys.stderr.isatty() else NO_WINDOW
@@ -187,6 +213,8 @@ def _reason(text: str) -> str:
 
 def _fetch(said: Path) -> dict[str, str]:
     """Let pip or uv fetch the parts and say which Python has them."""
+    if here():  # by now: somebody has done by hand what the last answer asked for
+        return {"python": sys.executable}
     if not said.exists():
         said.touch(0o600)  # the address of an index can hold a key
     said.write_text(f"{time.time()}\n", encoding="utf-8")
@@ -217,9 +245,14 @@ def _fetch(said: Path) -> dict[str, str]:
     if own == []:
         return {"why": f"pip installed reel-lens but is not in the same environment, so it can't add them there. {BY_HAND}"}
     if own:
+        if folder := _locked():
+            return {"why": f"the user this app runs as may not write to {folder}, so pip can't add them there. {BY_HAND}"}
         if run([*own, "install", "--no-input", "--disable-pip-version-check", wanted], sys.executable):
             return {"python": sys.executable}
-        return {"why": f"{_reason(why[0])}\npip could not add them to reel-lens by itself. {BY_HAND}"}
+        by_hand = BY_HAND
+        if "externally-managed-environment" in why[0]:  # as it was for reel-lens itself
+            by_hand = BY_HAND.replace("pip install", "pip install --break-system-packages")
+        return {"why": f"{_reason(why[0])}\npip could not add them to reel-lens by itself. {by_hand}"}
     if program := uv():
         if not _keeps(program):
             env = {**os.environ, "UV_NO_CACHE": "false", "UV_CACHE_DIR": str(said.with_name(KEPT))}

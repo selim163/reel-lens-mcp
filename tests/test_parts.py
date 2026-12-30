@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import site
 import subprocess
 import sys
+import sysconfig
 import time
 from importlib.metadata import Distribution, PackageNotFoundError
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -143,6 +146,8 @@ def test_the_python_of_the_guides_is_the_second_choice(monkeypatch):
 def runs(monkeypatch, installed, cache_env):
     """Instead of uv and pip: each command with its exit code, its answer and what it says."""
     installed()
+    monkeypatch.setattr(parts, "here", lambda: False)
+    monkeypatch.setattr(parts, "_locked", lambda: None)
     monkeypatch.setattr(parts, "pip", lambda: None)
     monkeypatch.setattr(parts, "uv", lambda: "/uv")
     monkeypatch.setattr(parts, "_pythons", lambda: ["/base/python", "3.13"])
@@ -154,6 +159,7 @@ def runs(monkeypatch, installed, cache_env):
             return subprocess.CompletedProcess(command, 0, run.cache(options["env"]).encode())
         asked.append(command)
         run.envs.append(options["env"])
+        run.limits.append(timeout)
         code, path, said = answers.pop(0)
         if isinstance(code, Exception):
             raise code
@@ -161,7 +167,7 @@ def runs(monkeypatch, installed, cache_env):
         return subprocess.CompletedProcess(command, code, path.encode())
 
     monkeypatch.setattr(parts.subprocess, "run", run)
-    run.asked, run.answers, run.envs = asked, answers, []
+    run.asked, run.answers, run.envs, run.limits = asked, answers, [], []
     run.cache = lambda env: "/uv's cache\n"
     return run
 
@@ -228,7 +234,8 @@ def test_where_pip_may_not_uv_is_not_asked(runs, capfd, monkeypatch, said):
     runs.answers[:] = [(1, "", f"Collecting av\n{said}\n"), (0, sys.executable, "")]
     why = fetched(capfd)["why"]
     assert why.startswith(said.split("/av")[0])
-    assert "with the same options" in why and why.endswith('pip install "reel-lens-mcp[full]"')
+    system = "--break-system-packages " if "externally" in said else ""  # without it, this way would fail as well
+    assert "with the same options" in why and why.endswith(f'pip install {system}"reel-lens-mcp[full]"')
     assert len(runs.asked) == 1
 
 
@@ -331,6 +338,71 @@ def test_without_uv_and_pip_it_says_what_to_do(runs, capfd, monkeypatch):
 def test_a_program_that_does_not_end_or_start_is_told(runs, capfd, problem):
     runs.answers[:] = [(problem, "", "")] * 4
     assert fetched(capfd) == {"why": f"uv did not finish: {type(problem).__name__}"}
+
+
+def test_all_attempts_together_have_one_limit(runs, capfd, monkeypatch):
+    """An hour for each of them would be four hours in which no other server can begin."""
+    clock = [0.0]
+    monkeypatch.setattr(parts, "time", SimpleNamespace(time=time.time, monotonic=lambda: clock[0]))
+
+    class Slow(str):
+        def encode(self):
+            clock[0] += 1500
+            return b"error: slow"
+
+    runs.answers[:] = [(1, "", Slow())] * 4
+    assert fetched(capfd) == {"why": "error: slow"}
+    assert runs.limits == [3600, 2100, 600, 1]
+
+
+@pytest.mark.parametrize("own", [None, [], ["/python", "-m", "pip"]])
+@pytest.mark.parametrize("made_of", ["a release", "its source"])
+def test_what_somebody_has_installed_by_hand_meanwhile_is_taken(runs, capfd, monkeypatch, own, made_of):
+    """The answer before asked for it. pip would refuse again where it did before, although there is nothing left to do."""
+    monkeypatch.setattr(parts, "pip", lambda: own)
+    monkeypatch.setattr(parts, "here", lambda: True)
+    if made_of == "its source":
+        monkeypatch.setattr(parts, "source", lambda: None)
+    assert fetched(capfd) == {"python": sys.executable} and not runs.asked
+
+
+def test_what_pip_may_not_install_it_does_not_download(runs, capfd, monkeypatch):
+    """In Docker the app often runs as another user than the one who installed. pip found out after 209 MB, each time."""
+    monkeypatch.setattr(parts, "pip", lambda: ["/python", "-m", "pip"])
+    monkeypatch.setattr(parts, "_locked", lambda: "/usr/lib/python3/site-packages")
+    why = fetched(capfd)["why"]
+    assert "may not write to /usr/lib/python3/site-packages" in why and why.endswith('pip install "reel-lens-mcp[full]"')
+    assert not runs.asked
+
+
+@pytest.mark.parametrize(("may", "user", "locked"), [
+    ({"/pure", "/plat"}, True, None),
+    ({"/pure", "/plat"}, False, None),
+    ({"/pure"}, False, "/plat"),
+    ({"/plat"}, False, "/pure"),
+    ({"/mine"}, True, None),  # a Python for everybody: pip then takes the user's own folder
+    ({"/mine"}, False, "/plat"),  # a virtual environment: Python doesn't look there
+    ({"/mine"}, None, "/plat"),
+    (set(), True, "/plat"),
+])
+def test_where_pip_would_put_them(monkeypatch, may, user, locked):
+    monkeypatch.setattr(parts, "_writable", lambda folder: folder in may)
+    monkeypatch.setattr(sysconfig, "get_path", lambda name: {"purelib": "/pure", "platlib": "/plat"}[name])
+    monkeypatch.setattr(site, "ENABLE_USER_SITE", user)
+    monkeypatch.setattr(site, "getusersitepackages", lambda: "/mine")
+    assert parts._locked() == locked
+
+
+def test_a_folder_is_writable_if_a_file_can_be_made_there(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "file").write_text("")
+    assert parts._writable(str(tmp_path)) and parts._writable(str(tmp_path / "not" / "there yet"))
+    assert not parts._writable(str(tmp_path / "file" / "x"))
+    assert not parts._writable(os.path.join("~", "lib")), "the working folder is nobody's home"
+    assert os.listdir(tmp_path) == ["file"], "nothing is left there"
+    if os.name == "nt":
+        drive = next(f"{letter}:\\" for letter in "ZYXWVUTSRQ" if not os.path.exists(f"{letter}:\\"))
+        assert not parts._writable(drive + "lib")
 
 
 def test_only_one_fetches_at_a_time(runs, capfd, monkeypatch):

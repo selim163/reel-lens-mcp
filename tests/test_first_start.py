@@ -483,6 +483,36 @@ def test_what_pip_may_not_fetch_uv_does_not_fetch_either(world, monkeypatch, rul
     assert not (world.tmp / "uv-cache").exists(), "uv has run"
 
 
+def test_who_then_adds_them_by_hand_is_answered_at_once(world, monkeypatch):
+    """As the answer says, while the app is open. pip would refuse again, but there is nothing left to ask it."""
+    programs = installed_with_pip(world, monkeypatch)
+    app = world.start(command=[programs / "reel-lens-mcp"], env={"REEL_LENS_REPLY_SECONDS": "15", "PIP_REQUIRE_HASHES": "1"})
+    app.connect()
+    app.says("the parts of reel-lens are missing")
+    by_hand = [programs / "python", "-m", "pip", "install", "reel-lens-mcp[full]"]
+    subprocess.run(by_hand, check=True, capture_output=True, cwd=world.tmp)
+    wrong, text = app.text(app.call())
+    assert not wrong, text
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="needs a folder this user may not write to")
+def test_what_pip_may_not_install_is_not_downloaded(world, monkeypatch):
+    """An environment the administrator made. pip has no cache here, as in most Docker images."""
+    programs = installed_with_pip(world, monkeypatch)
+    (site,) = (world.tmp / "own").glob("lib/python*/site-packages")
+    site.chmod(0o555)
+    try:
+        app = world.start(command=[programs / "reel-lens-mcp"], env={"REEL_LENS_REPLY_SECONDS": "1", "PIP_NO_CACHE_DIR": "1"})
+        app.connect()
+        app.says("the parts of reel-lens are missing")
+        for _ in range(2):
+            wrong, text = app.text(app.call())
+            assert wrong and "may not write to" in text and 'pip install "reel-lens-mcp[full]"' in text
+        assert not world.index.loads
+    finally:
+        site.chmod(0o755)
+
+
 def test_installed_with_pip_it_gets_the_parts_with_pip_into_the_same_place(world, monkeypatch):
     """Before, `pip install reel-lens-mcp` brought everything; a computer without uv must not end up with less."""
     monkeypatch.setenv("UV", str(world.tmp / "no uv here"))

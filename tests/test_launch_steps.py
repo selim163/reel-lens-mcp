@@ -14,6 +14,7 @@ import time
 import pytest
 
 from reel_lens import launch, parts, terminal
+from reel_lens.config import REPLY_SECONDS
 from reel_lens.greeting import META
 
 MODERN = {"_meta": {f"{META}protocolVersion": "2026-07-28", f"{META}clientInfo": {}, f"{META}clientCapabilities": {}}}
@@ -278,6 +279,50 @@ def test_an_app_that_has_gone_is_no_error(start):
     one.out.close()
     one.from_app(HELLO)
     assert one.app_has_gone() == 0
+
+
+def ends(one: launch.Starter) -> bool:
+    one.worker.join(20)
+    return not one.worker.is_alive()
+
+
+def test_the_server_ends_when_the_app_goes(start, ended):
+    one = start()
+    start.here.set()
+    one.worker.start()
+    one.from_app(READY)
+    one.out.wait(1)
+    threading.Thread(target=one.app_has_gone, daemon=True).start()
+    assert ends(one) and one.server.wait(20) == 0
+
+
+def test_the_server_ends_when_the_app_goes_while_it_starts(start, monkeypatch, ended):
+    """The app's input has ended before the server is known by which it could be told."""
+    one, real = start(), subprocess.Popen
+
+    def popen(*args, **options):
+        server = real(*args, **options)
+        threading.Thread(target=one.app_has_gone, daemon=True).start()
+        while not one.closed:
+            time.sleep(0.01)
+        return server
+
+    monkeypatch.setattr(launch.subprocess, "Popen", popen)
+    start.here.set()
+    one.worker.start()
+    assert ends(one) and one.server.wait(20) == 0
+
+
+@pytest.mark.parametrize(("said", "hold_s"), [("7", 7), ("soon", REPLY_SECONDS), ("", REPLY_SECONDS)])
+def test_a_call_waits_as_long_as_the_user_has_set(monkeypatch, said, hold_s):
+    def starter(out, hold_s):
+        raise LookupError(hold_s)
+
+    monkeypatch.setattr(launch, "Starter", starter)
+    monkeypatch.setenv("REEL_LENS_REPLY_SECONDS", said)
+    with pytest.raises(LookupError) as seen:
+        launch.serve_app()
+    assert seen.value.args == (hold_s,)
 
 
 def test_the_command_as_a_whole(monkeypatch, start, capsys, ended):

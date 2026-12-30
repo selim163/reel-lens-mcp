@@ -10,15 +10,18 @@ to decide. Everything goes to stderr, like the server's own messages.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import stat
 import sys
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import parts
 from .config import Settings
 from .download import as_left, delete_work_folder, hide_home, own_files, video_name
 from .locks import LockTimeout, file_lock
@@ -161,6 +164,17 @@ def clear(settings: Settings, now: float | None = None) -> Cleared:
     return result
 
 
+def _size(folder: Path) -> int:
+    """How much deleting it frees. uv gives most files a second name instead of a copy, so each file counts once."""
+    files = {}
+    for place, _, names in os.walk(folder):
+        for name in names:
+            with suppress(OSError):  # a running server may tidy up
+                info = os.lstat(os.path.join(place, name))
+                files[info.st_dev, info.st_ino] = info.st_size
+    return sum(files.values())
+
+
 def _count(number: int, what: str) -> str:
     return f"{number} {what}{'' if number == 1 else 's'}"
 
@@ -203,6 +217,13 @@ def main(args: list[str]) -> int:
         lines.append(
             f"The Whisper models{too} stay. They hold nothing of your videos; to free the space, delete "
             f"{', '.join(downloaded)} in {models}."
+        )
+    kept = settings.cache_dir / parts.FOLDER / parts.KEPT
+    if _is(stat.S_ISDIR, kept):
+        lines.append(
+            f"The packages reel-lens runs with stay too, {_size(kept) / 1024**2:.0f} MB in {kept}, because uv keeps "
+            "nothing in a cache of its own here. They hold nothing of your videos. To free the space, quit your AI app "
+            "and delete that folder; the next start downloads them again."
         )
     lines.append("If your AI app sets REEL_LENS_CACHE, it uses that folder: run this with the same setting.")
     sys.stderr.write("\n".join(hide_home(line) for line in lines) + "\n")
