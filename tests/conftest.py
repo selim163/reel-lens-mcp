@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from _pytest.runner import runtestprotocol  # once more, as the plugin pytest-rerunfailures does it
 
 from reel_lens import addresses
 
@@ -134,7 +135,8 @@ STILL_S = 0.075  # a machine that lets a process wait this much longer than aske
 def heartbeat(seen, clock=time.perf_counter, nap=time.sleep, every=0.01, worked=time.process_time) -> None:
     """Until seen.done: keeps in seen.held_up how much later than asked the longest of its short waits
     came back, which is how long this whole process stood still. In seen.stopped the time the process computed
-    meanwhile (`worked`) doesn't count: then code of its own kept the interpreter to itself, not the machine.
+    meanwhile (`worked`) doesn't count: then code of its own kept the interpreter to itself, not the machine. seen.lost is
+    the sum of those standstills.
 
     The pages of a test site measure only their own pauses. Before a page's first piece, between two requests and while
     one is silent no page measures, and a machine that is held up there keeps the bytes back just the
@@ -146,13 +148,16 @@ def heartbeat(seen, clock=time.perf_counter, nap=time.sleep, every=0.01, worked=
         nap(every)
         late = clock() - due
         seen.held_up = max(seen.held_up, late)
-        seen.stopped = max(seen.stopped, late - (worked() - before))
+        still = late - (worked() - before)
+        seen.stopped = max(seen.stopped, still)
+        if still > STILL_S:
+            seen.lost += still
 
 
 @pytest.fixture
 def machine():
     """What heartbeat() keeps, for undisturbed()."""
-    seen = SimpleNamespace(done=threading.Event(), held_up=0.0, stopped=0.0)
+    seen = SimpleNamespace(done=threading.Event(), held_up=0.0, stopped=0.0, lost=0.0)
     threading.Thread(target=heartbeat, args=(seen,), daemon=True).start()
     yield seen
     seen.done.set()
@@ -226,15 +231,85 @@ def cache_env(tmp_path, monkeypatch):
 def time_enough(monkeypatch):
     """For tests of what is found in a video, not of how long that may take: a computer can be slow (in CI on a Mac the
     3 seconds for the search once passed with four pictures seen)."""
-    from reel_lens import cut_short, frames, server, sheets
+    from reel_lens import frames, server, sheets
 
-    monkeypatch.setattr(cut_short, "SEARCH_SECONDS", 60.0)
     monkeypatch.setattr(sheets, "SECONDS", 60.0)
     monkeypatch.setattr(frames, "SCAN_SECONDS", 60.0)
-    monkeypatch.setattr(frames, "KEYFRAME_SECONDS", 60.0)
     look, pick = server.overview, server.pick_scenes  # in a process of their own
     monkeypatch.setattr(server, "overview", lambda *args, **options: look(*args, **{**options, "slowed": 20.0}))
     monkeypatch.setattr(server, "pick_scenes", lambda path, duration, count, *_slowed: pick(path, duration, count, 20.0))
+
+
+@pytest.fixture
+def time_if_held_up(request, monkeypatch, machine):
+    """For the other tests of what is found in a video. They have the real limits, because a search that is slow for one
+    kind of video only, or that gets too little time there, shows nowhere else.
+
+    Where such a test failed although the computer held it up, pytest_runtest_protocol() makes it once more. Then there
+    is time enough, but every search in this process still has to be done within its limit, without what the computer
+    took. The value: how many times as much time a test has to give a search in a process of its own.
+    """
+    request.node.machine = machine
+    if not getattr(request.node, "again", False):
+        yield 1.0
+        return
+    from reel_lens import cut_short, frames, sheets
+
+    late = []
+    for owner, name, limit in (
+        (cut_short, "_search", cut_short.SEARCH_SECONDS),
+        (frames, "_scan_with", frames.SCAN_SECONDS),
+        (sheets._Gathering, "looks", sheets.SECONDS),
+    ):
+        monkeypatch.setattr(owner, name, _watched(machine, getattr(owner, name), limit, late))
+    request.getfixturevalue("time_enough")
+    monkeypatch.setattr(cut_short, "SEARCH_SECONDS", 60.0)
+    monkeypatch.setattr(frames, "KEYFRAME_SECONDS", 60.0)
+    yield 20.0
+    assert not late, late
+
+
+def _watched(seen, search, limit: float, late: list[str]):
+    """`search`, noting in `late` when it took longer than `limit` seconds without the computer being the reason."""
+
+    def timed(*args, **options):
+        began, worked, lost = time.perf_counter(), computing(), seen.lost
+        try:
+            return search(*args, **options)
+        finally:
+            if (took := time.perf_counter() - began) >= limit:
+                time.sleep(0.05)  # the heartbeat's turn
+                stood = seen.lost - lost
+                if not in_good_time(took - stood, computing() - worked, limit):
+                    late.append(f"{search.__name__} took {took:.2f} s, not under {limit:g}; the computer stood still for {stood:.2f}")
+
+    return timed
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_protocol(item, nextitem):
+    """A test with time_if_held_up that failed while the computer stood still, or let it wait for a core for more than
+    half of the time, is made once more from the start: new fixtures, new folders. A warning tells of the first run."""
+    if "time_if_held_up" not in getattr(item, "fixturenames", ()):
+        return None
+    item.ihook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
+    reports = runtestprotocol(item, log=False, nextitem=nextitem)
+    if any(report.failed for report in reports) and held_up(getattr(item, "machine", None)):
+        item.again = True
+        why = next(report.longreprtext for report in reports if report.failed).splitlines()[-1:]
+        item.warn(pytest.PytestWarning(f"made once more, because the computer held it up: {item.nodeid} {why}"))
+        reports = runtestprotocol(item, log=False, nextitem=nextitem)
+    for report in reports:
+        item.ihook.pytest_runtest_logreport(report=report)
+    item.ihook.pytest_runtest_logfinish(nodeid=item.nodeid, location=item.location)
+    return True
+
+
+def held_up(seen) -> bool:
+    if seen is None:  # it failed before it began
+        return False
+    time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
+    return seen.stopped > STILL_S or crowded_out(1.0) > 1.0
 
 
 @pytest.fixture(scope="session")

@@ -2166,7 +2166,7 @@ def _colour(image) -> str:
 
 
 @pytest.mark.parametrize("scenes", [True, False])
-def test_camera_that_comes_on_after_ten_minutes(camera_on_after_ten_minutes, cache_env, monkeypatch, scenes, time_enough):
+def test_camera_that_comes_on_after_ten_minutes(camera_on_after_ten_minutes, cache_env, monkeypatch, scenes, time_if_held_up):
     """Lines and frames count from the start of the file, so what was said before the picture keeps its time,
     and a frame has the time of the line spoken over it."""
     from types import SimpleNamespace

@@ -113,7 +113,7 @@ def film(tmp_path_factory):
     ],
 )
 @pytest.mark.parametrize("count", [3, 40])  # slots with a keyframe each, and shorter ones
-def test_asking_for_a_time_on_a_sheet_gives_the_picture_that_stands_under_it(tmp_path, name, options, starts_at, count, time_enough):
+def test_asking_for_a_time_on_a_sheet_gives_the_picture_that_stands_under_it(tmp_path, name, options, starts_at, count, time_if_held_up):
     path = _numbered_clip(tmp_path / name, options, starts_at)
     for start, end in ((0, 4), (0.8, 3.9)):
         most = min(count, math.floor((end - start) / sheets.TICK))
@@ -151,7 +151,7 @@ def test_times_are_whole_tenths_inside_the_part(tmp_path, start):
     assert picture_count(found.sheets) <= PER_SHEET
 
 
-def test_a_part_shorter_than_a_tenth_gives_one_picture(tmp_path, time_enough):
+def test_a_part_shorter_than_a_tenth_gives_one_picture(tmp_path, time_if_held_up):
     path = _numbered_clip(tmp_path / "a.mp4")
     assert picture_count(overview(path, 2, 2.05, 1, 1024).sheets) == 1
 
@@ -242,7 +242,7 @@ def test_large_pictures_have_fewer_decoders(tmp_path, monkeypatch, most, time_en
     assert len(seen(path)) == 16 and len(at_work) == most
 
 
-def test_one_thread_that_fails_leaves_the_pictures_of_the_others(tmp_path, monkeypatch, time_enough):
+def test_one_thread_that_fails_leaves_the_pictures_of_the_others(tmp_path, monkeypatch, time_if_held_up):
     import av
 
     path = _numbered_clip(tmp_path / "a.mp4")
@@ -260,7 +260,7 @@ def test_one_thread_that_fails_leaves_the_pictures_of_the_others(tmp_path, monke
     assert moments(found)[-1] > 3.8
 
 
-def test_a_file_without_a_readable_picture_gives_the_decoders_error(tmp_path, monkeypatch, time_enough):
+def test_a_file_without_a_readable_picture_gives_the_decoders_error(tmp_path, monkeypatch, time_if_held_up):
     import av
 
     path = _numbered_clip(tmp_path / "a.mp4")
@@ -303,7 +303,7 @@ def test_a_picture_that_stays_counts_as_looked_at(tmp_path, time_enough):
     assert found.gap < 1 and found.hole is None and found.complete
 
 
-def test_a_part_that_is_no_longer_than_others_is_not_called_unreadable(tmp_path, monkeypatch, time_enough):
+def test_a_part_that_is_no_longer_than_others_is_not_called_unreadable(tmp_path, monkeypatch, time_if_held_up):
     """Rare keyframes and no time to decode what lies between them: nothing is wrong with the file anywhere."""
     path = slow_film(tmp_path / "rare.mp4", 640, rate=1, options={"g": "40", "keyint_min": "40", "sc_threshold": "0"})
     monkeypatch.setattr(sheets._Gathering, "_decoded", lambda *arguments: None)
@@ -365,7 +365,7 @@ def test_a_sheet_stays_within_the_tokens_it_is_meant_to_cost(shape, size, count)
         assert layout.width * layout.height >= 75_000, "large enough to read a slide's text"
 
 
-def test_a_smaller_frame_setting_makes_sheets_smaller(film, time_enough):
+def test_a_smaller_frame_setting_makes_sheets_smaller(film, time_if_held_up):
     usual, small = (overview(film, 0, 1000, 1, side).sheets[0] for side in (1024, 512))
     assert small.width * small.height < 0.4 * usual.width * usual.height
 
@@ -416,7 +416,7 @@ def _turned(tmp_path, angle, wide_pixels):
 @pytest.mark.parametrize("wide_pixels", [False, True])
 @pytest.mark.parametrize("angle", [0, 90, 180, 270])
 @pytest.mark.parametrize("crop", [None, (0, 0, 0.5, 0.5), (0.5, 0.5, 1, 1)])
-def test_turned_and_cropped_pictures_look_like_single_frames(tmp_path, angle, wide_pixels, crop, time_enough):
+def test_turned_and_cropped_pictures_look_like_single_frames(tmp_path, angle, wide_pixels, crop, time_if_held_up):
     path = _turned(tmp_path, angle, wide_pixels)
     (frame,) = extract_frames(path, [0.5], 200, crop)
     (small,) = sheets._Gathering(path, 0.4, 0.5, 1, 200, crop).looks()
@@ -427,7 +427,7 @@ def test_turned_and_cropped_pictures_look_like_single_frames(tmp_path, angle, wi
         assert max(abs(p - q) for p, q in zip(*spots)) < 40, (x, y, spots)
 
 
-def test_hdr_videos_have_ordinary_colours_here_too(tmp_path, time_enough):
+def test_hdr_videos_have_ordinary_colours_here_too(tmp_path, time_if_held_up):
     import av
 
     from reel_lens import hdr
@@ -531,7 +531,7 @@ def test_a_shorter_video_comes_as_single_frames(tmp_path, cache_env, monkeypatch
     assert not asked
 
 
-def test_a_few_slides_come_in_full_size(tmp_path, cache_env, time_enough):
+def test_a_few_slides_come_in_full_size(tmp_path, cache_env, time_if_held_up):
     path = slow_film(tmp_path / "talk.mp4", 700, picture=lambda n: _picture(n // 200 + 1))
     result = call("watch_file", {"path": str(path), "transcribe": False})
     assert "7 still frames follow, at 0:" in texts(result)[0] and "picked where the picture changes" in texts(result)[0]
@@ -662,7 +662,7 @@ def test_only_a_search_that_saw_every_second_shortens_the_gap(talk, monkeypatch,
     assert (found.gap, found.hole) == (gap, hole)
 
 
-def test_the_answer_does_not_claim_to_be_complete_where_more_scenes_were_found_than_fit(talk, monkeypatch, time_enough):
+def test_the_answer_does_not_claim_to_be_complete_where_more_scenes_were_found_than_fit(talk, monkeypatch, time_if_held_up):
     search_finds(monkeypatch, SceneSelection([0.0, 401.5], 300))
     assert not calm(talk).complete and calm(talk).once == () and 401.5 in moments(calm(talk))
 

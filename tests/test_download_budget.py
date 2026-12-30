@@ -156,6 +156,7 @@ class ByteSite:
         self.late = 0.0  # the most a piece of a page with a pause, or the request after a /hiccup, came after its time
         self.held_up = 0.0  # the longest this whole process stood still, in seconds (heartbeat keeps it)
         self.stopped = 0.0  # the longest of it in which the process did not compute: it was not let run
+        self.lost = 0.0  # all of these together, without what is only inexact
 
     def page(self, name: str) -> str:
         return f"{self.url}/page/{name}"
@@ -1600,7 +1601,7 @@ def test_the_site_notices_when_reel_lens_asks_late_for_the_rest(byte_site, monke
 
 def test_the_heartbeat_measures_how_long_the_process_stood_still():
     """On a clock this test moves: waits that come back on time are no hold-up (were they one, every stopped
-    download would be tried again), and of several hold-ups the longest counts."""
+    download would be tried again), and of several hold-ups the longest counts. site.lost is the sum of them."""
 
     def measured(*longer, computing=0.0):  # how much longer than asked each wait takes; then the site closes
         site, now, busy, left = ByteSite(Path("."), "http://127.0.0.1:1"), [0.0], [0.0], list(longer)
@@ -1614,11 +1615,11 @@ def test_the_heartbeat_measures_how_long_the_process_stood_still():
 
         heartbeat(site, clock=lambda: now[0], nap=nap, worked=lambda: busy[0])
         assert not left
-        return site.held_up, site.stopped
+        return site.held_up, site.stopped, site.lost
 
-    assert measured(0.0, 0.0, 0.0) == (0.0, 0.0)
-    assert measured(0.0, 0.25, 0.1, 0.0) == pytest.approx((0.25, 0.25))
-    assert measured(0.0, 0.25, 0.1, 0.0, computing=1.0) == pytest.approx((0.25, 0.0)), "it computed all the time"
+    assert measured(0.0, 0.0, 0.0) == (0.0, 0.0, 0.0)
+    assert measured(0.0, 0.25, 0.05, 0.1, 0.0) == pytest.approx((0.25, 0.25, 0.35))
+    assert measured(0.0, 0.25, 0.1, 0.0, computing=1.0) == pytest.approx((0.25, 0.0, 0.0)), "it computed all the time"
 
 
 @pytest.mark.skipif(not getattr(sys, "_is_gil_enabled", lambda: True)(), reason="needs CPython's GIL")
