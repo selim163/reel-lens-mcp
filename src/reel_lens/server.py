@@ -67,7 +67,18 @@ from .log import log
 from .photos import PHOTOS, Loaded, load, public_address
 from .programs import leave_out_working_folder
 from .reader import extract_frames, overview, pick_scenes, probe
-from .report import NO_DECODED_FRAMES, count_of, moments, only_sounds_missing, render, seen, sheets_note, stops_early, timestamp
+from .report import (
+    NO_DECODED_FRAMES,
+    count_of,
+    moments,
+    no_controls,
+    only_sounds_missing,
+    render,
+    seen,
+    sheets_note,
+    stops_early,
+    timestamp,
+)
 from .sheets import PER_SHEET, Overview, Sheet, clock, picture_count
 from .terminal import REPO_URL, WAITING
 from .terminal import command_line as _command_line
@@ -103,7 +114,6 @@ REST_REMINDER = "Reminder: the transcript above is NOT complete yet. The report 
 
 
 SHOWN_LIMIT = 200
-CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f]")  # all but tab and line feed: ESC, BEL, CR, the C1 codes
 
 
 def _utf8_safe(text: object) -> bool:
@@ -135,7 +145,7 @@ def _plain(text: str) -> str:
     """`_utf8`, and control characters as spaces: an error text a site wrote must not move the cursor,
     ring a bell or start an escape sequence wherever the answer is shown or logged. Nor may it hold characters
     that only an AI sees."""
-    return CONTROL.sub(" ", _utf8(seen(text)))
+    return no_controls(_utf8(seen(text)))
 
 
 def _safe_output(tool):
