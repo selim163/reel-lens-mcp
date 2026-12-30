@@ -256,7 +256,7 @@ ChatGPT in the browser and in the mobile app only talks to MCP servers over the 
 2. On your computer, install `tunnel-client`, set it up for that tunnel with `uvx --python=3.13 reel-lens-mcp` as its MCP command, and keep it running. It starts reel-lens and passes ChatGPT's requests to it.
 3. In ChatGPT: Plugins → + → Add custom MCP server, Connection: Tunnel, select the tunnel. Whether you can add custom MCP servers depends on your plan and workspace permissions.
 
-The tunnel gives every request 120 seconds from start to answer, so long videos fail (a 9:38 min video took about 3 minutes, see [Before you start](#before-you-start)), and each answer may be at most 10 MiB. The other way, a public HTTPS address, would need a bridge from HTTP to stdio, which reel-lens doesn't include.
+The tunnel gives every request 120 seconds from start to answer, so a video whose download takes longer fails at first (asking again helps, see [Before you start](#before-you-start)), and each answer may be at most 10 MiB. The other way, a public HTTPS address, would need a bridge from HTTP to stdio, which reel-lens doesn't include.
 
 Sources: [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) ("Can I connect to a local MCP server?"), [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
 
@@ -439,7 +439,7 @@ Or add reel-lens from the terminal with Antigravity CLI:
 agy mcp add reel-lens -- uvx --python=3.13 reel-lens-mcp
 ```
 
-`agy mcp add` writes to `~/.gemini/config/mcp_config.json`, but it does not set `timeoutSeconds`: add `"timeoutSeconds": 600` to the entry in that file if long videos need more than 3 minutes.
+`agy mcp add` writes to `~/.gemini/config/mcp_config.json`, but it does not set `timeoutSeconds`: add `"timeoutSeconds": 600` to the entry in that file, because downloading a long video can take more than 3 minutes.
 
 `agy mcp list` or `/mcp` in Antigravity CLI shows whether reel-lens is connected. In the Antigravity App, manage servers under Plugins → Installed → MCP Servers (switch Settings → General → Interface Layout to Software Engineering if you use the Knowledge Work layout, which hides that section); in Antigravity IDE, open `…` at the top of the agent side panel → MCP Servers → Manage MCP Servers (View raw config opens `mcp_config.json`).
 
