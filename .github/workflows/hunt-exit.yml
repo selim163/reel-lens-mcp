@@ -1,0 +1,71 @@
+name: Crash at the end of Python on Windows
+
+# Looks for the crash (0xC0000005) that showed once when Python ended after tests/test_sheets.py, and whether the server
+# ends well as an app closes it. Every crash leaves a small dump on the runner, where dumps.py names modules and functions.
+# Only for this branch, once, reads only, uploads nothing; the log has names of modules and functions, no content of memory.
+on:
+  push:
+    branches: [claude/hunt-exit-crash]
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 1, python: "3.11.9", install: "--lowest" } # as the job that crashed
+          - { part: 2, python: "3.11.9", install: "--lowest" }
+          - { part: 3, python: "3.13", install: "" } # as users have it
+    runs-on: windows-latest
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: bash
+        working-directory: code
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hunt
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 352746062ef33c00394bb53f1927fc99f7b87307 # the state that crashed
+          path: code
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install uv==0.13.13
+      - run: python scripts/ci_install.py --expect-platform win-amd64 ${{ matrix.install }}
+      - name: Would a crash leave a dump (else the runs go without the debugger)
+        run: |
+          python ../hunt/hunt/crash_hunt.py check
+          python ../hunt/hunt/dumps.py crash-hunt/check
+      - name: A video of our own
+        run: python -c "import subprocess, imageio_ffmpeg as f; subprocess.run([f.get_ffmpeg_exe(), '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=d=8:s=640x360:r=25', '-pix_fmt', 'yuv420p', 'film.mp4'], check=True)"
+      - name: The server as an app closes it
+        continue-on-error: true
+        timeout-minutes: 7
+        run: python ../hunt/hunt/crash_hunt.py run server 120 5 --what server --video film.mp4
+      - name: The server with Whisper loaded, and while it listens
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          REEL_LENS_CACHE: ${{ runner.temp }}/reel-lens-cache
+          REEL_LENS_WHISPER_MODEL: tiny
+        run: |
+          python ../hunt/hunt/crash_hunt.py run loaded 60 4 --what whisper --video film.mp4 --at-once 2
+          python ../hunt/hunt/crash_hunt.py run listens 60 4 --what busy --video film.mp4 --at-once 2
+      - name: An idle thread wakes while Python ends
+        continue-on-error: true
+        timeout-minutes: 6
+        run: python ../hunt/hunt/crash_hunt.py run idle 320 4 --what idle --video film.mp4
+      - name: The tests that crashed at the end
+        timeout-minutes: 40
+        run: python ../hunt/hunt/crash_hunt.py run whole 90 32
+      - name: Where it happened
+        if: always()
+        run: for run in server loaded listens idle whole; do python ../hunt/hunt/dumps.py crash-hunt/$run; done
