@@ -9,8 +9,8 @@ spaces and umlauts, fills in ${__dirname} and the default settings as an MCPB ho
 manifest's command (`uv run ...`) from another folder and lists tools and prompts over MCP stdio.
 
 With --wheel, the unpacked copy installs that wheel instead of the PyPI release it pins, so the
-start tests this commit's code before it is on PyPI. Needs uv on PATH and the mcp package (use
-the Python of an environment with the wheel installed), and internet for the dependencies.
+start tests this commit's code before it is on PyPI. Needs uv on PATH, the mcp package in the
+Python that runs this script, and internet for the dependencies.
 
 Then it checks the yt-dlp update the extension does by itself (reel_lens.updater) with the real uv
 and PyPI: it takes the unpacked copy back to the yt-dlp release before the newest, runs the update
@@ -93,8 +93,8 @@ def check_contents(mcpb: Path, version: str, root: Path = ROOT) -> dict:
         pyproject = zf.read("pyproject.toml").decode("utf-8")
     if manifest["version"] != version:
         fail(f"manifest.json says {manifest['version']}, server.json says {version}")
-    if f'"reel-lens-mcp=={version}"' not in pyproject:
-        fail(f"pyproject.toml does not pin reel-lens-mcp=={version}")
+    if f'"reel-lens-mcp[full]=={version}"' not in pyproject:
+        fail(f"pyproject.toml does not pin reel-lens-mcp[full]=={version}")
     return manifest
 
 
@@ -131,8 +131,8 @@ def host_config(manifest: dict, dirname: Path) -> tuple[str, list[str], dict[str
 def use_wheel(folder: Path, wheel: Path, version: str) -> None:
     pyproject = folder / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8")
-    pin = f'"reel-lens-mcp=={version}"'
-    pyproject.write_text(text.replace(pin, f'"reel-lens-mcp @ {wheel.resolve().as_uri()}"'), encoding="utf-8")
+    pin = f'"reel-lens-mcp[full]=={version}"'
+    pyproject.write_text(text.replace(pin, f'"reel-lens-mcp[full] @ {wheel.resolve().as_uri()}"'), encoding="utf-8")
 
 
 def launch(

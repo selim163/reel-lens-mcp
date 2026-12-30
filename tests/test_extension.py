@@ -66,7 +66,7 @@ def test_manifest_runs_the_server_with_uv():
 
 def test_bundle_pins_this_release_and_carries_no_code():
     pyproject = tomllib.loads((EXTENSION / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["dependencies"] == [f"reel-lens-mcp=={SERVER['version']}"]
+    assert pyproject["project"]["dependencies"] == [f"reel-lens-mcp[full]=={SERVER['version']}"]
     # uv takes the Python from requires-python, however the host calls `uv run`: the tested one,
     # not the newest (Python 3.15 has no onnxruntime wheels). The manifest names the versions
     # reel-lens itself supports.
@@ -247,4 +247,4 @@ def test_use_wheel_replaces_only_the_pin(tmp_path):
     wheel = tmp_path / "dist" / f"reel_lens_mcp-{SERVER['version']}-py3-none-any.whl"
     check_mcpb.use_wheel(tmp_path, wheel, SERVER["version"])
     pyproject = tomllib.loads((tmp_path / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["dependencies"] == [f"reel-lens-mcp @ {wheel.resolve().as_uri()}"]
+    assert pyproject["project"]["dependencies"] == [f"reel-lens-mcp[full] @ {wheel.resolve().as_uri()}"]
