@@ -43,7 +43,7 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 - pip-audit and the SBOM of `uv.lock` still see all parts (`tests/test_light_package.py`).
 - uv's cache switched off, real packages, uv 0.14.0 and 0.10.12: everything is downloaded once, the second start answers a call after about 1 s. With `no-cache` in uv.toml, uv 0.6.17, 0.8.24, 0.10.12 and 0.11.32 make no exception: nothing is downloaded, and the AI hears what to do. 0.13.13 and 0.14.0 do.
 - 61 faults of our own, put in by hand, are all caught, among them a missing `-P` for the process that downloads and for the server, and the four of a reviewer's that were not at first (see below). The first 17 end-to-end tests all fail with the code of 0.6.0.
-- Whole suite on Linux, together with the packages that land before this: newest versions without ffmpeg on PATH 5643 passed, 19 skipped; oldest versions with Python 3.11 5641 passed, 21 skipped. No warning from `src/`.
+- Whole suite on Linux, together with the packages that land before this: newest versions without ffmpeg on PATH 5674 passed, 20 skipped; oldest versions with Python 3.11 5672 passed, 22 skipped (one of them needs a user without all rights; run as such a user, it passes). No warning from `src/`.
 - `check_fresh_install.py`, `check_dist.py`, `check_mcpb.py` (with the update of yt-dlp), `check_python_support.py`, `check_lock.py fresh` and zizmor on Linux with uv 0.14.0: all passed.
 - Windows programs under Wine 9 (uv 0.13.13, Python 3.13.18): 16 of the 17 end-to-end tests; for the one with pip Wine lacks a function (`CopyFile2`) that Python's `venv` needs.
 
