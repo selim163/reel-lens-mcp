@@ -10,6 +10,7 @@ import threading
 import time
 
 import pytest
+from conftest import computing, in_good_time
 
 from reel_lens import locks
 from reel_lens import transcribe as tr
@@ -78,14 +79,41 @@ def test_two_calls_for_one_file_transcribe_it_once(tmp_path, clip, model):
     assert [s.text for s in first.segments] == ["hello"]
 
 
-def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model):
+def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model, monkeypatch):
+    """What a slow computer needs for the sound and the model doesn't count: in CI on a Mac all of it once took longer
+    than three runs of this model, although only one ran."""
+    tr.transcribe(clip, Settings(cache_dir=tmp_path / "before"))  # loads the libraries, which takes long the first time
+    model.runs, worked = 0, []
+
+    def timed(work):
+        def run(*args, **options):
+            began = time.monotonic()
+            try:
+                return work(*args, **options)
+            finally:
+                worked.append(time.monotonic() - began)
+
+        return run
+
+    monkeypatch.setattr(tr, "load_audio", timed(tr.load_audio))
+    monkeypatch.setattr(model, "transcribe", timed(model.transcribe))
     settings = Settings(cache_dir=tmp_path / "cache")
     started = time.monotonic()
     _in_parallel([lambda: tr.transcribe(clip, settings) for _ in range(3)])
-    took = time.monotonic() - started
+    waited = time.monotonic() - started - sum(worked)
 
-    assert model.runs == 1
-    assert took < 3 * model.seconds  # three runs one after another would take at least that long
+    assert model.runs == 1 and len(worked) == 2
+    assert waited < model.seconds, "a run of its own would not take the waiting call much longer"
+
+
+def test_the_sound_of_a_short_clip_is_there_at_once(clip):
+    """The test above takes this time off. The quickest of five: a slow computer holds up one or the other."""
+    took = []
+    for _ in range(5):
+        began, worked = time.perf_counter(), computing()
+        assert len(tr.load_audio(clip))
+        took.append((time.perf_counter() - began, computing() - worked))
+    assert in_good_time(*min(took), 1.0), took
 
 
 def test_different_files_do_not_wait_for_each_other(tmp_path, clip, model, monkeypatch):

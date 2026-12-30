@@ -10,13 +10,14 @@ import io
 import json
 import re
 import threading
-import types
 import time
+import types
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 import yt_dlp
-from conftest import make_video
+from conftest import computing, in_good_time, make_video
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image
 
@@ -423,8 +424,16 @@ def test_the_rest_of_whispers_own_text_is_whispers_too(site, talk, monkeypatch):
 
 
 def test_whisper_does_not_wait_for_headers_without_end(site, talk, monkeypatch):
-    """Regression: no limit on a read ends an answer whose first header never ends, so Whisper never began."""
-    monkeypatch.setattr(server, "SUBTITLES_FETCH_S", 0.5)
+    """Regression: no limit on a read ends an answer whose first header never ends, so Whisper never began. Here the time
+    for such a file is up after half a second. One that arrives keeps its ten, because it can take longer than half of one
+    on a slow computer (seen in CI on Windows)."""
+    within, given = background.within, []
+
+    def shortened(seconds, fetch):
+        given.append(seconds)
+        return within(0.5 if fetch.args[-1].url.endswith("other.json3") else seconds, fetch)
+
+    monkeypatch.setattr(background, "within", shortened)
     site.endless = {"other.json3"}
     site.info["subtitles"] = {"de": site.file("other.json3")}
     waited = threading.Timer(20, site.done.set)
@@ -434,8 +443,60 @@ def test_whisper_does_not_wait_for_headers_without_end(site, talk, monkeypatch):
         site.info |= {"id": "another", "subtitles": {"de": site.file("other.json3"), "en": site.file("fitting.json3")}}
         assert "satz 57 hat hier genau fünf" in watch(site, frames=1)[0] and len(talk) == 1, "the next file has its own time"
         assert not site.done.is_set()
+        assert given == [10.0] * 3, "each file has the same time, from its own start"
     finally:
         waited.cancel()
+
+
+def test_a_fetch_that_has_hardly_begun_does_not_spoil_the_next(site, talk, monkeypatch):
+    """Each has a process of its own. Here both are in this one, and once shared a reader: on a busy computer the second
+    ended with "generator already executing"."""
+    within, reader, hangs, go_on = background.within, dl.site_reader, threading.Event(), threading.Event()
+
+    @contextmanager
+    def held_up(*args):
+        if not hangs.is_set():
+            hangs.set()
+            go_on.wait(60)
+        with reader(*args) as read:
+            yield read
+
+    def one_after_the_other(seconds, fetch):
+        if hangs.is_set():
+            return within(seconds, fetch)
+        assert within(0.1, fetch) is None and hangs.wait(20)
+
+    monkeypatch.setattr(dl, "site_reader", held_up)
+    monkeypatch.setattr(background, "within", one_after_the_other)
+    site.info["subtitles"] = {"de": site.file("other.json3"), "en": site.file("fitting.json3")}
+    try:
+        assert "satz 57 hat hier genau fünf" in watch(site, frames=1)[0] and not talk
+    finally:
+        go_on.set()
+
+
+@pytest.mark.parametrize("before", [[], ["other.json3"]], ids=["", "after one that never ends"])
+def test_a_file_of_subtitles_is_there_at_once(site, talk, monkeypatch, before):
+    """The quickest of five: a slow computer holds up one or the other, what reel-lens waits for holds up all. The fetch
+    it gave up on still runs meanwhile, and the next one must not wait for it."""
+    within, took = background.within, []
+
+    def five_times(seconds, fetch):
+        if fetch.args[-1].url.endswith("other.json3"):
+            return within(0.5, fetch)
+        for _ in range(5):
+            began, worked = time.perf_counter(), computing()
+            found = within(seconds, fetch)
+            took.append((time.perf_counter() - began, computing() - worked))
+        return found
+
+    monkeypatch.setattr(background, "within", five_times)
+    site.endless = set(before)
+    site.info["subtitles"] = {
+        language: site.file(name) for language, name in zip(("de", "en"), [*before, "fitting.json3"], strict=False)
+    }
+    assert "satz 57 hat hier genau fünf" in watch(site, frames=1)[0] and not talk
+    assert len(took) == 5 and in_good_time(*min(took), 0.5), took
 
 
 def test_automatic_captions_never_replace_the_transcription(site, talk):

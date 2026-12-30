@@ -275,6 +275,25 @@ def many_pictures(count: int) -> bytes:
     return box(b"ftyp", b"isom\0\0\2\0isommp41") + box(b"mdat", bytes(64)) + box(b"moov", movie, track)
 
 
+# The memory it takes for the file's lists it holds until it ends. It is done with them after a tenth of a second, and on a
+# busy Mac nobody had looked in it (macOS has no limit of its own). So it plays 20 seconds of silence next to the file.
+# The reader before it and ffprobe after it take as much, and stay out: else the call would end there.
+FFMPEG_ALONE = """
+    dl.too_large = lambda _: None
+    programs = dl.part_check_programs
+    dl.part_check_programs = lambda ydl: [each for each in programs(ydl) if each[0] == "ffmpeg"]
+
+    class Program(dl.limits.Program):
+        def __init__(self, command, **options):
+            if "null" in command:
+                silence = ["-re", "-f", "lavfi", "-i", "anullsrc", "-map", "1", "-t", "20", "-f", "null", "-"]
+                command = [*command[:command.index("-t")], *silence]
+            super().__init__(command, **options)
+
+    dl.limits.Program = Program
+"""
+
+
 @pytest.mark.parametrize("starter", [False, True], ids=["ffmpeg", "a starter for ffmpeg"])
 def test_a_file_that_fills_the_memory_of_ffmpeg(tmp_path, serve, cache_env, small, instead, monkeypatch, starter):
     """yt-dlp has ffmpeg read what it downloaded. What that takes counts as well, also where the program with its name
@@ -289,7 +308,7 @@ def test_a_file_that_fills_the_memory_of_ffmpeg(tmp_path, serve, cache_env, smal
         monkeypatch.setenv("PATH", f"{script.parent}{os.pathsep}{os.environ['PATH']}")
     (tmp_path / "site").mkdir()
     (tmp_path / "site" / "a.mp4").write_bytes(many_pictures(12_000_000))  # 300 to 400 MB; the system refuses 600
-    started = instead()
+    started = instead(FFMPEG_ALONE)
     with pytest.raises(ToolError, match=r"far more memory than a video needs \(over 0\.3 GB\)"):
         call("watch_video", {"url": serve(tmp_path / "site") + "/a.mp4"})
     assert started[0].returncode is not None and videos(Settings(cache_dir=cache_env)) == []

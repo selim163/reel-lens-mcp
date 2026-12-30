@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import importlib.util
 import ipaddress
 import json
+import os
 import socket
+import time
+import warnings
 from fractions import Fraction
 from pathlib import Path
 
@@ -122,6 +126,46 @@ def empty_packets(path: Path, kind: str) -> int:
 
     with av.open(str(path)) as media:
         return sum(1 for packet in media.demux(**{kind: 0}) if not packet.size and packet.buffer_ptr)
+
+
+class Excused(UserWarning):
+    """What a test puts down to the computer instead of failing."""
+
+
+@pytest.fixture
+def excused(recwarn):
+    """excused() is what a test has put down to the computer so far. recwarn also holds what Python says of something an
+    earlier test left behind, such as a socket without close(), whenever it happens to throw that away."""
+    return lambda: [str(told.message) for told in recwarn if told.category is Excused]
+
+
+def computing() -> float:
+    """The seconds this process has computed, and the programs it started and saw end, such as ffmpeg (not on Windows)."""
+    times = os.times()
+    return time.process_time() + times.children_user + times.children_system
+
+
+def crowded_out(computed: float) -> float:
+    """How long something waited for a core that computed for so many seconds, by how long this process waits right now:
+    not at all on a computer with room, 14 times as long on a core that 14 other programs want too. The middle one of
+    three looks, because a machine that stands still once during one of them is not a busy one."""
+    shares = []
+    for _ in range(3):
+        began, worked = time.perf_counter(), time.process_time()
+        while (now := time.process_time() - worked) < 0.15:  # Windows counts it in steps of 0.016 s
+            sum(range(1000))
+        shares.append((time.perf_counter() - began) / now - 1)
+    return computed * max(0.0, sorted(shares)[1])
+
+
+def in_good_time(took: float, computed: float, bound: float) -> bool:
+    """Whether something was done in under `bound` seconds, or would have been without waiting for a core."""
+    if took < bound:
+        return True
+    if took - (waited := crowded_out(computed)) >= bound:
+        return False
+    warnings.warn(f"in time, because {waited:.2f} s of {took:.2f} s were a wait for a core", Excused, stacklevel=2)
+    return True
 
 
 @pytest.fixture
@@ -269,32 +313,35 @@ def offline(request, monkeypatch):
 
 
 class _Here:
-    """Does the jobs of a helper.Helper in this process. What goes to and fro is JSON, as with a real one."""
+    """Does the jobs of a helper.Helper in this process. What goes to and fro is JSON, and the variables of loader.py are
+    its own, as with a real one."""
 
     def __init__(self, module: str, *_: str, most: int):
+        from reel_lens import loader
+
         assert module == "reel_lens.loader" and most > 0
+        spec = importlib.util.find_spec(module)
+        self.loader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.loader)
+        self.loader.RULES = loader.RULES  # tests change them
         self.ready = True
 
     def do(self, job, seconds, *arguments):
-        from reel_lens import helper, loader
+        from reel_lens import helper
 
         results = []
-        before, loader.send = loader.send, lambda result, data=b"": results.append((result, data))
+        self.loader.send = lambda result, data=b"": results.append((result, data))
         try:
-            results.extend(loader._do(job, *json.loads(json.dumps(arguments))))
+            results.extend(self.loader._do(job, *json.loads(json.dumps(arguments))))
         except Exception as exc:
             raise helper.Failed(type(exc).__name__, str(exc)) from exc
-        finally:
-            loader.send = before
         for result, data in results:
             yield json.loads(json.dumps(result)), bytearray(data)
 
     def close(self):
-        from reel_lens import loader
-
-        if loader._reader is not None:
-            loader._reader.__exit__(None, None, None)
-            loader._reader = None
+        if self.loader._reader is not None:
+            self.loader._reader.__exit__(None, None, None)
+            self.loader._reader = None
 
 
 @pytest.fixture
