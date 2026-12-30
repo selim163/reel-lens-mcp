@@ -225,6 +225,13 @@ def test_new_alerts_may_come_a_little_after_codeqls_results(github, capsys, turn
     assert github.clock.now == security.PAUSE_S == 30
 
 
+def test_a_second_count_that_cannot_be_read_is_not_checked(github, capsys):
+    """The first count alone says too little, and its 0 must not stand for both."""
+    github.turns[CODE] = [[], (403, {}, b"")]
+    code, lines = run(capsys)
+    assert (code, lines[0]) == (1, "Code scanning: NOT CHECKED (HTTP 403)")
+
+
 def test_codeql_that_never_finishes_is_not_checked(github, capsys):
     github.turns[ANALYSES] = [[analysis("python"), analysis("actions", BEFORE)]]
     code, lines = run(capsys)
