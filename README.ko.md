@@ -85,7 +85,7 @@ YouTube용(선택): [Deno](https://deno.com) (Windows: `winget install DenoLand.
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램은 yt-dlp를 스스로 최신 상태로 유지합니다. 최대 6시간마다(확인에 실패하면 1시간 뒤에) 백그라운드에서 PyPI에 공개된 지 하루 이상 지난 새 yt-dlp가 있는지 확인하고, 다음에 Claude Desktop을 시작할 때 그 버전으로 바꿉니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다. Intel Mac에서는 확장 프로그램이 작동하지 않습니다. 확장 프로그램은 음성 인식용 최신 패키지를 설치하는데, 이 패키지에는 Intel Mac용 빌드가 없기 때문입니다(패키지 의존성을 해석해 확인했으며, 실제 Intel Mac에서는 테스트하지 않았습니다). 이런 컴퓨터에서는 [지원되는 컴퓨터](docs/clients.md#which-computers-work)에 설명된 대로 설정 파일을 사용하세요.
+**Claude Desktop(확장 프로그램)**: 먼저 uv를 설치하세요(위 참고, Claude Desktop이 uv로 reel-lens를 실행합니다). 그다음 [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb)를 내려받아 더블클릭하거나 Claude Desktop 창으로 끌어 놓으세요(또는 Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop은 reel-lens를 아이콘과 함께 보여 주고 설치 전에 확인을 요청합니다. [설정](#설정)의 항목은 입력 양식으로 나타납니다. 확장 프로그램은 yt-dlp를 스스로 최신 상태로 유지합니다. 6시간에 최대 한 번(확인에 실패하면 1시간 뒤에) 백그라운드에서 PyPI에 공개된 지 하루 이상 지난 새 yt-dlp가 있는지 확인하고, 다음에 Claude Desktop을 시작할 때 그 버전으로 바꿉니다. 확장 프로그램과 아래 설정 파일 중 하나만 사용하세요. 둘 다 사용하면 모든 도구가 두 번 나타납니다. Intel Mac에서는 확장 프로그램이 작동하지 않습니다. 확장 프로그램은 음성 인식용 최신 패키지를 설치하는데, 이 패키지에는 Intel Mac용 빌드가 없기 때문입니다(패키지 의존성을 해석해 확인했으며, 실제 Intel Mac에서는 테스트하지 않았습니다). 이런 컴퓨터에서는 [지원되는 컴퓨터](docs/clients.md#which-computers-work)에 설명된 대로 설정 파일을 사용하세요.
 
 **Claude Desktop(설정 파일)**: 아래 내용을 `claude_desktop_config.json`(Settings → Developer → Edit Config)에 추가하고 Claude Desktop을 다시 시작하세요:
 
@@ -140,7 +140,7 @@ Work step by step and tell me in plain words what you are doing:
 | `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | 내 컴퓨터의 동영상이나 음성 파일(예: 화면 녹화, 음성 메시지)에 대해 같은 일을 수행; `transcript_from`은 긴 전사문의 나머지를 가져옴 |
 | `frames_at(path, seconds?, crop?, between?)` | 정확한 순간의 정지 이미지로 무언가를 자세히 보기. `crop`으로 화면 일부를 확대해 작은 오류 메시지도 읽을 수 있음. `between`은 한 구간 전체를 시트 한 장에 최대 64개의 작은 이미지로 보여 주어, 시각을 모르는 순간을 찾을 수 있음 |
 
-질문 예시:
+프롬프트 예시:
 
 - *"이 릴스를 보고 소개된 앱을 똑같이 만들어 줘."*
 - *"이 TikTok을 요약하고 나온 제품을 모두 나열해 줘."*
@@ -205,7 +205,7 @@ MCP 설정의 `env` 블록에서 환경 변수를 설정합니다. Claude Deskto
 
 **무엇이 문제인지 모를 때** 터미널에서 `uvx --python=3.13 reel-lens-mcp --doctor`를 실행하세요. reel-lens가 컴퓨터에서 찾은 것(yt-dlp, JavaScript 런타임, 인증서 목록, 캐시 폴더, Whisper)을 보여 주고 확인이 필요한 항목을 표시합니다. 홈 폴더, 쿠키, 파일 이름은 표시하지 않으므로 결과를 이슈에 그대로 붙여 넣을 수 있습니다. `--network`를 붙이면 YouTube, Hugging Face, PyPI 연결도 확인합니다.
 
-**"login required" 또는 "rate-limit"가 나올 때(Instagram, X, Reddit 등)** HTTP 429 오류가 발생하거나 요청 횟수 제한에 도달하면 잠시 기다렸다가 다시 시도하세요. 사이트에 로그인이 필요한 경우에만 아래 단계를 따르세요.
+**"login required" 또는 "rate-limit"이 나올 때(Instagram, X, Reddit 등)** HTTP 429 오류가 발생하거나 요청 횟수 제한에 도달하면 잠시 기다렸다가 다시 시도하세요. 사이트에 로그인이 필요한 경우에만 아래 단계를 따르세요.
 
 Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSER=firefox`를 설정하세요. Windows에서는 yt-dlp가 Chrome의 쿠키를 읽지 못하는 경우가 많습니다. 아니면 동영상을 직접 저장한 뒤 `watch_file`을 사용하세요. 쿠키는 로그인 정보입니다. `cookies.txt`를 절대 공유하거나 커밋하지 마세요.
 
@@ -215,7 +215,7 @@ Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSE
 
 **yt-dlp가 JavaScript 런타임이 없다고 경고할 때(YouTube)** [Deno](https://deno.com) 또는 Node.js 22 이상을 설치하고, MCP 클라이언트가 `deno` 또는 `node`를 찾을 수 있도록 다시 시작하세요. reel-lens는 일반적인 설치 폴더도 찾아봅니다.
 
-**`certificate verify failed`** 프록시, VPN, 백신 프로그램 또는 회사 네트워크가 자체 인증서로 HTTPS를 다시 서명하고 있습니다. 이때 reel-lens는 컴퓨터가 신뢰하는 인증서로도 인증서를 확인하며, 확인을 끄는 일은 없습니다. 그래도 실패하면 네트워크의 루트 인증서를 `.pem` 파일로 받아 `SSL_CERT_FILE`에 그 경로를 MCP 설정의 `env` 블록에서 지정하세요.
+**`certificate verify failed`** 프록시, VPN, 백신 프로그램 또는 회사 네트워크가 자체 인증서로 HTTPS에 다시 서명하고 있습니다. 이때 reel-lens는 컴퓨터가 신뢰하는 인증서로도 인증서를 확인하며, 확인을 끄는 일은 없습니다. 그래도 실패하면 네트워크의 루트 인증서를 `.pem` 파일로 받아 `SSL_CERT_FILE`에 그 경로를 MCP 설정의 `env` 블록에서 지정하세요.
 
 **전사가 느릴 때** `REEL_LENS_WHISPER_MODEL=base`를 쓰거나, NVIDIA GPU에서 `REEL_LENS_WHISPER_DEVICE=cuda`를 쓰세요(NVIDIA의 CUDA 12와 cuDNN 9 라이브러리 필요).
 
@@ -237,11 +237,11 @@ Firefox에서 해당 사이트에 로그인하고 `REEL_LENS_COOKIES_FROM_BROWSE
 
 ## 개인정보와 제한 사항
 
-- **내 컴퓨터에 남는 것:** 다운로드, 정지 이미지 추출, 전사. 동영상 다운로드, Whisper 모델과 소리를 인식하는 작은 모델(6 MB)의 최초 1회 다운로드, uv가 PyPI에 보내는 요청을 제외하면 reel-lens는 아무것도 어디로도 보내지 않습니다. uv는 앱이 `uvx`로 reel-lens를 시작할 때, 그리고 Claude Desktop 확장 프로그램이 yt-dlp 업데이트를 확인할 때(최대 6시간마다, 확인에 실패하면 1시간 뒤에) PyPI에 패키지 버전을 묻습니다. 이때 PyPI는 사용자의 IP 주소, 패키지 이름과 버전, 그리고 uv의 User-Agent에 담긴 uv와 Python 버전, 운영 체제, 프로세서 종류를 알게 됩니다. 예외가 하나 더 있습니다. 링크를 다운로드하는 동안 reel-lens는 하루에 최대 한 번 PyPI에 자신의 최신 버전을 물어, 새 버전이나 철회된 버전이 있으면 알려 줍니다. 이때 PyPI는 사용자의 IP 주소를 알게 되지만 사용자나 동영상에 대해서는 아무것도 알 수 없습니다. `REEL_LENS_UPDATE_HOURS=0`으로 끌 수 있습니다.
+- **내 컴퓨터에 남는 것:** 다운로드, 정지 이미지 추출, 전사. 동영상 다운로드, Whisper 모델과 소리를 인식하는 작은 모델(6 MB)의 최초 1회 다운로드, uv가 PyPI에 보내는 요청을 제외하면 reel-lens는 아무것도 어디로도 보내지 않습니다. uv는 앱이 `uvx`로 reel-lens를 시작할 때, 그리고 Claude Desktop 확장 프로그램이 yt-dlp 업데이트를 확인할 때(6시간에 최대 한 번, 확인에 실패하면 1시간 뒤에) PyPI에 패키지 버전을 묻습니다. 이때 PyPI는 사용자의 IP 주소, 패키지 이름과 버전, 그리고 uv의 User-Agent에 담긴 uv와 Python 버전, 운영 체제, 프로세서 종류를 알게 됩니다. 예외가 하나 더 있습니다. 링크를 다운로드하는 동안 reel-lens는 하루에 최대 한 번 PyPI에 자신의 최신 버전을 물어, 새 버전이나 철회된 버전이 있으면 알려 줍니다. 이때 PyPI는 사용자의 IP 주소를 알게 되지만 사용자나 동영상에 대해서는 아무것도 알 수 없습니다. `REEL_LENS_UPDATE_HOURS=0`으로 끌 수 있습니다.
 - **AI 제공업체로 가는 것:** AI 클라이언트는 정지 이미지, 전사문, 메타데이터, 로컬 파일 경로(홈 폴더는 `~`로 표시)를 채팅의 다른 내용과 마찬가지로 모델에 전달합니다. 채팅에서 공유하지 않을 녹화물에는 reel-lens를 쓰지 마세요.
 - **신뢰할 수 없는 콘텐츠:** 캡션, 말한 내용, 정지 이미지에 보이는 글자는 제3자에게서 비롯될 수 있습니다. reel-lens는 이를 신뢰할 수 없는 콘텐츠로 표시하고, 내용은 보고하되 그 안의 지시는 따르지 말라고 AI에게 요청합니다. 이렇게 하면 프롬프트 인젝션 위험이 줄어들지만 완전히 막을 수는 없습니다.
 - **디스크에 남는 것:** 서버를 시작할 때와 다운로드하기 전에 reel-lens는 보관 기간(`REEL_LENS_KEEP_HOURS`, 기본값 24시간)이 지난 내려받은 동영상을 삭제하려고 시도합니다. 해당 동영상의 전사문도 함께 삭제됩니다. 직접 가진 파일의 전사문(끝나지 않은 것도 포함)과 Whisper 모델은 캐시 폴더를 지울 때까지 남아 있습니다. `uvx --python=3.13 reel-lens-mcp --clear-cache`를 실행하면 그 안의 동영상과 전사문 가운데 reel-lens가 만든 것이 확실한 것을 한 번에 모두 삭제하고, 나머지는 이름을 알려 줍니다.
-- **제한:** 기본적으로 4시간, 500 MB 이하의 동영상만 처리합니다. 정지 이미지는 화면이 바뀌는 곳에서 고르고, 거의 같은 순간은 뺍니다(기본적으로 동영상당 최대 4~12장. 일정한 간격의 이미지를 원하면 그렇게 요청하세요). 10분 이상인 동영상은 그 대신 동영상 전체를 담은 작은 이미지 최대 256개로, 각각 시각과 함께 옵니다. 그래도 짧은 순간은 빠질 수 있습니다. 그럴 때는 `frames_at`으로 요청하세요. 전사문에는 특히 음악이 나올 때 오류가 있을 수 있습니다. 긴 동영상의 전사문은 나누어 도착합니다. Claude는 약 30초 뒤에 이미지와 첫 부분을 받고, 나머지는 스스로 요청합니다.
+- **제한:** 기본적으로 4시간, 500 MB 이하의 동영상만 처리합니다. 정지 이미지는 화면이 바뀌는 곳에서 고르고, 거의 같은 순간은 뺍니다(기본적으로 동영상당 최대 4~12장. 일정한 간격의 이미지를 원하면 그렇게 요청하세요). 10분 이상인 동영상은 그 대신 동영상 전체를 담은 작은 이미지 최대 256장(각각 시각 표시)으로 전달됩니다. 그래도 짧은 순간은 빠질 수 있습니다. 그럴 때는 `frames_at`으로 요청하세요. 전사문에는 특히 음악이 나올 때 오류가 있을 수 있습니다. 긴 동영상의 전사문은 나누어 도착합니다. Claude는 약 30초 뒤에 이미지와 첫 부분을 받고, 나머지는 스스로 요청합니다.
 - **로그인:** 일부 게시물은 로그인해야 볼 수 있습니다. 설정하면 reel-lens는 브라우저에 로그인된 내 계정을 사용할 수 있지만([설정](#설정) 참고), 로그인이나 유료 장벽을 우회하지는 않습니다.
 
 ## 개발
