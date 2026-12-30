@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -45,6 +46,19 @@ def package_alert(advisory="GHSA-rr9w-vmjp-9cg9", package="pillow", manifest="uv
     }
 
 
+class Clock:
+    """The script's own clock, on which only its pauses take time. The clock of every other thread stays."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
 class GitHub:
     """What each list answers: entries, or (status, headers, body). A list of several answers in
     `turns` is given one after the other, the last one again and again."""
@@ -52,6 +66,7 @@ class GitHub:
     def __init__(self):
         self.turns = {ANALYSES: [[analysis("python"), analysis("actions")]], CODE: [[]], DEPENDABOT: [[package_alert()]]}
         self.asked = []
+        self.clock = Clock()
 
     def answer(self, path: str) -> tuple[int, dict, bytes]:
         turns = self.turns[path]
@@ -82,7 +97,7 @@ def github(monkeypatch):
     thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     monkeypatch.setattr(security, "API", f"http://127.0.0.1:{server.server_port}")
-    monkeypatch.setattr(security.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(security, "time", fake.clock)
     monkeypatch.setenv("GH_TOKEN", "made-up-token")
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     monkeypatch.setattr(sys, "argv", ["security_alerts.py", "--repo", REPO, "--commit", COMMIT])
@@ -111,7 +126,7 @@ def test_only_judged_alerts_pass(github, capsys, tmp_path, monkeypatch):
     main = {"ref": ["refs/heads/main"], "per_page": ["100"]}
     assert github.asked == [
         (ANALYSES, main, "Bearer made-up-token"),
-        (CODE, main | {"state": ["open"]}, "Bearer made-up-token"),
+        *[(CODE, main | {"state": ["open"]}, "Bearer made-up-token")] * 2,
         (DEPENDABOT, {"state": ["open"], "per_page": ["100"]}, "Bearer made-up-token"),
     ]
 
@@ -132,6 +147,31 @@ def test_a_dependabot_alert_nobody_judged_fails(github, capsys, new):
     github.turns[DEPENDABOT] = [[package_alert(), new]]
     code, lines = run(capsys)
     assert (code, lines[1]) == (1, "Dependabot: 2 open, 1 judged before, 1 new")
+
+
+def test_an_alert_without_a_word_on_repaired_versions_is_not_checked(github, capsys):
+    """Never judged for want of the field."""
+    alert = package_alert()
+    del alert["security_vulnerability"]["first_patched_version"]
+    github.turns[DEPENDABOT] = [[alert]]
+    code, lines = run(capsys)
+    assert (code, lines[1]) == (1, "Dependabot: NOT CHECKED (unexpected answer)")
+
+
+@pytest.mark.parametrize("alerts, end", [([], 0), ([code_alert()], 1)])
+def test_the_process_ends_with_the_result(github, tmp_path, alerts, end):
+    """The workflow sees nothing else: a script that only calls main() would be green with every answer.
+    A copy runs as in the workflow, with the made-up GitHub and without the pause."""
+    github.turns[CODE] = [alerts]
+    source = SCRIPT.read_text(encoding="utf-8")
+    for ours, theirs in {'API = "https://api.github.com"': f'API = "{security.API}"', "PAUSE_S = 30": "PAUSE_S = 0"}.items():
+        assert source.count(ours) == 1
+        source = source.replace(ours, theirs)
+    copy = tmp_path / "security_alerts.py"
+    copy.write_text(source, encoding="utf-8")
+    ended = subprocess.run([sys.executable, "-I", copy, "--repo", REPO, "--commit", COMMIT], capture_output=True, text=True, timeout=60)
+    assert (ended.returncode, ended.stderr) == (end, "")
+    assert ended.stdout.startswith(f"Code scanning: {len(alerts)} open, ") and len(github.asked) == 4
 
 
 UNREADABLE = {
@@ -173,16 +213,24 @@ def test_alerts_are_counted_only_once_codeql_is_done_with_the_commit(github, cap
     github.turns[CODE] = [[code_alert()]]
     code, lines = run(capsys)
     assert (code, lines[0]) == (1, "Code scanning: 1 open, 0 judged before, 1 new")
-    assert [path for path, _, _ in github.asked] == [ANALYSES] * 3 + [CODE, DEPENDABOT]
+    assert [path for path, _, _ in github.asked] == [ANALYSES] * 3 + [CODE, CODE, DEPENDABOT]
 
 
-def test_codeql_that_never_finishes_is_not_checked(github, capsys, monkeypatch):
-    clock = iter(range(0, 10**6, 300))
-    monkeypatch.setattr(security.time, "monotonic", lambda: next(clock))
+@pytest.mark.parametrize("turns", [[[], [code_alert()]], [[code_alert()], []]], ids=["comes later", "goes away"])
+def test_new_alerts_may_come_a_little_after_codeqls_results(github, capsys, turns):
+    """No source says that both are listed in the same moment, so the higher of two counts stands."""
+    github.turns[CODE] = turns
+    code, lines = run(capsys)
+    assert (code, lines[0]) == (1, "Code scanning: 1 open, 0 judged before, 1 new")
+    assert github.clock.now == security.PAUSE_S == 30
+
+
+def test_codeql_that_never_finishes_is_not_checked(github, capsys):
     github.turns[ANALYSES] = [[analysis("python"), analysis("actions", BEFORE)]]
     code, lines = run(capsys)
     assert (code, lines[0]) == (1, "Code scanning: NOT CHECKED (CodeQL has not finished with this commit)")
-    assert [path for path, _, _ in github.asked] == [ANALYSES] * 4 + [DEPENDABOT]
+    assert [path for path, _, _ in github.asked] == [ANALYSES] * 41 + [DEPENDABOT]
+    assert github.clock.now == security.WAIT_S == 20 * 60
 
 
 @pytest.mark.parametrize("newest, expected", [("", "0 open, 0 judged before, 0 new"), ("made-up error", "NOT CHECKED (CodeQL reports an error)")])

@@ -6,7 +6,9 @@
 fixed words only: no rule, no package, no file and nothing GitHub answered.
 
 - Code scanning: the open alerts on main, counted once CodeQL has finished with the commit. Before
-  that the list still shows the state of the commit before.
+  that the list still shows the state of the commit before. Nothing says that new alerts are listed
+  in the same moment, so they are counted twice, PAUSE_S apart, and the higher number stands. Should
+  the list lag, a run right after a commit that closes an alert can still count it; run it again.
 - Dependabot: the open alerts. One listed in JUDGED counts as judged as long as no repaired version
   exists. GitHub does not say whether it has looked at a uv.lock that came to main just now; then
   the next daily run sees it.
@@ -104,7 +106,10 @@ def code_scanning(repo: str, commit: str) -> tuple[int, int]:
         if time.monotonic() >= deadline:
             raise NotChecked("CodeQL has not finished with this commit")
         time.sleep(PAUSE_S)
-    return len(open_alerts(repo, f"code-scanning/alerts?state=open&ref={MAIN}")), 0
+    path = f"code-scanning/alerts?state=open&ref={MAIN}"
+    first = len(open_alerts(repo, path))
+    time.sleep(PAUSE_S)
+    return max(first, len(open_alerts(repo, path))), 0
 
 
 def is_judged(alert: dict) -> bool:

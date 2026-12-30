@@ -1556,4 +1556,4 @@ def test_the_count_of_security_alerts_can_fail_and_runs_the_code_of_main():
     # its own wait ends well before the job is ended, which GitHub would call cancelled, not failed
     script = load_script("security_alerts")
     longest_read = script.TRIES * script.TIMEOUT_S + 60
-    assert script.WAIT_S + 3 * longest_read + 120 <= job["timeout-minutes"] * 60
+    assert script.WAIT_S + 4 * longest_read + script.PAUSE_S + 120 <= job["timeout-minutes"] * 60
