@@ -45,6 +45,7 @@ jobs:
         run: python scripts/ci_install.py --yt-dlp-nightly ${MAY_BUILD:+--may-build "$MAY_BUILD"}
         env:
           MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
+          CARGO_NET_RETRY: "10" # as in ci.yml
       - run: python scripts/ci_tests.py --minutes 35
 
   whisper-newest:

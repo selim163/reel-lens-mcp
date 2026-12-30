@@ -60,15 +60,42 @@ jobs:
         run: python scripts/ci_timezone.py "$ZONE"
         env:
           ZONE: ${{ matrix.python == '3.11' && 'UTC' || 'Europe/Berlin' }}
+      - name: Runner image
+        # Intel Macs keep the wheels they build per runner image and Python (below).
+        if: matrix.os == 'macos-15-intel'
+        id: image
+        run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+      - name: Wheels built from source in an earlier run on this image
+        # Only what uv built itself (scripts/ci_install.py --keep-built), never a downloaded wheel,
+        # and only from this branch or main. The newest entry of the prefix comes back. Never in
+        # a release run (a tag): restoring doesn't check what an entry holds, and whoever could
+        # write one on main must not reach the run that publishes.
+        if: matrix.os == 'macos-15-intel' && github.ref_type != 'tag'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/uv-built
+          key: built-${{ steps.image.outputs.version }}-py${{ matrix.python }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: built-${{ steps.image.outputs.version }}-py${{ matrix.python }}-
       - name: Install reel-lens and the dev tools (newest versions, no source builds)
         # Intel Macs build cryptography, which has had no Intel Mac wheels since 49.0.0, as users'
-        # Macs do; any other source build fails the job.
+        # Macs do, once per version and runner image; any other source build fails the job.
+        id: install
         run: >-
           python scripts/ci_install.py ${MAY_BUILD:+--may-build "$MAY_BUILD"}
-          ${EXPECT_PLATFORM:+--expect-platform "$EXPECT_PLATFORM"}
+          ${EXPECT_PLATFORM:+--expect-platform "$EXPECT_PLATFORM"} ${KEEP_BUILT:+--keep-built "$KEEP_BUILT"}
         env:
           MAY_BUILD: ${{ matrix.os == 'macos-15-intel' && 'cryptography' || '' }}
+          # cargo fetches cryptography's Rust crates; 10 retries instead of 3 wait about 80 s, not 11 s.
+          CARGO_NET_RETRY: "10"
           EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || '' }}
+          KEEP_BUILT: ${{ matrix.os == 'macos-15-intel' && github.ref_type != 'tag' && format('{0}/uv-built', runner.temp) || '' }}
+      - name: Keep the wheels uv built for the next run
+        # Right after the install, so a build counts even when a test fails.
+        if: matrix.os == 'macos-15-intel' && github.ref_type != 'tag' && steps.install.outputs.built != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/uv-built
+          key: built-${{ steps.image.outputs.version }}-py${{ matrix.python }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Tests with branch coverage
         # Four files at a time, because many tests wait for a clock. The coverage of all of them is
         # combined, so the floor holds for the whole suite as before. The run ends itself before
@@ -123,7 +150,9 @@ jobs:
       - name: Keep the Whisper model between runs
         # Hugging Face rate-limits the runners' shared addresses, so the model comes from Hugging
         # Face only when the cache is empty, and again whenever the download code (models.py)
-        # changes. No restore-keys: an older model would hide a broken download.
+        # changes. No restore-keys: an older model would hide a broken download. Not in a
+        # release run (a tag), as the wheels in `test`: there the model comes from Hugging Face.
+        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reel-lens-test-cache/models
@@ -179,6 +208,7 @@ jobs:
           EXPECT_PLATFORM: ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || 'win-amd64' }}
       - name: Keep the Whisper model between runs
         # As in `whisper`; the cache of one operating system is not restored on another.
+        if: github.ref_type != 'tag'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reel-lens-test-cache/models
@@ -327,7 +357,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - run: python -m pip install uv==0.13.13 "mcp>=2.3,<3"
+      - run: python -m pip install uv==0.13.13 # the check's MCP client runs in the installed environment
       - name: Start the documented command on a computer without Python
         run: >-
           python scripts/check_fresh_install.py dist/*.whl
@@ -337,6 +367,7 @@ jobs:
         env:
           PYTHON_REQUEST: ${{ matrix.python-request }}
           MAY_BUILD: ${{ matrix.may-build }}
+          CARGO_NET_RETRY: "10" # as in job test
           EXPECT_PYTHON: ${{ matrix.expect-python }}
 
   security:
@@ -344,11 +375,13 @@ jobs:
     # because it otherwise only warns about a workflow it cannot read and leaves it out. Offline
     # it leaves open whether a pinned commit is the release its comment names;
     # scripts/check_action_pins.py asks each action's repository for the tag (git ls-remote, no
-    # token) and compares. Dependencies: pip-audit on the Python 3.11 and 3.13 branches of uv.lock,
-    # the versions Dependabot watches. The two checks that ask other servers don't run on release
-    # tags: the commit was checked when it came to main, and neither a new advisory nor a tag
-    # someone moved since must block a release (the pinned commits run either way, and the lock is
-    # not part of the package).
+    # token) and compares. Dependencies: uv.lock must match pyproject.toml (the release's SBOM
+    # comes from it), and pip-audit checks every version it locks, for every Python and platform
+    # (scripts/check_lock.py); --strict fails on a version PyPI doesn't have (any more), which
+    # pip-audit otherwise skips without failing. The two checks that ask other servers don't run on
+    # release tags: the commit was checked when it came to main, and neither a new advisory nor a
+    # tag someone moved since must block a release (the pinned commits run either way, and the lock
+    # is not part of the package).
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -361,6 +394,8 @@ jobs:
       - run: python -m pip install zizmor==1.33.1 uv==0.13.13
       - name: Check the workflows and the Dependabot config
         run: zizmor --offline --strict-collection --format plain .
+      - name: Check that uv.lock matches pyproject.toml
+        run: uv lock --check
       - name: Check that each pinned action is the release its comment names
         if: github.ref_type != 'tag'
         run: python scripts/check_action_pins.py
@@ -371,9 +406,9 @@ jobs:
       - name: Audit the locked dependencies
         if: github.ref_type != 'tag'
         run: |
-          uv export --frozen --all-extras --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
-          for py in 3.11 3.13; do
-            uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off --ignore-vuln CVE-2026-137940
+          python scripts/check_lock.py audit "$RUNNER_TEMP/audit"
+          for requirements in "$RUNNER_TEMP"/audit/locked-*.txt; do
+            uvx --python 3.13 pip-audit==2.10.1 -r "$requirements" --require-hashes --disable-pip --progress-spinner off --strict --ignore-vuln CVE-2026-137940
           done
 
   gate-tests:
