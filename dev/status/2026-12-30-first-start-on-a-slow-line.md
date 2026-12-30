@@ -42,7 +42,7 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 - Hashes: uv 0.13.13 refuses a file that differs from the hash in the index, uv 0.11.32 takes it, before and now alike. `uv.lock` never applied to users of `uvx`.
 - pip-audit and the SBOM of `uv.lock` still see all parts (`tests/test_light_package.py`).
 - uv's cache switched off, real packages, uv 0.14.0 and 0.10.12: everything is downloaded once, the second start answers a call after about 1 s. With `no-cache` in uv.toml, uv 0.6.17, 0.8.24, 0.10.12 and 0.11.32 make no exception: nothing is downloaded, and the AI hears what to do. 0.13.13 and 0.14.0 do.
-- 43 faults put in by hand are all caught, among them a missing `-P` for the process that downloads and for the server. The first 17 end-to-end tests all fail with the code of 0.6.0.
+- 61 faults of our own, put in by hand, are all caught, among them a missing `-P` for the process that downloads and for the server, and the four of a reviewer's that were not at first (see below). The first 17 end-to-end tests all fail with the code of 0.6.0.
 - Whole suite on Linux, together with the packages that land before this: newest versions without ffmpeg on PATH 5643 passed, 19 skipped; oldest versions with Python 3.11 5641 passed, 21 skipped. No warning from `src/`.
 - `check_fresh_install.py`, `check_dist.py`, `check_mcpb.py` (with the update of yt-dlp), `check_python_support.py`, `check_lock.py fresh` and zizmor on Linux with uv 0.14.0: all passed.
 - Windows programs under Wine 9 (uv 0.13.13, Python 3.13.18): 16 of the 17 end-to-end tests; for the one with pip Wine lacks a function (`CopyFile2`) that Python's `venv` needs.
@@ -54,6 +54,8 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 - Also: a waiting call gets the next attempt after 5 s instead of 60, `"cursor": null` is answered at once, a checkout is told `pip install -e ".[full]"`, importing `reel_lens.server` without the parts says what to install.
 - Second round, security: `uv cache dir` also reads the uv.toml or pyproject.toml of the project the app was started in, which `uv tool run` doesn't. With `no-cache` there, uv 0.11.32 got the parts no more and newer ones downloaded all of them twice. It is asked outside of any project now (`--project` with the root folder). The other calls of uv are not affected: `uv tool run` and `uv --version` don't read such a file (tried with six versions, also with a broken one), and the updater works in the extension's own folder. The test with `no-cache` in a file asks uv itself whether it makes an exception and expects what follows from that.
 - Also from that round: a key in the path of an index's address no longer reaches the app's log or the AI in the warnings of pip, which name the path alone.
+- Second round, behaviour: whoever installed `[full]` by hand, as the answer asks, while the app was open got the same answer again, because pip refuses there even when nothing is left to do. Now the next attempt first looks whether everything is here. Where the app runs as a user who may not write to pip's folder, as often in Docker, pip downloaded 209 MB before it found that out, at each attempt anew without a cache. Now reel-lens tries to make a file there first (or in the user's own folder, which pip takes instead) and downloads nothing. With real packages, as another user: a virtual environment and a Python of the administrator (0 downloads, clear answer; after an installation by hand the next call answered in 0.7 s), a Python for everybody with a home folder (works as before).
+- Where Python belongs to the system, the command in the answer has `--break-system-packages`, without which it would fail too. `--clear-cache` names `<cache>/setup/uv` and its size. New tests: the server ends when the app goes, also while it starts; `REEL_LENS_REPLY_SECONDS` holds before the server is there; all attempts together have one time limit.
 - Left as it is: a script that writes everything at once and closes its end gets no answer to a tool call while the parts are missing; pip doesn't put the parts in a folder of their own where it may not install.
 
 ## Not tested
@@ -66,6 +68,7 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 
 - Claude Code on Linux at 10 Mbit/s just makes the first start or just misses it; `docs/clients.md` says so.
 - Whoever imports `reel_lens` in a program of their own needs `reel-lens-mcp[full]` now.
+- pip without a cache downloads everything again after a failure that comes only at the end and has nothing to do with rights, such as a full disk.
 - Options typed after `uvx` don't apply to the parts (`docs/clients.md`).
 - A call that comes during the download can be answered after 25 s and once more after 25 s by the server.
 - "uvx keeps the version it installed first" (`newer.py`, `docs/clients.md`) is no longer so: uv 0.11.32 and 0.13.13 took a newer version once the index's answer was 10 minutes old.
