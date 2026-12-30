@@ -4,7 +4,7 @@ Tests went red in CI although nothing was wrong with reel-lens: the computer sto
 
 ## Which tests went red without a reason
 
-Measured on Linux with 4 cores and Python 3.13, before (9901ea6) and after. How long and how often was fixed before the first run: a standstill of 1 s and one of 4 s, as the red runs on Windows and macOS showed, each at eight points of every test (the process group is frozen, the clock runs on); one core shared with 14 busy programs, three times; every wait 0.07 s longer, as on an Intel Mac, three times. Without any of that no test was red in 1,976 runs. After the change it is the same 1,976 runs without a red one. The numbers after are from the first version of the change (9a029b6), see "What the longer limits had hidden".
+Measured on Linux with 4 cores and Python 3.13, before (9901ea6) and after. How long and how often was fixed before the first run: a standstill of 1 s and one of 4 s, as the red runs on Windows and macOS showed, each at eight points of every test (the process group is frozen, the clock runs on); one core shared with 14 busy programs, three times; every wait 0.07 s longer, as on an Intel Mac, three times. Without any of that no test was red in 1,976 runs. After the change it is the same 1,976 runs without a red one. The numbers after are from the first version of the change (9a029b6); two sections below say what changed since and what was measured again.
 
 | Computer | Runs | Before | After |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Together 24 tests of the 109. Three more (a portrait video too large for the lin
 
 ## Changed
 
-- What is not about time no longer depends on it. A test of what is found in a video has time enough (`time_enough`, now also for the search for the end of a cut file and for the look at keyframes; 20 tests of the scene search got it as well, found by letting the search time run out in a copy). A server that sends a byte at a time is read on a clock that moves by a second with every look. A long transcript is counted in lines heard, and the pattern for yt-dlp's error text is held to the time it computes, both besides the clock (see the next section).
+- What is not about time no longer depends on it. A test of what is found in a video that had the real limits still has them; where one goes red and the computer held it up, it is made once more with time enough (`time_if_held_up`, 18 tests, see "One kind of video"). A server that sends a byte at a time is read on a clock that moves by a second with every look. A long transcript is counted in lines heard, and the pattern for yt-dlp's error text is held to the time it computes, both besides the clock (see the next section).
 - A limit is short only for what must run into it: the subtitle file that never ends, the program that hangs. Its neighbour, which has to arrive, keeps the real limit.
 - Where the time is the point, the bound stays. `undisturbed` (in `conftest.py`) makes such a try again, at most twice, and only when this process demonstrably was not let run meanwhile; `ends_in_time` did that already for single downloads.
 - On a computer that is busy all the time the next try takes as long. There `ends_in_time` takes off what the call waited for a core, by what a loop of the test's own takes right then. On a computer with room that is nothing, so the bound is what it was.
@@ -39,9 +39,30 @@ The first version of this change (9a029b6) had made tests blind, and this note s
 | the measurement of a call counts what comes after it | red | green | red |
 | a real delay on a computer that also stood still: the second try finds the video in the cache | red | green | red |
 
-Each of the first seven was red in 30 of 30 runs with the tests as they are now. The 23 tests that changed or were added for this, or use the same helpers, went through the same disturbances again (1,080 runs). That showed two of the new checks to be too strict, one on a computer that stands still, the other there and with longer waits; both were repaired and ran again without a red run (132 runs). The old bound is held on a real clock again (`quick` and `in_good_time` in `conftest.py`): tried again only when the process demonstrably was not let run, and without what it waited for a core. The searches in videos have one test each that holds an ordinary search to half of its limit.
+Each of the first seven was red in 30 of 30 runs with the tests as they are now. The 23 tests that changed or were added for this, or use the same helpers, went through the same disturbances again (1,080 runs). That showed two of the new checks to be too strict, one on a computer that stands still, the other there and with longer waits; both were repaired and ran again without a red run (132 runs). The old bound is held on a real clock again (`quick` and `in_good_time` in `conftest.py`): tried again only when the process demonstrably was not let run, and without what it waited for a core. The searches in videos have one test each that holds an ordinary search to half of its limit. For videos that was not enough either, see the next section.
 
-So for the next change of a limit: a pin of the number (`SEARCH_SECONDS == 2.0`) doesn't show that it arrives, counted steps don't show what happens between them, and a helper that forgives one thing more (a folder that is missing) forgives it everywhere.
+## One kind of video
+
+The second version (69d0061) still gave those tests a minute instead of 2, 3 or 4 seconds, and held one ordinary video per search to its limit. A second look by the reviewer showed what that hides: a search that is slow for one kind of video only (flv, flac, mkv, HDR, MPEG-TS and PS, Theora, or after a crash). All eight such faults were red with the old tests and green with that version. A guard in the fixture, as the reviewer proposed, finds them. Built in here, it still missed what the longer limit itself hides: a limit that arrives too short for one kind (a thousandth for flv, mkv or Theora, a two-hundredth for MPEG-TS and PS), and pictures of short moments that come 4.2 s late, because they have a limit of their own.
+
+So the limits stay as they are. `time_if_held_up` changes nothing in the first run, which sees what the old tests saw. A test that fails is made once more, from the start and with new folders, only when the process stood still meanwhile or waits for a core more than half of the time (`pytest_runtest_protocol` in `conftest.py`; the log names it as a warning). That second run has time enough, and in it the reviewer's guard holds every search in this process to its limit, without what the computer took. `tests/test_held_up.py` checks when that happens and what stays red.
+
+Measured on Linux as before, with 44 tests in 122 cases: the 18, the 22 of the next paragraph, the loader test and the three that hold an ordinary search to half of its limit.
+
+| Computer | Runs | Made once more | Red |
+|---|---|---|---|
+| stands still for 4 s | 976 | 38 | 0 |
+| stands still for 1 s | 976 | 0 | 0 |
+| busy | 366 | 0 | 0 |
+| waits 0.07 s longer | 366 | 0 | 0 |
+
+With the reviewer's own disturbances the 18, the loader test and two of those three were green as well: a tenth of a core (94 runs), and standstills of 3.2 to 4.5 s at random moments (80 in 282 runs). The eight faults, the late pictures of short moments and the short limit for MPEG-TS and PS are red, as with the old tests. A test that is made once more sees less: not a limit that arrives too short, and no slow search in a process of its own, because the guard measures only this process. The first run sees both.
+
+22 of the 40 tests that had got more time already had twenty times as much (`_scenes` in `test_frames.py`), so they are back to what they were.
+
+The test of the time for the pages puts the video of another call into the folder itself: before, one that a busy computer ended early found no folder, and a clean-up that deletes the videos of others was not noticed.
+
+So for the next change of a limit: a pin of the number (`SEARCH_SECONDS == 2.0`) doesn't show that it arrives, counted steps don't show what happens between them, and a helper that forgives one thing more (a folder that is missing) forgives it everywhere. The safest is not to make it longer at all, and to try again with more time only where the computer was the reason.
 
 ## Four files at a time stay
 
