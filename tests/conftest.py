@@ -470,6 +470,17 @@ NAMES = ("socket.getaddrinfo", "socket.gethostbyname")
 ADDRESSES = ("socket.connect", "socket.sendto", "socket.sendmsg")
 
 
+def is_own(address):
+    # On Windows an empty name leads to every address of this computer, also those in its networks, and yt-dlp asks for it
+    # when a proxy setting names no host. Elsewhere there is no such name.
+    import socket
+
+    try:
+        return address in [place[0] for *_, place in socket.getaddrinfo("", 80)]
+    except OSError:
+        return False
+
+
 def stay_here(event, args):
     if event in NAMES:
         host, what = args[0], "name lookup of"
@@ -479,6 +490,8 @@ def stay_here(event, args):
         return
     host = host.decode() if isinstance(host, (bytes, bytearray)) else host
     if not isinstance(host, str) or host in ("", "localhost", "::1") or host.startswith("127."):
+        return
+    if event in ADDRESSES and is_own(host):
         return
     with open(NOTES, "a", encoding="utf-8") as file:
         file.write(f"{what} {host} in a process it started\\n")

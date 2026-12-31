@@ -115,6 +115,30 @@ def test_a_process_of_a_test_stays_here_too(offline, environment):
     offline.went_out.unlink()
 
 
+AT_ITSELF = """
+import socket
+real = socket.getaddrinfo
+own = [(socket.AF_INET, socket.SOCK_DGRAM, 17, "", ("192.0.2.7", 80)), (socket.AF_INET6, socket.SOCK_DGRAM, 17, "", ("fe80::7", 80, 0, 5))]
+socket.getaddrinfo = lambda host, *args: real(host, *args) if host else own
+for address in ("192.0.2.7", "192.0.2.8"):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:  # sends nothing when it connects
+        try:
+            sock.connect((address, 9))
+        except OSError as exc:
+            if "stay offline" in str(exc):
+                print(address)
+"""
+
+
+def test_a_process_reaches_its_own_computer_by_every_address(offline):
+    """Regression: on Windows a proxy setting without a host leads yt-dlp to all of them, and the guard took it for the
+    internet. Only Windows tells them, so the process pretends to be there."""
+    run = subprocess.run([sys.executable, "-c", AT_ITSELF], capture_output=True, text=True, timeout=120)
+    assert run.stdout.split() == ["192.0.2.8"], run.stderr
+    assert offline.of_processes() == ["connect to 192.0.2.8 in a process it started"]
+    offline.went_out.unlink()
+
+
 INNER_TESTS = """
 import subprocess
 import sys

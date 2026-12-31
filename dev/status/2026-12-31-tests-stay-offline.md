@@ -17,7 +17,7 @@ With every transcription held back until its test's own part is over, and every 
 
 ## Changed
 
-- `conftest.py` guards the Python processes of a test as it guards the test: names and addresses of other machines are refused at once and noted, and the test fails, even if the process swallowed the error. It is an audit hook in a `sitecustomize.py` that `PYTHONPATH` brings along, and the SDK's client passes the three variables on.
+- `conftest.py` guards the Python processes of a test as it guards the test: names and addresses of other machines are refused at once and noted, and the test fails, even if the process swallowed the error. It is an audit hook in a `sitecustomize.py` that `PYTHONPATH` brings along, and the SDK's client passes the three variables on. The addresses this computer has in its networks count as its own: in CI on Windows (job 163905794950) `test_a_video_download_names_the_setting_and_no_part_of_it[no-host]` was red at first, because there a proxy setting without a host leads yt-dlp to all of them.
 - The servers in the five tests count the recogniser as impossible to download, as `no_sound_model` does in the test's process. PyPI is no longer asked, because the setting arrives now.
 - The server on 127.0.0.2 does without the name of its address.
 - `test_pictures_are_made_smaller_while_whisper_works` was red in CI for #181 (job 163746319609, macos-15-intel, 3.12): the stand-in for Whisper waited 10 s for the pictures and then spoke anyway. That wait only ends a test that would hang, so it is 120 s now, and the call waits for 240 s, longer than that.
@@ -28,7 +28,7 @@ With every transcription held back until its test's own part is over, and every 
 ## Faults that must be red
 
 - Each of the two kinds of servers fetches the recogniser again, or the setting for PyPI isn't passed on: every test concerned is red. With the tests from before all were green.
-- In the guard, one at a time: each kind of name lookup and the connection not watched, nothing noted, nothing refused, this computer refused too, nothing passed on by the SDK's client, the note not looked at, a late note not looked at, a note told twice.
+- In the guard, one at a time: each kind of name lookup and the connection not watched, nothing noted, nothing refused, this computer refused too, nothing passed on by the SDK's client, the note not looked at, a late note not looked at, a note told twice, the computer's own addresses refused, every address taken for its own.
 - The starter looks up a name and swallows the error: `test_first_start.py` is red now and was green.
 - No wait for the transcriptions, too short a wait, or one for threads of another name.
 - Pictures made smaller only when the text is there, or once more then: red before and after. The pictures 12 s late: red before, green after.
