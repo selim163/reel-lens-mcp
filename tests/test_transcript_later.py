@@ -142,6 +142,9 @@ def every_line(count: int) -> list[str]:
     return [f"line {n}." for n in range(count)]
 
 
+LOOKS = "import sys, av, numpy\nwith av.open(sys.argv[1]) as file: assert sum(1 for _ in file.decode(video=0))"
+
+
 def test_a_long_video_reaches_an_app_that_stops_waiting(tmp_path, clip, machine):
     """Regression: every call failed in an app that waits for less time than Whisper needs, until the
     transcript was in the cache. For 10 minutes of speech that is two minutes and more on a CPU, against
@@ -151,21 +154,22 @@ def test_a_long_video_reaches_an_app_that_stops_waiting(tmp_path, clip, machine)
 
     async def run(folder):
         async with app(folder, clip, limit=60, every=0.3, lines=25, reply=1) as ai:
-            heard = await ai.watch(clip), [*ai.pictures], [*ai.reports], [*ai.took]
-            for _ in range(3):  # calls that wait for nothing
-                await ai.call("watch_file", path=str(clip), frames=1, transcribe=False)
-            return *heard, min(ai.took[-3:])
+            return await ai.watch(clip), ai.pictures, ai.reports, ai.took
 
     def attempt(n):
         (folder := tmp_path / str(n)).mkdir()
-        *heard, took, call_s = anyio.run(run, folder)
+        *heard, took = anyio.run(run, folder)
         assert max(took) < 5, f"the app would have given up: {took}"
-        return *heard, call_s, folder
+        return *heard, folder
 
-    lines, pictures, reports, call_s, folder = undisturbed(machine, attempt)
-    # Eight are 2.4 s. While a slow computer is busy with the call itself, Whisper hears more; an ordinary one takes 0.2 s.
-    most = 8 + max(0, int((call_s - 0.2) / 0.3))
-    assert max(len(re.findall(r"line \d+\.", report)) for report in reports) <= most, "an answer waits far longer than its second"
+    def without_reel_lens():
+        subprocess.run([sys.executable, "-c", LOOKS, str(clip)], check=True)
+
+    lines, pictures, reports, folder = undisturbed(machine, attempt)
+    # Eight are 2.4 s. While a slow computer is busy with the call itself, Whisper hears more: a line for each 0.3 s that a
+    # process without reel-lens needs beyond the 0.2 s of an ordinary computer to look at this clip.
+    most = max(len(re.findall(r"line \d+\.", report)) for report in reports)
+    assert most <= 8 or slow_here(most * 0.3, 2.2, without_reel_lens, 3), "an answer waits far longer than its second"
     assert lines == every_line(25)  # all of it, in order, and nothing twice
     assert pictures[0] > 0 and not any(pictures[1:])  # the frames come first, and once
     assert record(folder).count("run None") == 1

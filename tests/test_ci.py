@@ -1037,7 +1037,8 @@ def test_a_test_left_out_by_an_option_fails_the_run(tmp_path):
     assert result.returncode == 1 and "ci_tests: failed: tests/test_names.py (1 deselected)" in result.stderr
     options = ["-q", "-rfEs", "-p", "no:cacheprovider", "-o", "faulthandler_timeout=300", "--basetemp", "7"]
     python_itself = [sys.executable, "-u", "-X", "faulthandler"]
-    assert ci_tests.command("tests/test_a.py", Path("7")) == [*python_itself, "-m", "pytest", *options, "tests/test_a.py"]
+    for data, measured in ((None, []), (Path("8"), ["-m", "coverage", "run", "--data-file", "8"])):
+        assert ci_tests.command("tests/test_a.py", Path("7"), data) == [*python_itself, *measured, "-m", "pytest", *options, "tests/test_a.py"]
 
 
 def test_the_log_names_what_was_skipped_and_why(tmp_path):

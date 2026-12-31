@@ -9,6 +9,8 @@ import http.server
 import io
 import json
 import re
+import subprocess
+import sys
 import threading
 import time
 import types
@@ -479,6 +481,18 @@ def test_a_fetch_that_has_hardly_begun_does_not_spoil_the_next(site, talk, monke
         go_on.set()
 
 
+FETCHES = """
+import sys, time, yt_dlp
+took = []
+for _ in range(5):
+    began = time.perf_counter()
+    with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+        assert b"satz 57" in ydl.urlopen(sys.argv[1]).read()
+    took.append(time.perf_counter() - began)
+print(min(took))
+"""
+
+
 @pytest.mark.parametrize("before", [[], ["other.json3"]], ids=["", "after one that never ends"])
 def test_a_file_of_subtitles_is_there_at_once(site, talk, monkeypatch, before):
     """The quickest of five: a slow computer holds up one or the other, what reel-lens waits for holds up all. The fetch
@@ -495,9 +509,10 @@ def test_a_file_of_subtitles_is_there_at_once(site, talk, monkeypatch, before):
             took.append((time.perf_counter() - began, computing() - worked))
         return found
 
-    def without_reel_lens():
-        with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
-            assert b"satz 57" in ydl.urlopen(f"{site.base}/fitting.json3").read()
+    def without_reel_lens() -> float:
+        """In a process of its own: in this one the address rule of reel-lens looks at every connection yt-dlp makes."""
+        fetches = [sys.executable, "-c", FETCHES, f"{site.base}/fitting.json3"]
+        return float(subprocess.run(fetches, check=True, capture_output=True, text=True).stdout)
 
     monkeypatch.setattr(background, "within", five_times)
     site.endless = set(before)
@@ -506,7 +521,7 @@ def test_a_file_of_subtitles_is_there_at_once(site, talk, monkeypatch, before):
     }
     assert "satz 57 hat hier genau fünf" in watch(site, frames=1)[0] and not talk
     assert len(took) == 5
-    assert in_good_time(*min(took), 0.5) or slow_here(min(took)[0], 0.35, without_reel_lens), took
+    assert in_good_time(*min(took), 0.5) or slow_here(min(took)[0], 0.35, without_reel_lens, 1), took
 
 
 def test_automatic_captions_never_replace_the_transcription(site, talk):
