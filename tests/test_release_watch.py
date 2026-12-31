@@ -37,7 +37,7 @@ LISTED = json.loads(watch.EXPECTED.read_text(encoding="utf-8"))
 EXPECTED = {**LISTED, "tag_rulesets": None}  # most tests: no tag ruleset; with_ruleset() adds a made-up one
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 WORKFLOW = f"{REPO}/.github/workflows/release.yml"
-NEW = "0.6.0"
+NEW = "99.0.0"  # a number no release has, so the tests hold once the next one is listed
 NEW_COMMIT = "a" * 40
 RULESET = {
     "id": 4242,
@@ -264,10 +264,10 @@ def alarms(findings) -> list[str]:
 
 def test_expected_lists_the_releases_as_measured():
     """Measured through the GitHub API and PyPI (0.1.0 to 0.5.0 on 2026-12-16, 0.5.1 on 2026-12-17,
-    0.5.2 on 2026-12-22, 0.5.3 on 2026-12-23): wheel and sdist each, the extension since 0.4.0, the SBOM
-    since 0.5.0, every wheel and sdist the same on PyPI, tags pointing to the commits below."""
+    0.5.2 on 2026-12-22, 0.5.3 on 2026-12-23, 0.6.0 on 2026-12-30): wheel and sdist each, the extension since
+    0.4.0, the SBOM since 0.5.0, every wheel and sdist the same on PyPI, tags pointing to the commits below."""
     releases = EXPECTED["releases"]
-    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.5.1", "0.5.2", "0.5.3"]
+    assert list(releases) == ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0", "0.5.1", "0.5.2", "0.5.3", "0.6.0"]
     for version, want in releases.items():
         assert watch.VALUE["commit"].fullmatch(want["commit"])
         assert watch.pypi_names(version) <= set(want["files"]) <= watch.release_files(version)
@@ -295,6 +295,11 @@ def test_expected_lists_the_releases_as_measured():
     assert releases["0.5.3"]["commit"] == "1a13c2c03b35720fc90dd4ab12e5886497c70849"
     assert releases["0.5.3"]["files"]["reel_lens_mcp-0.5.3-py3-none-any.whl"] == (
         "688b3743e1b2cdf517a70c3fbb692284290c038395afedbed7fae6f4e105b838")
+    assert set(releases["0.6.0"]["files"]) == watch.release_files("0.6.0")
+    assert releases["0.6.0"]["id"] == 504187597
+    assert releases["0.6.0"]["commit"] == "c5aa57707c8c0b3f6ab2560f655989a59235104e"
+    assert releases["0.6.0"]["files"]["reel_lens_mcp-0.6.0-py3-none-any.whl"] == (
+        "7c33e4eb1dbd70b586d9e2a9c98be70868dd75df94856cd92bd5e19b6d3190ba")
 
 
 def test_expected_names_this_repositorys_registry_entry_and_0_5_0_as_the_first_immutable_release():
@@ -677,7 +682,7 @@ def test_a_new_release_at_immutable_from_itself_must_be_immutable():
 def test_before_immutable_from_a_new_release_needs_no_release_attestation():
     web = world()
     expected = copy.deepcopy(EXPECTED)
-    expected["immutable_from"] = "0.7.0"
+    expected["immutable_from"] = "99.1.0"
     add_release(web)["immutable"] = False
     web.release_attested.clear()
     assert codes(run(web, expected)) == ["unknown_verified", "ruleset_none"]
@@ -724,9 +729,9 @@ def test_a_new_release_that_fails_a_check_gets_no_note_that_every_check_passed(b
 
 def test_a_new_pre_release_with_full_proof_is_a_note_and_does_not_move_latest():
     web = world()
-    add_release(web, "0.6.0rc1", prerelease=True)
+    add_release(web, "99.0.0rc1", prerelease=True)
     assert codes(run(web)) == ["unknown_verified", "ruleset_none"]
-    release_of(web, "0.6.0rc1")["prerelease"] = False
+    release_of(web, "99.0.0rc1")["prerelease"] = False
     assert "release_flag" in alarms(run(web))
 
 

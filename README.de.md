@@ -26,7 +26,7 @@ Claude: [watch_video] Das Reel zeigt einen Habit-Tracker mit Wochenraster und Se
 ## Was du damit machen kannst
 
 - 🛠️ **Nachbauen, was ein Video zeigt:** Link zu einer App-Demo oder einem Coding-Tutorial einfügen und fragen: *„Schau dir das an und bau mir dieselbe App.“* Claude sieht, was auf dem Bildschirm passiert, und kann in Code hineinzoomen.
-- 🐞 **Aus einer Bildschirmaufnahme einen Fehlerbericht machen:** Schritte zum Nachstellen mit Zeitangaben und jede Fehlermeldung im Wortlaut.
+- 🐞 **Aus einer Bildschirmaufnahme einen Fehlerbericht machen:** Schritte zum Nachstellen mit Zeitstempeln und jede Fehlermeldung im Wortlaut.
 - 🍳 **Das Nützliche aus einem Reel holen:** ein Rezept mit Mengen, einen Trainingsplan, eine Zusammenfassung, eine Übersetzung oder einen Faktencheck.
 
 [Prompts für eigene Videos zum Kopieren (Englisch)](docs/examples.md)
@@ -35,7 +35,7 @@ reel-lens ist ein lokaler [MCP](https://modelcontextprotocol.io)-Server. Er gibt
 
 - 📝 **Was gesagt wird:** Transkript mit Zeitstempeln, erstellt auf deinem Rechner mit [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
 - 🖼️ **Was zu sehen ist:** ein Standbild pro Szene aus dem ganzen Video und auf Wunsch zu jeder beliebigen Sekunde
-- 🏷️ **Der Zusammenhang:** Ersteller, Beschreibung, Datum, Aufrufe und Likes
+- 🏷️ **Der Kontext:** Ersteller, Beschreibung, Datum, Aufrufe und Likes
 
 ## Mit einem Befehl installieren
 
@@ -77,7 +77,7 @@ Du brauchst [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windo
 
 Auf einem Mac mit Apple-Chip brauchst du macOS 14 oder neuer. Auf einem Intel-Mac führst du vorher `xcode-select --install` und `brew install openssl@3 rust` aus: uv baut dort ein Paket (cryptography) selbst, das dauert beim ersten Start einige Minuten.
 
-Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) oder Node.js 22 oder neuer. yt-dlp löst damit die JavaScript-Aufgaben von YouTube. Ohne Deno funktioniert YouTube weiter, aber mit weniger Videoformaten, und laut yt-dlp wird das schlechter. Andere Seiten brauchen es nicht.
+Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) oder Node.js 22 oder neuer. yt-dlp löst damit die JavaScript-Aufgaben von YouTube. Ohne Deno und Node.js funktioniert YouTube weiter, aber mit weniger Videoformaten, und laut yt-dlp wird das schlechter. Andere Seiten brauchen es nicht.
 
 **Claude Code**
 
@@ -85,7 +85,7 @@ Optional für YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLa
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop als Erweiterung**: Zuerst uv installieren (siehe oben, Claude Desktop startet reel-lens damit), dann [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelklicken oder in das Fenster von Claude Desktop ziehen (oder Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop zeigt reel-lens mit seinem Icon und fragt vor der Installation nach; die [Einstellungen](#einstellungen) erscheinen als Formular. Die Erweiterung hält yt-dlp selbst aktuell: höchstens alle 6 Stunden (nach einer fehlgeschlagenen Prüfung nach einer Stunde) fragt sie im Hintergrund bei PyPI nach einem neueren yt-dlp, das seit mindestens einem Tag veröffentlicht ist, und wechselt beim nächsten Start von Claude Desktop dorthin. Nimm entweder die Erweiterung oder die Konfigurationsdatei unten, nicht beides, sonst erscheint jedes Tool doppelt. Auf Intel-Macs funktioniert die Erweiterung nicht: Sie installiert die neuesten Pakete der Spracherkennung, und für diese Rechner gibt es davon keine Builds (ermittelt durch Auflösen der Pakete, nicht auf einem Intel-Mac getestet). Nimm dort die Konfigurationsdatei, wie unter [welche Rechner funktionieren](docs/clients.md#which-computers-work) beschrieben.
+**Claude Desktop als Erweiterung**: Zuerst uv installieren (siehe oben, Claude Desktop startet reel-lens damit), dann [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) herunterladen und doppelklicken oder in das Fenster von Claude Desktop ziehen (oder Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop zeigt reel-lens mit seinem Icon und fragt vor der Installation nach; die [Einstellungen](#einstellungen) erscheinen als Formular. Die Erweiterung hält yt-dlp selbst aktuell: höchstens alle 6 Stunden (nach einer fehlgeschlagenen Prüfung nach einer Stunde) fragt sie im Hintergrund bei PyPI nach einem neueren yt-dlp, das seit mindestens einem Tag veröffentlicht ist, und wechselt beim nächsten Start von Claude Desktop zu dieser Version. Nimm entweder die Erweiterung oder die Konfigurationsdatei unten, nicht beides, sonst erscheint jedes Tool doppelt. Auf Intel-Macs funktioniert die Erweiterung nicht: Sie installiert die neuesten Pakete der Spracherkennung, und für diese Rechner gibt es davon keine Builds (ermittelt durch Auflösen der Pakete, nicht auf einem Intel-Mac getestet). Nimm dort die Konfigurationsdatei, wie unter [welche Rechner funktionieren](docs/clients.md#which-computers-work) beschrieben.
 
 **Claude Desktop mit Konfigurationsdatei**: Folgendes in `claude_desktop_config.json` eintragen (Settings → Developer → Edit Config) und Claude Desktop neu starten:
 
@@ -102,7 +102,7 @@ claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 
 Findet Claude Desktop `uvx` nicht, trag den vollen Pfad ein (Windows: `C:\\Users\\<du>\\.local\\bin\\uvx.exe`).
 
-Dasselbe JSON funktioniert in Cursor, Windsurf und vielen anderen MCP-Programmen. GitHub Copilot in VS Code braucht eine andere Datei und ein längeres Zeitlimit pro Tool-Aufruf: siehe [Einrichtungsanleitung](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (auf Englisch). Der erste Start dauert etwa eine Minute, weil uv alles installiert. Beim ersten Transkript wird das Whisper-Modell einmalig heruntergeladen (`small`: etwa 480 MB). Hängt die Verbindung, setzt der Download an der Stelle fort, an der er stehen geblieben ist.
+Dasselbe JSON funktioniert in Cursor, Windsurf und vielen anderen MCP-Programmen. GitHub Copilot in VS Code braucht eine andere Datei und ein längeres Zeitlimit pro Tool-Aufruf: siehe [Einrichtungsanleitung](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (auf Englisch). Der erste Start dauert etwa eine Minute, weil uv alles installiert. Beim ersten Transkript wird das Whisper-Modell einmalig heruntergeladen (`small`: etwa 480 MB). Hängt die Verbindung, wird der Download an der Stelle fortgesetzt, an der er stehen geblieben ist.
 
 > reel-lens läuft lokal über stdio. Es funktioniert deshalb in Desktop-Apps und auf der Kommandozeile am PC, nicht in der Claude-Handy-App und nicht auf claude.ai im Browser.
 
@@ -132,13 +132,13 @@ Work step by step and tell me in plain words what you are doing:
    "Summarize this video: <link>".
 ```
 
-## Werkzeuge
+## Tools
 
 | Tool | Was es macht |
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Link abrufen und Metadaten, Beschreibung, Transkript und Standbilder liefern; `number` wählt ein anderes Video, wenn der Link mehrere hat |
 | `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | Dasselbe für eine Video- oder Tondatei auf dem PC, z. B. eine Bildschirmaufnahme oder Sprachnachricht; `transcript_from` holt den Rest eines langen Transkripts |
-| `frames_at(path, seconds?, crop?, between?)` | Standbilder zu bestimmten Sekunden, um genauer hinzusehen; `crop` vergrößert einen Bildausschnitt, z. B. um eine kleine Fehlermeldung zu lesen; `between` zeigt einen ganzen Abschnitt als bis zu 64 kleine Bilder auf einem Bogen, um eine Stelle zu finden, deren Zeit man nicht kennt |
+| `frames_at(path, seconds?, crop?, between?)` | Standbilder zu bestimmten Sekunden, um genauer hinzusehen; `crop` vergrößert einen Bildausschnitt, z. B. um eine kleine Fehlermeldung zu lesen; `between` zeigt einen ganzen Abschnitt als bis zu 64 kleine Bilder auf einem Übersichtsbild, um eine Stelle zu finden, deren Zeit man nicht kennt |
 
 Beispiele für Fragen:
 
@@ -149,7 +149,7 @@ Beispiele für Fragen:
 - *„Schreib das Rezept aus diesem Short mit Mengenangaben auf.“*
 - *„Zeig mir die Stelle bei 0:42 nochmal, was steht da auf dem Bildschirm?“*
 
-**Schneller Blick ohne Transkript:** Bei Bildschirmaufnahmen oder Clips ohne Sprache frag nach wenigen Standbildern und ohne Transkript, zum Beispiel *„Schau dir C:\Videos\fehler.mp4 mit 6 Standbildern und ohne Transkript an.“* Die Antwort kommt nach Sekunden, weil Whisper dann nicht läuft.
+**Schneller Blick ohne Transkript:** Bei Bildschirmaufnahmen oder Clips ohne Sprache frag nach wenigen Standbildern ohne Transkript, zum Beispiel *„Schau dir C:\Videos\fehler.mp4 mit 6 Standbildern und ohne Transkript an.“* Die Antwort kommt nach Sekunden, weil Whisper dann nicht läuft.
 
 **Nur der Text:** Frag bei Vorträgen, Podcasts und Interviews nach dem Transkript ohne Standbilder. reel-lens lädt dann nur den Ton, wenn die Seite ihn getrennt anbietet.
 
@@ -157,7 +157,7 @@ Beispiele für Fragen:
 
 **Wenn ein Video schon Untertitel hat:** Ab 10 Minuten Länge vergleicht reel-lens sie an einigen Stellen mit dem Ton und nimmt sie nur dann als Transkript, wenn sie dort passen. Das geht viel schneller als selbst zu transkribieren. Sonst transkribiert es den Ton selbst. Die Antwort nennt die Quelle, und du kannst jederzeit ein eigenes Transkript von reel-lens verlangen.
 
-**Fehlerberichte aus Bildschirmaufnahmen:** Der Prompt `bug_report` macht aus einer Bildschirmaufnahme einen Fehlerbericht: Schritte zum Nachstellen mit Zeitmarken, erwartetes und tatsächliches Verhalten und jede sichtbare Fehlermeldung im Wortlaut. Claude wird angewiesen, für kleine Schrift heranzuzoomen und Passwörter, E-Mail-Adressen und andere private Daten durch `[redacted]` zu ersetzen. In Claude Code tippst du `/mcp__reel-lens__bug_report`; andere Apps, die MCP-Prompts unterstützen, zeigen ihn unter reel-lens an. Ohne Prompt-Unterstützung fragst du einfach: *„Mach aus dieser Bildschirmaufnahme einen Fehlerbericht: C:\Users\me\Videos\bug.mp4“*.
+**Fehlerberichte aus Bildschirmaufnahmen:** Der Prompt `bug_report` macht aus einer Bildschirmaufnahme einen Fehlerbericht: Schritte zum Nachstellen mit Zeitstempeln, erwartetes und tatsächliches Verhalten und jede sichtbare Fehlermeldung im Wortlaut. Claude wird angewiesen, für kleine Schrift heranzuzoomen und Passwörter, E-Mail-Adressen und andere private Daten durch `[redacted]` zu ersetzen. In Claude Code tippst du `/mcp__reel-lens__bug_report`; andere Apps, die MCP-Prompts unterstützen, zeigen ihn unter reel-lens an. Ohne Prompt-Unterstützung fragst du einfach: *„Mach aus dieser Bildschirmaufnahme einen Fehlerbericht: C:\Users\me\Videos\bug.mp4“*.
 
 ![Bei 0:02 vergrößert reel-lens die kurz eingeblendete Fehlermeldung zum CSV-Export. Vor dem Export muss mindestens eine Spalte ausgewählt sein.](docs/demo.gif)
 
@@ -187,7 +187,7 @@ Umgebungsvariablen setzt du im `env`-Block deiner MCP-Konfiguration. Die Claude-
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | z. B. `firefox`, wenn eine Seite eine Anmeldung verlangt. Um Safari-Cookies zu lesen, benötigt die App, die reel-lens startet, unter macOS eventuell Festplattenvollzugriff. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternativ Pfad zu einer `cookies.txt` |
 | `REEL_LENS_LOCAL_SERVERS` | – | Links in dein eigenes Netz (Router, Heimserver, dieser Computer) werden nicht geöffnet. Für Videos von deinem eigenen Server trägst du hier seine Adresse oder seinen Namen ein, z. B. `192.168.1.20` |
-| `REEL_LENS_KEEP_HOURS` | `24` | Altersgrenze in Stunden für die Bereinigung beim Start und vor Downloads (`0` = behalten) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Altersgrenze in Stunden, ab der heruntergeladene Videos beim Start und vor Downloads gelöscht werden (`0` = behalten) |
 | `REEL_LENS_UPDATE_HOURS` | `24` | Abstand in Stunden, in dem reel-lens beim Laden eines Links bei PyPI nach seiner neuesten Version fragen darf (`0` = nie) |
 | `REEL_LENS_MAX_MINUTES` | `240` | Längere Videos aus Links werden abgelehnt; bei eigenen Dateien reicht das Transkript so viele Minuten weit (mindestens 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Größere Dateien werden nicht geladen |
@@ -203,7 +203,7 @@ Beispiel:
 
 ## Wenn etwas nicht klappt
 
-**Unklar, was nicht stimmt** Führe `uvx --python=3.13 reel-lens-mcp --doctor` in einem Terminal aus. Es listet auf, was reel-lens auf deinem Computer findet (yt-dlp, JavaScript-Laufzeit, Zertifikatsliste, Cache-Ordner und Whisper), und markiert, was einen Blick braucht. Es zeigt weder deinen Benutzerordner noch Cookies oder Dateinamen, du kannst die Ausgabe also in ein Issue kopieren. Mit `--network` prüft es auch die Verbindung zu YouTube, Hugging Face und PyPI.
+**Unklar, was nicht stimmt** Führe `uvx --python=3.13 reel-lens-mcp --doctor` in einem Terminal aus. Es listet auf, was reel-lens auf deinem Computer findet (yt-dlp, JavaScript-Laufzeit, Zertifikatsliste, Cache-Ordner und Whisper), und markiert, was du dir ansehen solltest. Es zeigt weder deinen Benutzerordner noch Cookies oder Dateinamen, du kannst die Ausgabe also in ein Issue kopieren. Mit `--network` prüft es auch die Verbindung zu YouTube, Hugging Face und PyPI.
 
 **„login required“ oder „rate-limit“ (Instagram, X, Reddit …)** Bei HTTP 429 oder einem Anfragelimit warte vor dem nächsten Versuch. Die folgenden Schritte sind nur nötig, wenn die Website eine Anmeldung verlangt.
 
@@ -221,7 +221,7 @@ In Firefox bei der Seite anmelden und `REEL_LENS_COOKIES_FROM_BROWSER=firefox` s
 
 **Das Transkript ist Unsinn** Bei Musik ohne Sprache erfindet Whisper manchmal Wörter. reel-lens markiert solche Zeilen als `(unsure)` und sagt Claude, sich an Standbilder und Beschreibung zu halten.
 
-**Ein Teil der Sprache fehlt** Whisper hört pro Video eine Sprache und kann eine zweite Sprache oder einen Dialekt auslassen. reel-lens findet Sprache ohne Text, transkribiert sie noch einmal in der Sprache, die es dort hört, und markiert diese Zeilen etwa mit `(de?)`: Sie sind ungefähr und können falsch sein, und ein Dialekt kommt als Hochsprache heraus. Sprache, die danach noch keinen Text hat, wird benannt, damit Claude sagt, dass sie fehlt, statt zu raten. In Videos über 10 Minuten wird solche Sprache nur benannt, ab 5 Sekunden, und nicht noch einmal transkribiert, weil auf einer CPU schon das Transkript allein etwa 2 Minuten dauert. Die Prüfung dauert nach dem Transkript höchstens etwa 90 Sekunden; reicht das auf einem langsamen Computer nicht, sagt der Bericht, wie viele Stellen nicht geprüft wurden.
+**Ein Teil der Sprache fehlt** Whisper hört pro Video eine Sprache und kann eine zweite Sprache oder einen Dialekt auslassen. reel-lens findet Sprache ohne Text, transkribiert sie noch einmal in der Sprache, die es dort hört, und markiert diese Zeilen etwa mit `(de?)`: Sie sind nur Annäherungen und können falsch sein, und ein Dialekt kommt als Hochsprache heraus. Sprache, die danach noch keinen Text hat, wird vermerkt, damit Claude sagt, dass sie fehlt, statt zu raten. In Videos über 10 Minuten wird solche Sprache nur vermerkt, ab 5 Sekunden, und nicht noch einmal transkribiert, weil auf einer CPU schon das Transkript allein etwa 2 Minuten dauert. Die Prüfung dauert nach dem Transkript höchstens etwa 90 Sekunden; reicht das auf einem langsamen Computer nicht, sagt der Bericht, wie viele Stellen nicht geprüft wurden.
 
 ## So funktioniert es
 

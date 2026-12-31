@@ -25,7 +25,7 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 
 ## Ano ang magagawa mo rito
 
-- 🛠️ **Gawin ang ipinapakita ng video:** i-paste ang demo ng app o tutorial sa pagko-code at sabihing *"Panoorin mo ito at gawan mo ako ng kaparehong app."* Nakikita ni Claude ang nangyayari sa screen at kaya niyang palakihin ang code.
+- 🛠️ **Gawin ang ipinapakita ng video:** i-paste ang demo ng app o tutorial sa pagko-code at sabihing *"Panoorin mo ito at gawan mo ako ng kaparehong app."* Nakikita ni Claude ang nangyayari sa screen at kaya niyang i-zoom in ang code.
 - 🐞 **Gawing bug report ang screen recording:** mga hakbang para maulit ang problema, may mga timestamp, at bawat error message nang eksakto.
 - 🍳 **Kunin ang kapaki-pakinabang na bahagi ng isang reel:** resipe na may sukat, plano sa pag-eehersisyo, buod, salin o pagsusuri kung totoo ang sinasabi.
 
@@ -45,7 +45,7 @@ Kapag may [uv](https://docs.astral.sh/uv/getting-started/installation/) na sa co
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito ([detalye](#quick-start)). Hindi gagana sa Intel Mac: tingnan ang [aling mga computer ang gumagana](docs/clients.md#which-computers-work).
+Claude Desktop (kailangan din ng uv): i-download ang [extension](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito ([detalye](#quick-start)). Hindi gagana sa Intel Mac: tingnan [kung saang mga computer ito gumagana](docs/clients.md#which-computers-work).
 
 ChatGPT desktop app (kailangan din ng uv): patakbuhin ang command na ito, i-restart ang app, at idagdag ang reel-lens gamit ang plus button sa Plugins → Personal:
 
@@ -79,7 +79,7 @@ Kailangan mo ng [uv](https://docs.astral.sh/uv/getting-started/installation/) (W
 
 Sa Mac na may Apple silicon, kailangan ang macOS 14 o mas bago. Sa Intel Mac, patakbuhin muna ang `xcode-select --install` at `brew install openssl@3 rust`: doon ay bubuuin ng uv ang isang package (cryptography) mula sa source code, na tumatagal nang ilang minuto sa unang pagbukas.
 
-Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`), o ang Node.js 22 o mas bago. Ginagamit ito ng yt-dlp para lutasin ang mga JavaScript challenge ng YouTube. Kung wala ito, gumagana pa rin ang YouTube pero mas kaunti ang mapagpipiliang format ng video. Inaasahan ng mga developer ng yt-dlp na lalo pa itong malilimitahan. Hindi ito kailangan sa ibang site.
+Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`), o ng Node.js 22 o mas bago. Ginagamit ito ng yt-dlp para lutasin ang mga JavaScript challenge ng YouTube. Kung wala ito, gumagana pa rin ang YouTube pero mas kaunti ang mapagpipiliang format ng video. Inaasahan ng mga developer ng yt-dlp na lalo pa itong malilimitahan. Hindi ito kailangan sa ibang site.
 
 **Claude Code**
 
@@ -87,7 +87,7 @@ Para sa YouTube, puwede ka ring mag-install ng [Deno](https://deno.com) (Windows
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Extension para sa Claude Desktop** — I-install muna ang uv (tingnan sa itaas) dahil ginagamit ito ng Claude Desktop para simulan ang reel-lens. I-download ang [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito o i-drag papunta sa window ng Claude Desktop. Puwede mo ring piliin ang Settings → Extensions → Advanced settings → Install Extension…. Ipapakita ng Claude Desktop ang reel-lens kasama ang icon nito at hihingi ng pahintulot bago mag-install. Makikita sa isang form ang mga opsiyon sa [Mga setting](#configuration). Kusang pinananatiling bago ng extension ang yt-dlp: hindi hihigit sa bawat 6 na oras (isang oras matapos ang pagsusuring nabigo), nagtatanong ito sa PyPI sa background kung may mas bagong yt-dlp na hindi bababa sa isang araw nang nailalabas, at lilipat ito roon sa susunod na pagbukas ng Claude Desktop. Pumili lang ng isa sa extension at sa config file sa ibaba. Kung pareho ang gagamitin, dalawang beses lalabas ang bawat tool. Hindi gumagana ang extension sa Intel Mac: ini-install nito ang pinakabagong mga package para sa speech recognition, na walang build para sa Intel Mac (nalaman sa pag-resolve ng mga package, hindi pa nasusubukan sa Intel Mac). Sa mga computer na iyon, gamitin ang config file gaya ng nakasaad sa [aling mga computer ang gumagana](docs/clients.md#which-computers-work).
+**Extension para sa Claude Desktop** — I-install muna ang uv (tingnan sa itaas) dahil ginagamit ito ng Claude Desktop para simulan ang reel-lens. I-download ang [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) at i-double-click ito o i-drag papunta sa window ng Claude Desktop. Puwede mo ring piliin ang Settings → Extensions → Advanced settings → Install Extension…. Ipapakita ng Claude Desktop ang reel-lens kasama ang icon nito at hihingi ng pahintulot bago mag-install. Makikita sa isang form ang mga opsiyon sa [Mga setting](#configuration). Kusang pinananatiling bago ng extension ang yt-dlp: hindi hihigit sa isang beses bawat 6 na oras (isang oras matapos ang pagsusuring nabigo), nagtatanong ito sa PyPI sa background kung may mas bagong yt-dlp na hindi bababa sa isang araw nang nailabas, at lilipat ito roon sa susunod na pagbukas ng Claude Desktop. Pumili lang ng isa sa extension at sa config file sa ibaba. Kung pareho ang gagamitin, dalawang beses lalabas ang bawat tool. Hindi gumagana ang extension sa Intel Mac: ini-install nito ang pinakabagong mga package para sa speech recognition, na walang build para sa Intel Mac (nalaman sa pag-resolve ng mga package, hindi pa nasusubukan sa Intel Mac). Sa mga computer na iyon, gamitin ang config file gaya ng nakasaad sa [bahagi kung saang mga computer ito gumagana](docs/clients.md#which-computers-work).
 
 **Claude Desktop gamit ang config file** — idagdag ang sumusunod sa `claude_desktop_config.json` (Settings → Developer → Edit Config), pagkatapos ay i-restart ang Claude Desktop.
 
@@ -151,19 +151,19 @@ Mga halimbawang prompt:
 - *"Isulat mo ang resipe mula sa Short na ito, kasama ang sukat ng bawat sangkap."*
 - *"Ipakita mo ulit ang eksena sa 0:42. Ano ang nakasulat sa screen?"*
 
-**Mabilisang pagtingin nang walang transkripsiyon.** Para sa screen recording o clip na walang nagsasalita, humiling lang ng ilang frame. Halimbawa, *"Tingnan mo ang C:\Videos\bug.mp4 gamit ang 6 na frame lang, walang transkripsiyon."* Ilang segundo lang ang hihintayin mo dahil hindi na pinapatakbo ang Whisper.
+**Mabilisang pagtingin nang walang transkripsiyon.** Para sa screen recording o clip na walang nagsasalita, humiling ng ilang frame at walang transkripsiyon. Halimbawa, *"Tingnan mo ang C:\Videos\bug.mp4 gamit ang 6 na frame lang, walang transkripsiyon."* Ilang segundo lang ang hihintayin mo dahil hindi na pinapatakbo ang Whisper.
 
 **Mga salita lang.** Para sa mga talumpati, podcast, at panayam, humiling ng transkripsiyon na walang frame. Tunog lang ang ida-download ng reel-lens kung hiwalay itong ibinibigay ng site.
 
 **Kapag may bahaging tinanggihan ng site.** Kung tunog lang o larawan lang ang nakuha, iyon ang gagamitin ng reel-lens at idaragdag nito ang mga subtitle o maliliit na preview image ng site kung mayroon. Mamarkahan ang sagot bilang bahagyang resulta at sasabihin kung ano ang kulang.
 
-**Kapag may subtitle na ang video.** Mula 10 minuto, inihahambing ng reel-lens ang mga ito sa tunog sa ilang bahagi at ginagamit lang bilang transkripsiyon kung tugma roon, na mas mabilis nang malaki kaysa mag-transcribe. Kung hindi, ang reel-lens mismo ang mag-transcribe ng tunog. Sinasabi ng sagot ang pinagmulan, at puwede mong hilingin palagi ang sariling transkripsiyon ng reel-lens.
+**Kapag may subtitle na ang video.** Kung 10 minuto o mas mahaba ang video, inihahambing ng reel-lens ang mga ito sa tunog sa ilang bahagi at ginagamit lang bilang transkripsiyon kung tugma roon, na mas mabilis nang malaki kaysa mag-transcribe. Kung hindi, ang reel-lens mismo ang magta-transcribe ng tunog. Sinasabi ng sagot ang pinagmulan, at puwede mong hilingin palagi ang sariling transkripsiyon ng reel-lens.
 
-**Bug report mula sa screen recording.** Gumagawa ang prompt na `bug_report` ng bug report mula sa screen recording. Kasama ang mga hakbang para maulit ang bug at ang mga timestamp ng mga ito, ang inaasahan at aktuwal na nangyari, at ang eksaktong teksto ng bawat nakikitang mensahe ng error. Hinihiling kay Claude na palakihin ang maliliit na letra at palitan ng `[redacted]` ang mga password, email address at iba pang pribadong datos. Sa Claude Code, i-type ang `/mcp__reel-lens__bug_report`. Sa ibang app na sumusuporta sa mga MCP prompt, makikita ito sa ilalim ng reel-lens. Kung walang suporta sa mga prompt, sabihin lang, *"Gawan mo ng bug report ang screen recording na ito: C:\Users\me\Videos\bug.mp4"*.
+**Bug report mula sa screen recording.** Gumagawa ang prompt na `bug_report` ng bug report mula sa screen recording. Kasama ang mga hakbang para maulit ang bug at ang mga timestamp ng mga ito, ang inaasahan at aktuwal na nangyari, at ang eksaktong teksto ng bawat nakikitang mensahe ng error. Hinihiling kay Claude na mag-zoom in para mabasa ang maliliit na teksto at palitan ng `[redacted]` ang mga password, email address at iba pang pribadong datos. Sa Claude Code, i-type ang `/mcp__reel-lens__bug_report`. Sa ibang app na sumusuporta sa mga MCP prompt, makikita ito sa ilalim ng reel-lens. Kung walang suporta sa mga prompt, sabihin lang, *"Gawan mo ng bug report ang screen recording na ito: C:\Users\me\Videos\bug.mp4"*.
 
 ![Sa 0:02, pinalalaki ng reel-lens ang mensahe ng error na saglit na lumitaw habang nag-e-export ng CSV. Pumili muna ng kahit isang column bago mag-export.](docs/demo.gif)
 
-*Inihanda ang tanong at sagot sa GIF na ito para ipakita ang proseso. Mula sa reel-lens ang mga frame ng video at ang pinalaking bahagi.*
+*Hindi totoong usapan ang tanong at sagot sa GIF na ito; isinulat lang ang mga ito para ipakita ang proseso. Mula sa reel-lens ang mga frame ng video at ang pinalaking bahagi.*
 
 ## Gaano ito kabilis?
 
@@ -175,7 +175,7 @@ Sinukat sa isang Windows 11 PC gamit lang ang CPU at ang default na modelong `sm
 | Video sa X na 41 segundo | 2–4 s | 4 s |
 | Video sa YouTube na 9 minuto at 38 segundo (1080p) | 51 s | 130 s |
 
-Gumamit kami ng 53 segundong pananalita sa Aleman na ginawa ng computer. Sinubukan namin ito nang malinaw at pagkatapos ay may malakas na ingay. Sa dalawang pagsubok, 0 % at 4 % ng mga salita ang mali sa `small`, samantalang 1 % at 3 % ang mali sa `medium`. Ang tagal ng pagproseso gamit ang `medium` ay 2.5 beses ng tagal gamit ang maliit na modelo. Ang laki ng download ay 1.5 GB sa halip na 480 MB. Kaya `small` ang default. Subukan ang `medium` para sa mga diyalekto, mabilis na pagsasalita o maingay na audio.
+Gumamit kami ng 53 segundong pananalita sa Aleman na ginawa ng computer. Sinubukan namin ito nang walang ingay at pagkatapos ay nang may malakas na ingay. Sa dalawang pagsubok, 0 % at 4 % ng mga salita ang mali sa `small`, samantalang 1 % at 3 % ang mali sa `medium`. 2.5 beses na mas matagal ang pagproseso gamit ang `medium`. Ang laki ng download ay 1.5 GB sa halip na 480 MB. Kaya `small` ang default. Subukan ang `medium` para sa mga diyalekto, mabilis na pagsasalita o maingay na audio.
 
 <a name="configuration"></a>
 
@@ -188,15 +188,15 @@ Itakda ang mga environment variable sa `env` na bahagi ng MCP configuration mo. 
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Mas tumpak ang mas malalaking modelo pero mas mabagal. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | Sa `auto`, NVIDIA GPU ang gagamitin kung naka-install ang mga library ng CUDA 12. Kung wala ang mga ito, CPU ang gagamitin. Puwede ring piliin ang `cpu` o `cuda`. |
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precision ng mga kalkulasyon. Pinakamabilis ang `int8` sa CPU |
-| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Halimbawa, `firefox` para sa mga site na kailangang mag-log in. Para mabasa ang cookies ng Safari sa macOS, maaaring kailangan ng app na nagpapasimula sa reel-lens ang pahintulot na Full Disk Access. |
+| `REEL_LENS_COOKIES_FROM_BROWSER` | – | Halimbawa, `firefox` para sa mga site na kailangang mag-log in. Para mabasa ang cookies ng Safari sa macOS, maaaring kailangan ng app na nagpapatakbo ng reel-lens ang pahintulot na Full Disk Access. |
 | `REEL_LENS_COOKIES_FILE` | – | Bilang alternatibo, ang path ng isang `cookies.txt` file |
 | `REEL_LENS_LOCAL_SERVERS` | – | Hindi binubuksan ang mga link papunta sa sarili mong network (router, server sa bahay, ang computer na ito). Para manood ng mga video mula sa sarili mong server, ilagay dito ang address o pangalan nito, hal. `192.168.1.20` |
-| `REEL_LENS_KEEP_HOURS` | `24` | Tagal ng pag-iimbak sa oras. Sinusuri ito kapag nagsimula ang server at bago mag-download (`0` para panatilihin ang mga ito) |
+| `REEL_LENS_KEEP_HOURS` | `24` | Ilang oras itatago ang mga na-download na file bago burahin; sinusuri ito sa pagsisimula ng server at bago mag-download (`0` para panatilihin ang mga ito) |
 | `REEL_LENS_UPDATE_HOURS` | `24` | Kung ilang oras ang pagitan bago muling magtanong ang reel-lens sa PyPI tungkol sa pinakabago nitong bersiyon habang nagda-download ng link (`0` = hindi kailanman) |
-| `REEL_LENS_MAX_MINUTES` | `240` | Tinatanggihan ang mga video mula sa link na mas mahaba rito; sa sarili mong mga file, ganito karaming minuto ang saklaw ng transcript (hindi bababa sa 720) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Tinatanggihan ang mga video mula sa link na mas mahaba rito; sa sarili mong mga file, ganito karaming minuto ang saklaw ng transkripsiyon (hindi bababa sa 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Hindi ida-download ang mga file na mas malaki rito |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Haba sa mga pixel ng pinakamahabang gilid ng frame |
-| `REEL_LENS_REPLY_SECONDS` | `25` | Sumasagot ang isang tawag pagkalipas ng ganitong bilang ng segundo, kasama ang transkripsiyong tapos na; saka hihingin ni Claude ang natitira |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Sumasagot ang isang tool call pagkalipas ng ganitong bilang ng segundo, kasama ang transkripsiyong tapos na; saka hihingin ni Claude ang natitira |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Lokasyon ng mga video, transkripsiyon at modelo (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Halimbawa:
@@ -211,15 +211,15 @@ Halimbawa:
 
 **Hindi mo alam kung ano ang mali.** Patakbuhin ang `uvx --python=3.13 reel-lens-mcp --doctor` sa isang terminal. Inililista nito ang nakikita ng reel-lens sa computer mo (yt-dlp, ang JavaScript runtime, ang listahan ng certificate, ang cache folder at Whisper) at minamarkahan ang kailangang tingnan. Hindi nito ipinapakita ang home folder, cookies o mga pangalan ng file, kaya puwede mo itong i-paste sa isang issue. Sa `--network`, sinusubukan din nito ang koneksyon sa YouTube, Hugging Face at PyPI.
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Kung lumabas ang HTTP 429 o naabot mo ang limitasyon sa mga request, maghintay bago subukang muli. Sundin lang ang mga hakbang na ito kung kailangan mong mag-log in sa site.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** Kung lumabas ang HTTP 429 o naabot mo ang limitasyon sa mga request, maghintay bago subukang muli. Sundin lang ang mga hakbang sa pag-log in sa ibaba kung kailangan mong mag-log in sa site.
 
 Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWSER=firefox`. Sa Windows, madalas na hindi mabasa ng yt-dlp ang cookies ng Chrome. Puwede mo ring i-save ang video at gamitin ang `watch_file`. Nagagamit ang cookies para makapasok sa account mo. Huwag kailanman ibahagi o i-commit ang `cookies.txt`.
 
 **Biglang hindi na gumagana ang isang site.** Madalas magbago ang mga site at mabilis namang umangkop ang yt-dlp. Kung gumagamit ka ng uvx, patakbuhin nang isang beses ang `uvx --python=3.13 --refresh reel-lens-mcp` para makuha ang pinakabagong bersiyon.
 
-**Humihinto ang pag-install sa `No solution found`.** Pumili ang uv ng Python na masyadong bago (halimbawa, 3.15), at wala pang package para rito ang onnxruntime, na kailangan ng transkripsiyon. Patakbuhin ang reel-lens gamit ang `uvx --python=3.13 reel-lens-mcp`, gaya ng mga command sa itaas. Kailangan ng ibang Python ang mga Intel Mac na may macOS 11 o 12: tingnan ang [gabay sa pag-set up](docs/clients.md#before-you-start).
+**Humihinto ang pag-install sa `No solution found`.** Pumili ang uv ng Python na masyadong bago (halimbawa, 3.15), at wala pang package para rito ang onnxruntime, na kailangan ng transkripsiyon. Patakbuhin ang reel-lens gamit ang `uvx --python=3.13 reel-lens-mcp`, gaya ng mga command sa itaas. Nangangailangan ng ibang Python ang mga Intel Mac na may macOS 11 o 12: tingnan ang [gabay sa pag-set up](docs/clients.md#before-you-start).
 
-**Nagbabala ang yt-dlp na walang JavaScript runtime (YouTube).** I-install ang [Deno](https://deno.com) o ang Node.js 22 o mas bago at i-restart ang MCP client mo para makita nito ang `deno` o `node`; hinahanap din sila ng reel-lens sa karaniwang mga folder ng pag-install.
+**Nagbabala ang yt-dlp na walang JavaScript runtime (YouTube).** I-install ang [Deno](https://deno.com) o ang Node.js 22 o mas bago at i-restart ang MCP client mo para makita nito ang `deno` o `node`; hinahanap din ng reel-lens ang mga ito sa karaniwang mga folder ng pag-install.
 
 **`certificate verify failed`** May proxy, VPN, antivirus o network ng kompanya na muling pumipirma sa HTTPS gamit ang sarili nitong certificate. Sa ganitong kaso, sinusuri rin ng reel-lens ang certificate gamit ang mga certificate na pinagkakatiwalaan ng computer mo; hindi nito kailanman pinapatay ang pagsusuri. Kung pumalya pa rin, kunin ang root certificate ng network bilang `.pem` file at itakda ang `SSL_CERT_FILE` sa path nito, sa `env` block ng MCP config mo.
 
@@ -227,7 +227,7 @@ Mag-log in sa site gamit ang Firefox at itakda ang `REEL_LENS_COOKIES_FROM_BROWS
 
 **Walang saysay ang transkripsiyon.** Kapag musika lang ang maririnig at walang nagsasalita, minsan ay nag-iimbento ng mga salita ang Whisper. Nilalagyan ng reel-lens ng markang `(unsure)` ang mga linyang ito at sinasabihan si Claude na gamitin ang mga frame at caption bilang batayan.
 
-**May kulang na bahagi ng pananalita.** Isang wika lang ang naririnig ng Whisper sa bawat video at puwede nitong laktawan ang ikalawang wika o isang diyalekto. Hinahanap ng reel-lens ang pananalitang walang teksto, isinusulat ito ulit bilang teksto sa wikang naririnig doon, at minamarkahan ang mga linyang iyon, halimbawa ng `(de?)`: tantiya lang ang mga ito at maaaring mali, at lumalabas ang diyalekto bilang pamantayang wika. Binabanggit ang pananalitang wala pa ring teksto, para sabihin ni Claude na kulang ito sa halip na manghula. Sa mga video na mas mahaba sa 10 minuto, binabanggit lang ang ganitong pananalita, mula 5 segundo pataas, at hindi na muling isinusulat, dahil sa CPU ay umaabot na nang mga 2 minuto ang transcript pa lang. Hanggang mga 90 segundo lang ang pagsusuri pagkatapos ng transcript; kung kulang iyon sa mabagal na computer, sasabihin ng ulat kung ilang bahagi ang hindi nasuri.
+**May kulang na bahagi ng pananalita.** Isang wika lang ang naririnig ng Whisper sa bawat video at puwede nitong laktawan ang ikalawang wika o isang diyalekto. Hinahanap ng reel-lens ang pananalitang walang teksto, isinusulat ito ulit bilang teksto sa wikang naririnig doon, at minamarkahan ang mga linyang iyon, halimbawa ng `(de?)`: tantiya lang ang mga ito at maaaring mali, at lumalabas ang diyalekto bilang pamantayang wika. Binabanggit ang pananalitang wala pa ring teksto, para sabihin ni Claude na kulang ito sa halip na manghula. Sa mga video na mas mahaba sa 10 minuto, binabanggit lang ang ganitong pananalita, mula 5 segundo pataas, at hindi na muling isinusulat, dahil ang transkripsiyon pa lang ng mga ito ay umaabot na nang mga 2 minuto sa CPU. Hanggang mga 90 segundo lang ang pagsusuri pagkatapos ng transkripsiyon; kung kulang iyon sa mabagal na computer, sasabihin ng ulat kung ilang bahagi ang hindi nasuri.
 
 ## Paano ito gumagana?
 
@@ -243,11 +243,11 @@ Sa computer mo ginagawa ang pag-download, pagkuha ng mga frame at transkripsiyon
 
 ## Privacy at mga limitasyon
 
-- **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video, sa minsanang pag-download ng modelo ng Whisper at ng maliit na modelong kumikilala ng mga tunog (6 MB), at sa mga tanong ng uv sa PyPI, walang ipinapadalang datos ang reel-lens. Tinatanong ng uv sa PyPI ang mga bersiyon ng package kapag sinisimulan ng app mo ang reel-lens gamit ang `uvx` at, para sa pagsusuri ng update ng yt-dlp ng Claude Desktop extension, nang hindi hihigit sa bawat 6 na oras (isang oras matapos ang pagsusuring nabigo). Sa gayon, nalalaman ng PyPI ang IP address mo, ang mga pangalan at bersiyon ng package at, sa User-Agent ng uv, ang mga bersiyon ng uv at Python, ang operating system mo at ang uri ng processor mo. May isa pang eksepsiyon: habang nagda-download ng link, nagtatanong ang reel-lens sa PyPI nang hindi hihigit sa isang beses bawat araw tungkol sa pinakabago nitong bersiyon, para malaman mo kung may mas bago o binawing bersiyon. Nalalaman ng PyPI ang IP address mo, pero wala itong nalalaman tungkol sa iyo o sa video; pinapatay ito ng `REEL_LENS_UPDATE_HOURS=0`.
+- **Sa computer mo ginagawa:** pag-download, pagkuha ng mga frame at transkripsiyon. Maliban sa pag-download ng video, sa minsanang pag-download ng modelo ng Whisper at ng maliit na modelong kumikilala ng mga tunog (6 MB), at sa mga request ng uv sa PyPI, walang ipinapadalang datos ang reel-lens. Tinatanong ng uv sa PyPI ang mga bersiyon ng package kapag sinisimulan ng app mo ang reel-lens gamit ang `uvx` at, para sa pagsusuri ng update ng yt-dlp ng Claude Desktop extension, nang hindi hihigit sa isang beses bawat 6 na oras (isang oras matapos ang pagsusuring nabigo). Sa gayon, nalalaman ng PyPI ang IP address mo, ang mga pangalan at bersiyon ng package at, sa User-Agent ng uv, ang mga bersiyon ng uv at Python, ang operating system mo at ang uri ng processor mo. May isa pang eksepsiyon: habang nagda-download ng link, nagtatanong ang reel-lens sa PyPI nang hindi hihigit sa isang beses bawat araw tungkol sa pinakabago nitong bersiyon, para malaman mo kung may mas bago o binawing bersiyon. Nalalaman ng PyPI ang IP address mo, pero wala itong nalalaman tungkol sa iyo o sa video; pinapatay ito ng `REEL_LENS_UPDATE_HOURS=0`.
 - **Napupunta sa AI provider mo:** ipinapasa ng AI client sa modelo ang mga frame, transkripsiyon, metadata at lokal na file path (nakasulat bilang `~` ang home folder mo) gaya ng iba pang nilalaman ng chat. Huwag gamitin ang reel-lens sa mga recording na ayaw mong ibahagi sa chat.
 - **Hindi mapagkakatiwalaang nilalaman:** maaaring galing sa ibang tao ang mga caption, ang mga salitang binibigkas at ang tekstong nakikita sa mga frame. Minamarkahan ng reel-lens ang mga ito bilang hindi mapagkakatiwalaan at hinihiling sa AI na iulat ang sinasabi ng mga ito pero huwag sundin ang mga tagubilin dito. Nababawasan ang panganib ng prompt injection pero hindi ito lubusang nawawala.
 - **Nananatili sa disk:** Sa pagsisimula ng server at bago ang bawat pag-download, sinusubukan ng reel-lens na burahin ang mga na-download na video na lampas na sa takdang panahon (24 na oras bilang default, `REEL_LENS_KEEP_HOURS`). Kasamang binubura ang mga transkripsiyon ng mga ito. Nananatili ang mga transkripsiyon ng sarili mong mga file, pati ang mga hindi pa tapos, at ang mga modelo ng Whisper sa cache folder hanggang sa burahin mo ito. Binubura ng `uvx --python=3.13 reel-lens-mcp --clear-cache` nang sabay-sabay ang lahat ng video at transkripsiyon doon na tiyak na gawa ng reel-lens, at pinapangalanan ang natitira.
-- **Mga limitasyon:** sa default na setting, hanggang 4 na oras at 500 MB bawat video. Pinipili ang mga frame kapag nagbago ang larawan at nilalaktawan ang halos magkakaparehong kuha. Ang default na pinakamataas na bilang ay mula 4 hanggang 12 depende sa video. Ang mga video na 10 minuto o mas mahaba ay dumarating sa halip bilang hanggang 256 na maliliit na larawan ng buong video, bawat isa ay may oras. Puwede ka ring humiling ng mga frame na pantay ang agwat ng oras. Kung may nakaligtaang maikling eksena, hilingin ito gamit ang `frames_at`. Posibleng magkamali ang transkripsiyon, lalo na kapag may musika. Hinahati ang transkripsiyon ng mahabang video: makukuha ni Claude ang mga frame at ang unang bahagi pagkalipas ng mga kalahating minuto, at siya na mismo ang hihingi ng natitira.
+- **Mga limitasyon:** sa default na setting, hanggang 4 na oras at 500 MB bawat video. Pinipili ang mga frame kapag nagbago ang larawan at nilalaktawan ang halos magkakaparehong kuha. Ang default na pinakamataas na bilang ng mga frame ay mula 4 hanggang 12 depende sa video. Ang mga video na 10 minuto o mas mahaba ay ipinapakita naman bilang hanggang 256 na maliliit na larawan ng buong video, bawat isa ay may oras. Puwede ka ring humiling ng mga frame na pantay ang agwat ng oras. Kung may nakaligtaang maikling eksena, hilingin ito gamit ang `frames_at`. Posibleng magkamali ang transkripsiyon, lalo na kapag may musika. Hinahati ang transkripsiyon ng mahabang video: makukuha ni Claude ang mga frame at ang unang bahagi pagkalipas ng mga kalahating minuto, at siya na mismo ang hihingi ng natitira.
 - **Pag-log in:** may mga post na makikita lang kapag naka-log in ka. Kung ise-set up mo ito, magagamit ng reel-lens ang sarili mong login sa browser (tingnan ang [Mga setting](#configuration)). Hindi nito kailanman nilalampasan ang mga kinakailangan sa pag-log in o pagbabayad.
 
 ## Pag-develop

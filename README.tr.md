@@ -25,11 +25,11 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
 
 ## Neler yapabilirsin?
 
-- 🛠️ **Videoda gösterileni yap:** bir uygulama demosunun veya kodlama dersinin bağlantısını yapıştır ve *"Bunu izle ve bana aynı uygulamayı yap."* de. Claude ekranda olanları görür ve kodu büyütebilir.
+- 🛠️ **Videoda gösterileni yap:** bir uygulama demosunun veya kodlama dersinin bağlantısını yapıştır ve *"Bunu izle ve bana aynı uygulamayı yap."* de. Claude ekranda olanları görür ve kodu yakınlaştırabilir.
 - 🐞 **Ekran kaydından hata raporu çıkar:** sorunu yeniden oluşturma adımları zaman damgalarıyla, her hata mesajı da kelimesi kelimesine.
 - 🍳 **Bir videodaki işe yarar kısmı al:** ölçüleriyle bir tarif, bir antrenman programı, bir özet, bir çeviri veya bir doğruluk kontrolü.
 
-[Videolarınız için kopyalayabileceğiniz örnek istemler (İngilizce)](docs/examples.md)
+[Kendi videoların için kopyalayabileceğin örnek istemler (İngilizce)](docs/examples.md)
 
 reel-lens, Claude'un bir videoyu anlaması için gereken bilgileri sağlayan yerel bir [MCP](https://modelcontextprotocol.io) sunucusudur.
 
@@ -45,7 +45,7 @@ Bilgisayarında [uv](https://docs.astral.sh/uv/getting-started/installation/) ku
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). Intel işlemcili Mac'lerde çalışmaz: [hangi bilgisayarların çalıştığına](docs/clients.md#which-computers-work) bak.
+Claude Desktop (bunun için de uv gerekir): [eklentiyi](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) indir ve çift tıkla ([ayrıntılar](#quick-start)). Intel işlemcili Mac'lerde çalışmaz: [hangi bilgisayarlarda çalıştığına](docs/clients.md#which-computers-work) bak.
 
 ChatGPT masaüstü uygulaması (bunun için de uv gerekir): bu komutu çalıştır, ardından uygulamayı yeniden başlat ve reel-lens'i Plugins → Personal altında artı düğmesiyle ekle:
 
@@ -79,7 +79,7 @@ Bilgisayarındaki video ve ses dosyalarını da kullanabilirsin (mp4, mov, mkv, 
 
 Apple silicon işlemcili bir Mac'te macOS 14 veya daha yenisi gerekir. Intel işlemcili bir Mac'te önce `xcode-select --install` ve `brew install openssl@3 rust` komutlarını çalıştır: uv orada bir paketi (cryptography) kaynak koddan derler, bu da ilk başlatmada birkaç dakika sürer.
 
-YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) ya da Node.js 22 veya üstünü kullanabilirsin. yt-dlp, YouTube'un JavaScript sınamalarını çözmek için Deno'yu kullanır. Deno olmadan da YouTube çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu seçeneklerin daha da azalmasını bekliyor. Diğer siteler için Deno gerekmez.
+YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) ya da Node.js 22 veya üstünü kullanabilirsin. yt-dlp, YouTube'un JavaScript sınamalarını çözmek için bunlardan birini kullanır. İkisi de yoksa YouTube yine çalışır ancak daha az video biçimi sunar. yt-dlp ekibi bu durumun zamanla daha da kötüleşeceğini öngörüyor. Diğer siteler için bunlara gerek yoktur.
 
 **Claude Code**
 
@@ -87,9 +87,9 @@ YouTube için isteğe bağlı olarak [Deno](https://deno.com) kurabilirsin (Wind
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti yt-dlp'yi kendiliğinden güncel tutar: en fazla 6 saatte bir (başarısız bir denetimden bir saat sonra) arka planda PyPI'ye, yayımlanalı en az bir gün olmuş daha yeni bir yt-dlp olup olmadığını sorar ve Claude Desktop'un bir sonraki açılışında o sürüme geçer. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür. Eklenti, Intel işlemcili Mac'lerde çalışmaz: konuşma tanıma için en yeni paketleri kurar, bu paketlerin ise bu bilgisayarlar için derlenmiş sürümü yoktur (paket bağımlılıkları çözümlenerek bulundu, Intel işlemcili bir Mac'te test edilmedi). Bu bilgisayarlarda yapılandırma dosyasını kullan; ayrıntılar [hangi bilgisayarların çalıştığı](docs/clients.md#which-computers-work) bölümünde.
+**Claude Desktop eklentisi** — Önce yukarıda anlatıldığı gibi uv'yi kur. Claude Desktop, reel-lens'i başlatmak için uv'yi kullanır. Ardından [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) dosyasını indirip çift tıkla veya Claude Desktop penceresine sürükle. Menüden Settings → Extensions → Advanced settings → Install Extension… yolunu da izleyebilirsin. Claude Desktop, reel-lens'i simgesiyle gösterir ve kurmadan önce onayını ister. [Yapılandırma](#configuration) bölümündeki ayarlar bir formda görünür. Eklenti yt-dlp'yi kendiliğinden güncel tutar: 6 saatte en fazla bir kez (başarısız bir denetimden bir saat sonra) arka planda PyPI'ye, yayımlanalı en az bir gün olmuş daha yeni bir yt-dlp olup olmadığını sorar ve Claude Desktop'un bir sonraki açılışında o sürüme geçer. Eklenti ile aşağıdaki yapılandırma dosyasından yalnızca birini kullan. İkisini de kullanırsan her araç iki kez görünür. Eklenti, Intel işlemcili Mac'lerde çalışmaz: konuşma tanıma için en yeni paketleri kurar, bu paketlerin ise bu bilgisayarlar için derlenmiş sürümü yoktur (paket bağımlılıkları çözümlenerek bulundu, Intel işlemcili bir Mac'te test edilmedi). Bu bilgisayarlarda yapılandırma dosyasını kullan; ayrıntılar [hangi bilgisayarlarda çalıştığı](docs/clients.md#which-computers-work) bölümünde.
 
-**Yapılandırma dosyasıyla Claude Desktop** — Aşağıdaki yapılandırmayı `claude_desktop_config.json` dosyasına ekle (Settings → Developer → Edit Config) ve Claude Desktop'ı yeniden başlat.
+**Yapılandırma dosyasıyla Claude Desktop** — Aşağıdaki yapılandırmayı `claude_desktop_config.json` dosyasına ekle (Settings → Developer → Edit Config) ve Claude Desktop'u yeniden başlat.
 
 ```json
 {
@@ -140,7 +140,7 @@ Work step by step and tell me in plain words what you are doing:
 |---|---|
 | `watch_video(url, frames?, language?, transcribe?, scenes?, number?)` | Bağlantıdaki videoyu alır ve üst verileri, açıklamayı, konuşma dökümünü ve kareleri döndürür; bağlantıda birden çok video varsa `number` başka birini seçer |
 | `watch_file(path, frames?, language?, transcribe?, scenes?, transcript_from?)` | Aynı işlemleri bilgisayarındaki bir video veya ses dosyası, örneğin bir ekran kaydı ya da sesli mesaj için yapar; `transcript_from` uzun bir dökümün kalanını getirir |
-| `frames_at(path, seconds?, crop?, between?)` | Belirttiğin anların karelerini getirir. Örneğin küçük yazılmış bir hata iletisini okumak için `crop` ile görüntünün bir bölümünü büyütebilirsin. `between` bütün bir bölümü tek sayfada en fazla 64 küçük görüntü olarak gösterir; zamanını bilmediğin bir anı bulmaya yarar |
+| `frames_at(path, seconds?, crop?, between?)` | Belirttiğin anların karelerini getirir. Örneğin küçük yazılmış bir hata mesajını okumak için `crop` ile görüntünün bir bölümünü büyütebilirsin. `between` bütün bir bölümü tek sayfada en fazla 64 küçük görüntü olarak gösterir; zamanını bilmediğin bir anı bulmaya yarar |
 
 Örnek istemler:
 
@@ -151,15 +151,15 @@ Work step by step and tell me in plain words what you are doing:
 - *"Bu Shorts videosundaki tarifi malzeme miktarlarıyla birlikte yaz."*
 - *"0:42'deki kareyi tekrar göster. Ekranda ne yazıyor?"*
 
-**Döküm olmadan hızlıca göz atma.** Ekran kayıtları veya konuşma olmayan klipler için yalnızca birkaç kare isteyebilirsin. Örneğin *"C:\Videos\bug.mp4 dosyasına 6 kareyle bak, konuşma dökümü çıkarma."* Whisper çalışmadığı için saniyeler içinde yanıt alırsın.
+**Döküm olmadan hızlıca göz atma.** Ekran kayıtları veya konuşma olmayan klipler için konuşma dökümü olmadan yalnızca birkaç kare isteyebilirsin. Örneğin *"C:\Videos\bug.mp4 dosyasına 6 kareyle bak, konuşma dökümü çıkarma."* Whisper çalışmadığı için saniyeler içinde yanıt alırsın.
 
 **Yalnızca sözler.** Konuşmalar, podcast'ler ve röportajlar için kare olmadan yalnızca dökümü iste. Site sesi ayrı sunuyorsa reel-lens o zaman yalnızca sesi indirir.
 
 **Bir site bir parçayı vermediğinde.** Yalnızca ses ya da yalnızca görüntü gelirse reel-lens o parçayla çalışır ve varsa sitenin altyazılarını veya küçük önizleme görsellerini ekler. Yanıt o zaman kısmi sonuç olarak işaretlenir ve neyin eksik olduğunu söyler.
 
-**Bir videonun altyazıları zaten varsa.** 10 dakikadan itibaren reel-lens onları birkaç yerde sesle karşılaştırır ve yalnızca orada uyuyorlarsa döküm olarak kullanır; bu, döküm çıkarmaktan çok daha hızlıdır. Uymuyorlarsa sesin dökümünü kendisi çıkarır. Yanıt kaynağı belirtir ve her zaman reel-lens'in kendi dökümünü isteyebilirsin.
+**Bir videonun altyazıları zaten varsa.** 10 dakika ve daha uzun videolarda reel-lens onları birkaç yerde sesle karşılaştırır ve yalnızca orada uyuyorlarsa döküm olarak kullanır; bu, döküm çıkarmaktan çok daha hızlıdır. Uymuyorlarsa sesin dökümünü kendisi çıkarır. Yanıt kaynağı belirtir ve her zaman reel-lens'in kendi dökümünü isteyebilirsin.
 
-**Ekran kaydından hata raporu.** `bug_report` istemi, ekran kaydını hata raporuna dönüştürür. Raporda hatayı yeniden oluşturma adımları zaman damgalarıyla birlikte verilir, beklenen ve gerçekleşen davranış açıklanır ve görünen tüm hata iletileri aynen aktarılır. Claude'dan küçük yazıları büyütmesi ve parolaları, e-posta adreslerini ve diğer özel bilgileri `[redacted]` ile değiştirmesi istenir. Claude Code'da `/mcp__reel-lens__bug_report` yaz. MCP istemlerini destekleyen diğer uygulamalarda bu istemi reel-lens altında bulabilirsin. İstem desteği yoksa doğrudan *"Şu ekran kaydından bir hata raporu oluştur: C:\Users\me\Videos\bug.mp4"* diyebilirsin.
+**Ekran kaydından hata raporu.** `bug_report` istemi, ekran kaydını hata raporuna dönüştürür. Raporda hatayı yeniden oluşturma adımları zaman damgalarıyla birlikte verilir, beklenen ve gerçekleşen davranış açıklanır ve görünen tüm hata mesajları aynen aktarılır. Claude'dan küçük yazıları okumak için yakınlaştırması ve parolaları, e-posta adreslerini ve diğer özel bilgileri `[redacted]` ile değiştirmesi istenir. Claude Code'da `/mcp__reel-lens__bug_report` yaz. MCP istemlerini destekleyen diğer uygulamalarda bu istemi reel-lens altında bulabilirsin. İstem desteği yoksa doğrudan *"Şu ekran kaydından bir hata raporu oluştur: C:\Users\me\Videos\bug.mp4"* diyebilirsin.
 
 ![Videoda 0:02’de reel-lens, CSV olarak dışa aktarırken kısa süre görünen hata mesajını büyütür. Dışa aktarmadan önce en az bir sütun seçmek gerekir.](docs/demo.gif)
 
@@ -175,7 +175,7 @@ Work step by step and tell me in plain words what you are doing:
 | 41 saniyelik X videosu | 2–4 s | 4 s |
 | 9 dakika 38 saniyelik YouTube videosu (1080p) | 51 s | 130 s |
 
-Bilgisayarda üretilmiş 53 saniyelik Almanca konuşmayı önce temiz sesle, sonra yüksek arka plan gürültüsüyle test ettik. `small` sözcüklerin sırasıyla %0 ve %4'ünü, `medium` ise %1 ve %3'ünü yanlış tanıdı. `medium` için gereken süre küçük modelin 2,5 katıydı. İndirme boyutu da 480 MB yerine 1,5 GB. Bu yüzden varsayılan model `small`. Farklı ağızlar, hızlı konuşma veya gürültülü kayıtlar için `medium` modelini dene.
+Bilgisayarda üretilmiş 53 saniyelik Almanca konuşmayı önce temiz sesle, sonra yüksek arka plan gürültüsüyle test ettik. `small` sözcüklerin sırasıyla %0 ve %4'ünü, `medium` ise %1 ve %3'ünü yanlış tanıdı. `medium` 2,5 kat daha uzun sürdü. İndirme boyutu da 480 MB yerine 1,5 GB. Bu yüzden varsayılan model `small`. Farklı ağızlar, hızlı konuşma veya gürültülü kayıtlar için `medium` modelini dene.
 
 <a name="configuration"></a>
 
@@ -190,10 +190,10 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 | `REEL_LENS_WHISPER_COMPUTE` | `int8` | Hesaplama hassasiyeti. CPU'da en hızlı seçenek `int8` |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Oturum açmayı gerektiren siteler için örneğin `firefox`. macOS’te Safari çerezlerini okuyabilmek için reel-lens’i başlatan uygulamanın Tam Disk Erişimi iznine ihtiyacı olabilir. |
 | `REEL_LENS_COOKIES_FILE` | – | Alternatif olarak bir `cookies.txt` dosyasının yolu |
-| `REEL_LENS_LOCAL_SERVERS` | – | Kendi ağınıza (yönlendirici, ev sunucusu, bu bilgisayar) giden bağlantılar açılmaz. Kendi sunucunuzdaki videoları izlemek için buraya adresini veya adını yazın, ör. `192.168.1.20` |
+| `REEL_LENS_LOCAL_SERVERS` | – | Kendi ağına (yönlendirici, ev sunucusu, bu bilgisayar) giden bağlantılar açılmaz. Kendi sunucundaki videoları izlemek için buraya adresini veya adını yaz, ör. `192.168.1.20` |
 | `REEL_LENS_KEEP_HOURS` | `24` | Başlangıçta ve her indirmeden önce yapılan temizlik için saat cinsinden dosya yaşı sınırı (`0` ile videolar saklanır) |
 | `REEL_LENS_UPDATE_HOURS` | `24` | reel-lens'in bir bağlantıyı indirirken en yeni sürümünü PyPI'ye kaç saatte bir sorabileceği (`0` = hiçbir zaman) |
-| `REEL_LENS_MAX_MINUTES` | `240` | Bağlantılardan gelen daha uzun videolar reddedilir; kendi dosyalarınızda transkript bu kadar dakikayı kapsar (en az 720) |
+| `REEL_LENS_MAX_MINUTES` | `240` | Bağlantılardan gelen daha uzun videolar reddedilir; kendi dosyalarında döküm bu kadar dakikayı kapsar (en az 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Daha büyük dosyalar indirilmez |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Karelerin en uzun kenarının piksel cinsinden uzunluğu |
 | `REEL_LENS_REPLY_SECONDS` | `25` | Bir çağrı bu kadar saniye sonra, dökümün o ana kadarki kısmıyla yanıt verir; Claude kalanını sonra ister |
@@ -211,9 +211,9 @@ Ortam değişkenlerini MCP yapılandırmandaki `env` bloğunda ayarla. Claude De
 
 **Neyin yanlış olduğunu bilmiyorsan.** Bir terminalde `uvx --python=3.13 reel-lens-mcp --doctor` komutunu çalıştır. Komut, reel-lens'in bilgisayarında bulduklarını (yt-dlp, JavaScript çalışma ortamı, sertifika listesi, önbellek klasörü ve Whisper) listeler ve bakılması gerekenleri işaretler. Ana klasörünü, çerezleri ya da dosya adlarını göstermez; bu yüzden çıktıyı bir issue'ya yapıştırabilirsin. `--network` ile YouTube, Hugging Face ve PyPI bağlantısını da dener.
 
-**"login required" / "rate-limit" (Instagram, X, Reddit, …)** HTTP 429 hatası alırsanız veya istek sınırına ulaşırsanız bir süre bekleyip yeniden deneyin. Aşağıdaki adımları yalnızca site oturum açmanızı gerektiriyorsa uygulayın.
+**"login required" / "rate-limit" (Instagram, X, Reddit, …)** HTTP 429 hatası alırsan veya istek sınırına ulaşırsan bir süre bekleyip yeniden dene. Aşağıdaki adımları yalnızca site oturum açmanı gerektiriyorsa uygula.
 
-Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler oturum bilgileridir. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
+Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarını kullan. Windows'ta yt-dlp çoğu zaman Chrome çerezlerini okuyamaz. İstersen videoyu kendin kaydedip `watch_file` kullanabilirsin. Çerezler kimlik bilgisi sayılır. `cookies.txt` dosyasını asla paylaşma veya commit'e ekleme.
 
 **Bir site aniden çalışmayı bıraktı.** Siteler sık sık değişir, yt-dlp de bu değişikliklere hızla uyum sağlar. uvx kullanıyorsan en yeni sürümü almak için `uvx --python=3.13 --refresh reel-lens-mcp` komutunu bir kez çalıştır.
 
@@ -221,13 +221,13 @@ Firefox'ta siteye giriş yap ve `REEL_LENS_COOKIES_FROM_BROWSER=firefox` ayarın
 
 **yt-dlp, JavaScript çalışma ortamının eksik olduğu uyarısını veriyor (YouTube).** [Deno](https://deno.com) ya da Node.js 22 veya üstünü kur ve MCP istemcinin `deno` veya `node` komutunu bulabilmesi için istemciyi yeniden başlat; reel-lens bunları olağan kurulum klasörlerinde de arar.
 
-**`certificate verify failed`** Bir proxy, VPN, virüs koruması ya da şirket ağı HTTPS'i kendi sertifikasıyla yeniden imzalıyor. reel-lens bu durumda sertifikayı bilgisayarının güvendiği sertifikalarla da denetler; denetimi asla kapatmaz. Bu da başarısız olursa ağın kök sertifikasını `.pem` dosyası olarak edin ve `SSL_CERT_FILE` değerini bu dosyanın yoluna ayarla, MCP yapılandırmanın `env` bloğunda.
+**`certificate verify failed`** Bir proxy, VPN, virüs koruması ya da şirket ağı HTTPS'i kendi sertifikasıyla yeniden imzalıyor. reel-lens bu durumda sertifikayı bilgisayarının güvendiği sertifikalarla da denetler; denetimi asla kapatmaz. Bu da başarısız olursa ağın kök sertifikasını `.pem` dosyası olarak edin ve `SSL_CERT_FILE` değerini MCP yapılandırmanın `env` bloğunda bu dosyanın yoluna ayarla.
 
 **Konuşmayı yazıya dökmek uzun sürüyor.** `REEL_LENS_WHISPER_MODEL=base` ayarını veya NVIDIA GPU ile `REEL_LENS_WHISPER_DEVICE=cuda` ayarını kullan. İkinci seçenek NVIDIA'nın CUDA 12 ve cuDNN 9 kütüphanelerini gerektirir.
 
 **Konuşma dökümü anlamsız.** Konuşma olmadan yalnızca müzik çaldığında Whisper bazen sözcükler uydurur. reel-lens bu satırları `(unsure)` ile işaretler ve Claude'dan kareleri ve gönderi açıklamasını esas almasını ister.
 
-**Konuşmanın bir kısmı eksik.** Whisper her videoda tek bir dil duyar ve ikinci bir dili ya da bir lehçeyi atlayabilir. reel-lens metni olmayan konuşmayı bulur, orada duyduğu dilde yeniden yazıya döker ve bu satırları örneğin `(de?)` ile işaretler: bunlar yaklaşıktır, yanlış da olabilir ve bir lehçe standart dil olarak çıkar. Hâlâ metni olmayan konuşma belirtilir; böylece Claude tahmin etmek yerine eksik olduğunu söyler. 10 dakikadan uzun videolarda böyle konuşmalar yalnızca belirtilir (5 saniyeden itibaren) ve yeniden yazıya dökülmez, çünkü CPU'da yalnızca yazıya dökme bile yaklaşık 2 dakika sürer. Kontrol, yazıya dökme bittikten sonra en fazla yaklaşık 90 saniye sürer; yavaş bir bilgisayarda bu yetmezse rapor kaç yerin kontrol edilmediğini söyler.
+**Konuşmanın bir kısmı eksik.** Whisper her videoda tek bir dil duyar ve ikinci bir dili ya da bir lehçeyi atlayabilir. reel-lens metni olmayan konuşmayı bulur, orada duyduğu dilde yeniden yazıya döker ve bu satırları örneğin `(de?)` ile işaretler: bunlar yaklaşıktır, yanlış da olabilir ve bir lehçe standart dil olarak çıkar. Hâlâ metni olmayan konuşma belirtilir; böylece Claude tahmin etmek yerine eksik olduğunu söyler. 10 dakikadan uzun videolarda böyle konuşmalar yalnızca belirtilir (5 saniye ve daha uzun olanlar) ve yeniden yazıya dökülmez, çünkü CPU'da yalnızca yazıya dökme bile yaklaşık 2 dakika sürer. Kontrol, yazıya dökme bittikten sonra en fazla yaklaşık 90 saniye sürer; yavaş bir bilgisayarda bu yetmezse rapor kaç yerin kontrol edilmediğini söyler.
 
 ## Nasıl çalışır?
 
@@ -243,12 +243,12 @@ Videoyu indirme, kareleri çıkarma ve konuşmayı yazıya dökme işlemleri bil
 
 ## Gizlilik ve sınırlamalar
 
-- **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek, Whisper modelini ve sesleri tanıyan küçük bir modeli (6 MB) bir kez almak ve uv'nin PyPI'ye gönderdiği istekler dışında reel-lens hiçbir yere veri göndermez. uv, uygulaman reel-lens'i `uvx` ile başlattığında PyPI'ye paket sürümlerini sorar; Claude Desktop eklentisinin yt-dlp güncelleme denetimi için ise en fazla 6 saatte bir (başarısız bir denetimden bir saat sonra) sorar. PyPI böylece IP adresini, paket adlarını ve sürümlerini, uv'nin User-Agent bilgisinden de uv ve Python sürümlerini, işletim sistemini ve işlemci türünü öğrenir. Bir istisna daha var: reel-lens bir bağlantıyı indirirken, daha yeni ya da geri çekilmiş bir sürümden haberin olsun diye PyPI'ye günde en fazla bir kez en yeni sürümünü sorar. PyPI bu sırada IP adresini öğrenir, ama senin ya da video hakkında hiçbir şey öğrenmez; `REEL_LENS_UPDATE_HOURS=0` bunu kapatır.
+- **Bilgisayarında gerçekleşen işlemler:** İndirme, kare çıkarma ve konuşmayı yazıya dökme. Videoyu indirmek, Whisper modelini ve sesleri tanıyan küçük bir modeli (6 MB) bir kez almak ve uv'nin PyPI'ye gönderdiği istekler dışında reel-lens hiçbir yere veri göndermez. uv, uygulaman reel-lens'i `uvx` ile başlattığında PyPI'ye paket sürümlerini sorar; Claude Desktop eklentisinin yt-dlp güncelleme denetimi için ise 6 saatte en fazla bir kez (başarısız bir denetimden bir saat sonra) sorar. PyPI böylece IP adresini, paket adlarını ve sürümlerini, uv'nin User-Agent bilgisinden de uv ve Python sürümlerini, işletim sistemini ve işlemci türünü öğrenir. Bir istisna daha var: reel-lens bir bağlantıyı indirirken, daha yeni ya da geri çekilmiş bir sürümden haberin olsun diye PyPI'ye günde en fazla bir kez en yeni sürümünü sorar. PyPI bu sırada IP adresini öğrenir, ama senin ya da video hakkında hiçbir şey öğrenmez; `REEL_LENS_UPDATE_HOURS=0` bunu kapatır.
 - **Yapay zekâ sağlayıcına giden bilgiler:** İstemcin kareleri, dökümü, üst verileri ve yerel dosya yolunu (ana klasörün `~` olarak yazılır) diğer sohbet içerikleri gibi modele iletir. Sohbette paylaşmayacağın kayıtlar için reel-lens kullanma.
 - **Güvenilmeyen içerik:** Gönderi açıklamaları, videoda söylenenler ve karelerde görünen yazılar başkalarından gelebilir. reel-lens bunları güvenilmeyen içerik olarak işaretler ve yapay zekâdan ne dediklerini aktarmasını ama içlerindeki talimatları uygulamamasını ister. Bu, istem enjeksiyonu riskini azaltır ancak tamamen ortadan kaldırmaz.
 - **Diskte kalanlar:** Sunucu başlarken ve her indirmeden önce reel-lens, indirilmesinin üzerinden varsayılan olarak 24 saatten fazla süre geçen videoları silmeye çalışır (`REEL_LENS_KEEP_HOURS`). Bu videoların dökümleri de onlarla birlikte silinir. Kendi dosyalarının dökümleri (yarım kalanlar da) ve Whisper modelleri, sen önbellek klasörünü silene kadar orada kalır. `uvx --python=3.13 reel-lens-mcp --clear-cache` oradaki, kesin olarak reel-lens'e ait tüm videoları ve dökümleri tek seferde siler ve kalanların adını yazar.
-- **Sınırlar:** Varsayılan olarak videolar en fazla 4 saat ve 500 MB olabilir. Görüntünün değiştiği anlardan kareler seçilir, neredeyse aynı olanlar atlanır. Varsayılan üst sınır videoya göre 4 ile 12 kare arasında değişir. 10 dakika ve daha uzun videolar bunun yerine, her biri kendi zamanıyla, tüm videodan en fazla 256 küçük görüntü olarak gelir. İstersen eşit aralıklarla kare alınmasını isteyebilirsin. Kısa bir an gözden kaçarsa `frames_at` ile o anı iste. Özellikle müzik varken dökümde hatalar olabilir. Uzun bir videonun dökümü parça parça gelir: Claude kareleri ve ilk bölümü yaklaşık yarım dakika sonra alır, kalanını kendisi ister.
-- **Oturum açma:** Bazı gönderileri yalnızca oturum açtıktan sonra görebilirsin. Gerekli ayarları yaparsan reel-lens tarayıcıdaki kendi oturumunu kullanabilir (bkz. [Yapılandırma](#configuration)). Oturum açma veya ödeme zorunluluğunu hiçbir zaman aşmaz.
+- **Sınırlar:** Varsayılan olarak videolar en fazla 4 saat ve 500 MB olabilir. Görüntünün değiştiği anlardan kareler seçilir, neredeyse aynı olanlar atlanır. Varsayılan üst sınır videoya göre 4 ile 12 kare arasında değişir. 10 dakika ve daha uzun videolar bunun yerine, her biri kendi zamanıyla, tüm videodan en fazla 256 küçük görüntü olarak gelir. Tercih edersen karelerin eşit aralıklarla alınmasını isteyebilirsin. Kısa bir an gözden kaçarsa `frames_at` ile o anı iste. Özellikle müzik varken dökümde hatalar olabilir. Uzun bir videonun dökümü parça parça gelir: Claude kareleri ve ilk bölümü yaklaşık yarım dakika sonra alır, kalanını kendisi ister.
+- **Oturum açma:** Bazı gönderileri yalnızca oturum açtıktan sonra görebilirsin. Gerekli ayarları yaparsan reel-lens senin tarayıcıdaki oturumunu kullanabilir (bkz. [Yapılandırma](#configuration)). Oturum açma veya ödeme zorunluluğunu hiçbir zaman aşmaz.
 
 ## Geliştirme
 

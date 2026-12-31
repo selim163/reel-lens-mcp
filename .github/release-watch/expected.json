@@ -104,6 +104,16 @@
         "reel_lens_mcp-0.5.3-py3-none-any.whl": "688b3743e1b2cdf517a70c3fbb692284290c038395afedbed7fae6f4e105b838",
         "reel_lens_mcp-0.5.3.tar.gz": "ffd99830a099ae4ff0a6129ff24fab82209bed506cc88a9cf379236274105aa5"
       }
+    },
+    "0.6.0": {
+      "id": 504187597,
+      "commit": "c5aa57707c8c0b3f6ab2560f655989a59235104e",
+      "files": {
+        "reel-lens-mcp-0.6.0-sbom.cdx.json": "578a4d43db7be50c51926eb946b62c3a8af21c8d281fa47b0b2d447e43834da2",
+        "reel-lens.mcpb": "e193a3b35b3b5f55fd42708cf384809105cf34da7416dbc751495be0cc48f1e8",
+        "reel_lens_mcp-0.6.0-py3-none-any.whl": "7c33e4eb1dbd70b586d9e2a9c98be70868dd75df94856cd92bd5e19b6d3190ba",
+        "reel_lens_mcp-0.6.0.tar.gz": "f839d68f3f27ff98ecd296a827d13d08216ce5349fcf387f7a1a07a7a1dcda06"
+      }
     }
   }
 }

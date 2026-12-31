@@ -6,6 +6,7 @@ Nothing here depends on the system, so the same tests run on Linux, Windows and 
 from __future__ import annotations
 
 import errno
+import itertools
 import json
 import os
 import signal
@@ -145,6 +146,23 @@ def test_a_long_call_into_c_does_not_hold_up_the_look(start):
     process = start("def work(job): return list(iter(int, 1))")
     began = time.monotonic()
     assert why(process) == TOO_LARGE and time.monotonic() - began < 30
+
+
+def test_the_server_looks_fifty_times_a_second(start):
+    """A program that is done with its memory soon ends unseen when nobody looks for half a second. How long a look takes
+    itself is the quickest of two hundred: a busy computer holds up one or the other."""
+    process = start("def work(job): yield 0, b''")
+    assert len(list(process.do("job", 60))) == 1
+    waits, looks = [], []
+
+    class Over:
+        def wait(self, seconds: float) -> bool:
+            waits.append(seconds)
+            looks.append(time.monotonic())
+            return len(waits) > 200
+
+    assert process._look(Over()) == "" and waits == [0.02] * 201, "after four seconds as well"
+    assert min(after - before for before, after in itertools.pairwise(looks)) < 0.2
 
 
 def test_memory_given_back_between_two_looks_counts(start, monkeypatch):

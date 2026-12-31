@@ -268,7 +268,7 @@ Sources: [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/a
 
 Cursor is now called **Grok Build** (since November 2026). The file names, the menus and the button below are the same as before.
 
-**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D) opens Cursor's install prompt with the same entry as the file below. Check the command and confirm. If Cursor doesn't open, the page shows the entry to add by hand.
+**One click:** [Install in Cursor](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D) opens Cursor's install prompt with the same entry as the file below. Check the command and confirm. If Cursor doesn't open, the page shows the entry to add by hand. If Cursor opens but shows no prompt, update Cursor ([a fault of some versions before 3.15.12](https://forum.cursor.com/t/mcp-installation-deeplink-broken/167870)) or edit the file.
 
 **Or edit the file:** add reel-lens to `~/.cursor/mcp.json` for all projects (Windows: `%USERPROFILE%\.cursor\mcp.json`), or to `.cursor/mcp.json` in one project:
 
