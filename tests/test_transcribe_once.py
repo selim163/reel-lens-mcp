@@ -11,7 +11,7 @@ import threading
 import time
 
 import pytest
-from conftest import computing, in_good_time, slow_here, time_files, without_standstills
+from conftest import computing, in_good_time, slow_here, time_files, undisturbed, without_standstills
 
 from reel_lens import locks
 from reel_lens import transcribe as tr
@@ -84,9 +84,10 @@ def test_two_calls_for_one_file_transcribe_it_once(tmp_path, clip, model):
 def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model, monkeypatch, machine, file_s):
     """What a slow computer needs for the sound, the model and to close a small file doesn't count: in CI on a Mac all of it
     once took longer than three runs of this model, although only one ran. A file that closes slowly while the sound is
-    read is taken off once, not twice: that would hide a call that waits as long."""
+    read is taken off once, not twice: that would hide a call that waits as long. Any other small file can keep one call
+    waiting while another works, which can't be told apart here, so then it is made again."""
     tr.transcribe(clip, Settings(cache_dir=tmp_path / "before"))  # loads the libraries, which takes long the first time
-    model.runs, worked = 0, []
+    worked = []
     small, close, load = tmp_path / "small", os.close, tr.load_audio
     small.touch()
 
@@ -121,14 +122,20 @@ def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model, mo
     monkeypatch.setattr(tr, "load_audio", timed(load_audio))
     monkeypatch.setattr(model, "transcribe", timed(model.transcribe))
     time_files(machine, monkeypatch, clock=lambda: without_standstills(machine))
-    settings = Settings(cache_dir=tmp_path / "cache")
-    started = now()
-    _in_parallel([lambda: tr.transcribe(clip, settings) for _ in range(3)])
-    waited = now() - started - sum(worked)
 
-    assert model.runs == 1 and len(worked) == 2
-    assert waited < model.seconds, "a run of its own would not take the waiting call much longer"
-    assert waited > -file_s / 2 or not file_s, "the file was taken off twice"
+    def attempt(n):
+        settings = Settings(cache_dir=tmp_path / f"cache{n}")
+        model.runs = 0
+        worked.clear()
+        started = now()
+        _in_parallel([lambda: tr.transcribe(clip, settings) for _ in range(3)])
+        waited = now() - started - sum(worked)
+
+        assert model.runs == 1 and len(worked) == 2
+        assert waited < model.seconds, "a run of its own would not take the waiting call much longer"
+        assert waited > -file_s / 2 or not file_s, "the file was taken off twice"
+
+    undisturbed(machine, attempt)
 
 
 READS = """

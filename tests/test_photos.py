@@ -15,7 +15,7 @@ import wave
 
 import pytest
 import yt_dlp
-from conftest import explained
+from conftest import explained, time_files
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image as PILImage
 from test_details import fenced
@@ -260,6 +260,7 @@ def test_a_photo_that_never_comes_does_not_hold_the_call(posts, monkeypatch, mac
     monkeypatch.setattr(Posts, "put", lambda self, number: slow if number == 2 else original(self, number))
     monkeypatch.setitem(loader.RULES, "public_address", lambda url: True)
     monkeypatch.setattr(dl, "EXTRAS_DEADLINE_S", 3)
+    time_files(machine, monkeypatch)  # the site has the photos on the disk
     threading.Timer(20, done.set).start()
     try:
         report, labels, _ = watch(PHOTO)

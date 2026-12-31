@@ -189,12 +189,14 @@ FILE_WAITS: list[tuple[int, float]] = []  # by which thread, and for how many se
 
 
 def time_files(seen, monkeypatch, clock=time.perf_counter, worked=time.process_time) -> None:
-    """Keeps in seen.file_waits how long closing or deleting a small file took, where that was long.
+    """Keeps in seen.file_waits how long each step at a small file or folder took, where that was long: to open, make, write,
+    cut, rename, close and delete it.
 
-    It takes a fraction of a millisecond, waits for nothing of reel-lens, and reel-lens can't end it. In CI on Windows
+    Each takes a fraction of a millisecond, waits for nothing of reel-lens, and reel-lens can't end it. In CI on Windows
     closing the lock file of a download that had ended in time once took two seconds, and the rest of the process ran on
-    (run 52750777908): so the heartbeat saw nothing. Not counted are what the process computed meanwhile, a large file, which
-    can take long because of its size, and a pipe, whose other end can be reel-lens's own.
+    (run 52750777908): so the heartbeat saw nothing. In another run it was to write the last few bytes (run 52880633310).
+    Not counted are what the process computed meanwhile, a large file, which can take long because of its size, and a pipe,
+    whose other end can be reel-lens's own. Nor is os.fsync(): who calls it wants to wait for the disk.
 
     Python's own files count too, whoever closes them: that happens in C, without os.close. In another run on Windows a call
     was late inside the garbage collector (run 52845466926), just as it is when the file that yt-dlp had left open closes
@@ -203,12 +205,14 @@ def time_files(seen, monkeypatch, clock=time.perf_counter, worked=time.process_t
     seen.file_waits = FILE_WAITS
     FILE_WAITS.clear()
 
-    def timed(call, look):
+    def timed(call, look, adds=lambda *_: 0):
         def one(*args, **options):
             try:
                 found = look(*args, **options)
-                small = stat.S_ISDIR(found.st_mode) or stat.S_ISREG(found.st_mode) and found.st_size < 2**20
-            except (OSError, ValueError):  # the second from a file that is closed already
+                small = stat.S_ISDIR(found.st_mode) or stat.S_ISREG(found.st_mode) and found.st_size + adds(*args) < 2**20
+            except FileNotFoundError:  # it is made now, or the call fails, which can take as long
+                small = True
+            except (OSError, ValueError, TypeError):  # such as from a file that is closed already
                 small = False
             began, before = clock(), worked()
             try:
@@ -220,21 +224,41 @@ def time_files(seen, monkeypatch, clock=time.perf_counter, worked=time.process_t
 
         return one
 
+    def there(path, *_, dir_fd=None, **__):
+        """What is at path. What is open already is not opened on the disk again."""
+        if isinstance(path, int):
+            raise ValueError(path)
+        return os.stat(path, dir_fd=dir_fd)
+
     def opened(*args, **options):
-        file = python_open(*args, **options)
+        # An opener is code that calls os.open itself, as tempfile's does.
+        file = (python_open if options.get("opener") else timed(python_open, there))(*args, **options)
         raw = getattr(getattr(file, "buffer", file), "raw", None)
         # A file without a buffer would hold itself through `close`, and stay open until a collection. A pipe is left alone
         # for good: on Windows a look at one can wait for the thread that reads from it.
         if raw is not None and stat.S_ISREG(os.fstat(raw.fileno()).st_mode):
-            raw.close = timed(raw.close, lambda: os.fstat(raw.fileno()))  # what is around it closes it with this, at its end too
+            look = lambda *_: os.fstat(raw.fileno())
+            raw.close = timed(raw.close, look)  # what is around it closes it with this, at its end too
+            raw.write = timed(raw.write, look, lambda data: memoryview(data).nbytes)  # and writes what it still holds before
+            raw.truncate = timed(raw.truncate, look, lambda size=None: size or 0)
         return file
 
     python_open = io.open
     monkeypatch.setattr(io, "open", opened)
     monkeypatch.setattr(builtins, "open", opened)
-    monkeypatch.setattr(os, "close", timed(os.close, os.fstat))
-    for name in ("remove", "rmdir", "unlink"):
-        monkeypatch.setattr(os, name, timed(getattr(os, name), os.lstat))
+    for name, look, *adds in (
+        ("open", there),
+        ("mkdir", there),
+        ("write", lambda fd, data: os.fstat(fd), lambda fd, data: memoryview(data).nbytes),
+        ("ftruncate", lambda fd, size: os.fstat(fd), lambda fd, size: size),
+        ("rename", lambda path, to, *, src_dir_fd=None, **_: os.lstat(path, dir_fd=src_dir_fd)),
+        ("replace", lambda path, to, *, src_dir_fd=None, **_: os.lstat(path, dir_fd=src_dir_fd)),
+        ("close", os.fstat),
+        ("remove", os.lstat),
+        ("rmdir", os.lstat),
+        ("unlink", os.lstat),
+    ):
+        monkeypatch.setattr(os, name, timed(getattr(os, name), look, *adds))
 
 
 class Excused(UserWarning):
@@ -249,11 +273,11 @@ def excused(recwarn):
 
 
 def held_back(seen, stood_still: float) -> tuple[float, str]:
-    """How long the computer held a test back, and by what: it stood still, or this process waited for small files to close
-    or to go (seen.file_waits, which time_files() keeps). The longer of the two, because a file
-    also waits while the computer stands still."""
+    """How long the computer held a test back, and by what: it stood still, or this process waited for small files
+    (seen.file_waits, which time_files() keeps). The longer of the two, because a file also waits while the computer
+    stands still."""
     if (files := sum(seconds for _, seconds in seen.file_waits)) > stood_still:
-        return files, f"small files took {files:.2f} s to close or to go"
+        return files, f"small files took {files:.2f} s"
     return stood_still, f"the computer stood still for {stood_still:.2f} s"
 
 
