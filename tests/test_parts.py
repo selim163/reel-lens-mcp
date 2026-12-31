@@ -154,7 +154,8 @@ def runs(monkeypatch, installed, cache_env):
     asked, answers = [], []
 
     def run(command, *, timeout, stdout=None, stderr=None, **options):
-        assert options["stdin"] == subprocess.DEVNULL and 0 < timeout <= parts.MOST_S
+        # What is left of the time can be rounded up by a hair where the clock hasn't ticked since, as on Windows.
+        assert options["stdin"] == subprocess.DEVNULL and 0 < timeout < parts.MOST_S + 1e-6
         if command == ["/uv", "cache", "dir", "--project", Path(sys.prefix).anchor]:
             return subprocess.CompletedProcess(command, 0, run.cache(options["env"]).encode())
         asked.append(command)
