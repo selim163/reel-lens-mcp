@@ -648,8 +648,11 @@ def test_a_process_that_does_not_start_early_is_started_when_it_is_needed(clip, 
 
 
 def test_pictures_are_made_smaller_while_whisper_works(clip, whisper, monkeypatch):
-    """Regression: that took another 0.2 s when the text was there."""
-    monkeypatch.setattr(config, "REPLY_SECONDS", 30)
+    """Regression: that took another 0.2 s when the text was there. Whisper hears nothing before the pictures are being made
+    smaller. `patience` ends the test if that never happens; a Mac in CI once needed more than 10 s until then. The call
+    waits longer than that for Whisper, or the text would be missing for that reason alone."""
+    patience = 120
+    monkeypatch.setattr(config, "REPLY_SECONDS", 2 * patience)
     early, asked, fit = threading.Event(), [], srv.fit_pictures
 
     def fit_pictures(pictures, text, most, made):
@@ -658,7 +661,7 @@ def test_pictures_are_made_smaller_while_whisper_works(clip, whisper, monkeypatc
         return fit(pictures, text, most, made)
 
     def speak():
-        waited.append(early.wait(10))
+        waited.append(early.wait(patience))
         whisper.hears((0, 1, "All there is."))
         whisper.ends()
 
@@ -667,7 +670,7 @@ def test_pictures_are_made_smaller_while_whisper_works(clip, whisper, monkeypatc
     speaker = threading.Thread(target=speak, daemon=True)
     speaker.start()
     result = watch(clip)
-    speaker.join(20)
+    speaker.join(2 * patience)
     assert "All there is." in texts(result)[0] and waited == [True]
     [(before, made), (after, again)] = asked
     assert before == after == len(images(result)) and made is again
