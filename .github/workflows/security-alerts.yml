@@ -1,0 +1,42 @@
+name: Security alerts
+
+# Counts the open security alerts (scripts/security_alerts.py) and fails when one of them is not
+# judged yet or a list can't be read; GitHub then mails the maintainer. Every day, because new
+# advisories appear without a commit, and for every commit on main, so also between the merge that
+# prepares a release and its tag. A commit's pull request can't show all of it: there GitHub names
+# only alerts whose lines the pull request changes.
+#
+# To look again, re-run the newest run. Secret scanning is NOT CHECKED: the token has no right for it.
+# This log is public, so it holds numbers only. Never on pull requests: this is the only job that
+# may read the alerts, and it runs the code of main.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * *" # daily, 05:23 UTC
+
+permissions: {}
+
+jobs:
+  count-alerts:
+    # Not in a fork, whose alerts are its owner's business.
+    if: github.repository == 'selim163/reel-lens-mcp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35 # the script waits up to 20 minutes for CodeQL
+    permissions:
+      contents: read # checkout
+      security-events: read # code scanning: the open alerts, and whether CodeQL is done
+      vulnerability-alerts: read # the open Dependabot alerts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Count the open alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: python -I scripts/security_alerts.py --repo "$REPO" --commit "$COMMIT"

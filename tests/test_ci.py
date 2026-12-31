@@ -309,6 +309,13 @@ def test_the_audit_leaves_out_only_judged_advisories():
         assert locked == {version}, f"{advisory} was judged for {name} {version}: remove the exception"
 
 
+def test_the_audit_and_the_alert_count_leave_out_the_same_advisories():
+    """An exception in only one of them outlives its reason there."""
+    judged = load_script("security_alerts").JUDGED
+    assert {entry["cve"]: entry["package"] for entry in judged.values()} == {cve: name for cve, (name, _) in AUDIT_EXCEPTIONS.items()}
+    assert {entry["manifest"] for entry in judged.values()} == {"uv.lock"}
+
+
 def test_reel_lens_does_not_use_pillows_imagemath():
     """The reason for leaving out CVE-2026-137940: only ImageMath's divide and modulo can crash."""
     files = [f for folder in ("src", "scripts", "extension") for f in (ROOT / folder).rglob("*.py")]
@@ -1513,3 +1520,40 @@ def test_the_release_watch_stops_before_its_job_runs_out_of_time():
     worst = release_watch.BUDGET_S + release_watch.READ_TIMEOUT_S + curl + 120
     assert worst <= check["timeout-minutes"] * 60 - 180
     assert release_watch.GH_TIMEOUT_S < release_watch.BUDGET_S
+
+
+ALERTS = load_workflow("security-alerts.yml")
+
+
+def test_security_alerts_are_read_by_one_job_on_main_only():
+    """The rights to read the alerts sit in this one job, both read only, and it never runs for a pull
+    request, by hand on another branch or in a fork."""
+    assert ALERTS[True] == {"push": {"branches": ["main"]}, "schedule": [{"cron": "23 5 * * *"}]}
+    assert ALERTS["permissions"] == {}
+    ((job_id, job),) = ALERTS["jobs"].items()
+    assert job["if"] == "github.repository == 'selim163/reel-lens-mcp' && github.ref == 'refs/heads/main'"
+    assert job["permissions"] == {"contents": "read", "security-events": "read", "vulnerability-alerts": "read"}
+    for path in workflow_files():
+        workflow = load_workflow(path.name)
+        for name, rights in [(None, workflow.get("permissions")), *((n, j.get("permissions")) for n, j in workflow["jobs"].items())]:
+            if (path.name, name) != ("security-alerts.yml", job_id):
+                assert not isinstance(rights, str), (path.name, name)  # read-all holds them too
+                assert not {"security-events", "vulnerability-alerts"} & set(rights or {}), (path.name, name)
+
+
+def test_the_count_of_security_alerts_can_fail_and_runs_the_code_of_main():
+    text = (WORKFLOWS / "security-alerts.yml").read_text(encoding="utf-8")
+    assert "secrets." not in text and "environment" not in text and "continue-on-error" not in text
+    (job,) = ALERTS["jobs"].values()
+    checkout, python, count = steps(job)
+    gate_pins = {s["uses"] for j in GATE["jobs"].values() for s in steps(j) if "uses" in s}
+    assert {checkout["uses"], python["uses"]} <= gate_pins  # the same reviewed pins as the gate
+    assert checkout["with"] == {"persist-credentials": False}
+    assert count["run"] == 'python -I scripts/security_alerts.py --repo "$REPO" --commit "$COMMIT"'
+    assert count["env"] == {
+        "GH_TOKEN": "${{ github.token }}", "REPO": "${{ github.repository }}", "COMMIT": "${{ github.sha }}",
+    }
+    # its own wait ends well before the job is ended, which GitHub would call cancelled, not failed
+    script = load_script("security_alerts")
+    longest_read = script.TRIES * script.TIMEOUT_S + 60
+    assert script.WAIT_S + 4 * longest_read + script.PAUSE_S + 120 <= job["timeout-minutes"] * 60
