@@ -1,0 +1,31 @@
+name: Does Windows name the module of a crash
+
+# Whether Windows writes into its own log in which module a program crashed, also after the end of Python, and whether it does
+# so for the crash (0xC0000005) that tests/test_sheets.py showed twice at its end with the oldest versions. Only for this
+# branch, once, one computer, reads only, uploads nothing. The log has names of modules, a code and an offset.
+on:
+  push:
+    branches: [claude/hunt-exit-event]
+
+permissions:
+  contents: read
+
+jobs:
+  hunt:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Crashes on purpose
+        timeout-minutes: 4
+        continue-on-error: true
+        run: python hunt/event.py check
+      - run: python -m pip install uv==0.14.0
+      - run: python scripts/ci_install.py --lowest
+      - name: The tests that crashed at the end
+        run: python hunt/event.py sheets 4.5
