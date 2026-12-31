@@ -23,10 +23,12 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
         At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
 
+*Przykład pokazujący, jak to działa, a nie zapis prawdziwego czatu.*
+
 ## Co możesz z tym zrobić
 
 - 🛠️ **Zbudować to, co pokazuje film:** wklej prezentację aplikacji lub poradnik programistyczny i poproś *„Obejrzyj to i zbuduj mi taką samą aplikację”.* Claude widzi, co dzieje się na ekranie, i może powiększyć kod.
-- 🐞 **Zamienić nagranie ekranu w zgłoszenie błędu:** kroki do odtworzenia problemu ze znacznikami czasu i każdy komunikat o błędzie słowo w słowo.
+- 🐞 **Zamienić nagranie ekranu w zgłoszenie błędu:** kroki do odtworzenia problemu ze znacznikami czasu i komunikaty o błędach, które da się odczytać, słowo w słowo.
 - 🍳 **Wyciągnąć z rolki to, co przydatne:** przepis z ilościami, plan treningowy, podsumowanie, tłumaczenie albo sprawdzenie faktów.
 
 [Przykładowe prompty do skopiowania (po angielsku)](docs/examples.md)
@@ -53,9 +55,9 @@ Aplikacja ChatGPT na komputer (również wymaga uv): wykonaj to polecenie, uruch
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Potem reel-lens działa w czatach Codex i w czatach Work uruchomionych na Twoim komputerze ([szczegóły po angielsku](docs/clients.md#chatgpt-desktop-app-and-codex)).
+Potem reel-lens powinien działać w czatach Codex oraz, przy płatnym planie ChatGPT, w czatach Work uruchomionych na Twoim komputerze. Nie przetestowaliśmy jeszcze tego polecenia w aplikacji ([szczegóły po angielsku](docs/clients.md#chatgpt-desktop-app-and-codex)).
 
-Cursor (również wymaga uv): kliknij przycisk, a potem potwierdź instalację w Cursorze ([szczegóły po angielsku](docs/clients.md#cursor)).
+Cursor, teraz pod nazwą Grok Build (również wymaga uv): kliknij przycisk, a potem potwierdź instalację w Cursorze ([szczegóły po angielsku](docs/clients.md#cursor)).
 
 [![Zainstaluj w Cursorze](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
 
@@ -63,13 +65,13 @@ Dla VS Code nie ma tu przycisku: jego link instalacyjny nie potrafi ustawić dł
 
 ## Z czym działa
 
-**Przetestowaliśmy** (Windows 11, grudzień 2026) TikToka, rolki na Instagramie, YouTube i X. W każdym serwisie sprawdziliśmy pobieranie, wyodrębnianie kadrów i transkrypcję.
+**Przetestowaliśmy** 4 grudnia 2026 r., z wczesną wersją (Windows 11), TikToka, rolki na Instagramie, YouTube i X. W każdym serwisie sprawdziliśmy pobieranie, wyodrębnianie kadrów i transkrypcję. Serwisy często się zmieniają, więc dziś link może nie zadziałać.
 
 **Obsługiwane przez yt-dlp, ale przez nas nieprzetestowane:** Facebook, Reddit, Vimeo, klipy z Twitcha, Bilibili i [wszystkie pozostałe serwisy obsługiwane przez yt-dlp](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Niektóre wpisy są widoczne dopiero po zalogowaniu. W naszym teście dotyczyło to jednego filmu z Reddita. Zobacz [Rozwiązywanie problemów](#troubleshooting).
 
 Możesz też korzystać z plików wideo i dźwiękowych na komputerze (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac i innych).
 
-**Aplikacje AI:** przetestowano w Claude Code i Claude Desktop (Windows 11). Z reel-lens może korzystać każda aplikacja, która potrafi uruchomić lokalny serwer MCP. [Instrukcja konfiguracji](docs/clients.md) (po angielsku) opisuje około 20 z nich, w tym aplikację ChatGPT na komputer (Codex), Cursor, GitHub Copilot w VS Code, Gemini CLI, Windsurf, Zed i LM Studio. W już połączonym czacie aplikacji Codex na komputerze z systemem Windows odczytaliśmy komunikat o błędzie widoczny w lokalnym nagraniu w chwili 0:02. Fragment obrazu uzyskaliśmy za pomocą `frames_at`. Pozostałe konfiguracje opierają się na dokumentacji producentów i pozostają nieprzetestowane.
+**Aplikacje AI:** przetestowano w Claude Code i Claude Desktop (Windows 11). Aplikacje, które potrafią uruchomić lokalny serwer MCP (stdio), potrafią uruchomić reel-lens. Aby korzystać z kadrów, aplikacja musi też przekazywać obrazy modelowi, który potrafi je zobaczyć. [Instrukcja konfiguracji](docs/clients.md) (po angielsku) opisuje około 30 aplikacji, w tym aplikację ChatGPT na komputer (Codex), Cursor, GitHub Copilot w VS Code, Gemini CLI, Windsurf, Zed i LM Studio. W już połączonym czacie aplikacji Codex na komputerze z systemem Windows odczytaliśmy komunikat o błędzie widoczny w lokalnym nagraniu w chwili 0:02. Fragment obrazu uzyskaliśmy za pomocą `frames_at`. Pozostałe konfiguracje opierają się na dokumentacji producentów i pozostają nieprzetestowane.
 
 <a name="quick-start"></a>
 
@@ -77,7 +79,7 @@ Możesz też korzystać z plików wideo i dźwiękowych na komputerze (mp4, mov,
 
 Potrzebujesz [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg jest dołączony do reel-lens.
 
-Na Macu z procesorem Apple potrzebujesz macOS 14 lub nowszego. Na Macu z procesorem Intel najpierw uruchom `xcode-select --install` i `brew install openssl@3 rust`: uv buduje tam jeden pakiet (cryptography) ze źródeł, co przy pierwszym uruchomieniu trwa kilka minut.
+Na Macu z procesorem Apple potrzebujesz macOS 14 lub nowszego. Na Macu z procesorem Intel najpierw uruchom `xcode-select --install` i `brew install openssl@3 rust`: uv buduje tam jeden pakiet (cryptography) ze źródeł, co przy pierwszym uruchomieniu trwa kilka minut. Nasze testy automatyczne uruchamiają reel-lens na macOS i pobierają kadry; transkrypcje oraz Claude Desktop na Macu nie są jeszcze przetestowane.
 
 Do obsługi YouTube możesz dodatkowo zainstalować [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) albo Node.js 22 lub nowszy. yt-dlp używa go do rozwiązywania zadań JavaScript stawianych przez YouTube. Bez Deno i Node.js YouTube nadal działa, ale dostępnych jest mniej formatów wideo. Zespół yt-dlp spodziewa się dalszych ograniczeń. Inne serwisy nie wymagają ani Deno, ani Node.js.
 
@@ -87,9 +89,9 @@ Do obsługi YouTube możesz dodatkowo zainstalować [Deno](https://deno.com) (Wi
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Rozszerzenie do Claude Desktop** — najpierw zainstaluj uv (patrz wyżej). Claude Desktop używa go do uruchamiania reel-lens. Następnie pobierz [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) i kliknij plik dwukrotnie lub przeciągnij go do okna Claude Desktop. Możesz też wybrać Settings → Extensions → Advanced settings → Install Extension…. Claude Desktop wyświetli reel-lens wraz z ikoną i poprosi o zgodę na instalację. Ustawienia z sekcji [Konfiguracja](#configuration) pojawią się w formularzu. Rozszerzenie samo dba o aktualność yt-dlp: najwyżej co 6 godzin (godzinę po nieudanym sprawdzeniu) pyta w tle PyPI o nowszą wersję yt-dlp, opublikowaną co najmniej dzień wcześniej, i przechodzi na nią przy następnym uruchomieniu Claude Desktop. Wybierz albo rozszerzenie, albo opisany poniżej plik konfiguracyjny. Jeśli użyjesz obu, każde narzędzie pojawi się dwukrotnie. Rozszerzenie nie działa na Makach z procesorem Intel: instaluje najnowsze pakiety rozpoznawania mowy, a te nie mają gotowych wersji dla tych komputerów (ustaliliśmy to, rozwiązując zależności pakietów; nie testowaliśmy tego na Macu z procesorem Intel). Tam użyj pliku konfiguracyjnego, jak opisano w sekcji [na których komputerach działa](docs/clients.md#which-computers-work).
+**Rozszerzenie do Claude Desktop** — najpierw zainstaluj uv (patrz wyżej). Claude Desktop używa go do uruchamiania reel-lens. Następnie pobierz [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) i kliknij plik dwukrotnie lub przeciągnij go do okna Claude Desktop. Możesz też wybrać Settings → Desktop app → Manage obok Extensions → Advanced settings → Install Extension…; w starszych wersjach Settings → Extensions. Claude Desktop wyświetli reel-lens wraz z ikoną i poprosi o zgodę na instalację. Ustawienia z sekcji [Konfiguracja](#configuration) pojawią się w formularzu. Rozszerzenie samo dba o aktualność yt-dlp: najwyżej co 6 godzin (godzinę po nieudanym sprawdzeniu) pyta w tle PyPI o nowszą wersję yt-dlp, opublikowaną co najmniej dzień wcześniej, i przechodzi na nią przy następnym uruchomieniu Claude Desktop. Wybierz albo rozszerzenie, albo opisany poniżej plik konfiguracyjny. Jeśli użyjesz obu, każde narzędzie pojawi się dwukrotnie. Rozszerzenie nie działa na Makach z procesorem Intel: instaluje najnowsze pakiety rozpoznawania mowy, a te nie mają gotowych wersji dla tych komputerów (ustaliliśmy to, rozwiązując zależności pakietów; nie testowaliśmy tego na Macu z procesorem Intel). Tam użyj pliku konfiguracyjnego, jak opisano w sekcji [na których komputerach działa](docs/clients.md#which-computers-work).
 
-**Claude Desktop z plikiem konfiguracyjnym** — dodaj poniższą konfigurację do pliku `claude_desktop_config.json` (Settings → Developer → Edit Config) i uruchom ponownie Claude Desktop.
+**Claude Desktop z plikiem konfiguracyjnym** — dodaj poniższą konfigurację do pliku `claude_desktop_config.json` (Settings → Developer → Edit Config; jeśli nie masz karty Developer, instrukcja konfiguracji podaje, gdzie jest ten plik) i uruchom ponownie Claude Desktop.
 
 ```json
 {
@@ -106,7 +108,7 @@ Jeśli Claude Desktop nie znajduje `uvx`, podaj pełną ścieżkę (Windows: `C:
 
 Ten sam JSON działa w Cursorze, Windsurfie i wielu innych klientach MCP. GitHub Copilot w VS Code potrzebuje innego pliku i dłuższego limitu czasu na wywołanie narzędzia: zobacz [instrukcję konfiguracji](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli) (po angielsku). Pierwsze uruchomienie trwa około minuty, ponieważ uv instaluje wszystkie potrzebne składniki. Przy pierwszej transkrypcji pobierany jest jednorazowo model Whisper (`small` zajmuje około 480 MB). Jeśli połączenie się zawiesi, pobieranie zostanie wznowione od miejsca przerwania.
 
-> reel-lens to lokalny serwer (stdio). Działa w aplikacjach komputerowych i w wierszu poleceń na Twoim komputerze. Nie działa w aplikacji mobilnej Claude ani na stronie claude.ai w przeglądarce.
+> reel-lens to lokalny serwer (stdio): działa na Twoim komputerze, uruchamiany tam przez aplikację komputerową lub narzędzie wiersza poleceń. Aplikacja mobilna Claude i claude.ai w przeglądarce nie mogą same go uruchomić i nie próbowaliśmy korzystać z niego z ich poziomu.
 
 ## Instalacja z pomocą asystenta AI
 
@@ -159,7 +161,7 @@ Przykładowe prompty:
 
 **Gdy film ma już napisy.** W filmach trwających co najmniej 10 minut reel-lens porównuje je w kilku miejscach z dźwiękiem i używa ich jako transkrypcji tylko wtedy, gdy tam pasują, co trwa znacznie krócej niż transkrypcja. W przeciwnym razie sam transkrybuje dźwięk. Odpowiedź podaje źródło, a o własną transkrypcję reel-lens możesz zawsze poprosić.
 
-**Zgłoszenie błędu na podstawie nagrania ekranu.** Prompt `bug_report` tworzy zgłoszenie zawierające kroki potrzebne do odtworzenia błędu wraz ze znacznikami czasu, oczekiwane i rzeczywiste zachowanie oraz dokładną treść wszystkich widocznych komunikatów o błędach. Claude otrzymuje polecenie powiększenia drobnego tekstu oraz zastąpienia haseł, adresów e-mail i innych prywatnych danych znacznikiem `[redacted]`. W Claude Code wpisz `/mcp__reel-lens__bug_report`. W innych aplikacjach obsługujących prompty MCP znajdziesz go w sekcji reel-lens. Jeśli aplikacja nie obsługuje promptów, po prostu poproś: *„Przygotuj zgłoszenie błędu na podstawie tego nagrania ekranu: C:\Users\me\Videos\bug.mp4”*.
+**Zgłoszenie błędu na podstawie nagrania ekranu.** Prompt `bug_report` tworzy zgłoszenie zawierające kroki potrzebne do odtworzenia błędu wraz ze znacznikami czasu, oczekiwane i rzeczywiste zachowanie oraz dokładną treść komunikatów o błędach, które da się odczytać z kadrów; taki, który pojawia się tylko na chwilę, może zostać pominięty. Claude otrzymuje polecenie powiększenia drobnego tekstu oraz zastąpienia haseł, adresów e-mail i innych prywatnych danych znacznikiem `[redacted]`. W Claude Code wpisz `/mcp__reel-lens__bug_report`. W innych aplikacjach obsługujących prompty MCP znajdziesz go w sekcji reel-lens. Jeśli aplikacja nie obsługuje promptów, po prostu poproś: *„Przygotuj zgłoszenie błędu na podstawie tego nagrania ekranu: C:\Users\me\Videos\bug.mp4”*.
 
 ![W chwili 0:02 reel-lens powiększa komunikat o błędzie, który na chwilę pojawia się podczas eksportu do CSV. Przed eksportem trzeba wybrać co najmniej jedną kolumnę.](docs/demo.gif)
 
@@ -167,7 +169,7 @@ Przykładowe prompty:
 
 ## Jak szybko to działa?
 
-Pomiary wykonano na jednym komputerze z Windows 11, wyłącznie na CPU, z domyślnym modelem `small`.
+Pomiary wykonano na początku grudnia 2026 r. z wczesną wersją na jednym komputerze z Windows 11, wyłącznie na CPU, z domyślnym modelem `small`. U Ciebie czasy będą inne:
 
 | Film | Pobieranie | Transkrypcja |
 |---|---|---|
@@ -175,7 +177,7 @@ Pomiary wykonano na jednym komputerze z Windows 11, wyłącznie na CPU, z domyś
 | Film z serwisu X, 41 s | 2–4 s | 4 s |
 | Film z YouTube, 9 min 38 s (1080p) | 51 s | 130 s |
 
-W teście użyliśmy 53 s syntetycznej mowy w języku niemieckim, najpierw bez zakłóceń, a następnie z głośnym szumem. Model `small` błędnie rozpoznał odpowiednio 0% i 4% słów, a `medium` 1% i 3%. Przetwarzanie z użyciem modelu `medium` trwało 2,5 raza dłużej niż w przypadku mniejszego modelu. Do pobrania jest 1,5 GB zamiast 480 MB. Dlatego domyślnie używamy `small`. W przypadku dialektów, szybkiej mowy lub zaszumionych nagrań wypróbuj `medium`.
+W teście użyliśmy 53 s syntetycznej mowy w języku niemieckim, najpierw bez zakłóceń, a następnie z głośnym szumem. Model `small` błędnie rozpoznał odpowiednio 0% i 4% słów, a `medium` 1% i 3%. Przetwarzanie z użyciem modelu `medium` trwało 2,5 raza dłużej niż w przypadku mniejszego modelu. Do pobrania jest 1,5 GB zamiast 480 MB. Dlatego domyślnie używamy `small`. Prawdziwa mowa jest trudniejsza: na nagraniach osób czytających na głos niemieckie zdania model small błędnie rozpoznał około 8% słów. W przypadku dialektów, szybkiej mowy lub zaszumionych nagrań wypróbuj `medium`.
 
 <a name="configuration"></a>
 
@@ -187,7 +189,7 @@ Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP. W rozszerzeniu do Cl
 |---|---|---|
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Większe modele są dokładniejsze, ale wolniejsze. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | Przy ustawieniu `auto` program używa karty NVIDIA, jeśli zainstalowano biblioteki CUDA 12. W przeciwnym razie używa CPU. Możesz też ustawić `cpu` lub `cuda`. |
-| `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precyzja obliczeń. Na CPU najszybciej działa `int8` |
+| `REEL_LENS_WHISPER_COMPUTE` | – | Precyzja obliczeń. Puste: `int8`, najszybszy typ na zmierzonych przez nas procesorach; jeśli komputer nie ma `int8` (Windows na ARM), najszybszy typ, jaki ma |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | Np. `firefox` dla serwisów wymagających logowania. Aby odczytać pliki cookie Safari w systemie macOS, aplikacja uruchamiająca reel-lens może potrzebować pełnego dostępu do dysku. |
 | `REEL_LENS_COOKIES_FILE` | – | Zamiast tego możesz podać ścieżkę do pliku `cookies.txt` |
 | `REEL_LENS_LOCAL_SERVERS` | – | Linki do Twojej własnej sieci (router, serwer domowy, ten komputer) nie są otwierane. Aby oglądać filmy z własnego serwera, wpisz tutaj jego adres lub nazwę, np. `192.168.1.20` |
@@ -196,7 +198,7 @@ Ustaw zmienne środowiskowe w bloku `env` konfiguracji MCP. W rozszerzeniu do Cl
 | `REEL_LENS_MAX_MINUTES` | `240` | Dłuższe filmy z linków są odrzucane; w przypadku własnych plików transkrypcja obejmuje tyle minut (co najmniej 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Większe pliki nie są pobierane |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Długość dłuższego boku kadru w pikselach |
-| `REEL_LENS_REPLY_SECONDS` | `25` | Po tylu sekundach wywołanie zwraca gotową część transkrypcji; o resztę Claude prosi później |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Mniej więcej tyle wywołanie czeka na transkrypcję, zanim odpowie tym, co ma; o resztę AI prosi później. Długie pobieranie może zająć więcej czasu. Jeśli zostawisz 25, kolejne wywołania po resztę mogą czekać do 2 minut w aplikacjach, o których wiadomo, że na to pozwalają, takich jak Claude Code |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Miejsce przechowywania filmów, transkrypcji i modeli (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Przykład:
@@ -243,7 +245,7 @@ Pobieranie, wyodrębnianie kadrów i transkrypcja odbywają się na Twoim komput
 
 ## Prywatność i ograniczenia
 
-- **Na Twoim komputerze:** pobieranie, wyodrębnianie kadrów i transkrypcja. Poza pobraniem filmu, jednorazowym pobraniem modelu Whisper i małego modelu rozpoznającego dźwięki (6 MB) oraz zapytaniami uv do PyPI reel-lens nigdzie nie wysyła danych. uv pyta PyPI o wersje pakietów, gdy Twoja aplikacja uruchamia reel-lens przez `uvx`, a na potrzeby sprawdzania aktualizacji yt-dlp przez rozszerzenie Claude Desktop najwyżej co 6 godzin (godzinę po nieudanym sprawdzeniu). PyPI poznaje przy tym Twój adres IP, nazwy i wersje pakietów oraz, z nagłówka User-Agent uv, wersje uv i Pythona, Twój system operacyjny i typ procesora. Jest jeszcze jeden wyjątek: podczas pobierania linku reel-lens najwyżej raz dziennie pyta PyPI o swoją najnowszą wersję, żebyś wiedział o nowszej lub wycofanej. PyPI poznaje przy tym Twój adres IP, ale nic o Tobie ani o filmie; `REEL_LENS_UPDATE_HOURS=0` to wyłącza.
+- **Działa na Twoim komputerze:** pobieranie, wyodrębnianie kadrów i transkrypcja. reel-lens nie ma własnej usługi internetowej i nie zbiera danych o użytkowaniu. Korzysta jednak z innych usług: ze strony z filmem i serwerów, na których są jego pliki (z Twoimi ciasteczkami dla nich, jeśli je skonfigurujesz); z Hugging Face, żeby raz pobrać każdy model (Whisper i mały, 6 MB, rozpoznający dźwięki), przy czym Hugging Face poznaje Twój adres IP i wersję reel-lens oraz otrzymuje Twój token Hugging Face, jeśli ustawisz HF_TOKEN; oraz z PyPI. uv pobiera z PyPI reel-lens i to, czego on potrzebuje. Pyta PyPI o wersje pakietów, gdy Twoja aplikacja uruchamia reel-lens przez `uvx`, a na potrzeby sprawdzania aktualizacji yt-dlp przez rozszerzenie Claude Desktop najwyżej co 6 godzin (godzinę po nieudanym sprawdzeniu). PyPI poznaje przy tym Twój adres IP, nazwy i wersje pakietów oraz, z nagłówka User-Agent uv, wersje uv i Pythona, Twój system operacyjny i typ procesora. Jeśli brakuje Pythona 3.13, uv pobiera go raz od Astral, firmy, która tworzy uv, albo z GitHuba. Podczas pobierania linku reel-lens także sam pyta PyPI, najwyżej raz dziennie, o swoją najnowszą wersję, żebyś wiedział o nowszej lub wycofanej. PyPI poznaje przy tym Twój adres IP, ale nic o Tobie ani o filmie; `REEL_LENS_UPDATE_HOURS=0` to wyłącza. reel-lens wyłącza raporty, które onnxruntime, używana przez niego biblioteka Microsoftu, wysyłałaby z systemów Linux i macOS. W systemie Windows ta biblioteka nadal może zapisywać zdarzenia we własnej diagnostyce Windows; to ustawienia Windows decydują, czy Microsoft je otrzyma.
 - **Do dostawcy AI:** klient AI przekazuje modelowi kadry, transkrypcję, metadane i lokalną ścieżkę pliku (z folderem domowym zapisanym jako `~`) tak jak pozostałą treść rozmowy. Nie używaj reel-lens do nagrań, których nie chcesz udostępniać na czacie.
 - **Niezaufane treści:** opisy, wypowiedzi i tekst widoczny na kadrach mogą pochodzić od innych osób. reel-lens oznacza je jako niezaufane i prosi AI o zrelacjonowanie ich treści bez wykonywania zawartych w nich instrukcji. Zmniejsza to ryzyko ataku typu prompt injection, ale go nie wyklucza.
 - **Na dysku:** Przy uruchamianiu serwera i przed każdym pobraniem reel-lens próbuje usunąć pobrane filmy starsze niż ustawiony limit (domyślnie 24 godziny, `REEL_LENS_KEEP_HOURS`). Ich transkrypcje są usuwane razem z nimi. Transkrypcje Twoich własnych plików, także niedokończone, i modele Whisper pozostają w folderze pamięci podręcznej, dopóki go nie usuniesz. `uvx --python=3.13 reel-lens-mcp --clear-cache` usuwa z niego naraz wszystkie filmy i transkrypcje, które na pewno pochodzą z reel-lens, a pozostałe wypisuje.
@@ -269,7 +271,7 @@ reel-lens służy do rozumienia filmów. Nie używaj go do ich gromadzenia ani r
 
 ## Licencja
 
-[MIT](LICENSE). Zależności mają własne licencje (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT). Plik binarny ffmpeg dołączony do imageio-ffmpeg jest dostępny na licencji LGPL/GPL.
+[MIT](LICENSE) obejmuje sam reel-lens. Pakiety, które instaluje, i modele, które pobiera, mają własne licencje, między innymi: yt-dlp: Unlicense; mutagen, dostarczany z yt-dlp: GPL-2.0-or-later; faster-whisper, CTranslate2, onnxruntime i MCP SDK: MIT; NumPy: BSD i inne; Pillow: MIT-CMU; PyAV: BSD, ale jego pakiety zawierają FFmpeg oraz kodery x264 i x265, które są na licencji GPL; imageio-ffmpeg: BSD, z programem ffmpeg zbudowanym jako oprogramowanie GPL. Modele: Whisper: MIT; CED-tiny, który rozpoznaje dźwięki: Apache-2.0, tak jak publikują go jego autorzy.
 
 ## Wsparcie
 
