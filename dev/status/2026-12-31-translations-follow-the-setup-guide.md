@@ -6,6 +6,7 @@ Written by an automated session.
 
 - The 19 translated READMEs follow the 17 places where the setup guide changed the English README (from `c5aa577` to `75c5ef9`): what works and what is not tested, how set-up goes, what reel-lens sends to whom, and the licences.
 - In each translation 16 lines change and one line is new (the note under the example dialogue). The earlier corrections stay in every part of those lines that the English did not change.
+- A second session's re-check found six places that said something else than the English (the licence sentence in Japanese, Turkish and Korean, "should work" in Vietnamese, "known to" in Brazilian Portuguese, who asks PyPI in Hindi); they are corrected, with one phrase each in Japanese and Korean.
 
 ## Measured
 

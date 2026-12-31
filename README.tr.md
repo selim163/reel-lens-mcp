@@ -271,7 +271,7 @@ reel-lens videoları anlamak için tasarlandı. Videoları toplamak veya yeniden
 
 ## Lisans
 
-[MIT](LICENSE) reel-lens'in kendisini kapsar. Kurduğu paketlerin ve indirdiği modellerin kendi lisansları vardır; bunlardan bazıları: yt-dlp: Unlicense; yt-dlp ile gelen mutagen: GPL-2.0-or-later; faster-whisper, CTranslate2, onnxruntime ve MCP SDK: MIT; NumPy: BSD ve diğerleri; Pillow: MIT-CMU; PyAV: BSD, ancak paketleri GPL kapsamındaki FFmpeg'i ve x264 ile x265 kodlayıcılarını içerir; imageio-ffmpeg: BSD, GPL yazılımı olarak derlenmiş bir ffmpeg programıyla birlikte. Modeller: Whisper: MIT; sesleri tanıyan CED-tiny: yazarlarının yayımladığı şekliyle Apache-2.0.
+[MIT](LICENSE) reel-lens'in kendisini kapsar. Kurduğu paketlerin ve indirdiği modellerin kendi lisansları vardır; bunlardan bazıları: yt-dlp: Unlicense; yt-dlp ile gelen mutagen: GPL-2.0-or-later; faster-whisper, CTranslate2, onnxruntime ve MCP SDK: MIT; NumPy: BSD ve diğerleri; Pillow: MIT-CMU; PyAV: BSD, ancak paketleri FFmpeg'i ve GPL kapsamındaki x264 ile x265 kodlayıcılarını içerir; imageio-ffmpeg: BSD, GPL yazılımı olarak derlenmiş bir ffmpeg programıyla birlikte. Modeller: Whisper: MIT; sesleri tanıyan CED-tiny: yazarlarının yayımladığı şekliyle Apache-2.0.
 
 ## Destek
 

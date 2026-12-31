@@ -194,7 +194,7 @@ Defina as variáveis de ambiente no bloco `env` da sua configuração MCP. A ext
 | `REEL_LENS_MAX_MINUTES` | `240` | Vídeos mais longos vindos de links são recusados; nos seus próprios arquivos, a transcrição cobre esta quantidade de minutos (no mínimo 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Arquivos maiores não são baixados |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Lado maior dos quadros, em pixels |
-| `REEL_LENS_REPLY_SECONDS` | `25` | Mais ou menos quanto tempo uma chamada espera pela transcrição antes de responder com o que tem; a IA então pede o restante. Um download longo pode levar mais tempo. Se você deixar em 25, as chamadas seguintes para pedir o restante podem esperar até 2 minutos em apps que comprovadamente permitem isso, como o Claude Code |
+| `REEL_LENS_REPLY_SECONDS` | `25` | Mais ou menos quanto tempo uma chamada espera pela transcrição antes de responder com o que tem; a IA então pede o restante. Um download longo pode levar mais tempo. Se você deixar em 25, as chamadas seguintes para pedir o restante podem esperar até 2 minutos em apps que sabidamente permitem isso, como o Claude Code |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Onde ficam vídeos, transcrições e modelos (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Exemplo:

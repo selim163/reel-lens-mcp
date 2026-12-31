@@ -55,7 +55,7 @@ Claude Desktop (cũng cần uv): tải [tiện ích mở rộng](https://github.
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-Sau đó, reel-lens sẽ hoạt động trong các cuộc trò chuyện Codex và, nếu bạn dùng gói ChatGPT trả phí, trong các cuộc trò chuyện Work chạy trên máy của bạn. Chúng tôi chưa kiểm thử lệnh này trong ứng dụng ([chi tiết bằng tiếng Anh](docs/clients.md#chatgpt-desktop-app-and-codex)).
+Sau đó, reel-lens dự kiến sẽ hoạt động trong các cuộc trò chuyện Codex và, nếu bạn dùng gói ChatGPT trả phí, trong các cuộc trò chuyện Work chạy trên máy của bạn. Chúng tôi chưa kiểm thử lệnh này trong ứng dụng ([chi tiết bằng tiếng Anh](docs/clients.md#chatgpt-desktop-app-and-codex)).
 
 Cursor, nay có tên Grok Build (cũng cần uv): nhấp vào nút rồi xác nhận cài đặt trong Cursor ([chi tiết bằng tiếng Anh](docs/clients.md#cursor)).
 

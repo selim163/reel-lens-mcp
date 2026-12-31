@@ -265,7 +265,7 @@ reel-lens は動画を理解するためのもので、収集や再配布のた�
 
 ## ライセンス
 
-[MIT](LICENSE) は reel-lens 本体に適用されます。reel-lens がインストールするパッケージとダウンロードするモデルには、それぞれ独自のライセンスがあります。主なものは次のとおりです。yt-dlp：Unlicense。yt-dlp に付属する mutagen：GPL-2.0-or-later。faster-whisper、CTranslate2、onnxruntime、MCP SDK：MIT。NumPy：BSD ほか。Pillow：MIT-CMU。PyAV：BSD ですが、そのパッケージには GPL の FFmpeg と、エンコーダー x264・x265 が含まれます。imageio-ffmpeg：BSD で、GPL ソフトウェアとしてビルドされた ffmpeg プログラムが付属します。モデル：Whisper：MIT。音の種類を聞き分ける CED-tiny：作者の公開どおり Apache-2.0。
+[MIT](LICENSE) は reel-lens 本体に適用されます。reel-lens がインストールするパッケージとダウンロードするモデルには、それぞれ独自のライセンスがあります。たとえば次のとおりです。yt-dlp：Unlicense。yt-dlp に付属する mutagen：GPL-2.0-or-later。faster-whisper、CTranslate2、onnxruntime、MCP SDK：MIT。NumPy：BSD ほか。Pillow：MIT-CMU。PyAV：BSD ですが、そのパッケージには FFmpeg と、GPL のエンコーダー x264・x265 が含まれます。imageio-ffmpeg：BSD で、GPL ソフトウェアとしてビルドされた ffmpeg プログラムが付属します。モデル：Whisper：MIT。音の種類を聞き分ける CED-tiny：作者の公開どおり Apache-2.0。
 
 ## 支援
 

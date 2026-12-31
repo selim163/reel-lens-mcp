@@ -265,7 +265,7 @@ reel-lens는 동영상을 이해하기 위한 도구이지, 수집하거나 재�
 
 ## 라이선스
 
-[MIT](LICENSE)는 reel-lens 자체에 적용됩니다. reel-lens가 설치하는 패키지와 내려받는 모델에는 각각 고유한 라이선스가 있으며, 그중에는 다음이 있습니다. yt-dlp: Unlicense. yt-dlp와 함께 오는 mutagen: GPL-2.0-or-later. faster-whisper, CTranslate2, onnxruntime, MCP SDK: MIT. NumPy: BSD 외. Pillow: MIT-CMU. PyAV: BSD이지만, 그 패키지에는 GPL이 적용되는 FFmpeg와 x264, x265 인코더가 들어 있습니다. imageio-ffmpeg: BSD이며, GPL 소프트웨어로 빌드한 ffmpeg 프로그램이 함께 들어 있습니다. 모델: Whisper: MIT. 소리를 인식하는 CED-tiny: 제작자가 배포한 대로 Apache-2.0.
+[MIT](LICENSE)는 reel-lens 자체에 적용됩니다. reel-lens가 설치하는 패키지와 내려받는 모델에는 각각 고유한 라이선스가 있으며, 그중에는 다음이 있습니다. yt-dlp: Unlicense. yt-dlp와 함께 오는 mutagen: GPL-2.0-or-later. faster-whisper, CTranslate2, onnxruntime, MCP SDK: MIT. NumPy: BSD 등. Pillow: MIT-CMU. PyAV: BSD이지만, 그 패키지에는 FFmpeg와, GPL이 적용되는 x264, x265 인코더가 들어 있습니다. imageio-ffmpeg: BSD이며, GPL 소프트웨어로 빌드한 ffmpeg 프로그램이 함께 들어 있습니다. 모델: Whisper: MIT. 소리를 인식하는 CED-tiny: 제작자가 배포한 대로 Apache-2.0.
 
 ## 후원
 
