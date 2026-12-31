@@ -13,6 +13,9 @@ os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 __version__ = "0.6.0"
 
+# Added to the error where somebody imports the server without its parts, which the command fetches by itself.
+IMPORT = 'reel-lens-mcp alone has only its command. To import reel_lens elsewhere: pip install "reel-lens-mcp[full]"'
+
 # The Python that every start command asks uv for: `uvx --python=3.13 reel-lens-mcp`, the ChatGPT
 # plugin, the Claude Desktop extension and the MCP Registry entry. Without it, uv takes the newest
 # Python it can find or download, and a dependency may have no wheels for it yet (onnxruntime had

@@ -6,7 +6,9 @@ Run it with the Python of a fresh virtual environment in which the wheel is inst
 
 It checks that wheel and sdist carry the version from server.json (and the tag, if given), that
 the PyPI page text has the mcp-name line the MCP Registry looks for and no links PyPI can't
-follow, and that the installed `reel-lens-mcp` command answers over MCP stdio with its tools.
+follow, and that the installed `reel-lens-mcp` command answers over MCP stdio with its tools. The
+wheel alone needs no other package: the command answers without its parts and gets them with the pip
+that installed the wheel. So the script then waits for the first answer of a tool. Needs internet.
 """
 
 from __future__ import annotations
@@ -15,7 +17,9 @@ import argparse
 import json
 import re
 import shutil
+import subprocess
 import sys
+import threading
 import zipfile
 from email import message_from_bytes
 from pathlib import Path
@@ -23,6 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 TOOLS = ["frames_at", "watch_file", "watch_video"]
+START_TIMEOUT_S = 900
+SETTING_UP = "make the same call again"  # what reel_lens.launch says to a call while the parts are not there
 
 
 def fail(message: str) -> None:
@@ -54,23 +60,42 @@ def check_metadata(wheel: Path, server: dict) -> None:
 
 
 def check_server_starts() -> None:
-    import anyio
-    from mcp import ClientSession
-    from mcp.client.stdio import StdioServerParameters, stdio_client
-
+    """Without an MCP package, which this environment has only once the command has fetched its parts."""
     command = shutil.which("reel-lens-mcp", path=str(Path(sys.executable).parent))
     if not command:
         fail("the reel-lens-mcp command is not installed next to this Python")
+    server = subprocess.Popen([command], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    timer = threading.Timer(START_TIMEOUT_S, server.kill)
+    timer.start()
+    count = 0
 
-    async def tools() -> list[str]:
-        params = StdioServerParameters(command=command, args=[])
-        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
-            await session.initialize()
-            return sorted(tool.name for tool in (await session.list_tools()).tools)
+    def ask(method: str, **params: object) -> dict:
+        nonlocal count
+        count += 1
+        message = {"jsonrpc": "2.0", "id": count, "method": method, "params": params}
+        server.stdin.write(json.dumps(message).encode() + b"\n")
+        server.stdin.flush()
+        for line in server.stdout:
+            answer = json.loads(line)
+            if answer.get("id") == count:
+                return answer.get("result") or fail(f"{method} was refused: {answer}")
+        fail(f"the server ended before it answered {method}")
 
-    names = anyio.run(tools)
-    if names != TOOLS:
-        fail(f"installed server lists {names}, expected {TOOLS}")
+    try:
+        ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={"name": "check_dist", "version": "0"})
+        server.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+        names = sorted(tool["name"] for tool in ask("tools/list")["tools"])
+        if names != TOOLS:
+            fail(f"installed server lists {names}, expected {TOOLS}")
+        text = SETTING_UP
+        while SETTING_UP in text:
+            text = str(ask("tools/call", name="watch_file", arguments={"path": "missing.mp4"}))
+        if "missing.mp4" not in text:
+            fail(f"a tool answers {text[:500]}")
+    finally:
+        timer.cancel()
+        server.kill()
+        server.wait()
 
 
 def main() -> None:

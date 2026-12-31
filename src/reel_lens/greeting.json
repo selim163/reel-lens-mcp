@@ -1,0 +1,288 @@
+{
+ "versions": [
+  "2024-11-05",
+  "2025-03-26",
+  "2025-06-18",
+  "2025-11-25"
+ ],
+ "capabilities": {
+  "prompts": {
+   "listChanged": false
+  },
+  "resources": {
+   "listChanged": false,
+   "subscribe": false
+  },
+  "tools": {
+   "listChanged": false
+  }
+ },
+ "modernVersions": [
+  "2026-07-28"
+ ],
+ "modernCapabilities": {
+  "prompts": {
+   "listChanged": true
+  },
+  "resources": {
+   "listChanged": true,
+   "subscribe": true
+  },
+  "tools": {
+   "listChanged": true
+  }
+ },
+ "modernResult": {
+  "cacheScope": "private",
+  "resultType": "complete",
+  "ttlMs": 0
+ },
+ "serverInfo": {
+  "description": "Let Claude watch videos: still frames and a transcript from a link or a local file.",
+  "name": "reel-lens",
+  "title": "reel-lens",
+  "websiteUrl": "https://github.com/selim163/reel-lens-mcp"
+ },
+ "instructions": "Use these tools when the user shares a video link (Instagram, TikTok, YouTube, X or any site yt-dlp supports) or a local video or sound file and wants to know what is in it. Everything runs on the user's computer. To read small text such as an error message, call frames_at with crop. For a bug report from a screen recording, look closer at every action and at the problem with frames_at, quote error messages word for word and replace passwords, e-mail addresses and other private data with [redacted]; the bug_report prompt has the full template.",
+ "lists": {
+  "tools/list": {
+   "tools": [
+    {
+     "_meta": {
+      "anthropic/maxResultSizeChars": 100000
+     },
+     "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true,
+      "title": "Watch a video from a link"
+     },
+     "description": "Watch a video or photo post from a link: caption, metadata, timestamped transcript and still frames.\n\nInstagram, TikTok, YouTube (incl. Shorts), X and every other site yt-dlp supports.\nThe download is cached, so asking about the same link again is fast.",
+     "inputSchema": {
+      "properties": {
+       "url": {
+        "description": "The full link.",
+        "type": "string"
+       },
+       "frames": {
+        "anyOf": [
+         {
+          "maximum": 24,
+          "minimum": 0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "At most this many still frames (default: about one per 4 seconds, 4-12; from 10 minutes on up to 256 small pictures on sheets). 0: words only, faster for talks."
+       },
+       "language": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Spoken language code like \"de\". Empty: detect it."
+       },
+       "transcribe": {
+        "default": true,
+        "description": "false skips speech recognition (faster).",
+        "type": "boolean"
+       },
+       "scenes": {
+        "default": true,
+        "description": "Frames where the picture changes, near-identical ones left out (default). false: evenly spaced frames.",
+        "type": "boolean"
+       },
+       "number": {
+        "default": 1,
+        "description": "Which one, if the link has several videos or photos.",
+        "minimum": 1,
+        "type": "integer"
+       }
+      },
+      "required": [
+       "url"
+      ],
+      "type": "object"
+     },
+     "name": "watch_video"
+    },
+    {
+     "_meta": {
+      "anthropic/maxResultSizeChars": 100000
+     },
+     "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Watch a local video or sound file"
+     },
+     "description": "Watch a video or sound file on this computer, e.g. a saved reel, a screen recording or a voice message: duration, timestamped transcript and still frames.",
+     "inputSchema": {
+      "properties": {
+       "path": {
+        "description": "Full path to the file.",
+        "type": "string"
+       },
+       "frames": {
+        "anyOf": [
+         {
+          "maximum": 24,
+          "minimum": 0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "At most this many still frames (default: about one per 4 seconds, 4-12; from 10 minutes on up to 256 small pictures on sheets). 0: words only, faster for talks."
+       },
+       "language": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Spoken language code like \"de\". Empty: detect it."
+       },
+       "transcribe": {
+        "default": true,
+        "description": "false skips speech recognition (faster).",
+        "type": "boolean"
+       },
+       "scenes": {
+        "default": true,
+        "description": "Frames where the picture changes, near-identical ones left out (default). false: evenly spaced frames.",
+        "type": "boolean"
+       },
+       "transcript_from": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Only the transcript from this second on, no frames: the rest a report says is missing."
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "type": "object"
+     },
+     "name": "watch_file"
+    },
+    {
+     "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Still frames at given seconds"
+     },
+     "description": "Still frames at exact moments of a local video file, e.g. the \"Local file\" that watch_video or watch_file reported, or an overview of a part of it.",
+     "inputSchema": {
+      "properties": {
+       "path": {
+        "description": "Full path to the video file.",
+        "type": "string"
+       },
+       "seconds": {
+        "default": [],
+        "description": "Moments in seconds from the start, e.g. [2.5, 7, 12].",
+        "items": {
+         "type": "number"
+        },
+        "maxItems": 24,
+        "type": "array"
+       },
+       "crop": {
+        "anyOf": [
+         {
+          "items": {
+           "maximum": 1,
+           "minimum": 0,
+           "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Part of the picture to zoom into, as [left, top, right, bottom] fractions of width and height, e.g. [0.5, 0.5, 1, 1] for the bottom-right quarter. That part comes at full detail, so small text such as error messages becomes readable."
+       },
+       "between": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "description": "Instead of seconds: a part [start, end] as up to 64 small pictures with their times on one sheet. To find a moment you can't name, or to follow what happens."
+       }
+      },
+      "required": [
+       "path"
+      ],
+      "type": "object"
+     },
+     "name": "frames_at"
+    }
+   ]
+  },
+  "prompts/list": {
+   "prompts": [
+    {
+     "arguments": [
+      {
+       "description": "Full path to the screen recording, e.g. C:\\Users\\me\\Videos\\bug.mp4. Leave empty to be asked.",
+       "name": "path",
+       "required": false
+      },
+      {
+       "description": "Optional: what should have happened instead.",
+       "name": "expected",
+       "required": false
+      }
+     ],
+     "description": "Turn a screen recording of a problem into a bug report: steps to reproduce with timestamps, expected and actual behaviour, and every visible error message word for word.",
+     "name": "bug_report",
+     "title": "Bug report from a screen recording"
+    }
+   ]
+  },
+  "resources/list": {
+   "resources": []
+  },
+  "resources/templates/list": {
+   "resourceTemplates": []
+  }
+ }
+}

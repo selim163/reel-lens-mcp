@@ -102,13 +102,13 @@ def forks(lock: dict) -> list[str]:
 
 
 def required_with_extra(pyproject: dict) -> set[str]:
-    """Names pyproject.toml requires as `name[extra]`."""
+    """Names of other packages pyproject.toml requires as `name[extra]`; `dev` also names reel-lens's own `full`."""
     project = pyproject["project"]
     requirements = [*project.get("dependencies", [])]
     for group in project.get("optional-dependencies", {}).values():
         requirements += group
     found = (re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*\[", requirement) for requirement in requirements)
-    return {re.sub(r"[-_.]+", "-", match.group(1)).lower() for match in found if match}
+    return {re.sub(r"[-_.]+", "-", match.group(1)).lower() for match in found if match} - {project.get("name")}
 
 
 def files(package: dict) -> list[dict]:

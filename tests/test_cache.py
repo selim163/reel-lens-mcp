@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from reel_lens import cache
+from reel_lens import cache, parts
 from reel_lens import download as dl
 from reel_lens import server as srv
 from reel_lens.config import Settings
@@ -61,6 +61,10 @@ def folder(tmp_path, monkeypatch):
     return fill(root)
 
 
+def parts_folder(root: Path) -> Path:
+    return root / parts.FOLDER / parts.KEPT
+
+
 def files(root: Path) -> list[str]:
     return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
 
@@ -89,6 +93,20 @@ def test_the_sound_model_stays_too(folder, capsys):
     assert cache.main([]) == 0
     err = capsys.readouterr().err
     assert "The Whisper models and the one that recognises sounds stay" in err and f"{name}" in err
+
+
+def test_the_packages_of_reel_lens_stay_and_are_named_with_their_size(folder, capsys):
+    """Where uv has no cache of its own, 644 MB are in this folder, and the command runs from there."""
+    assert cache.main([]) == 0
+    assert "packages" not in capsys.readouterr().err
+    kept = parts_folder(folder) / "archive"
+    kept.mkdir(parents=True)
+    (kept / "av.so").write_bytes(b"x" * 3 * 1024**2)
+    os.link(kept / "av.so", kept / "the same.so")
+    assert cache.main([]) == 0
+    err = capsys.readouterr().err
+    assert f"The packages reel-lens runs with stay too, 3 MB in {os.path.join('~', '.cache', 'reel-lens', 'setup', 'uv')}" in err
+    assert (kept / "av.so").exists()
 
 
 def test_a_real_transcript_has_the_name_the_command_looks_for(clip, tmp_path):
