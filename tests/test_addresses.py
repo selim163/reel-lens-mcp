@@ -41,6 +41,11 @@ def in_force():
 class Inside(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
+    def server_bind(self):
+        """Without the name of the address, for which http.server would ask the network."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
 
 class Inside6(Inside):
     address_family = socket.AF_INET6

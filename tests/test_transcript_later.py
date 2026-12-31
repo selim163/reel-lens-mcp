@@ -25,7 +25,7 @@ import anyio
 import imageio_ffmpeg
 import numpy as np
 import pytest
-from conftest import slow_here, undisturbed, without_standstills
+from conftest import slow_here, undisturbed, with_pythonpath, without_standstills
 from mcp.server.mcpserver.exceptions import ToolError
 from test_download import media_site  # noqa: F401
 from test_server import call, images, schemas, texts
@@ -43,7 +43,7 @@ SERVER = """
 import sys, time
 from pathlib import Path
 from types import SimpleNamespace
-from reel_lens import background, config, transcribe as tr
+from reel_lens import background, config, sounds, transcribe as tr
 
 record, every, lines = Path(sys.argv[1]), float(sys.argv[2]), int(sys.argv[3])
 config.REPLY_SECONDS, background.MIN_WAIT_S = float(sys.argv[4]), 0.4
@@ -66,6 +66,7 @@ class Model:
 
 tr._model = lambda _settings: Model()
 tr._checked = lambda _audio: False
+sounds._no_model_until = float("inf")  # else each server fetches the recogniser from the internet
 sys.argv = ["reel-lens-mcp"]
 from reel_lens.server import main
 main()
@@ -124,7 +125,7 @@ async def app(tmp_path, clip, limit, every, lines, reply=1):
     params = StdioServerParameters(
         command=sys.executable,
         args=["-c", SERVER, str(tmp_path / "record.txt"), str(every), str(lines), str(reply)],
-        env={"REEL_LENS_CACHE": str(tmp_path / "cache"), "PYTHONPATH": str(Path(srv.__file__).parents[1])},
+        env={"REEL_LENS_CACHE": str(tmp_path / "cache"), "PYTHONPATH": with_pythonpath(Path(srv.__file__).parents[1])},
     )
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         await session.initialize()

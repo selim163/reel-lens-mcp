@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import with_pythonpath
 
 from reel_lens import doctor, helper, limits, models, sounds
 from reel_lens import server as srv
@@ -364,7 +365,7 @@ def test_the_real_server_answers_the_doctor(cache_env, tmp_path, monkeypatch):
     for name in ("json", "reel_lens"):
         (tmp_path / f"{name}.py").write_text("raise SystemExit('taken from the working folder')\n", encoding="utf-8")
     source = str(Path(doctor.__file__).resolve().parent.parent)
-    monkeypatch.setenv("PYTHONPATH", source)  # the tests may run on a copy of the source
+    monkeypatch.setenv("PYTHONPATH", with_pythonpath(source))  # the tests may run on a copy of the source
     monkeypatch.chdir(tmp_path)
     ((status, what, text),) = doctor.check_server()
     assert (status, what) == (doctor.OK, "MCP server"), text

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from conftest import NetworkBlocked
+from mcp.client import stdio
 
 
 def test_connecting_to_another_machine_fails_at_once(offline):
@@ -80,7 +81,43 @@ def test_local_servers_still_work(monkeypatch):
         httpd.shutdown()
 
 
+GOES_OUT = """
+import socket
+for host in ("127.0.0.1", "192.0.2.1"):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(2)
+        try:
+            sock.connect((host, 9))
+        except OSError as exc:
+            print(type(exc).__name__)
+for ask in (lambda host: socket.getaddrinfo(host, 443), socket.gethostbyname, socket.gethostbyname_ex):
+    for host in ("localhost", "example.com"):
+        try:
+            ask(host)
+        except OSError as exc:
+            print(host, exc)
+"""
+WENT_OUT = [
+    "connect to 192.0.2.1 in a process it started", *["name lookup of example.com in a process it started"] * 3
+]
+
+
+@pytest.mark.parametrize("environment", [None, "of the SDK"])
+def test_a_process_of_a_test_stays_here_too(offline, environment):
+    """Regression: servers that tests started fetched a model and asked PyPI, unseen. On a slow line that was a red test.
+    The SDK's client gives a server a few variables only."""
+    env = environment and stdio.get_default_environment()
+    run = subprocess.run([sys.executable, "-c", GOES_OUT], env=env, capture_output=True, text=True, timeout=120)
+    refused = "example.com the tests stay offline: name lookup of example.com"
+    here, elsewhere, *names = run.stdout.splitlines()
+    assert elsewhere == "ConnectionError" != here and names == [refused] * 3, run.stderr
+    assert offline.of_processes() == WENT_OUT and not offline.attempts
+    offline.went_out.unlink()
+
+
 INNER_TESTS = """
+import subprocess
+import sys
 import urllib.request
 
 import pytest
@@ -100,6 +137,10 @@ def test_swallowed_error():
         urllib.request.urlopen("http://example.com/", timeout=5)
     except Exception:
         pass
+
+
+def test_swallowed_by_a_process():
+    subprocess.run([sys.executable, "-c", "import urllib.request as r; r.urlopen('http://example.org/', timeout=5)"])
 """
 
 
@@ -121,7 +162,8 @@ def test_guard_in_a_real_session(tmp_path, monkeypatch):
         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120,
     )
     output = result.stdout + result.stderr
-    # pytest counts the swallowing test as passed in its call and as an error at teardown
-    assert re.search(r"\b2 passed, 1 error\b", output), output
-    assert "ERROR at teardown of test_swallowed_error" in output, output
-    assert "tests must stay offline, but this one tried: name lookup of example.com" in output, output
+    # pytest counts the swallowing tests as passed in their call and as errors at teardown
+    assert re.search(r"\b3 passed, 2 errors\b", output), output
+    for test, name in ("test_swallowed_error", "example.com"), ("test_swallowed_by_a_process", "example.org in a process it started"):
+        assert f"ERROR at teardown of {test}" in output, output
+        assert f"tests must stay offline, but this one tried: name lookup of {name}" in output, output
