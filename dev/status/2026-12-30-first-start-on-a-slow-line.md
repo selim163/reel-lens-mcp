@@ -63,6 +63,7 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 - The README's privacy paragraph is a new one there. The two additions about uv and pip stand in it at the same places, in all 20 languages.
 - The guide said `setup chatgpt` downloads all packages. Since `setup` needs no parts it downloads reel-lens alone, so the guide says that now. Its table of messages has the one for a failed download, and the paragraph on the first start says what holds up to version 0.6.0.
 - The table sends people to a terminal for the reason, and there `reel-lens-mcp < /dev/null` ended with code 1 and without a word where the reason was not uv's own (pip not in the environment, no right to write). Without a network, the last line was uv's "No solution found" from the second try without a connection. The last line is the reason now.
+- Whole suite again on Linux: newest versions 5782 passed, 20 skipped; oldest with Python 3.11 5780 passed, 22 skipped. Both reviewers looked at what was new.
 
 ## Not tested
 
