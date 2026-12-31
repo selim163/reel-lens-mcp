@@ -458,7 +458,7 @@ def test_the_weekly_workflow_checks_the_forks():
     job = support["jobs"]["lock"]
     runs = [s.get("run", "") for s in job["steps"]]
     assert runs[-1] == "python scripts/check_lock.py fresh"
-    assert "python -m pip install uv==0.13.13" in runs
+    assert "python -m pip install uv==0.14.0" in runs
 
 
 SWALLOWS = re.compile(r"\|\||\bset \+e\b|\bexit 0\b|; *(true|:)\s*$", re.M)  # a command that can't fail the step
