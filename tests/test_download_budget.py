@@ -38,7 +38,7 @@ from types import SimpleNamespace
 
 import brotli
 import pytest
-from conftest import BEAT_S, STILL_S, Excused, computing, crowded_out, explained, heartbeat, in_good_time, quick, time_files, undisturbed, without_standstills
+from conftest import BEAT_S, STILL_S, Excused, computing, crowded_out, explained, heartbeat, in_good_time, quick, slow_here, time_files, undisturbed, without_standstills
 from test_extras import CHUNKED, STUCK
 
 from reel_lens import download as dl
@@ -1565,7 +1565,7 @@ def test_an_attempt_is_made_again_only_when_the_machine_held_it_back(held, tries
     assert undisturbed(seen, lambda n: n) == 0
 
 
-@pytest.mark.parametrize("lost, files, fine", [(0.6, 0.0, True), (0.5, 0.0, False), (0.0, 0.6, True), (0.0, 0.5, False), (0.3, 0.4, False)])
+@pytest.mark.parametrize("lost, files, fine", [(0.6, 0.0, True), (0.5, 0.0, False), (0.0, 0.6, True), (0.0, 0.5, False), (0.3, 0.4, False), (0.4, 0.3, False)])
 def test_an_outcome_is_explained_only_by_what_held_the_test_back(lost, files, fine, excused):
     """A file waits too while the computer stands still, so only the longer of the two counts."""
     seen = types.SimpleNamespace(lost=lost, file_waits=[(0, files)])
@@ -1793,6 +1793,39 @@ def test_what_has_to_be_quick_is_held_to_its_bound(machine):
     with pytest.raises(AssertionError, match=r"^took \d+\.\d\d s, not under 0\.2 s"):
         quick(machine, lambda: time.sleep(0.4), 0.2)
     assert quick(machine, lambda: "there", 5) == "there"
+
+
+@pytest.mark.parametrize("told", [True, False], ids=["told", "measured"])
+@pytest.mark.parametrize("took, tries, passes", [
+    (0.61, [0.7, 0.5, 0.6], True),  # the red run on Windows
+    (0.90, [0.5, 0.5, 0.5], True),
+    (0.96, [0.5, 0.5, 0.5], False),  # half a second more than this computer needs
+    (0.96, [0.9, 0.5, 0.9], False),  # by the quickest try, as what is held to the bound
+    (0.55, [0.05, 0.05, 0.05], False),  # an ordinary computer: no more than the bound was
+])
+def test_a_slow_computer_is_told_from_a_wait(monkeypatch, excused, took, tries, passes, told):
+    """On a clock this test moves: what a computer needs without reel-lens is taken off, and nothing else."""
+    now, left = [0.0], [*tries]
+
+    def alone():
+        seconds = left.pop(0)
+        now[0] += seconds + 5 * told  # only a part of it counts, which it says then
+        return seconds if told else SimpleNamespace(returncode=0)  # what it gives besides is no time
+
+    monkeypatch.setattr("conftest.time", SimpleNamespace(perf_counter=lambda: now[0]))
+    assert slow_here(took, 0.45, alone, len(tries)) is passes and not left
+    assert len(excused()) == passes
+
+
+def test_what_has_to_be_quick_can_be_as_slow_as_the_computer(machine, excused):
+    """The same work alone is asked for only where the bound is not kept, and a wait stays one."""
+    alone = []
+    assert quick(machine, lambda: "there", 5, 4, lambda: alone.append(1)) == "there" and not alone
+    assert quick(machine, lambda: time.sleep(0.4), 0.2, 0.3, lambda: time.sleep(0.4)) is None
+    assert "are what this computer takes without reel-lens" in excused()[-1]
+    with pytest.raises(AssertionError, match=r"^took \d+\.\d\d s, not under 0\.2 s"):
+        quick(machine, lambda: time.sleep(0.4), 0.2, 0.3, lambda: alone.append(1))
+    assert len(alone) in (5, 10, 15)  # it is made again where the computer stands still
 
 
 @pytest.mark.parametrize("took, waited, passes", [(2.9, 0.0, True), (3.0, 0.0, False), (4.4, 1.5, True), (4.5, 1.5, False)])

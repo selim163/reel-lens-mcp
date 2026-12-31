@@ -1285,6 +1285,18 @@ def test_two(): warnings.warn("something else: Excused: no")
     assert ": Excused: try 1 is made again\n" in result.stdout
 
 
+def test_an_excuse_hides_no_failure(tmp_path):
+    """A failure beside it still fails the run, and so does a process that ends without a result."""
+    excused = "import warnings\nfrom conftest import Excused\ndef test_one(): warnings.warn('try 1 is made again', Excused)\n"
+    ends = "import os\ndef test_one(): print('begun\\n  a.py:1: Excused: as in the list of warnings', flush=True); os._exit(0)\n"
+    script = project(tmp_path, test_beside=excused + "def test_two(): assert False\n", test_ends=ends, test_good=excused)
+    (tmp_path / "tests" / "conftest.py").write_text("class Excused(UserWarning): pass\n")
+    result = python(script, cwd=tmp_path, PYTEST_ADDOPTS="-s")
+    assert result.returncode == 1 and "\nci_tests: 1 failed, 2 passed, 3 excused in 3 files" in result.stdout
+    named = dict(re.findall(r"tests/(\w+)\.py \(([^)]*)\)", result.stderr))
+    assert named == {"test_beside": "exit 1", "test_ends": "exit 0, no result"}
+
+
 def test_counts_are_read_from_pytests_last_line():
     said = "...\n5 passed in the text\n12 failed, 1 error, 45 passed, 2 warnings in 61.20s (0:01:01)\nCoverageWarning: x"
     assert ci_tests.counts(said) == {"failed": 12, "error": 1, "passed": 45}

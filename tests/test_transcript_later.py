@@ -25,7 +25,7 @@ import anyio
 import imageio_ffmpeg
 import numpy as np
 import pytest
-from conftest import undisturbed, without_standstills
+from conftest import slow_here, undisturbed, without_standstills
 from mcp.server.mcpserver.exceptions import ToolError
 from test_download import media_site  # noqa: F401
 from test_server import call, images, schemas, texts
@@ -151,16 +151,21 @@ def test_a_long_video_reaches_an_app_that_stops_waiting(tmp_path, clip, machine)
 
     async def run(folder):
         async with app(folder, clip, limit=60, every=0.3, lines=25, reply=1) as ai:
-            return await ai.watch(clip), ai.pictures, ai.reports, ai.took
+            heard = await ai.watch(clip), [*ai.pictures], [*ai.reports], [*ai.took]
+            for _ in range(3):  # calls that wait for nothing
+                await ai.call("watch_file", path=str(clip), frames=1, transcribe=False)
+            return *heard, min(ai.took[-3:])
 
     def attempt(n):
         (folder := tmp_path / str(n)).mkdir()
-        *heard, took = anyio.run(run, folder)
+        *heard, took, call_s = anyio.run(run, folder)
         assert max(took) < 5, f"the app would have given up: {took}"
-        return *heard, folder
+        return *heard, call_s, folder
 
-    lines, pictures, reports, folder = undisturbed(machine, attempt)
-    assert max(len(re.findall(r"line \d+\.", report)) for report in reports) <= 8, "an answer waits far longer than its second"
+    lines, pictures, reports, call_s, folder = undisturbed(machine, attempt)
+    # Eight are 2.4 s. While a slow computer is busy with the call itself, Whisper hears more; an ordinary one takes 0.2 s.
+    most = 8 + max(0, int((call_s - 0.2) / 0.3))
+    assert max(len(re.findall(r"line \d+\.", report)) for report in reports) <= most, "an answer waits far longer than its second"
     assert lines == every_line(25)  # all of it, in order, and nothing twice
     assert pictures[0] > 0 and not any(pictures[1:])  # the frames come first, and once
     assert record(folder).count("run None") == 1
@@ -219,16 +224,35 @@ def test_a_second_server_takes_the_transcript_of_the_first(tmp_path, clip):
     assert record(tmp_path).count("run None") == 1
 
 
-def test_the_server_ends_while_it_transcribes(tmp_path, clip, machine):
-    """The app closes the server's input; a transcription of another hour must not keep it alive."""
+ANOTHER = "import av, numpy; from mcp.server.mcpserver import MCPServer; MCPServer('another').run('stdio')"
+
+
+def test_the_server_ends_while_it_transcribes(tmp_path, clip, machine, monkeypatch):
+    """The app closes the server's input; a transcription of another hour must not keep it alive. The SDK's client kills
+    a server that takes longer than two seconds. Here it waits longer, so that a server that doesn't end is seen, also
+    where the computer needs about that long to end a server that has nothing of reel-lens."""
+    from mcp import ClientSession
+    from mcp.client import stdio
+
+    monkeypatch.setattr(stdio, "PROCESS_TERMINATION_TIMEOUT", 30)
 
     async def run():
         async with app(tmp_path, clip, limit=30, every=0.2, lines=20_000, reply=1) as ai:
             await ai.call("watch_file", path=str(clip))
             return without_standstills(machine)
 
-    closed = anyio.run(run)
-    assert without_standstills(machine) - closed < 2  # the SDK's client kills a server that takes longer
+    async def another():
+        server = stdio.StdioServerParameters(command=sys.executable, args=["-c", ANOTHER])
+        async with stdio.stdio_client(server) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            return without_standstills(machine)
+
+    def ends(server):
+        closed = anyio.run(server)
+        return without_standstills(machine) - closed
+
+    took = ends(run)
+    assert took < 2 or slow_here(took, 1.6, lambda: ends(another), 3), f"it took {took:.2f} s"
     heard = len(record(tmp_path))
     time.sleep(0.5)
     assert len(record(tmp_path)) == heard

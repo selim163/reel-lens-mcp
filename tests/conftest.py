@@ -5,6 +5,7 @@ import importlib.util
 import io
 import ipaddress
 import json
+import math
 import os
 import socket
 import stat
@@ -317,15 +318,35 @@ def in_good_time(took: float, computed: float, bound: float) -> bool:
     return True
 
 
-def quick(seen, work, bound: float):
+def slow_here(took: float, rest: float, alone, tries: int = 5) -> bool:
+    """For what was not there in good time: whether that is only because this computer computes slowly.
+
+    alone() does what has to be computed in any case, without reel-lens, such as yt-dlp's part of a fetch, or gives the
+    seconds of it itself. What it takes right now, in its quickest try, doesn't count, and all the rest has to be done in
+    under `rest` seconds. On an ordinary computer the two are together no more than the bound was, so a wait in reel-lens
+    is as red as before, and on a slow one it is as well."""
+    quickest = math.inf
+    for _ in range(tries):
+        began = time.perf_counter()
+        said = alone()
+        quickest = min(quickest, said if isinstance(said, float) else time.perf_counter() - began)
+    if took - quickest >= rest:
+        return False
+    warnings.warn(f"in time, because {quickest:.2f} s of {took:.2f} s are what this computer takes without reel-lens", Excused, stacklevel=2)
+    return True
+
+
+def quick(seen, work, bound: float, rest: float = 0.0, alone=None):
     """What work() returns, which has to be there in under `bound` seconds where the computer lets it run. For what would
-    pass with a real delay too, because the limit in the code is made longer than a slow computer needs."""
+    pass with a real delay too, because the limit in the code is made longer than a slow computer needs. With `rest` and
+    `alone` as in slow_here."""
 
     def attempt(_):
         began, worked = time.perf_counter(), computing()
         found = work()
         took, worked = time.perf_counter() - began, computing() - worked
-        assert in_good_time(took, worked, bound), f"took {took:.2f} s, not under {bound:g} s, and computed for {worked:.2f} s"
+        there = in_good_time(took, worked, bound) or (alone is not None and slow_here(took, rest, alone))
+        assert there, f"took {took:.2f} s, not under {bound:g} s, and computed for {worked:.2f} s"
         return found
 
     return undisturbed(seen, attempt)

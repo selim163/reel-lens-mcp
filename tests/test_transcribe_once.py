@@ -4,13 +4,14 @@ Two calls for one file come from parallel tool calls, from the second server Cla
 another app, and from the same request asked again after the app stopped waiting while the first call runs on.
 """
 
+import os
 import subprocess
 import sys
 import threading
 import time
 
 import pytest
-from conftest import computing, in_good_time, time_files, without_standstills
+from conftest import computing, in_good_time, slow_here, time_files, without_standstills
 
 from reel_lens import locks
 from reel_lens import transcribe as tr
@@ -79,42 +80,80 @@ def test_two_calls_for_one_file_transcribe_it_once(tmp_path, clip, model):
     assert [s.text for s in first.segments] == ["hello"]
 
 
-def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model, monkeypatch, machine):
+@pytest.mark.parametrize("file_s", [0, 1.0])
+def test_the_waiting_call_returns_soon_after_the_first(tmp_path, clip, model, monkeypatch, machine, file_s):
     """What a slow computer needs for the sound, the model and to close a small file doesn't count: in CI on a Mac all of it
-    once took longer than three runs of this model, although only one ran."""
+    once took longer than three runs of this model, although only one ran. A file that closes slowly while the sound is
+    read is taken off once, not twice: that would hide a call that waits as long."""
     tr.transcribe(clip, Settings(cache_dir=tmp_path / "before"))  # loads the libraries, which takes long the first time
     model.runs, worked = 0, []
+    small, close, load = tmp_path / "small", os.close, tr.load_audio
+    small.touch()
+
+    def now():
+        return without_standstills(machine) - sum(seconds for _, seconds in machine.file_waits)
 
     def timed(work):
         def run(*args, **options):
-            began = without_standstills(machine)
+            began = now()
             try:
                 return work(*args, **options)
             finally:
-                worked.append(without_standstills(machine) - began)
+                worked.append(now() - began)
 
         return run
 
-    monkeypatch.setattr(tr, "load_audio", timed(tr.load_audio))
+    def load_audio(*args, **options):
+        if file_s:
+            number = os.open(small, os.O_RDONLY)
+            slow.append(number)
+            os.close(number)
+        return load(*args, **options)
+
+    def close_slowly(number):
+        if number in slow:
+            slow.remove(number)
+            time.sleep(file_s)
+        close(number)
+
+    slow = []
+    monkeypatch.setattr(os, "close", close_slowly)
+    monkeypatch.setattr(tr, "load_audio", timed(load_audio))
     monkeypatch.setattr(model, "transcribe", timed(model.transcribe))
     time_files(machine, monkeypatch, clock=lambda: without_standstills(machine))
     settings = Settings(cache_dir=tmp_path / "cache")
-    started = without_standstills(machine)
+    started = now()
     _in_parallel([lambda: tr.transcribe(clip, settings) for _ in range(3)])
-    waited = without_standstills(machine) - started - sum(worked) - sum(seconds for _, seconds in machine.file_waits)
+    waited = now() - started - sum(worked)
 
     assert model.runs == 1 and len(worked) == 2
     assert waited < model.seconds, "a run of its own would not take the waiting call much longer"
+    assert waited > -file_s / 2 or not file_s, "the file was taken off twice"
+
+
+READS = """
+import sys, av, numpy
+with av.open(sys.argv[1]) as file:
+    even = av.AudioResampler("flt", "mono", 16_000)
+    print(sum(part.to_ndarray().size for frame in file.decode(audio=0) for part in even.resample(frame)))
+"""
 
 
 def test_the_sound_of_a_short_clip_is_there_at_once(clip):
-    """The test above takes this time off. The quickest of five: a slow computer holds up one or the other."""
+    """The test above takes this time off. The quickest of five: a slow computer holds up one or the other. The start of
+    a process that reads the sound with PyAV, a fifth of a second, is not reel-lens's to keep short."""
     took = []
     for _ in range(5):
         began, worked = time.perf_counter(), computing()
         assert len(tr.load_audio(clip))
         took.append((time.perf_counter() - began, computing() - worked))
-    assert in_good_time(*min(took), 1.0), took
+
+    def without_reel_lens() -> float:
+        began = time.perf_counter()
+        subprocess.run([sys.executable, "-c", READS, str(clip)], check=True, stdout=subprocess.DEVNULL)
+        return 1.5 * (time.perf_counter() - began)  # what reel-lens's own process computes besides is about half of it
+
+    assert in_good_time(*min(took), 1.0) or slow_here(min(took)[0], 0.75, without_reel_lens), took
 
 
 def test_different_files_do_not_wait_for_each_other(tmp_path, clip, model, monkeypatch):

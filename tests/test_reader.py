@@ -706,21 +706,28 @@ def test_after_a_crash_the_sheets_have_one_decoder_too(clip, computers_time, ins
 
 @pytest.mark.skipif(os.name != "posix", reason="signals")
 def test_the_computers_time_holds_in_a_process_for_a_file(clip, computers_time, instead):
-    """computers_time in conftest.py: here the process has a second for the search, and stands still for two of it."""
+    """computers_time in conftest.py: here the process has a second for the search, more on a slow computer, and stands
+    still for twice as long."""
+    took = []
+    for _ in range(3):
+        began = time.perf_counter()
+        expected = frames.pick_scenes(clip, 4.0, 3)
+        took.append(time.perf_counter() - began)
+    limit = min(8.0, max(1.0, 5 * min(took)))  # the process has 30 s for all of it, the standstill too
     instead("""
         import signal, subprocess
-        frames.SCAN_SECONDS = frames.KEYFRAME_SECONDS = 1.0
+        frames.SCAN_SECONDS = frames.KEYFRAME_SECONDS = LIMIT
         thumb = frames._thumb  # the first picture it looks at: a search in several parts begins its time anew before
         def stand_still(*picture):
             frames._thumb = thumb
-            subprocess.Popen(["/bin/sh", "-c", f"sleep 2; kill -CONT {os.getpid()}"])
+            subprocess.Popen(["/bin/sh", "-c", f"sleep {2 * LIMIT}; kill -CONT {os.getpid()}"])
             os.kill(os.getpid(), signal.SIGSTOP)
             return thumb(*picture)
         frames._thumb = stand_still
         reader.main()
-    """)
+    """.replace("LIMIT", str(limit)))
     found = reader.pick_scenes(clip, 4.0, 3)
-    assert found == frames.pick_scenes(clip, 4.0, 3) and found.coarse is None
+    assert found == expected and found.coarse is None
 
 
 @pytest.mark.parametrize("room", [True, False])
