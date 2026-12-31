@@ -4,6 +4,7 @@ import builtins
 import importlib.util
 import io
 import ipaddress
+import itertools
 import json
 import math
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from mcp.client import stdio
 
 from reel_lens import addresses
 
@@ -456,6 +458,60 @@ def _is_local(host) -> bool:
         return False
 
 
+# Python runs a file of this name at each start. Here it does for the processes of a test what NetworkGuard does for the
+# test itself: a server that a test starts once fetched the recogniser of sounds.py from the internet, and on a slow line
+# that turned the test red. Python started with -I or with an environment of its own (without PYTHONPATH) is not guarded.
+PROCESS_GUARD = """
+import os
+import sys
+
+NOTES = os.environ.get("REEL_LENS_TEST_WENT_OUT")
+NAMES = ("socket.getaddrinfo", "socket.gethostbyname")
+ADDRESSES = ("socket.connect", "socket.sendto", "socket.sendmsg")
+
+
+def is_own(address):
+    # On Windows an empty name leads to every address of this computer, also those in its networks, and yt-dlp asks for it
+    # when a proxy setting names no host. Elsewhere there is no such name.
+    import socket
+
+    try:
+        return address in [place[0] for *_, place in socket.getaddrinfo("", 80)]
+    except OSError:
+        return False
+
+
+def stay_here(event, args):
+    if event in NAMES:
+        host, what = args[0], "name lookup of"
+    elif event in ADDRESSES and isinstance(args[1], tuple):
+        host, what = args[1][0], "connect to"
+    else:
+        return
+    host = host.decode() if isinstance(host, (bytes, bytearray)) else host
+    if not isinstance(host, str) or host in ("", "localhost", "::1") or host.startswith("127."):
+        return
+    if event in ADDRESSES and is_own(host):
+        return
+    with open(NOTES, "a", encoding="utf-8") as file:
+        file.write(f"{what} {host} in a process it started\\n")
+    raise ConnectionError(f"the tests stay offline: {what} {host}")
+
+
+if NOTES:
+    sys.addaudithook(stay_here)
+"""
+
+
+@pytest.fixture(scope="session")
+def process_guard(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("offline")
+    (folder / "sitecustomize.py").write_text(PROCESS_GUARD, encoding="utf-8")
+    yield folder
+    late = [line for file in sorted(folder.glob("*.txt")) for line in file.read_text(encoding="utf-8").splitlines()]
+    assert not late, "tests must stay offline, but after one of them had ended this was tried: " + "; ".join(late)
+
+
 PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
 
 
@@ -464,13 +520,25 @@ class NetworkGuard:
     error still fails. Proxy settings are removed first: a proxy on 127.0.0.1 would otherwise
     fetch any URL for a test.
 
-    Limits: it sees Python sockets in this process only. Servers that tests start as subprocesses,
-    C libraries with their own networking (FFmpeg inside PyAV opening a URL) and UDP sendto are
-    not guarded; reel-lens passes only local files to PyAV.
+    The processes a test starts have a guard of their own, PROCESS_GUARD.
+
+    Limits: it sees Python sockets only. C libraries with their own networking (FFmpeg inside PyAV
+    opening a URL) and, in this process, UDP sendto are not guarded; reel-lens passes only local
+    files to PyAV. Neither guard sees gethostbyaddr and getnameinfo. In a process a name given to
+    connect itself is looked up before its guard refuses it, and what a fixture for more than one
+    test starts has none.
     """
 
-    def __init__(self, monkeypatch):
+    counter = itertools.count()
+
+    def __init__(self, monkeypatch, process_guard):
         self.attempts: list[str] = []
+        self.went_out = process_guard / f"{next(self.counter)}.txt"  # the attempts of processes
+        monkeypatch.setenv("REEL_LENS_TEST_WENT_OUT", str(self.went_out))
+        monkeypatch.setenv("PYTHONPATH", with_pythonpath(process_guard))
+        # The SDK's client gives a server only a few variables of this process.
+        inherited = [*stdio.DEFAULT_INHERITED_ENV_VARS, "PYTHONPATH", "REEL_LENS_TEST_WENT_OUT", "REEL_LENS_UPDATE_HOURS"]
+        monkeypatch.setattr(stdio, "DEFAULT_INHERITED_ENV_VARS", inherited)
         for name in PROXY_VARIABLES:
             monkeypatch.delenv(name, raising=False)
         # The sites of the tests are servers on this computer, which reel-lens opens only if the user allows it.
@@ -514,6 +582,9 @@ class NetworkGuard:
         monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
         monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
 
+    def of_processes(self) -> list[str]:
+        return self.went_out.read_text(encoding="utf-8").splitlines() if self.went_out.exists() else []
+
 
 @pytest.fixture(autouse=True)
 def no_sound_model(request, monkeypatch):
@@ -540,8 +611,13 @@ def decoders_as_before(monkeypatch):
     monkeypatch.setattr(sheets, "THREADS", sheets.THREADS)
 
 
+def with_pythonpath(*folders) -> str:
+    """These folders before those of PYTHONPATH, for the environment of a process."""
+    return os.pathsep.join(filter(None, [*map(str, folders), os.environ.get("PYTHONPATH")]))
+
+
 @pytest.fixture(autouse=True)
-def offline(request, monkeypatch):
+def offline(request, monkeypatch, process_guard):
     """Every test runs without internet, except tests marked integration (they fetch a real model)."""
     # Else every downloaded link would ask PyPI for the newest reel-lens (tests/test_newer.py has a PyPI of its own).
     monkeypatch.setenv("REEL_LENS_UPDATE_HOURS", "0")  # for servers a test starts
@@ -549,10 +625,26 @@ def offline(request, monkeypatch):
     if request.node.get_closest_marker("integration"):
         yield None
         return
-    guard = NetworkGuard(monkeypatch)
+    guard = NetworkGuard(monkeypatch, process_guard)
     yield guard
-    if guard.attempts:
-        pytest.fail("tests must stay offline, but this one tried: " + "; ".join(guard.attempts), pytrace=False)
+    if attempts := [*guard.attempts, *guard.of_processes()]:
+        guard.went_out.unlink(missing_ok=True)  # told here, not again at the end of the session
+        pytest.fail("tests must stay offline, but this one tried: " + "; ".join(attempts), pytrace=False)
+
+
+@pytest.fixture(autouse=True)
+def transcriptions_end(monkeypatch, offline):
+    """No transcription goes on in the next test. A call answers when its time is up, on a computer that stands still also in
+    a test that expects the whole text. The run behind it has to end before monkeypatch takes the stand-in for Whisper away:
+    once one asked for the real model in the middle of the next test."""
+    yield
+    for thread in threading.enumerate():
+        if thread.name == "reel-lens transcription":
+            thread.join(120)
+            if thread.is_alive():
+                thread.name += ", given up"  # told once: else every later test of the file waits for it as long, and the
+                # run is out of time before pytest says why
+                pytest.fail("a transcription still goes on", pytrace=False)
 
 
 class _Here:

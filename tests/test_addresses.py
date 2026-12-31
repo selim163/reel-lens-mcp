@@ -41,6 +41,11 @@ def in_force():
 class Inside(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
+    def server_bind(self):
+        """Without the name of the address, for which http.server would ask the network."""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
 
 class Inside6(Inside):
     address_family = socket.AF_INET6
@@ -328,6 +333,25 @@ def test_the_rule_is_put_in_force_once(monkeypatch):
     ad.watch()
     ad.watch()
     assert hooks == [ad._watch]
+
+
+@pytest.mark.parametrize("event", ["open", "os.mkdir", "os.remove", "os.rename", "os.rmdir", "os.truncate"])
+def test_the_address_rule_does_nothing_at_a_file(event):
+    """Python asks it there too. What a step at a small file waits for, the tests with a time take for the disk's
+    (time_files in conftest.py), so a wait of this rule would be hidden there."""
+    called = []
+
+    def seen(frame, what, _):
+        if what == "c_call" and frame.f_code is ad._watch.__code__ or what == "call" and frame.f_back.f_code is ad._watch.__code__:
+            called.append(what)
+
+    before = sys.getprofile()
+    sys.setprofile(seen)
+    try:
+        ad._watch(event, ("a.mp4.lock", 0, 0))
+    finally:
+        sys.setprofile(before)
+    assert not called
 
 
 def test_pictures_and_subtitles_of_a_site(leads_inside, inside, media_site, tmp_path):  # noqa: F811

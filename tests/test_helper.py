@@ -19,6 +19,7 @@ import time
 import venv
 
 import pytest
+from conftest import with_pythonpath
 
 from reel_lens import helper, limits
 from reel_lens.helper import CRASHED, NEVER_BEGAN, TOO_LARGE, TOO_LATE, Ended, Failed, Helper
@@ -362,7 +363,7 @@ def test_a_process_works_for_an_app_that_macos_locks_in(tmp_path, hidden):
     (tmp_path / "work.py").write_text(work)
     server = "from reel_lens import helper; print(next(helper.Helper('work', most=300 << 20).do('job', 60))[0])"
     locked = ["/usr/bin/sandbox-exec", "-p", f"(version 1)(allow default)(deny {hidden})"]
-    env = {**os.environ, "PYTHONPATH": str(tmp_path)}
+    env = {**os.environ, "PYTHONPATH": with_pythonpath(tmp_path)}
     run = subprocess.run([*locked, sys.executable, "-c", server], env=env, capture_output=True, text=True, timeout=120)
     assert run.stdout == "1\n" and "WARNING: this system doesn't say how much memory" in run.stderr, run.stderr
 
@@ -623,7 +624,7 @@ def test_in_a_virtual_environment_one_process_starts_and_not_two(tmp_path):
         print(json.dumps([there, {where}, program.pid == program.inner, held]))
     """
     paths = [str(tmp_path), *filter(None, sys.path)]
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(paths)}
+    env = {**os.environ, "PYTHONPATH": with_pythonpath(*paths)}
     run = subprocess.run([python, "-P", "-c", textwrap.dedent(code)], env=env, capture_output=True, text=True, timeout=120)
     there, here, one, (limited, counted) = json.loads(run.stdout)
     assert there == here and one

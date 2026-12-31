@@ -25,7 +25,7 @@ import anyio
 import imageio_ffmpeg
 import numpy as np
 import pytest
-from conftest import slow_here, undisturbed, without_standstills
+from conftest import slow_here, undisturbed, with_pythonpath, without_standstills
 from mcp.server.mcpserver.exceptions import ToolError
 from test_download import media_site  # noqa: F401
 from test_server import call, images, schemas, texts
@@ -43,7 +43,7 @@ SERVER = """
 import sys, time
 from pathlib import Path
 from types import SimpleNamespace
-from reel_lens import background, config, transcribe as tr
+from reel_lens import background, config, sounds, transcribe as tr
 
 record, every, lines = Path(sys.argv[1]), float(sys.argv[2]), int(sys.argv[3])
 config.REPLY_SECONDS, background.MIN_WAIT_S = float(sys.argv[4]), 0.4
@@ -66,6 +66,7 @@ class Model:
 
 tr._model = lambda _settings: Model()
 tr._checked = lambda _audio: False
+sounds._no_model_until = float("inf")  # else each server fetches the recogniser from the internet
 sys.argv = ["reel-lens-mcp"]
 from reel_lens.server import main
 main()
@@ -124,7 +125,7 @@ async def app(tmp_path, clip, limit, every, lines, reply=1):
     params = StdioServerParameters(
         command=sys.executable,
         args=["-c", SERVER, str(tmp_path / "record.txt"), str(every), str(lines), str(reply)],
-        env={"REEL_LENS_CACHE": str(tmp_path / "cache"), "PYTHONPATH": str(Path(srv.__file__).parents[1])},
+        env={"REEL_LENS_CACHE": str(tmp_path / "cache"), "PYTHONPATH": with_pythonpath(Path(srv.__file__).parents[1])},
     )
     async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
         await session.initialize()
@@ -647,8 +648,11 @@ def test_a_process_that_does_not_start_early_is_started_when_it_is_needed(clip, 
 
 
 def test_pictures_are_made_smaller_while_whisper_works(clip, whisper, monkeypatch):
-    """Regression: that took another 0.2 s when the text was there."""
-    monkeypatch.setattr(config, "REPLY_SECONDS", 30)
+    """Regression: that took another 0.2 s when the text was there. Whisper hears nothing before the pictures are being made
+    smaller. `patience` ends the test if that never happens; a Mac in CI once needed more than 10 s until then. The call
+    waits longer than that for Whisper, or the text would be missing for that reason alone."""
+    patience = 120
+    monkeypatch.setattr(config, "REPLY_SECONDS", 2 * patience)
     early, asked, fit = threading.Event(), [], srv.fit_pictures
 
     def fit_pictures(pictures, text, most, made):
@@ -657,7 +661,7 @@ def test_pictures_are_made_smaller_while_whisper_works(clip, whisper, monkeypatc
         return fit(pictures, text, most, made)
 
     def speak():
-        waited.append(early.wait(10))
+        waited.append(early.wait(patience))
         whisper.hears((0, 1, "All there is."))
         whisper.ends()
 
@@ -666,7 +670,7 @@ def test_pictures_are_made_smaller_while_whisper_works(clip, whisper, monkeypatc
     speaker = threading.Thread(target=speak, daemon=True)
     speaker.start()
     result = watch(clip)
-    speaker.join(20)
+    speaker.join(2 * patience)
     assert "All there is." in texts(result)[0] and waited == [True]
     [(before, made), (after, again)] = asked
     assert before == after == len(images(result)) and made is again
