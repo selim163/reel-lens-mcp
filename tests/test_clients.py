@@ -47,6 +47,7 @@ REQUIRED_APPS = [
     "VS Code",
     "Windsurf",
     "Gemini CLI",
+    "Antigravity",
     "JetBrains",
     "LM Studio",
     "Zed",
@@ -92,23 +93,33 @@ SHAPES: dict[str, list[Shape]] = {
     ],
     "Visual Studio": [Shape(path=("servers",), fields=STDIO)],
     "Windsurf (Devin Desktop)": [PLAIN],
-    "Gemini CLI": [PLAIN],
-    "JetBrains IDEs (AI Assistant and Junie)": [
+    # milliseconds as text: TRAE takes both times from env
+    "TRAE": [Shape(fields=(("env", {"START_MCP_TIMEOUT_MS": "120000", "RUN_MCP_TIMEOUT_MS": "600000"}),))],
+    # milliseconds; covers connecting (default 60 s), tool discovery (10 s) and each call (10 min)
+    "Gemini CLI": [Shape(timeouts=((("mcpServers", NAME, "timeout"), 600_000, None),))],
+    # seconds, for the connection and for each tool call; defaults 300 and 180
+    "Antigravity": [Shape(timeouts=((("mcpServers", NAME, "timeoutSeconds"), 600, None),))],
+    "JetBrains IDEs (Air, AI Assistant and Junie)": [
         PLAIN,
         # Junie: milliseconds from 1000 to 3600000; anything else falls back to 60 s
         Shape(timeouts=((("mcpServers", NAME, "timeout"), 600_000, 3_600_000),)),
     ],
     "Zed": [  # seconds, default 60, capped at 600
-        Shape(path=("context_servers",), timeouts=((("context_server_timeout",), 600, 600),))
+        Shape(
+            path=("context_servers",),
+            timeouts=((("context_servers", NAME, "timeout"), 600, 600),),
+        )
     ],
     "Cline and Roo Code": [
         Shape(fields=(("disabled", False),)),
         # Roo Code: seconds from 1 to 3600, default 60
         Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, 3600),)),
     ],
-    "Continue": [Shape(listed=True, fields=STDIO)],
+    # milliseconds; the source default for the first connection is 20 s
+    "Continue": [Shape(listed=True, fields=(*STDIO, ("connectionTimeout", 600000)))],
     "LM Studio": [PLAIN],
-    "AnythingLLM": [PLAIN],
+    "AnythingLLM": [Shape(timeouts=((("mcpServers", NAME, "anythingllm", "timeout"), 600, None),))],  # seconds; defaults to 60
+    "Cherry Studio": [Shape(timeouts=((("mcpServers", NAME, "timeout"), 600, None),))],  # seconds; defaults to 60
     "Goose": [  # timeout in seconds
         Shape(
             path=("extensions",),
@@ -125,24 +136,54 @@ SHAPES: dict[str, list[Shape]] = {
             timeouts=((("mcp", "servers", NAME, "timeout", "startup"), 60_000, None),),
         )
     ],
+    "Kilo Code": [  # timeout in milliseconds, default 30000
+        Shape(
+            path=("mcp",),
+            joined=True,
+            fields=(("type", "local"), ("enabled", True)),
+            timeouts=((("mcp", NAME, "timeout"), 600_000, None),),
+        )
+    ],
     "Kiro and Amazon Q Developer": [Shape(fields=(("disabled", False),))],
     "Warp": [PLAIN],
+    "Factory Droid": [  # milliseconds; connectTimeout defaults to 30000
+        Shape(
+            fields=STDIO,
+            timeouts=(
+                (("mcpServers", NAME, "connectTimeout"), 60_000, None),
+                (("mcpServers", NAME, "timeout"), 600_000, None),
+            ),
+        )
+    ],
+    "Amp": [Shape(path=("amp.mcpServers",))],
+    "Mistral Vibe": [  # seconds; defaults 10 and 60
+        Shape(
+            path=("mcp_servers",),
+            listed=True,
+            fields=(("transport", "stdio"), ("startup_timeout_sec", 120), ("tool_timeout_sec", 600)),
+        )
+    ],
 }
 
 # How each CLI's `mcp add` takes the command, from the vendor pages linked in the guide.
-AFTER_DASHES = {"claude", "codex", "copilot", "cline", "opencode"}  # NAME [options] -- uvx …
+AFTER_DASHES = {  # NAME [options] -- uvx …
+    "agy", "amp", "claude", "cline", "codex", "copilot", "droid", "kilo", "opencode"
+}
 # [options] NAME uvx -- --python=3.13 reel-lens-mcp: server arguments that start with a dash go
 # after --, as Gemini CLI's own example shows (`gemini mcp add python-server python server.py --
 # --server-arg my-value`); Qwen Code uses the same parser.
 AFTER_NAME = {"gemini", "qwen"}
-# --command uvx --arg(s) --python=3.13 --arg(s) reel-lens-mcp, one flag per argument; both CLIs
-# accept values that start with a dash there (clap's allow_hyphen_values). The name follows `add`
-# (None) or this option.
-AS_OPTIONS: dict[str, str | None] = {"jan": None, "kiro-cli": "--name"}
-# Options a CLI needs for reel-lens: a number in a range, or None for a plain switch.
-CLI_OPTIONS: dict[str, dict[str, tuple[int, int] | None]] = {
+# --command uvx --arg(s) --python=3.13 --arg(s) reel-lens-mcp, one flag per argument. Jan and Kiro
+# accept values that start with a dash there (clap's allow_hyphen_values); Vibe wants them as
+# --arg=--python=3.13 (tried with 3.2.8, a space is refused). The name follows `add` (None) or this option.
+AS_OPTIONS: dict[str, str | None] = {"jan": None, "kiro-cli": "--name", "vibe": None}
+# Options a CLI needs for reel-lens: a number in a range (None: no highest one), or None for a plain switch.
+CLI_OPTIONS: dict[str, dict[str, tuple[int, int | None] | None]] = {
     "copilot": {"--timeout": (600_000, 4_294_967_295)},  # milliseconds, default 30000
+    "kiro-cli": {"--timeout": (60_000, None), "--scope": None},  # milliseconds for the start; for all folders
     "jan": {"--active": None},  # otherwise the server is added switched off
+    "gemini": {"--timeout": (600_000, None), "--scope": None},  # milliseconds; for all folders
+    "vibe": {"--startup-timeout-sec": (60, 3600), "--tool-timeout-sec": (600, 3600)},  # defaults 10 and 60
 }
 
 
@@ -299,8 +340,8 @@ def test_codex_waits_long_enough():
     """Codex's defaults (10 s to start, 60 s per tool call) are too short for a first start or a long video."""
     tables = [
         tomllib.loads(code)["mcp_servers"][NAME]
-        for _, lang, code in config_blocks()
-        if lang == "toml"
+        for heading, lang, code in config_blocks()
+        if lang == "toml" and heading == "ChatGPT desktop app and Codex"
     ]
     assert tables
     for table in tables:
@@ -318,9 +359,12 @@ def test_commands_start_reel_lens_the_same_way(heading, line):
     if "setup" in tokens:  # the one-time setup command, checked in test_setup_commands_work
         assert tokens[:4] == [COMMAND, PYTHON_ARG, f"{PACKAGE}@latest", "setup"], (heading, line)
         return
-    if "--command" in tokens:  # Kiro CLI, Jan: --command uvx --arg(s) … per argument
+    if "--command" in tokens:  # Kiro CLI, Jan, Vibe: --command uvx --arg(s) … per argument
         assert tokens[tokens.index("--command") + 1] == COMMAND
         flag = "--args" if "--args" in tokens else "--arg"
+        if tokens[0] == "vibe":  # a value with a dash needs the = form there, and its default transport is HTTP
+            assert f"--arg={PYTHON_ARG}" in tokens and "--transport stdio" in line, (heading, line)
+            tokens = shlex.split(line.replace("--arg=", "--arg "))
         assert [tokens[i + 1] for i, t in enumerate(tokens) if t == flag] == ARGS
     else:
         rest = tokens[tokens.index(COMMAND) + 1 :]
@@ -365,6 +409,15 @@ def test_commands_in_the_text_ask_for_the_tested_python():
             assert prose[: match.start()].endswith(f"`{PYTHON_ARG}` and "), prose[match.start() - 80 : match.end()]
         else:
             assert re.search(rf"\buvx {re.escape(PYTHON_ARG)} ", code), code
+
+
+def test_codex_plugin_commands_match_the_installer():
+    from reel_lens.installer import PERSONAL_MARKETPLACE, PLUGIN_NAME
+
+    section = sections()["ChatGPT desktop app and Codex"]
+    commands = re.findall(r"\bcodex plugin (?:add|remove)\b[^`\n]*", section)
+    target = f"{PLUGIN_NAME}@{PERSONAL_MARKETPLACE['name']}"
+    assert set(commands) == {f"codex plugin add {target}", f"codex plugin remove {target}"}
 
 
 def test_readme_shows_the_same_setup_command():
@@ -421,7 +474,8 @@ def test_mcp_add_follows_its_cli(heading, line):
         assert option in options, (heading, line, option)
         if bounds is not None:
             value = options[options.index(option) + 1]
-            assert value.isdigit() and bounds[0] <= int(value) <= bounds[1], (heading, line)
+            low, high = bounds
+            assert value.isdigit() and low <= int(value) and (high is None or int(value) <= high), (heading, line)
 
 
 def test_every_cli_with_rules_is_in_the_guide():

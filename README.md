@@ -21,10 +21,12 @@ Claude: [watch_video] The reel shows a habit tracker with a weekly grid and a st
         At 0:12 a habit is added, at 0:27 dark mode turns on. Here is the app: ...
 ```
 
+*An example to show how it works, not a recorded chat.*
+
 ## What you can do with it
 
 - 🛠️ **Build what a video shows:** paste an app demo or a coding tutorial and ask *"Watch this and build me the same app."* Claude sees what happens on screen and can zoom in on code.
-- 🐞 **Turn a screen recording into a bug report:** steps to reproduce with timestamps and every error message word for word.
+- 🐞 **Turn a screen recording into a bug report:** steps to reproduce with timestamps, and the error messages it can read, word for word.
 - 🍳 **Get the useful part out of a reel:** a recipe with amounts, a workout plan, a summary, a translation or a fact check.
 
 [Copy a prompt for your own video](docs/examples.md)
@@ -51,9 +53,9 @@ ChatGPT desktop app (needs uv too): run this command, then restart the app and a
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-After that, reel-lens works in Codex chats and in Work chats that run on your computer ([details](docs/clients.md#chatgpt-desktop-app-and-codex)).
+After that, reel-lens should work in Codex chats and, on a paid ChatGPT plan, in Work chats that run on your computer. We have not tested this command in the app yet ([details](docs/clients.md#chatgpt-desktop-app-and-codex)).
 
-Cursor (needs uv too): click the button, then confirm the installation in Cursor ([details](docs/clients.md#cursor)).
+Cursor, now called Grok Build (needs uv too): click the button, then confirm the installation in Cursor ([details](docs/clients.md#cursor)).
 
 [![Install in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=reel-lens&config=eyJ0eXBlIjoic3RkaW8iLCJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLXB5dGhvbj0zLjEzIiwicmVlbC1sZW5zLW1jcCJdfQ%3D%3D)
 
@@ -61,19 +63,19 @@ VS Code gets no button here: its install link can't set the longer time limit pe
 
 ## Works with
 
-**Tested** (Windows 11, December 2026): TikTok, Instagram Reels, YouTube and X, each with download, still frames and transcript.
+**Tested** on 4 December 2026 with an early version (Windows 11): TikTok, Instagram Reels, YouTube and X, each with download, still frames and transcript. Sites change often, so a link can fail today.
 
 **Through yt-dlp, not tested by us:** Facebook, Reddit, Vimeo, Twitch clips, Bilibili and [every other site yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md). Some posts can only be seen when logged in (in our test a Reddit video); see [Troubleshooting](#troubleshooting).
 
 Video and sound files on your computer work too (mp4, mov, mkv, webm, avi, ts, wmv, gif, mp3, m4a, ogg, opus, wav, flac and more).
 
-**AI apps:** tested in Claude Code and Claude Desktop (Windows 11). Every app that can start a local MCP server can use reel-lens. The [setup guide](docs/clients.md) covers about 20 of them, including the ChatGPT desktop app (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed and LM Studio. In an already connected Codex desktop chat on Windows, we read an error message at 0:02 in a local video using a crop from `frames_at`. The other setups follow vendor documentation and remain untested.
+**AI apps:** tested in Claude Code and Claude Desktop (Windows 11). Apps that can start a local (stdio) MCP server can start reel-lens. For the still frames, the app must also pass images to a model that can see them. The [setup guide](docs/clients.md) covers about 30 apps, including the ChatGPT desktop app (Codex), Cursor, GitHub Copilot in VS Code, Gemini CLI, Windsurf, Zed and LM Studio. In an already connected Codex desktop chat on Windows, we read an error message at 0:02 in a local video using a crop from `frames_at`. The other setups follow vendor documentation and remain untested.
 
 ## Quick start
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) (Windows: `winget install astral-sh.uv`, macOS: `brew install uv`, Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`). ffmpeg ships with reel-lens.
 
-On a Mac with Apple silicon you need macOS 14 or newer. On an Intel Mac, first run `xcode-select --install` and `brew install openssl@3 rust`: uv then builds one package (cryptography) from source, which takes a few minutes on the first start.
+On a Mac with Apple silicon you need macOS 14 or newer. On an Intel Mac, first run `xcode-select --install` and `brew install openssl@3 rust`: uv then builds one package (cryptography) from source, which takes a few minutes on the first start. Our automatic tests start reel-lens on macOS and get still frames; transcripts and Claude Desktop on a Mac are not tested yet.
 
 Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLand.Deno`, macOS: `brew install deno`) or Node.js 22 or newer. yt-dlp uses it to solve YouTube's JavaScript challenges. Without it YouTube still works, but with fewer video formats, and yt-dlp expects that to get worse. Other sites don't need it.
 
@@ -83,9 +85,9 @@ Optional, for YouTube: [Deno](https://deno.com) (Windows: `winget install DenoLa
 claude mcp add reel-lens --scope user -- uvx --python=3.13 reel-lens-mcp
 ```
 
-**Claude Desktop as an extension**: install uv first (see above, Claude Desktop starts reel-lens with it), then download [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it or drag it into the Claude Desktop window (or Settings → Extensions → Advanced settings → Install Extension…). Claude Desktop shows reel-lens with its icon and asks before it installs; the settings from [Configuration](#configuration) become a form. The extension keeps yt-dlp current by itself: at most every 6 hours (an hour after a check that failed) it asks PyPI in the background for a newer yt-dlp that has been out for at least a day, and switches to it the next time Claude Desktop starts. Use either the extension or the config file below, not both, or every tool shows up twice. The extension doesn't work on Intel Macs: it installs the newest speech recognition packages, which have no builds for them (found by resolving the packages, not tested on an Intel Mac). Use the config file there, as described in [which computers work](docs/clients.md#which-computers-work).
+**Claude Desktop as an extension**: install uv first (see above, Claude Desktop starts reel-lens with it), then download [reel-lens.mcpb](https://github.com/selim163/reel-lens-mcp/releases/latest/download/reel-lens.mcpb) and double-click it or drag it into the Claude Desktop window (or Settings → Desktop app → Manage next to Extensions → Advanced settings → Install Extension…; in older versions Settings → Extensions). Claude Desktop shows reel-lens with its icon and asks before it installs; the settings from [Configuration](#configuration) become a form. The extension keeps yt-dlp current by itself: at most every 6 hours (an hour after a check that failed) it asks PyPI in the background for a newer yt-dlp that has been out for at least a day, and switches to it the next time Claude Desktop starts. Use either the extension or the config file below, not both, or every tool shows up twice. The extension doesn't work on Intel Macs: it installs the newest speech recognition packages, which have no builds for them (found by resolving the packages, not tested on an Intel Mac). Use the config file there, as described in [which computers work](docs/clients.md#which-computers-work).
 
-**Claude Desktop with the config file**: add this to `claude_desktop_config.json` (Settings → Developer → Edit Config) and restart Claude Desktop:
+**Claude Desktop with the config file**: add this to `claude_desktop_config.json` (Settings → Developer → Edit Config; if you have no Developer tab, the setup guide says where the file is) and restart Claude Desktop:
 
 ```json
 {
@@ -102,7 +104,7 @@ If Claude Desktop can't find `uvx`, write its full path instead (Windows: `C:\\U
 
 The same JSON works in Cursor, Windsurf and many other MCP clients. GitHub Copilot in VS Code needs another file and a longer time limit per tool call: see the [setup guide](docs/clients.md#github-copilot-in-vs-code-and-copilot-cli). The first start takes a minute while uv installs everything. The first transcript downloads the Whisper model once (`small`: about 480 MB); if the connection stalls, the download resumes where it stopped.
 
-> reel-lens is a local (stdio) server: it works in desktop apps and CLIs on your computer, not in the Claude mobile app or on claude.ai in the browser.
+> reel-lens is a local (stdio) server: it runs on your computer, started by a desktop app or a CLI there. The Claude mobile app and claude.ai in the browser can't start it by themselves, and we have not tried it from them.
 
 ## Install with your AI assistant
 
@@ -155,7 +157,7 @@ Ideas for prompts:
 
 **When a video already has subtitles:** from 10 minutes on, reel-lens compares them with the sound in a few places and takes them as the transcript only if they fit there, which is much faster than transcribing. Otherwise it transcribes the sound itself. The answer names the source, and you can always ask for reel-lens's own transcript.
 
-**Bug reports from screen recordings:** the prompt `bug_report` turns a screen recording into a bug report: steps to reproduce with timestamps, expected and actual behaviour, and every visible error message word for word. Claude is asked to zoom in to read small text and to replace passwords, e-mail addresses and other private data with `[redacted]`. In Claude Code, type `/mcp__reel-lens__bug_report`; other apps that support MCP prompts list it under reel-lens. Without prompt support, just ask: *"Turn this screen recording into a bug report: C:\Users\me\Videos\bug.mp4"*.
+**Bug reports from screen recordings:** the prompt `bug_report` turns a screen recording into a bug report: steps to reproduce with timestamps, expected and actual behaviour, and the error messages that can be read in the frames, word for word; one that shows only briefly can be missed. Claude is asked to zoom in to read small text and to replace passwords, e-mail addresses and other private data with `[redacted]`. In Claude Code, type `/mcp__reel-lens__bug_report`; other apps that support MCP prompts list it under reel-lens. Without prompt support, just ask: *"Turn this screen recording into a bug report: C:\Users\me\Videos\bug.mp4"*.
 
 ![At 0:02, reel-lens zooms in on a brief CSV export error. Select at least one column before exporting.](docs/demo.gif)
 
@@ -163,7 +165,7 @@ Ideas for prompts:
 
 ## How fast is it?
 
-Measured on one Windows 11 PC, CPU only, with the default model `small`:
+Measured in early December 2026 with an early version on one Windows 11 PC, CPU only, with the default model `small`. Your times will differ:
 
 | Video | Download | Transcript |
 |---|---|---|
@@ -171,7 +173,7 @@ Measured on one Windows 11 PC, CPU only, with the default model `small`:
 | 41 s X video | 2–4 s | 4 s |
 | 9:38 min YouTube video (1080p) | 51 s | 130 s |
 
-On computer-generated German test speech (53 s, once clean and once with loud noise), `small` got 0 % and 4 % of the words wrong, `medium` 1 % and 3 %. `medium` took 2.5 times as long and is a 1.5 GB download instead of 480 MB. That is why `small` is the default. Try `medium` for dialects, fast speech or noisy audio.
+On computer-generated German test speech (53 s, once clean and once with loud noise), `small` got 0 % and 4 % of the words wrong, `medium` 1 % and 3 %. `medium` took 2.5 times as long and is a 1.5 GB download instead of 480 MB. That is why `small` is the default. Real speech is harder: on recordings of people reading German sentences aloud, the small model got about 8 % of the words wrong. Try `medium` for dialects, fast speech or noisy audio.
 
 ## Configuration
 
@@ -181,7 +183,7 @@ Set environment variables in the `env` block of your MCP config. The Claude Desk
 |---|---|---|
 | `REEL_LENS_WHISPER_MODEL` | `small` | `tiny`, `base`, `small`, `medium`, `large-v3`. Bigger is more accurate but slower. |
 | `REEL_LENS_WHISPER_DEVICE` | `auto` | `auto` uses an NVIDIA GPU if its CUDA 12 libraries are installed, otherwise the CPU. Or set `cpu` or `cuda`. |
-| `REEL_LENS_WHISPER_COMPUTE` | `int8` | Precision; `int8` is fastest on CPU |
+| `REEL_LENS_WHISPER_COMPUTE` | – | Precision. Empty: `int8`, the fastest on the processors we measured; where the computer has no `int8` (Windows on ARM), the fastest type it has |
 | `REEL_LENS_COOKIES_FROM_BROWSER` | – | e.g. `firefox`, for sites that need you to be logged in. To read Safari cookies, the app that starts reel-lens may need Full Disk Access on macOS. |
 | `REEL_LENS_COOKIES_FILE` | – | Path to a `cookies.txt` instead |
 | `REEL_LENS_LOCAL_SERVERS` | – | Links into your own network (router, home server, this computer) are not opened. To watch videos from a server of your own, enter its address or name here, e.g. `192.168.1.20` |
@@ -190,7 +192,7 @@ Set environment variables in the `env` block of your MCP config. The Claude Desk
 | `REEL_LENS_MAX_MINUTES` | `240` | Longer videos from links are refused; for your own files, the transcript covers this many minutes (at least 720) |
 | `REEL_LENS_MAX_FILESIZE_MB` | `500` | Larger files are not downloaded |
 | `REEL_LENS_FRAME_MAX_SIDE` | `1024` | Longest side of still frames in pixels |
-| `REEL_LENS_REPLY_SECONDS` | `25` | A call answers after this many seconds, with the transcript so far; Claude then asks for the rest |
+| `REEL_LENS_REPLY_SECONDS` | `25` | About how long a call waits for the transcript before it answers with what it has; the AI then asks for the rest. A long download can take more time. If you leave this at 25, later calls for the rest can wait up to 2 minutes in apps known to allow it, such as Claude Code |
 | `REEL_LENS_CACHE` | `~/.cache/reel-lens` | Where videos, transcripts and models are kept (Windows: `%USERPROFILE%\.cache\reel-lens`) |
 
 Example:
@@ -235,7 +237,7 @@ Downloading, still frames and transcription run on your computer. Your AI client
 
 ## Privacy and limitations
 
-- **Stays on your computer:** downloading, still frames and transcription. Apart from the video download, one-time downloads of the Whisper model and of a small model that recognises sounds (6 MB), and uv's requests to PyPI, reel-lens sends nothing anywhere. uv asks PyPI for package versions when your app starts reel-lens with `uvx` and, for the Claude Desktop extension's update check for yt-dlp, at most every 6 hours, or an hour after a check that failed. This tells PyPI your IP address, the package names and versions and, in uv's User-Agent, the versions of uv and Python, your operating system and your processor type. There is one more exception: while it downloads a link, reel-lens asks PyPI at most once a day for its newest version, so that you hear of a newer or a withdrawn one. PyPI learns your IP address from it, but nothing about you or the video; `REEL_LENS_UPDATE_HOURS=0` turns it off.
+- **Runs on your computer:** downloading, still frames and transcription. reel-lens has no online service of its own and collects no usage data. It does use other services: the website of the video and the servers its files are on (with your cookies for them, if you set those up); Hugging Face, to download each model once (Whisper, and a small one of 6 MB that recognises sounds), which learns your IP address and the version of reel-lens and gets your Hugging Face token if you have set HF_TOKEN; and PyPI. uv downloads reel-lens and what it needs from PyPI. It asks PyPI for package versions when your app starts reel-lens with `uvx` and, for the Claude Desktop extension's update check for yt-dlp, at most every 6 hours, or an hour after a check that failed. This tells PyPI your IP address, the package names and versions and, in uv's User-Agent, the versions of uv and Python, your operating system and your processor type. If Python 3.13 is missing, uv downloads it once from Astral, the company that makes uv, or from GitHub. While reel-lens downloads a link, it also asks PyPI itself, at most once a day, for its newest version, so that you hear of a newer or a withdrawn one. PyPI learns your IP address from it, but nothing about you or the video; `REEL_LENS_UPDATE_HOURS=0` turns it off. reel-lens switches off the reports that onnxruntime, a library from Microsoft that it uses, would send from Linux and macOS. On Windows that library can still record events in Windows' own diagnostics; your Windows settings decide whether Microsoft gets them.
 - **Goes to your AI provider:** your AI client passes the frames, transcript, metadata and local file path (with your home folder written as `~`) to its model, like any other chat content. Don't use reel-lens on recordings you wouldn't share in a chat.
 - **Untrusted content:** captions, spoken words and text shown in the still frames can come from other people. reel-lens marks them as untrusted and asks the AI to report what they say but not to follow instructions in them. This lowers the risk of prompt injection, but cannot rule it out.
 - **Stays on disk:** At startup and before each download, the server tries to delete downloaded videos older than the configured limit (default 24 hours, `REEL_LENS_KEEP_HOURS`). Their transcripts go with them. Transcripts of your own files, including unfinished ones, and the Whisper models stay in the cache folder until you delete it. `uvx --python=3.13 reel-lens-mcp --clear-cache` deletes every video and transcript in it that is provably from reel-lens at once, and names the rest.
@@ -261,7 +263,7 @@ reel-lens is made for understanding videos, not for collecting or redistributing
 
 ## License
 
-[MIT](LICENSE). Dependencies have their own licenses (yt-dlp: Unlicense, faster-whisper: MIT, PyAV: BSD, Pillow: MIT-CMU, NumPy: BSD, MCP SDK: MIT); the ffmpeg binary shipped by imageio-ffmpeg is LGPL/GPL.
+[MIT](LICENSE) covers reel-lens itself. The packages it installs and the models it downloads have their own licenses, among them: yt-dlp: Unlicense; mutagen, which comes with yt-dlp: GPL-2.0-or-later; faster-whisper, CTranslate2, onnxruntime and the MCP SDK: MIT; NumPy: BSD and others; Pillow: MIT-CMU; PyAV: BSD, but its packages include FFmpeg and the encoders x264 and x265, which are under the GPL; imageio-ffmpeg: BSD, with an ffmpeg program built as GPL software. Models: Whisper: MIT; CED-tiny, which recognises sounds: Apache-2.0, as its authors publish it.
 
 ## Support
 

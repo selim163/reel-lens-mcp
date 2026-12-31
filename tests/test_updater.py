@@ -884,6 +884,28 @@ def test_a_check_moves_only_yt_dlp_and_what_it_needs(world):
     assert (waiting["yt-dlp"], waiting["yt-dlp-ejs"], waiting["helperlib"]) == (NEW, NEW, "1.0")
 
 
+def test_a_check_keeps_the_installed_helperlib_when_uv_knows_a_newer_version(world):
+    wheel(world.index.files, "helperlib", "1.0")
+    wheel(world.index.files, "helperlib", "1.1")
+    world.publish_reel("0.5.0", requires=["helperlib>=1.0"])
+    world.install()
+    assert world.locked()["helperlib"] == "1.1"
+
+    # Install the older release without hiding the newer one from a fresh resolution.
+    done = subprocess.run(
+        [world.uv, "sync", "--upgrade-package", "helperlib==1.0", "--directory", str(world.ext)],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=WAIT_S,
+    )
+    assert done.returncode == 0, done.stderr
+    installed = world.locked()
+    assert (installed["yt-dlp"], installed["helperlib"]) == (OLD, "1.0")
+
+    world.index.publish(NEW)
+    assert updater.check(world.ext) == "ready"
+    waiting = world.locked(world.state / "next.lock")
+    assert (waiting["yt-dlp"], waiting["yt-dlp-ejs"], waiting["helperlib"]) == (NEW, NEW, "1.0")
+
+
 def test_the_swap_at_start_never_uses_the_network(world):
     """The swap installs from uv's cache only; when the prepared files are gone from it, the start
     keeps the installed yt-dlp at once instead of downloading while Claude Desktop waits."""
