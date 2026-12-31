@@ -12,8 +12,12 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import quick as in_time
+
+from reel_lens import frames as real_frames
 
 ROOT = Path(__file__).resolve().parents[1]
+SCAN_SECONDS = real_frames.SCAN_SECONDS  # as the server has it
 _spec = importlib.util.spec_from_file_location("bench_scenes", ROOT / "scripts" / "bench_scenes.py")
 bench = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bench)
@@ -27,7 +31,10 @@ CASES = BRIEF | set(STATES) | COST | {"pan"}
 @pytest.fixture(scope="module", autouse=True)
 def in_this_process():
     """reader.py starts a process for each of these three, which would take half of the time here. That it
-    gives the same is checked once, by test_the_reading_process_gives_the_same_frames."""
+    gives the same is checked once, by test_the_reading_process_gives_the_same_frames.
+
+    The scan has a minute here: past its 3 s on a slow computer, or on one that stands still, the benchmark
+    rightly says that nothing can be compared. test_the_scan_of_the_largest_clip_is_done_in_time has the 3 s."""
     from reel_lens import frames, reader, server
 
     replaced = [(module, name, getattr(module, name)) for module, name in (
@@ -36,6 +43,7 @@ def in_this_process():
     with pytest.MonkeyPatch.context() as patch:
         for module, name, _ in replaced:
             patch.setattr(module, name, getattr(frames, name))
+        patch.setattr(frames, "SCAN_SECONDS", 60.0)
         yield replaced
 
 
@@ -476,6 +484,23 @@ def test_results_from_other_clips_or_settings_are_not_compared():
         results[slow]["cases"]["a"]["timeouts"] = 1
         with pytest.raises(bench.NotComparable, match="run out of time in a"):
             bench.compare(*results)
+
+
+def test_the_scan_of_the_largest_clip_is_done_in_time(quick, machine):
+    """Under the 3 s it has. The others are a tenth of its size."""
+    import av
+
+    from reel_lens.config import Settings
+
+    clip = quick[0] / "large.mp4"
+
+    def decoded():
+        with av.open(str(clip)) as file:
+            file.streams.video[0].codec_context.thread_type = "AUTO"
+            assert sum(1 for _ in file.decode(video=0)) == 630
+
+    *_, by_scene, _, _ = in_time(machine, lambda: bench.select(clip, Settings.from_env()), SCAN_SECONDS, SCAN_SECONDS - 0.6, decoded)
+    assert by_scene
 
 
 def test_a_scan_that_runs_out_of_time_stops_the_comparison(quick, monkeypatch, capsys):

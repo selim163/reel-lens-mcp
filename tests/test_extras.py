@@ -9,6 +9,8 @@ import http.server
 import io
 import json
 import re
+import subprocess
+import sys
 import threading
 import time
 import types
@@ -18,7 +20,7 @@ from pathlib import Path
 
 import pytest
 import yt_dlp
-from conftest import Excused, computing, crowded_out, in_good_time, make_video
+from conftest import Excused, computing, crowded_out, in_good_time, make_video, slow_here
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image
 
@@ -437,13 +439,16 @@ def test_whisper_does_not_wait_for_headers_without_end(site, talk, monkeypatch):
     monkeypatch.setattr(background, "within", shortened)
     site.endless = {"other.json3"}
     site.info["subtitles"] = {"de": site.file("other.json3")}
-    waited = threading.Timer(20, site.done.set)
+    waited = threading.Timer(120, site.done.set)
     waited.start()
+    began, worked = time.perf_counter(), computing()
     try:
         assert "Von Whisper gehört." in watch(site, frames=1)[0] and len(talk) == 1
         site.info |= {"id": "another", "subtitles": {"de": site.file("other.json3"), "en": site.file("fitting.json3")}}
         assert "satz 57 hat hier genau fünf" in watch(site, frames=1)[0] and len(talk) == 1, "the next file has its own time"
         assert not site.done.is_set()
+        took, worked = time.perf_counter() - began, computing() - worked
+        assert took - worked < 20, f"took {took:.1f} s and computed for {worked:.1f} s"  # a slow computer computes for long
         assert given == [10.0] * 3, "each file has the same time, from its own start"
     finally:
         waited.cancel()
@@ -476,10 +481,23 @@ def test_a_fetch_that_has_hardly_begun_does_not_spoil_the_next(site, talk, monke
         go_on.set()
 
 
+FETCHES = """
+import sys, time, yt_dlp
+took = []
+for _ in range(5):
+    began = time.perf_counter()
+    with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+        assert b"satz 57" in ydl.urlopen(sys.argv[1]).read()
+    took.append(time.perf_counter() - began)
+print(min(took))
+"""
+
+
 @pytest.mark.parametrize("before", [[], ["other.json3"]], ids=["", "after one that never ends"])
 def test_a_file_of_subtitles_is_there_at_once(site, talk, monkeypatch, before):
     """The quickest of five: a slow computer holds up one or the other, what reel-lens waits for holds up all. The fetch
-    it gave up on still runs meanwhile, and the next one must not wait for it."""
+    it gave up on still runs meanwhile, and the next one must not wait for it. Nearly all of the time yt-dlp computes, on
+    a slow Windows computer in CI for half a second."""
     within, took = background.within, []
 
     def five_times(seconds, fetch):
@@ -491,13 +509,19 @@ def test_a_file_of_subtitles_is_there_at_once(site, talk, monkeypatch, before):
             took.append((time.perf_counter() - began, computing() - worked))
         return found
 
+    def without_reel_lens() -> float:
+        """In a process of its own: in this one the address rule of reel-lens looks at every connection yt-dlp makes."""
+        fetches = [sys.executable, "-c", FETCHES, f"{site.base}/fitting.json3"]
+        return float(subprocess.run(fetches, check=True, capture_output=True, text=True).stdout)
+
     monkeypatch.setattr(background, "within", five_times)
     site.endless = set(before)
     site.info["subtitles"] = {
         language: site.file(name) for language, name in zip(("de", "en"), [*before, "fitting.json3"], strict=False)
     }
     assert "satz 57 hat hier genau fünf" in watch(site, frames=1)[0] and not talk
-    assert len(took) == 5 and in_good_time(*min(took), 0.5), took
+    assert len(took) == 5
+    assert in_good_time(*min(took), 0.5) or slow_here(min(took)[0], 0.35, without_reel_lens, 1), took
 
 
 def test_automatic_captions_never_replace_the_transcription(site, talk):

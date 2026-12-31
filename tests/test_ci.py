@@ -1021,13 +1021,24 @@ def test_letters_the_log_cannot_show_dont_end_the_run(tmp_path):
     assert "ci_tests: 1 failed, 1 passed in 2 files" in result.stdout
 
 
+def test_a_crash_while_python_ends_says_where(tmp_path):
+    """All tests have passed then, and pytest no longer watches. On 2026-12-30 a log had nothing but the exit code."""
+    crashes = "import atexit, faulthandler\ndef at_the_end(): faulthandler._read_null()\natexit.register(at_the_end)\n"
+    script = project(tmp_path, test_a=crashes + "def test_one(): pass\n")
+    result = python(script, cwd=tmp_path)
+    assert result.returncode == 1 and "ci_tests: failed: tests/test_a.py (exit " in result.stderr
+    assert "1 passed" in result.stdout and re.search(r"test_a\.py.*, line 2 in at_the_end", result.stdout)
+
+
 def test_a_test_left_out_by_an_option_fails_the_run(tmp_path):
     """The workflows name no option of pytest any more, so one that leaves tests out would show nowhere else."""
     script = project(tmp_path, test_names="def test_one(): pass\ndef test_two(): pass\n", test_good="def test_one(): pass\n")
     result = python(script, cwd=tmp_path, PYTEST_ADDOPTS="-k one")
     assert result.returncode == 1 and "ci_tests: failed: tests/test_names.py (1 deselected)" in result.stderr
     options = ["-q", "-rfEs", "-p", "no:cacheprovider", "-o", "faulthandler_timeout=300", "--basetemp", "7"]
-    assert ci_tests.command("tests/test_a.py", Path("7")) == [sys.executable, "-u", "-m", "pytest", *options, "tests/test_a.py"]
+    python_itself = [sys.executable, "-u", "-X", "faulthandler"]
+    for data, measured in ((None, []), (Path("8"), ["-m", "coverage", "run", "--data-file", "8"])):
+        assert ci_tests.command("tests/test_a.py", Path("7"), data) == [*python_itself, *measured, "-m", "pytest", *options, "tests/test_a.py"]
 
 
 def test_the_log_names_what_was_skipped_and_why(tmp_path):
@@ -1273,6 +1284,18 @@ def test_two(): warnings.warn("something else: Excused: no")
     result = python(script, cwd=tmp_path)
     assert result.returncode == 0 and "\nci_tests: 3 passed, 1 excused in 2 files" in result.stdout
     assert ": Excused: try 1 is made again\n" in result.stdout
+
+
+def test_an_excuse_hides_no_failure(tmp_path):
+    """A failure beside it still fails the run, and so does a process that ends without a result."""
+    excused = "import warnings\nfrom conftest import Excused\ndef test_one(): warnings.warn('try 1 is made again', Excused)\n"
+    ends = "import os\ndef test_one(): print('begun\\n  a.py:1: Excused: as in the list of warnings', flush=True); os._exit(0)\n"
+    script = project(tmp_path, test_beside=excused + "def test_two(): assert False\n", test_ends=ends, test_good=excused)
+    (tmp_path / "tests" / "conftest.py").write_text("class Excused(UserWarning): pass\n")
+    result = python(script, cwd=tmp_path, PYTEST_ADDOPTS="-s")
+    assert result.returncode == 1 and "\nci_tests: 1 failed, 2 passed, 3 excused in 3 files" in result.stdout
+    named = dict(re.findall(r"tests/(\w+)\.py \(([^)]*)\)", result.stderr))
+    assert named == {"test_beside": "exit 1", "test_ends": "exit 0, no result"}
 
 
 def test_counts_are_read_from_pytests_last_line():

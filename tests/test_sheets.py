@@ -162,7 +162,15 @@ def test_a_part_shorter_than_a_tenth_gives_one_picture(tmp_path, computers_time)
 @pytest.mark.parametrize("end", [1000, 8], ids=["keyframes", "every picture"])
 def test_ordinary_sheets_need_far_less_than_their_limit(film, time_enough, machine, end):
     """They have 4 seconds. The other tests give them a minute, so they pass however slow it gets."""
-    assert picture_count(quick(machine, lambda: overview(film, 0, end, 1, 1024), 2).sheets) >= min(end, 64)
+
+    def decoded():
+        with av.open(str(film)) as file:
+            file.streams.video[0].codec_context.skip_frame = "NONKEY" if end > 100 else "DEFAULT"
+            for picture in itertools.takewhile(lambda picture: picture.time < end, file.decode(video=0)):
+                picture.reformat(256, 208, "rgb24").to_ndarray()
+
+    found = quick(machine, lambda: overview(film, 0, end, 1, 1024), 2, 1.8, decoded)
+    assert picture_count(found.sheets) >= min(end, 64)
 
 
 def test_when_time_is_short_the_pictures_are_still_spread_over_the_whole(film, monkeypatch):
