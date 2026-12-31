@@ -614,6 +614,18 @@ def offline(request, monkeypatch, process_guard):
         pytest.fail("tests must stay offline, but this one tried: " + "; ".join(attempts), pytrace=False)
 
 
+@pytest.fixture(autouse=True)
+def transcriptions_end(monkeypatch, offline):
+    """No transcription goes on in the next test. A call answers when its time is up, on a computer that stands still also in
+    a test that expects the whole text. The run behind it has to end before monkeypatch takes the stand-in for Whisper away:
+    once one asked for the real model in the middle of the next test."""
+    yield
+    for thread in threading.enumerate():
+        if thread.name == "reel-lens transcription":
+            thread.join(120)
+            assert not thread.is_alive(), "a transcription still goes on"
+
+
 class _Here:
     """Does the jobs of a helper.Helper in this process. What goes to and fro is JSON, and the variables of loader.py are
     its own, as with a real one."""

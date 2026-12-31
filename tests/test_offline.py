@@ -144,13 +144,10 @@ def test_swallowed_by_a_process():
 """
 
 
-def test_guard_in_a_real_session(tmp_path, monkeypatch):
-    """Runs the guard as pytest does: with a proxy in the environment, and with a test that
-    catches the error. The proxy must be ignored, and the second test must still fail."""
-    # An outer test selection must not silently exclude the guard's teardown check.
-    monkeypatch.setenv("PYTEST_ADDOPTS", '-k "not test_swallowed_error"')
+def session(tmp_path: Path, tests: str) -> str:
+    """What pytest prints for these tests, with this conftest.py and a proxy in the environment."""
     shutil.copy(Path(__file__).with_name("conftest.py"), tmp_path / "conftest.py")
-    (tmp_path / "test_inner.py").write_text(INNER_TESTS)
+    (tmp_path / "test_inner.py").write_text(tests)
     env = dict(os.environ)
     env.pop("PYTEST_ADDOPTS", None)  # The child has its own test selection and temporary directory.
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
@@ -161,9 +158,55 @@ def test_guard_in_a_real_session(tmp_path, monkeypatch):
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(tmp_path)],
         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120,
     )
-    output = result.stdout + result.stderr
+    return result.stdout + result.stderr
+
+
+def test_guard_in_a_real_session(tmp_path, monkeypatch):
+    """Runs the guard as pytest does: with a proxy in the environment, and with a test that
+    catches the error. The proxy must be ignored, and the second test must still fail."""
+    # An outer test selection must not silently exclude the guard's teardown check.
+    monkeypatch.setenv("PYTEST_ADDOPTS", '-k "not test_swallowed_error"')
+    output = session(tmp_path, INNER_TESTS)
     # pytest counts the swallowing tests as passed in their call and as errors at teardown
     assert re.search(r"\b3 passed, 2 errors\b", output), output
     for test, name in ("test_swallowed_error", "example.com"), ("test_swallowed_by_a_process", "example.org in a process it started"):
         assert f"ERROR at teardown of {test}" in output, output
         assert f"tests must stay offline, but this one tried: name lookup of {name}" in output, output
+
+
+GOES_ON = """
+import time
+
+from reel_lens import background
+from reel_lens.config import Settings
+from reel_lens.transcribe import Segment, Transcript
+
+heard = []
+
+
+def whisper():
+    heard.append("the real one")
+
+
+def test_a_call_answers_before_the_text_is_there(monkeypatch, tmp_path):
+    def run(*_):
+        time.sleep(1)
+        whisper()
+        return Transcript("en", 0.9, "small", [Segment(0, 1, "hello")])
+
+    monkeypatch.setitem(globals(), "whisper", lambda: heard.append("the stand-in"))
+    monkeypatch.setattr(background, "MIN_WAIT_S", 0)
+    (clip := tmp_path / "clip.mp4").touch()
+    answer = background.follow(run, clip, Settings(cache_dir=tmp_path), None, 0)
+    assert isinstance(answer, background.Unfinished) and not heard
+
+
+def test_the_next_one():
+    assert heard == ["the stand-in"]
+"""
+
+
+def test_no_transcription_goes_on_in_the_next_test(tmp_path):
+    """Regression: on a Mac that stood still for 25 s the rest of one asked for the real model there."""
+    output = session(tmp_path, GOES_ON)
+    assert re.search(r"\b2 passed\b", output) and "error" not in output, output
