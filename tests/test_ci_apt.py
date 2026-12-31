@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -185,8 +186,28 @@ def test_a_command_that_runs_over_is_stopped_at_its_limit(capfd):
     assert "still running after 1 s" in capfd.readouterr().err
 
 
+@pytest.fixture
+def there(monkeypatch):
+    """There the command and its child get as far as the test needs before a limit begins: the n-th limit begins once the
+    n-th file in `there.files` has something in it. A computer that stood still while they started let the limit pass
+    before the child was there. `there.limits` are the limits as apt.run gave them."""
+    seen = SimpleNamespace(files=[], limits=[])
+
+    class Started(subprocess.Popen):
+        def wait(self, timeout=None):
+            seen.limits.append(timeout)
+            if seen.files:
+                file, until = seen.files.pop(0), time.monotonic() + 20
+                while not (file.exists() and file.stat().st_size) and self.poll() is None and time.monotonic() < until:
+                    time.sleep(0.01)
+            return super().wait(timeout)
+
+    monkeypatch.setattr(apt, "subprocess", SimpleNamespace(Popen=Started, TimeoutExpired=subprocess.TimeoutExpired))
+    return seen
+
+
 @pytest.mark.skipif(os.name != "posix", reason="process groups")
-def test_its_children_are_stopped_too(tmp_path):
+def test_its_children_are_stopped_too(tmp_path, there):
     """apt-get downloads through child processes (/usr/lib/apt/methods/http); left running they
     would keep the slow connection and the lock on the partial files."""
     pid_file = tmp_path / "child"
@@ -196,7 +217,9 @@ def test_its_children_are_stopped_too(tmp_path):
         f"pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))\n"
         "time.sleep(60)\n"
     )
+    there.files = [pid_file]
     assert apt.run(python(code), 2) is False
+    assert there.limits[0] == 2
     child = int(pid_file.read_text())
     for _ in range(100):
         try:
@@ -221,26 +244,28 @@ def wait_until_gone(pid: int) -> bool:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="process groups")
-def test_a_child_that_outlives_the_command_is_killed(tmp_path):
+def test_a_child_that_outlives_the_command_is_killed(tmp_path, there):
     """apt-get ends on SIGTERM; a download process that ignores it must not stay behind."""
     pid_file = tmp_path / "child"
-    code = (
-        "import subprocess, sys, time, pathlib\n"
-        "child = subprocess.Popen([sys.executable, '-c', "
-        "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)'])\n"
-        f"pathlib.Path({str(pid_file)!r}).write_text(str(child.pid))\n"
+    child = (
+        "import os, signal, time, pathlib\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(os.getpid()))\n"
         "time.sleep(60)\n"
     )
+    code = f"import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', {child!r}])\ntime.sleep(60)\n"
+    there.files = [pid_file]
     start = time.monotonic()
-    assert apt.run(python(code), 3) is False  # 3 s: time for both to start and set their signals
+    assert apt.run(python(code), 3) is False
     assert time.monotonic() - start < apt.STOP_S  # apt-get itself ended on SIGTERM
+    assert there.limits[:2] == [3, apt.STOP_S]
     assert wait_until_gone(int(pid_file.read_text())), "the child that ignored SIGTERM is still running"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="signals")
-def test_a_command_gets_time_to_stop_before_sigkill(tmp_path):
+def test_a_command_gets_time_to_stop_before_sigkill(tmp_path, there):
     """A command gets SIGTERM and STOP_S seconds to end on its own; SIGKILL comes only after that."""
-    done = tmp_path / "cleaned up"
+    ready, done = tmp_path / "ready", tmp_path / "cleaned up"
     code = (
         "import signal, sys, time, pathlib\n"
         "def stop(*_):\n"
@@ -248,17 +273,20 @@ def test_a_command_gets_time_to_stop_before_sigkill(tmp_path):
         f"    pathlib.Path({str(done)!r}).write_text('yes')\n"
         "    sys.exit(0)\n"
         "signal.signal(signal.SIGTERM, stop)\n"
+        f"pathlib.Path({str(ready)!r}).write_text('yes')\n"
         "time.sleep(60)\n"
     )
-    assert apt.run(python(code), 3) is False  # 3 s: time to start and set the handler
+    there.files = [ready]
+    assert apt.run(python(code), 3) is False
     assert done.read_text() == "yes"
+    assert there.limits[:2] == [3, apt.STOP_S]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="process groups")
-def test_every_process_of_the_command_gets_sigterm_first(tmp_path, monkeypatch):
+def test_every_process_of_the_command_gets_sigterm_first(tmp_path, monkeypatch, there):
     """SIGTERM goes to every process of the command, not only to apt-get."""
     monkeypatch.setattr(apt, "STOP_S", 2)
-    ready, done = tmp_path / "ready", tmp_path / "child got SIGTERM"
+    ready, both, done = tmp_path / "ready", tmp_path / "both are", tmp_path / "child got SIGTERM"
     child = (
         "import signal, sys, time, pathlib\n"
         "def stop(*_):\n"
@@ -273,10 +301,13 @@ def test_every_process_of_the_command_gets_sigterm_first(tmp_path, monkeypatch):
         f"subprocess.Popen([sys.executable, '-c', {child!r}])\n"
         "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
         f"while not pathlib.Path({str(ready)!r}).exists(): time.sleep(0.01)\n"
+        f"pathlib.Path({str(both)!r}).write_text('yes')\n"
         "time.sleep(60)\n"
     )
-    assert apt.run(python(code), 3) is False  # 3 s: time for both to start and set their signals
+    there.files = [both, done]
+    assert apt.run(python(code), 3) is False
     assert done.read_text() == "yes"
+    assert there.limits[:2] == [3, 2]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="process groups")

@@ -15,6 +15,7 @@ import wave
 
 import pytest
 import yt_dlp
+from conftest import explained
 from mcp.server.mcpserver.exceptions import ToolError
 from PIL import Image as PILImage
 from test_details import fenced
@@ -232,7 +233,7 @@ def test_many_photos_come_in_parts(posts):
 
 
 @pytest.mark.parametrize("how", ["leads on and on", "a line without end"])
-def test_a_photo_that_never_comes_does_not_hold_the_call(posts, monkeypatch, how):
+def test_a_photo_that_never_comes_does_not_hold_the_call(posts, monkeypatch, machine, how):
     """Regression: every redirect may take its time and yt-dlp follows 20 or more, so a slow server held the call for
     minutes, and one that sent the lines before its answer byte by byte for as long as it liked."""
     done = threading.Event()
@@ -263,6 +264,8 @@ def test_a_photo_that_never_comes_does_not_hold_the_call(posts, monkeypatch, how
     try:
         report, labels, _ = watch(PHOTO)
         assert not done.is_set()
+        if not labels and explained(machine, "the first photo did not come within the 3 s either", 2):
+            return
         assert labels == ["Photo 1 of 3"], "what came before stays"
         assert "For the photos from 2 on, call watch_video with the same link and number=2." in report
     finally:

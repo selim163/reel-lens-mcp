@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import builtins
 import importlib.util
+import io
 import ipaddress
 import json
 import os
 import socket
+import stat
+import threading
 import time
 import warnings
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -128,8 +133,111 @@ def empty_packets(path: Path, kind: str) -> int:
         return sum(1 for packet in media.demux(**{kind: 0}) if not packet.size and packet.buffer_ptr)
 
 
+STILL_S = 0.075  # a machine that lets a process wait this much longer than asked is only inexact
+BEAT_S = 0.01
+
+
+def heartbeat(seen, clock=time.perf_counter, nap=time.sleep, every=BEAT_S, worked=time.process_time) -> None:
+    """Until seen.done: keeps in seen.held_up how much later than asked the longest of its short waits
+    came back, which is how long this whole process stood still. In seen.stopped the time the process computed
+    meanwhile (`worked`) doesn't count: then code of its own kept the interpreter to itself, not the machine. seen.lost is
+    the sum of those standstills, and seen.now the time without them.
+
+    The pages of a test site measure only their own pauses. Before a page's first piece, between two requests and while
+    one is silent no page measures, and a machine that is held up there keeps the bytes back just the
+    same. The clock and the wait are the real ones (taken when this file is read), whatever a test puts in
+    their place.
+    """
+    now, computed = clock(), worked()
+    while not seen.done.is_set():
+        nap(every)
+        began, before, now, computed = now, computed, clock(), worked()  # no gap for a standstill between two of them
+        late = now - began - every
+        seen.held_up = max(seen.held_up, late)
+        still = late - (computed - before)
+        seen.stopped = max(seen.stopped, still)
+        if still > STILL_S:
+            seen.lost += still
+        seen.now = now - seen.lost
+
+
+def without_standstills(seen, clock=time.perf_counter) -> float:
+    """What heartbeat() keeps as a clock that is as fine as the real one: a search that gets no time at all has to notice
+    it between two beats. It goes no further than the next beat, which says whether the computer stood still. What was
+    lost is read before the clock: the other way round a standstill between the two would put the clock back by it."""
+    lost = seen.lost
+    return min(clock() - lost, seen.now + BEAT_S)
+
+
+def watched() -> SimpleNamespace:
+    seen = SimpleNamespace(done=threading.Event(), held_up=0.0, stopped=0.0, lost=0.0, now=time.perf_counter(), file_waits=[])
+    threading.Thread(target=heartbeat, args=(seen,), daemon=True).start()
+    return seen
+
+
+@pytest.fixture
+def machine():
+    """What heartbeat() keeps, for undisturbed() and computers_time, and in seen.computed what was computed before."""
+    seen = watched()
+    seen.computed = computing()
+    yield seen
+    seen.done.set()
+
+
+FILE_WAITS: list[tuple[int, float]] = []  # by which thread, and for how many seconds
+
+
+def time_files(seen, monkeypatch, clock=time.perf_counter, worked=time.process_time) -> None:
+    """Keeps in seen.file_waits how long closing or deleting a small file took, where that was long.
+
+    It takes a fraction of a millisecond, waits for nothing of reel-lens, and reel-lens can't end it. In CI on Windows
+    closing the lock file of a download that had ended in time once took two seconds, and the rest of the process ran on
+    (run 52750777908): so the heartbeat saw nothing. Not counted are what the process computed meanwhile, a large file, which
+    can take long because of its size, and a pipe, whose other end can be reel-lens's own.
+
+    Python's own files count too, whoever closes them: that happens in C, without os.close. In another run on Windows a call
+    was late inside the garbage collector (run 52845466926), just as it is when the file that yt-dlp had left open closes
+    slowly there. That can be one an earlier test left open, so there is only one list.
+    """
+    seen.file_waits = FILE_WAITS
+    FILE_WAITS.clear()
+
+    def timed(call, look):
+        def one(*args, **options):
+            try:
+                found = look(*args, **options)
+                small = stat.S_ISDIR(found.st_mode) or stat.S_ISREG(found.st_mode) and found.st_size < 2**20
+            except (OSError, ValueError):  # the second from a file that is closed already
+                small = False
+            began, before = clock(), worked()
+            try:
+                return call(*args, **options)
+            finally:
+                waited = clock() - began - (worked() - before)
+                if small and waited > STILL_S:
+                    FILE_WAITS.append((threading.get_ident(), waited))
+
+        return one
+
+    def opened(*args, **options):
+        file = python_open(*args, **options)
+        raw = getattr(getattr(file, "buffer", file), "raw", None)
+        # A file without a buffer would hold itself through `close`, and stay open until a collection. A pipe is left alone
+        # for good: on Windows a look at one can wait for the thread that reads from it.
+        if raw is not None and stat.S_ISREG(os.fstat(raw.fileno()).st_mode):
+            raw.close = timed(raw.close, lambda: os.fstat(raw.fileno()))  # what is around it closes it with this, at its end too
+        return file
+
+    python_open = io.open
+    monkeypatch.setattr(io, "open", opened)
+    monkeypatch.setattr(builtins, "open", opened)
+    monkeypatch.setattr(os, "close", timed(os.close, os.fstat))
+    for name in ("remove", "rmdir", "unlink"):
+        monkeypatch.setattr(os, name, timed(getattr(os, name), os.lstat))
+
+
 class Excused(UserWarning):
-    """What a test puts down to the computer instead of failing."""
+    """What a test puts down to the computer instead of failing. scripts/ci_tests.py says at its end how often that was."""
 
 
 @pytest.fixture
@@ -137,6 +245,47 @@ def excused(recwarn):
     """excused() is what a test has put down to the computer so far. recwarn also holds what Python says of something an
     earlier test left behind, such as a socket without close(), whenever it happens to throw that away."""
     return lambda: [str(told.message) for told in recwarn if told.category is Excused]
+
+
+def held_back(seen, stood_still: float) -> tuple[float, str]:
+    """How long the computer held a test back, and by what: it stood still, or this process waited for small files to close
+    or to go (seen.file_waits, which time_files() keeps). The longer of the two, because a file
+    also waits while the computer stands still."""
+    if (files := sum(seconds for _, seconds in seen.file_waits)) > stood_still:
+        return files, f"small files took {files:.2f} s to close or to go"
+    return stood_still, f"the computer stood still for {stood_still:.2f} s"
+
+
+def explained(seen, what: str, seconds: float) -> bool:
+    """Whether the computer held this test back for more than `seconds`: the only excuse for `what`, which the log tells
+    then. For exactly the one outcome a short limit of reel-lens has where the computer used it up."""
+    time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
+    lost, why = held_back(seen, seen.lost)
+    if lost <= seconds:
+        return False
+    warnings.warn(f"{what}, because {why}", Excused, stacklevel=3)
+    return True
+
+
+def undisturbed(seen, attempt, failures=AssertionError):
+    """What attempt(n) returns, where it has to be quick on a real clock.
+
+    When the machine stands still meanwhile, the clock runs on and nothing else does. A try that failed then says nothing
+    about reel-lens, so it is made again, at most twice. One that failed although this process was let run
+    (seen.stopped) and waited for no file fails at once, and so does the third. The log tells of every try that failed, and
+    with what.
+    """
+    for n in range(3):
+        seen.stopped = 0.0
+        seen.file_waits.clear()
+        try:
+            return attempt(n)
+        except failures as failure:
+            time.sleep(0.05)  # the heartbeat's turn, should the machine have stood still at the very end
+            lost, why = held_back(seen, seen.stopped)
+            if n == 2 or lost <= STILL_S:
+                raise
+            warnings.warn(f"try {n + 1} is made again, because {why}: {failure!r}", Excused, stacklevel=2)
 
 
 def computing() -> float:
@@ -168,6 +317,20 @@ def in_good_time(took: float, computed: float, bound: float) -> bool:
     return True
 
 
+def quick(seen, work, bound: float):
+    """What work() returns, which has to be there in under `bound` seconds where the computer lets it run. For what would
+    pass with a real delay too, because the limit in the code is made longer than a slow computer needs."""
+
+    def attempt(_):
+        began, worked = time.perf_counter(), computing()
+        found = work()
+        took, worked = time.perf_counter() - began, computing() - worked
+        assert in_good_time(took, worked, bound), f"took {took:.2f} s, not under {bound:g} s, and computed for {worked:.2f} s"
+        return found
+
+    return undisturbed(seen, attempt)
+
+
 @pytest.fixture
 def cache_env(tmp_path, monkeypatch):
     cache = tmp_path / "cache"
@@ -188,6 +351,41 @@ def time_enough(monkeypatch):
     look, pick = server.overview, server.pick_scenes  # in a process of their own
     monkeypatch.setattr(server, "overview", lambda *args, **options: look(*args, **{**options, "slowed": 20.0}))
     monkeypatch.setattr(server, "pick_scenes", lambda path, duration, count, *_slowed: pick(path, duration, count, 20.0))
+
+
+def searches_go_by(seen, put=setattr) -> None:
+    from reel_lens import cut_short, frames, sheets
+
+    for module in (cut_short, frames, sheets):
+        put(module, "time", SimpleNamespace(monotonic=lambda: without_standstills(seen)))
+
+
+# Before the code of a process for a file.
+THERE_TOO = f"import sys\nsys.path.append({str(Path(__file__).parent)!r})\nimport conftest\nconftest.searches_go_by(conftest.watched())\n"
+
+
+@pytest.fixture
+def computers_time(monkeypatch, machine):
+    """For the other tests of what is found in a video. They have the real limits, because a search that is slow for one
+    kind of video only, or that gets too little time there, shows nowhere else. Only the clock of the searches is
+    another, in this process and in those that read a file: it stands still while the computer does. So a computer that
+    stands still turns no test red, none has to be made again, and one that finds something wrong is red at once. The log
+    tells when the clock stood still. A test that puts code of its own into the process takes this fixture first."""
+    from reel_lens import limits
+
+    class Program(limits.Program):
+        def __init__(self, command, **options):
+            if command[1:4] == ["-P", "-m", "reel_lens.reader"]:
+                command = [command[0], "-P", "-c", "from reel_lens import reader\nreader.main()\n", *command[4:]]
+            if command[1:3] == ["-P", "-c"]:
+                command = [*command[:3], THERE_TOO + command[3], *command[4:]]
+            super().__init__(command, **options)
+
+    searches_go_by(machine, monkeypatch.setattr)
+    monkeypatch.setattr(limits, "Program", Program)
+    yield
+    if machine.lost:
+        warnings.warn(f"the clock of the searches stood still with the computer for {machine.lost:.2f} s", Excused, stacklevel=1)
 
 
 @pytest.fixture(scope="session")

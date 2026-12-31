@@ -7,7 +7,7 @@ from pathlib import Path
 import av
 import imageio_ffmpeg
 import pytest
-from conftest import sound_of
+from conftest import quick, sound_of
 
 from reel_lens import cut_short, server
 from reel_lens import transcribe as tr
@@ -61,7 +61,7 @@ def test_two_seconds_less_than_stated_are_no_cut_file(whole):
 
 @pytest.mark.parametrize("share", [0.85, 0.5, 0.2])
 @pytest.mark.parametrize("ending", KINDS)
-def test_the_end_of_a_cut_file_is_found(whole, tmp_path, ending, share):
+def test_the_end_of_a_cut_file_is_found(whole, tmp_path, ending, share, computers_time):
     short = _cut(whole[ending], tmp_path, share)
     assert probe(short).duration == pytest.approx(SECONDS, abs=0.2)
     assert cut_short.data_ends(short, SECONDS) == pytest.approx(SECONDS * share, abs=1.5)
@@ -93,6 +93,7 @@ def test_sound_or_picture_alone_may_end_early(tmp_path):
 
 def test_the_search_is_short_and_gives_no_verdict_when_it_takes_too_long(whole, tmp_path, monkeypatch):
     """Three hours of video must not be read from the beginning, and half a search would name the wrong end."""
+    assert cut_short.SEARCH_SECONDS == 2.0, "no other test sees a larger number"
     short = _cut(whole[".mp4"], tmp_path, 0.35)
     with av.open(str(short)) as container:
         there = sum(1 for _ in container.demux())
@@ -103,9 +104,17 @@ def test_the_search_is_short_and_gives_no_verdict_when_it_takes_too_long(whole, 
     needed = next(looks) - 1  # it looks at the clock once for each packet
     assert needed < there / 2
 
-    looks = itertools.count()
-    monkeypatch.setattr(cut_short, "SEARCH_SECONDS", needed - 5)
-    assert cut_short.data_ends(short, SECONDS) is None
+    for limit, found in ((needed + 1, True), (needed - 5, False)):  # it gets all of its time, and no more
+        looks = itertools.count()
+        monkeypatch.setattr(cut_short, "SEARCH_SECONDS", limit)
+        assert (cut_short.data_ends(short, SECONDS) is not None) == found, limit
+
+
+def test_an_ordinary_search_needs_far_less_than_its_limit(whole, tmp_path, monkeypatch, machine):
+    """It has 2 seconds. The other tests pass as long as it is over by then."""
+    monkeypatch.setattr(cut_short, "SEARCH_SECONDS", 60.0)
+    short = _cut(whole[".mp4"], tmp_path, 0.35)
+    assert quick(machine, lambda: cut_short.data_ends(short, SECONDS), 1) == pytest.approx(SECONDS * 0.35, abs=1.5)
 
 
 def test_a_file_whose_end_nobody_could_look_for_counts_as_whole(monkeypatch, capsys):
@@ -117,7 +126,7 @@ def test_a_file_whose_end_nobody_could_look_for_counts_as_whole(monkeypatch, cap
     assert "took longer than 60 seconds" in capsys.readouterr().err
 
 
-def test_a_short_clip_can_be_cut_too(tmp_path):
+def test_a_short_clip_can_be_cut_too(tmp_path, computers_time):
     clip = tmp_path / "clip.flac"
     _ffmpeg("-f", "lavfi", "-i", "anoisesrc=a=0.1:d=5", clip)
     assert cut_short.data_ends(clip, 5) is None

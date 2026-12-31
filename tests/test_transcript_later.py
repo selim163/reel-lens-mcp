@@ -25,6 +25,7 @@ import anyio
 import imageio_ffmpeg
 import numpy as np
 import pytest
+from conftest import undisturbed, without_standstills
 from mcp.server.mcpserver.exceptions import ToolError
 from test_download import media_site  # noqa: F401
 from test_server import call, images, schemas, texts
@@ -90,9 +91,12 @@ class App:
         self.session, self.limit = session, limit
         self.reports: list[str] = []
         self.pictures: list[int] = []
+        self.took: list[float] = []
 
     async def call(self, tool, **arguments):
+        asked = time.perf_counter()
         result = await self.session.call_tool(tool, arguments, read_timeout_seconds=self.limit)
+        self.took.append(time.perf_counter() - asked)
         assert not result.is_error, result.content
         self.reports.append("\n".join(block.text for block in result.content if block.type == "text"))
         self.pictures.append(sum(block.type == "image" for block in result.content))
@@ -138,19 +142,28 @@ def every_line(count: int) -> list[str]:
     return [f"line {n}." for n in range(count)]
 
 
-def test_a_long_video_reaches_an_app_that_stops_waiting(tmp_path, clip):
+def test_a_long_video_reaches_an_app_that_stops_waiting(tmp_path, clip, machine):
     """Regression: every call failed in an app that waits for less time than Whisper needs, until the
     transcript was in the cache. For 10 minutes of speech that is two minutes and more on a CPU, against
-    limits of 30 and 60 s; here it is 7.5 s against 5 s."""
+    limits of 30 and 60 s; here it is 7.5 s against 5 s. Each answer waits for a second, in which Whisper hears three or
+    four of the 25 lines. What it waits for besides, before Whisper begins or after, shows only on the app's clock, and
+    that runs on while the computer stands still."""
 
-    async def run():
-        async with app(tmp_path, clip, limit=5, every=0.3, lines=25, reply=1) as ai:
-            return await ai.watch(clip), ai.pictures
+    async def run(folder):
+        async with app(folder, clip, limit=60, every=0.3, lines=25, reply=1) as ai:
+            return await ai.watch(clip), ai.pictures, ai.reports, ai.took
 
-    lines, pictures = anyio.run(run)
+    def attempt(n):
+        (folder := tmp_path / str(n)).mkdir()
+        *heard, took = anyio.run(run, folder)
+        assert max(took) < 5, f"the app would have given up: {took}"
+        return *heard, folder
+
+    lines, pictures, reports, folder = undisturbed(machine, attempt)
+    assert max(len(re.findall(r"line \d+\.", report)) for report in reports) <= 8, "an answer waits far longer than its second"
     assert lines == every_line(25)  # all of it, in order, and nothing twice
     assert pictures[0] > 0 and not any(pictures[1:])  # the frames come first, and once
-    assert record(tmp_path).count("run None") == 1
+    assert record(folder).count("run None") == 1
 
 
 def test_a_cancelled_call_loses_nothing(tmp_path, clip):
@@ -206,16 +219,16 @@ def test_a_second_server_takes_the_transcript_of_the_first(tmp_path, clip):
     assert record(tmp_path).count("run None") == 1
 
 
-def test_the_server_ends_while_it_transcribes(tmp_path, clip):
+def test_the_server_ends_while_it_transcribes(tmp_path, clip, machine):
     """The app closes the server's input; a transcription of another hour must not keep it alive."""
 
     async def run():
         async with app(tmp_path, clip, limit=30, every=0.2, lines=20_000, reply=1) as ai:
             await ai.call("watch_file", path=str(clip))
-            return time.monotonic()
+            return without_standstills(machine)
 
     closed = anyio.run(run)
-    assert time.monotonic() - closed < 2  # the SDK's client kills a server that takes longer
+    assert without_standstills(machine) - closed < 2  # the SDK's client kills a server that takes longer
     heard = len(record(tmp_path))
     time.sleep(0.5)
     assert len(record(tmp_path)) == heard
@@ -308,12 +321,15 @@ def test_the_report_says_what_is_missing_and_how_to_get_it(clip, whisper):
     assert "Transcript (" not in texts(first)[0] and "no speech detected" not in texts(first)[0]
     assert next_call(texts(first)[0]) == {"path": str(clip), "transcript_from": 0}
 
+    (job,) = background._jobs.values()
     whisper.hears((0, 0.5, "One."), (0.5, 1.25, "Two."))
     rest = watch(clip, transcript_from=0)
     assert not images(rest) and len(texts(rest)) == 1
     rest = texts(rest)[0]
     assert "Transcript (Whisper small, language en, 90% sure):" in rest and "\n0:00 One.\n0:00–0:01 Two." in rest
-    assert "NOT complete: it stops at 0:01 of 0:04, and speech recognition is still at work (about 10 s more)" in rest
+    left = re.search(r"NOT complete: it stops at 0:01 of 0:04, and speech recognition is still at work \(about (\d+) s more\)", rest)
+    # In steps of ten seconds. At this pace the other 2.75 of 4 s take 2.2 times as long as the first 1.25 did.
+    assert left and 10 <= int(left[1]) < 10.1 + 2.2 * (time.monotonic() - job.progress.began)
     assert "don't say what is or isn't said after 0:01" in rest
     assert "still frames" not in rest and "end of the transcript" not in rest
     assert next_call(rest) == {"path": str(clip), "transcript_from": 1.25}

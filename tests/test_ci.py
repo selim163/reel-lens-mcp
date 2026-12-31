@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.request
@@ -28,6 +29,7 @@ from types import SimpleNamespace
 
 import pytest
 import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
+from conftest import undisturbed
 
 from reel_lens import PYTHON
 
@@ -1089,15 +1091,20 @@ def test_a_test_that_hangs_ends_the_run_and_the_log_shows_where(tmp_path, monkey
     assert re.search(r"tests/test_hangs\.py: stopped after -?\d+ s\n\.\n", capsys.readouterr().out)  # the first one had passed
 
 
-def test_the_log_says_where_a_test_is_that_takes_very_long(tmp_path, monkeypatch, capsys):
+def test_the_log_says_where_a_test_is_that_takes_very_long(tmp_path, monkeypatch, capsys, machine):
     """Without it a test that hung on one Mac left only the name of its file. It doesn't count as failed for that."""
     project(tmp_path, test_slow="import time\ndef wait(): time.sleep(5)\ndef test_one(): wait()\n")
     monkeypatch.setattr(ci_tests, "HANGS_S", 2)  # counted from before the test: a slow computer must be in wait() by then
     monkeypatch.setattr(ci_tests, "ROOT", tmp_path)
     monkeypatch.setattr(ci_tests, "test_files", lambda: ["tests/test_slow.py"])
-    ci_tests.main([])
-    said = capsys.readouterr().out
-    assert re.search(r'test_slow\.py", line 2 in wait\n.*test_slow\.py", line 3 in test_one\n', said) and "ci_tests: 1 passed" in said
+
+    def attempt(n):
+        ci_tests.main([])
+        said = capsys.readouterr().out
+        assert re.search(r'test_slow\.py", line 2 in wait\n.*test_slow\.py", line 3 in test_one\n', said), said
+        assert "ci_tests: 1 passed" in said
+
+    undisturbed(machine, attempt)
 
 
 class Process:
@@ -1113,7 +1120,7 @@ class Process:
     def kill(self):
         self.returncode = -9
 
-    def wait(self):
+    def wait(self, timeout=None):
         assert self.returncode is not None
 
 
@@ -1144,6 +1151,74 @@ def test_files_that_had_no_turn_yet_are_named_when_the_time_is_over(processes, t
     total, failed = ci_tests.run_all([f"tests/test_{number}.py" for number in range(3)], 2, tmp_path, seconds=0)
     assert not total and [p.returncode for p in processes] == [-9, -9]
     assert failed == ["tests/test_0.py (still running)", "tests/test_1.py (still running)", "tests/test_2.py (not started)"]
+    assert capsys.readouterr().out.count("stopped after 0 s\n....") == 2
+
+
+def test_the_time_limit_holds_when_nobody_takes_the_output(tmp_path):
+    """Regression: the limit was looked at in the loop that also prints. With a runner that takes nothing any more, a print
+    waits for good, and so did the run."""
+    script = project(tmp_path, test_good="def test_one(): pass\n", test_hangs="import time\ndef test_one(): time.sleep(60)\n")
+    code = """
+        import sys
+        sys.path.insert(0, "scripts")
+        import ci_tests
+        ci_tests.LAST_S = 0.5
+        ci_tests.for_the_log = lambda said: "x" * 10_000_000  # more than any pipe holds
+        ci_tests.main(["--minutes", "0.01"])
+    """
+    args = [sys.executable, "-c", dedent(code)]
+    here = os.environ | dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(tmp_path))  # nobody removes the folder of such a run
+    with subprocess.Popen(args, cwd=script.parents[1], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=here) as run:
+        try:
+            assert run.wait(60) == 1
+        finally:
+            run.kill()
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["", "one can't be ended"])
+def test_the_end_of_a_run_nobody_listens_to_takes_the_running_files_with_it(processes, tmp_path, monkeypatch, refused):
+    """Windows refuses to end a process that is ending already and can't. The run and the others end all the same."""
+    running, ended = [], []
+
+    def kill(self):
+        self.returncode = -9
+        if refused and self is processes[0]:
+            raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Process, "kill", kill)
+    monkeypatch.setattr(ci_tests.os, "_exit", lambda code: ended.append((code, [process.returncode for process in processes])))
+
+    def too_late(_seconds):
+        ci_tests.give_up(running)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ci_tests.time, "sleep", too_late)
+    with pytest.raises(KeyboardInterrupt):
+        ci_tests.run_all(["tests/test_a.py", "tests/test_b.py"], 4, tmp_path, running=running)
+    assert ended == [(1, [-9, -9])]
+
+
+def test_a_run_that_ends_by_itself_is_not_ended_later(tmp_path, monkeypatch):
+    """The thread that would end it goes with it: main() also runs in this process."""
+    monkeypatch.setattr(ci_tests, "test_files", list)
+    before = threading.enumerate()
+    with pytest.raises(SystemExit, match="no test files"):
+        ci_tests.main(["--minutes", "35"])
+    for thread in set(threading.enumerate()) - set(before):
+        thread.join(10)
+        assert not thread.is_alive()
+
+
+def test_a_process_the_system_does_not_end_holds_nobody_up(processes, tmp_path, monkeypatch, capsys):
+    """Regression: the wait after kill() had no limit."""
+
+    def never_gone(self, timeout=None):
+        assert timeout is not None and timeout <= 10
+        raise subprocess.TimeoutExpired(self.file, timeout)
+
+    monkeypatch.setattr(Process, "wait", never_gone)
+    _, failed = ci_tests.run_all(["tests/test_a.py", "tests/test_b.py"], 2, tmp_path, seconds=0)
+    assert failed == ["tests/test_a.py (still running)", "tests/test_b.py (still running)"]
     assert capsys.readouterr().out.count("stopped after 0 s\n....") == 2
 
 
@@ -1183,6 +1258,21 @@ def test_what_is_cut_off_for_the_log_still_counts(processes, tmp_path, monkeypat
 def test_a_long_value_makes_no_long_name(request, value):
     """Regression: pytest 8 wrote all of it into the name, and on Windows the test could not begin (tests/conftest.py)."""
     assert len(request.node.nodeid) < 100 and "value" in request.node.name
+
+
+def test_the_sum_tells_what_was_put_down_to_the_computer(tmp_path):
+    """And the log says why, though the test is green. Class and words as conftest.py has them."""
+    excused = """
+import warnings
+from conftest import Excused
+def test_one(): warnings.warn("try 1 is made again", Excused)
+def test_two(): warnings.warn("something else: Excused: no")
+"""
+    script = project(tmp_path, test_a=excused, test_b="def test_one(): pass\n")
+    (tmp_path / "tests" / "conftest.py").write_text("class Excused(UserWarning): pass\n")
+    result = python(script, cwd=tmp_path)
+    assert result.returncode == 0 and "\nci_tests: 3 passed, 1 excused in 2 files" in result.stdout
+    assert ": Excused: try 1 is made again\n" in result.stdout
 
 
 def test_counts_are_read_from_pytests_last_line():
