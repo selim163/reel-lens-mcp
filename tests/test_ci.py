@@ -18,6 +18,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 import urllib.request
@@ -28,6 +29,7 @@ from types import SimpleNamespace
 
 import pytest
 import yaml  # PyYAML comes with faster-whisper (through huggingface-hub)
+from conftest import undisturbed
 
 from reel_lens import PYTHON
 
@@ -226,8 +228,8 @@ def test_failures_are_never_swallowed():
 
 
 def test_no_job_or_step_is_switched_off():
-    """`if: false` on a job or step skips it and the run stays green. Only these four may depend
-    on where they run."""
+    """`if: false` on a job or step skips it and the run stays green. Only these may depend on where
+    they run; the install and the tests themselves never do."""
     conditions = set()
     for file, workflow in (("ci.yml", CI), ("nightly.yml", NIGHTLY)):
         for job_id, job in workflow["jobs"].items():
@@ -241,6 +243,19 @@ def test_no_job_or_step_is_switched_off():
         ("ci.yml", "extension", "actions/upload-artifact", "runner.os == 'Linux'"),
         ("ci.yml", "security", "Audit the locked dependencies", "github.ref_type != 'tag'"),
         ("ci.yml", "security", "Check that each pinned action is the release its comment names", "github.ref_type != 'tag'"),
+        # the wheels Intel Macs build (test_intel_macs_build_each_wheel_once_per_runner_image)
+        ("ci.yml", "test", "Runner image", f"matrix.os == '{INTEL_MAC}'"),
+        (
+            "ci.yml", "test", "Wheels built from source in an earlier run on this image",
+            f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag'",
+        ),
+        (
+            "ci.yml", "test", "Keep the wheels uv built for the next run",
+            f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag' && steps.install.outputs.built != ''",
+        ),
+        # no cache in a release run (test_a_release_run_restores_no_cache)
+        ("ci.yml", "whisper", "Keep the Whisper model between runs", "github.ref_type != 'tag'"),
+        ("ci.yml", "whisper-windows", "Keep the Whisper model between runs", "github.ref_type != 'tag'"),
     }
 
 
@@ -284,8 +299,8 @@ def test_the_audit_leaves_out_only_judged_advisories():
     add it again only if the audit still needs it."""
     left_out = "".join(f" --ignore-vuln {advisory}" for advisory in AUDIT_EXCEPTIONS)
     assert [line.strip() for line in runs(CI["jobs"]["security"]).splitlines() if "pip-audit" in line] == [
-        'uvx --python "$py" pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip'
-        f" --progress-spinner off{left_out}"
+        'uvx --python 3.13 pip-audit==2.10.1 -r "$requirements" --require-hashes --disable-pip'
+        f" --progress-spinner off --strict{left_out}"
     ]
     assert [f.name for f in workflow_files() if "--ignore-vuln" in f.read_text(encoding="utf-8")] == ["ci.yml"]
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
@@ -417,6 +432,105 @@ def test_whisper_keeps_the_model_in_the_actions_cache():
         assert test["env"]["REEL_LENS_INTEGRATION"] == "1"
     source = (ROOT / "tests" / "test_integration.py").read_text(encoding="utf-8")
     assert 'os.environ.get("REEL_LENS_TEST_CACHE")' in source
+
+
+def test_intel_macs_build_each_wheel_once_per_runner_image():
+    """cryptography has no Intel Mac wheels, so each Intel test job built it, about 160 s of the
+    scarcest runners (median of the install step, 2026-12-14 to 12-16). The same version on the
+    same runner image and Python gives the same wheel, so the job keeps what uv built itself
+    (ci_install.py --keep-built: `uv cache prune --ci`, never a downloaded wheel), restores the
+    newest entry for its image and Python, and saves only after uv built something. A new user's
+    first install is still checked from scratch: the other jobs keep no such cache."""
+    job = CI["jobs"]["test"]
+    intel = f"matrix.os == '{INTEL_MAC}' && github.ref_type != 'tag'"  # test_a_release_run_restores_no_cache
+    (image,) = [s for s in steps(job) if s.get("id") == "image"]
+    (restore,) = [s for s in steps(job) if s.get("uses", "").startswith("actions/cache/restore@")]
+    (save,) = [s for s in steps(job) if s.get("uses", "").startswith("actions/cache/save@")]
+    setup = step_running(job, "scripts/ci_install.py")
+    assert image["if"] == f"matrix.os == '{INTEL_MAC}'" and restore["if"] == intel and "${ImageVersion" in image["run"]
+    assert setup["id"] == "install" and save["if"] == f"{intel} && steps.install.outputs.built != ''"
+    assert '${KEEP_BUILT:+--keep-built "$KEEP_BUILT"}' in setup["run"]
+    assert setup["env"]["KEEP_BUILT"] == f"${{{{ {intel} && format('{{0}}/uv-built', runner.temp) || '' }}}}"
+    prefix = "built-${{ steps.image.outputs.version }}-py${{ matrix.python }}-"
+    assert restore["with"] == {
+        "path": "${{ runner.temp }}/uv-built",
+        "key": f"{prefix}${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}",
+        "restore-keys": prefix,
+    }
+    assert save["with"] == {"path": restore["with"]["path"], "key": restore["with"]["key"]}
+    order = steps(job)
+    tests = step_running(job, "scripts/ci_tests.py")
+    assert order.index(image) < order.index(restore) < order.index(setup) < order.index(save) < order.index(tests)
+    for workflow, job_id in [(CI, "lowest"), (CI, "fresh-install"), (CI, "extension"), (NIGHTLY, "latest")]:
+        assert not [s for s in steps(workflow["jobs"][job_id]) if "actions/cache" in s.get("uses", "")], job_id
+        assert "--keep-built" not in runs(workflow["jobs"][job_id]), job_id
+
+
+def test_a_release_run_restores_no_cache():
+    """release.yml runs ci.yml for the tag before it publishes, and a tag run reads `main`'s
+    caches, which every push to `main`, the nightly run and a run by hand on `main` can write.
+    Restoring an entry doesn't check what its archive holds, and files in it can land outside the
+    cached path, so code that ran once in one of those runs could run again in the run that
+    publishes, and replace the `dist` artifact there. In a tag run no job restores or saves a
+    cache: the Whisper model comes from Hugging Face (its files are checked against pinned SHA-256s)
+    and Intel Macs build cryptography again. gate.yml, which holds the gate app's key, has none."""
+    no_tag = "github.ref_type != 'tag'"
+    cached = []
+    for job_id, job in CI["jobs"].items():
+        for step in steps(job):
+            if step.get("uses", "").startswith("actions/cache"):
+                cached.append(job_id)
+                assert no_tag in step.get("if", ""), (job_id, step.get("name"))
+    assert sorted(cached) == ["test", "test", "whisper", "whisper-windows"]
+    assert no_tag in step_running(CI["jobs"]["test"], "scripts/ci_install.py")["env"]["KEEP_BUILT"]
+    release = load_workflow("release.yml")
+    assert release["jobs"]["ci"]["uses"].startswith("./.github/workflows/ci.yml")
+    for name, workflow in (("release.yml", release), ("gate.yml", load_workflow("gate.yml"))):
+        for job_id, job in workflow["jobs"].items():
+            assert not [s for s in job.get("steps", []) if "actions/cache" in s.get("uses", "")], (name, job_id)
+    # An action can bring a cache of its own, as setup-python does with `cache`. So these runs use
+    # only the actions named here; look for a cache in a new one before it joins them.
+    known = {"cache", "cache/restore", "cache/save", "checkout", "setup-python", "upload-artifact", "download-artifact"}
+    known = {f"actions/{name}" for name in (*known, "attest", "create-github-app-token")}
+    known |= {"pypa/gh-action-pypi-publish", "sigstore/cosign-installer"}
+    for name, workflow in (("ci.yml", CI), ("release.yml", release), ("gate.yml", load_workflow("gate.yml"))):
+        for job_id, job in workflow["jobs"].items():
+            for step in job.get("steps", []):
+                action = step.get("uses", "").partition("@")[0]
+                assert not action or action in known, (name, job_id, action)
+                assert action != "actions/setup-python" or "cache" not in step.get("with", {}), (name, job_id)
+
+
+def test_source_builds_retry_a_failed_crate_download_for_about_a_minute():
+    """cryptography's build fetches its Rust crates from crates.io; cargo retries a failed fetch 3
+    times within about 11 s, and a failed name lookup of index.crates.io stopped `main`'s run
+    49886961526. With 10 retries it waits about 80 s in all (cargo's retry.rs: 0.5 to 1.5 s, then
+    3 s more per retry up to 10 s). Every step that may build sets it, and only the count."""
+    building = [
+        (name, job_id, step)
+        for name, workflow in [("ci.yml", CI), ("nightly.yml", NIGHTLY)]
+        for job_id, job in workflow["jobs"].items()
+        for step in steps(job)
+        if "--may-build" in step.get("run", "")
+    ]
+    assert [(name, job_id) for name, job_id, _ in building] == [
+        ("ci.yml", "test"),
+        ("ci.yml", "fresh-install"),
+        ("nightly.yml", "latest"),
+    ]
+    for name, job_id, step in building:
+        assert step["env"].get("CARGO_NET_RETRY") == "10", (name, job_id)
+    for path in workflow_files():
+        assert len(re.findall(r"CARGO_[A-Z_]+", path.read_text(encoding="utf-8"))) == (
+            2 if path.name == "ci.yml" else 1 if path.name == "nightly.yml" else 0
+        ), path.name
+
+
+def test_fresh_install_needs_only_uv_in_the_runners_python():
+    """The check's MCP client runs in the environment it installs (check_fresh_install.CLIENT): on
+    Intel Macs, mcp in the runner's Python built cryptography a second time, about 160 s."""
+    (setup,) = [s for s in steps(CI["jobs"]["fresh-install"]) if "pip install" in s.get("run", "")]
+    assert re.fullmatch(r"python -m pip install uv==[\d.]+", setup["run"].split("#")[0].strip())
 
 
 def test_extension_starts_like_a_mac_app_on_macos():
@@ -618,6 +732,41 @@ def test_install_main_fails_when_uv_fails_or_builds_or_misses_the_nightly(fake_u
     fake_uv.output, fake_uv.returncode = "error: No solution found\n", 1
     with pytest.raises(SystemExit, match="uv failed"):
         install.main([])
+
+
+def test_install_keeps_only_what_uv_built_and_says_so(fake_uv, monkeypatch, tmp_path):
+    """--keep-built: uv's cache goes to that folder, `uv cache prune --ci` leaves the wheels uv built
+    from source, and $GITHUB_OUTPUT gets `built=<names>`, empty when uv took them from the cache."""
+    monkeypatch.delenv("UV_CACHE_DIR", raising=False)
+    output, folder = tmp_path / "github_output", tmp_path / "built"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    fake_uv.output = "      Built cryptography==51.0.1\n      Built reel-lens-mcp @ file:///w/reel-lens-mcp\n"
+    install.main(["--may-build", "cryptography", "--keep-built", str(folder)])
+    (uv_install, kwargs), (prune, prune_kwargs) = fake_uv.calls
+    assert uv_install == install.command(sys.executable)
+    assert kwargs["env"]["UV_CACHE_DIR"] == prune_kwargs["env"]["UV_CACHE_DIR"] == str(folder)
+    assert prune == ["uv", "cache", "prune", "--ci"]
+    assert output.read_text(encoding="utf-8") == "built=cryptography\n"
+    fake_uv.output = "Installed 70 packages in 80ms\n"
+    install.main(["--may-build", "cryptography", "--keep-built", str(folder)])
+    assert output.read_text(encoding="utf-8") == "built=cryptography\nbuilt=\n"
+    fake_uv.calls.clear()
+    install.main([])  # without the option: uv's own cache, no prune, no output
+    ((_, plain),) = fake_uv.calls
+    assert "UV_CACHE_DIR" not in plain["env"]
+    assert output.read_text(encoding="utf-8") == "built=cryptography\nbuilt=\n"
+
+
+def test_install_fails_when_the_prune_fails(monkeypatch, tmp_path):
+    class PruneFails(FakeUv):
+        def run(self, args, **kwargs):
+            self.calls.append((args, kwargs))
+            return subprocess.CompletedProcess(args, 2 if args[:3] == ["uv", "cache", "prune"] else 0, stderr="")
+
+    monkeypatch.setattr(install, "subprocess", PruneFails())
+    monkeypatch.setattr(install, "installed", lambda name: "1.0")
+    with pytest.raises(SystemExit, match="uv cache prune failed"):
+        install.main(["--keep-built", str(tmp_path / "built")])
 
 
 def test_install_main_checks_the_platform_before_it_installs(fake_uv, monkeypatch, capsys):
@@ -942,15 +1091,20 @@ def test_a_test_that_hangs_ends_the_run_and_the_log_shows_where(tmp_path, monkey
     assert re.search(r"tests/test_hangs\.py: stopped after -?\d+ s\n\.\n", capsys.readouterr().out)  # the first one had passed
 
 
-def test_the_log_says_where_a_test_is_that_takes_very_long(tmp_path, monkeypatch, capsys):
+def test_the_log_says_where_a_test_is_that_takes_very_long(tmp_path, monkeypatch, capsys, machine):
     """Without it a test that hung on one Mac left only the name of its file. It doesn't count as failed for that."""
     project(tmp_path, test_slow="import time\ndef wait(): time.sleep(5)\ndef test_one(): wait()\n")
     monkeypatch.setattr(ci_tests, "HANGS_S", 2)  # counted from before the test: a slow computer must be in wait() by then
     monkeypatch.setattr(ci_tests, "ROOT", tmp_path)
     monkeypatch.setattr(ci_tests, "test_files", lambda: ["tests/test_slow.py"])
-    ci_tests.main([])
-    said = capsys.readouterr().out
-    assert re.search(r'test_slow\.py", line 2 in wait\n.*test_slow\.py", line 3 in test_one\n', said) and "ci_tests: 1 passed" in said
+
+    def attempt(n):
+        ci_tests.main([])
+        said = capsys.readouterr().out
+        assert re.search(r'test_slow\.py", line 2 in wait\n.*test_slow\.py", line 3 in test_one\n', said), said
+        assert "ci_tests: 1 passed" in said
+
+    undisturbed(machine, attempt)
 
 
 class Process:
@@ -966,7 +1120,7 @@ class Process:
     def kill(self):
         self.returncode = -9
 
-    def wait(self):
+    def wait(self, timeout=None):
         assert self.returncode is not None
 
 
@@ -997,6 +1151,74 @@ def test_files_that_had_no_turn_yet_are_named_when_the_time_is_over(processes, t
     total, failed = ci_tests.run_all([f"tests/test_{number}.py" for number in range(3)], 2, tmp_path, seconds=0)
     assert not total and [p.returncode for p in processes] == [-9, -9]
     assert failed == ["tests/test_0.py (still running)", "tests/test_1.py (still running)", "tests/test_2.py (not started)"]
+    assert capsys.readouterr().out.count("stopped after 0 s\n....") == 2
+
+
+def test_the_time_limit_holds_when_nobody_takes_the_output(tmp_path):
+    """Regression: the limit was looked at in the loop that also prints. With a runner that takes nothing any more, a print
+    waits for good, and so did the run."""
+    script = project(tmp_path, test_good="def test_one(): pass\n", test_hangs="import time\ndef test_one(): time.sleep(60)\n")
+    code = """
+        import sys
+        sys.path.insert(0, "scripts")
+        import ci_tests
+        ci_tests.LAST_S = 0.5
+        ci_tests.for_the_log = lambda said: "x" * 10_000_000  # more than any pipe holds
+        ci_tests.main(["--minutes", "0.01"])
+    """
+    args = [sys.executable, "-c", dedent(code)]
+    here = os.environ | dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(tmp_path))  # nobody removes the folder of such a run
+    with subprocess.Popen(args, cwd=script.parents[1], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=here) as run:
+        try:
+            assert run.wait(60) == 1
+        finally:
+            run.kill()
+
+
+@pytest.mark.parametrize("refused", [False, True], ids=["", "one can't be ended"])
+def test_the_end_of_a_run_nobody_listens_to_takes_the_running_files_with_it(processes, tmp_path, monkeypatch, refused):
+    """Windows refuses to end a process that is ending already and can't. The run and the others end all the same."""
+    running, ended = [], []
+
+    def kill(self):
+        self.returncode = -9
+        if refused and self is processes[0]:
+            raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Process, "kill", kill)
+    monkeypatch.setattr(ci_tests.os, "_exit", lambda code: ended.append((code, [process.returncode for process in processes])))
+
+    def too_late(_seconds):
+        ci_tests.give_up(running)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(ci_tests.time, "sleep", too_late)
+    with pytest.raises(KeyboardInterrupt):
+        ci_tests.run_all(["tests/test_a.py", "tests/test_b.py"], 4, tmp_path, running=running)
+    assert ended == [(1, [-9, -9])]
+
+
+def test_a_run_that_ends_by_itself_is_not_ended_later(tmp_path, monkeypatch):
+    """The thread that would end it goes with it: main() also runs in this process."""
+    monkeypatch.setattr(ci_tests, "test_files", list)
+    before = threading.enumerate()
+    with pytest.raises(SystemExit, match="no test files"):
+        ci_tests.main(["--minutes", "35"])
+    for thread in set(threading.enumerate()) - set(before):
+        thread.join(10)
+        assert not thread.is_alive()
+
+
+def test_a_process_the_system_does_not_end_holds_nobody_up(processes, tmp_path, monkeypatch, capsys):
+    """Regression: the wait after kill() had no limit."""
+
+    def never_gone(self, timeout=None):
+        assert timeout is not None and timeout <= 10
+        raise subprocess.TimeoutExpired(self.file, timeout)
+
+    monkeypatch.setattr(Process, "wait", never_gone)
+    _, failed = ci_tests.run_all(["tests/test_a.py", "tests/test_b.py"], 2, tmp_path, seconds=0)
+    assert failed == ["tests/test_a.py (still running)", "tests/test_b.py (still running)"]
     assert capsys.readouterr().out.count("stopped after 0 s\n....") == 2
 
 
@@ -1036,6 +1258,21 @@ def test_what_is_cut_off_for_the_log_still_counts(processes, tmp_path, monkeypat
 def test_a_long_value_makes_no_long_name(request, value):
     """Regression: pytest 8 wrote all of it into the name, and on Windows the test could not begin (tests/conftest.py)."""
     assert len(request.node.nodeid) < 100 and "value" in request.node.name
+
+
+def test_the_sum_tells_what_was_put_down_to_the_computer(tmp_path):
+    """And the log says why, though the test is green. Class and words as conftest.py has them."""
+    excused = """
+import warnings
+from conftest import Excused
+def test_one(): warnings.warn("try 1 is made again", Excused)
+def test_two(): warnings.warn("something else: Excused: no")
+"""
+    script = project(tmp_path, test_a=excused, test_b="def test_one(): pass\n")
+    (tmp_path / "tests" / "conftest.py").write_text("class Excused(UserWarning): pass\n")
+    result = python(script, cwd=tmp_path)
+    assert result.returncode == 0 and "\nci_tests: 3 passed, 1 excused in 2 files" in result.stdout
+    assert ": Excused: try 1 is made again\n" in result.stdout
 
 
 def test_counts_are_read_from_pytests_last_line():

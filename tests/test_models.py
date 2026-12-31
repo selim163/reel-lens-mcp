@@ -168,6 +168,23 @@ def hub(monkeypatch):
     httpd.server_close()
 
 
+@pytest.fixture
+def list_has_time(monkeypatch):
+    """For a test that gives a stalled model.bin half a second: the list of files before it has the same limit and is
+    asked for only once, so a computer that stood still right then ended the download. The list gets a minute here; the
+    fixture is the limits it would have had."""
+    opened, limits = models._open, []
+
+    def patient(url, timeout, *more, **options):
+        if "/revision/" in url:
+            limits.append(timeout)
+            timeout = 60.0
+        return opened(url, timeout, *more, **options)
+
+    monkeypatch.setattr(models, "_open", patient)
+    return limits
+
+
 def test_download_writes_only_the_needed_files(hub, tmp_path):
     path = models.ensure_model(REPO, tmp_path, FAST)
     assert path == tmp_path / "Org--tiny-model"
@@ -179,7 +196,7 @@ def test_download_writes_only_the_needed_files(hub, tmp_path):
 
 
 @pytest.mark.parametrize("mode", ["silent", "trickle", "close"])
-def test_stalled_download_resumes_instead_of_hanging(hub, tmp_path, mode):
+def test_stalled_download_resumes_instead_of_hanging(hub, tmp_path, mode, list_has_time):
     hub.stalls_left, hub.stall_mode = 2, mode
     started = time.monotonic()
     path = models.ensure_model(REPO, tmp_path, replace(FAST, window_s=0.5))
@@ -188,9 +205,10 @@ def test_stalled_download_resumes_instead_of_hanging(hub, tmp_path, mode):
     ranges = [r for p, r in hub.requests if p.endswith("/model.bin") and r]
     assert ranges, "a stalled attempt must resume with an HTTP Range request"
     assert all(int(r.split("=")[1].rstrip("-")) > 0 for r in ranges)
+    assert list_has_time == [0.5]
 
 
-def test_endless_stall_gives_a_clear_error(hub, tmp_path):
+def test_endless_stall_gives_a_clear_error(hub, tmp_path, list_has_time):
     hub.stalls_left = 99
     policy = models.FetchPolicy(window_s=0.3, min_bytes=10**9, attempts=2, chunk=4096)
     started = time.monotonic()
@@ -198,6 +216,7 @@ def test_endless_stall_gives_a_clear_error(hub, tmp_path):
         models.ensure_model(REPO, tmp_path, policy)
     assert time.monotonic() - started < 15
     assert not (tmp_path / "Org--tiny-model" / models.MARKER).exists()
+    assert list_has_time == [0.3]
 
 
 def test_corrupt_download_is_rejected(hub, tmp_path):

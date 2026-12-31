@@ -486,12 +486,14 @@ def test_memory_is_given_back_after_the_sound_and_every_piece(listen, monkeypatc
     assert len(told) == 5
 
 
-def test_the_pace_counts_the_work_before_the_break():
-    now = tr.time.monotonic()
-    progress = tr.Progress(began=now - 100, segments=[Segment(0, 1, "One.")])
+def test_the_pace_counts_the_work_before_the_break(monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(tr, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    progress = tr.Progress(began=900.0, segments=[Segment(0, 1, "One.")])
     progress.keep(progress.segments, 5 * SR)
-    assert progress.listened_s == pytest.approx(100, abs=1)
-    assert tr.time.monotonic() - progress.rest().began == pytest.approx(100, abs=1)
+    now[0] = 5000.0
+    assert progress.listened_s == 100
+    assert progress.rest().began == 4900, "the break itself doesn't count"
 
 
 def test_nobody_asking_ends_the_run_between_silent_pieces_too(listen):
