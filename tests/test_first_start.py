@@ -21,6 +21,7 @@ from pathlib import Path
 
 import packaging
 import pytest
+from conftest import slow_here, without_standstills
 from test_updater import WAIT_S, find_uv, until, wheel
 
 import reel_lens
@@ -182,6 +183,7 @@ class World:
             f"packaging/{path.relative_to(real).as_posix()}": path.read_text(encoding="utf-8") for path in real.rglob("*.py")
         })
         self.publish(VERSION, ["mcp>=1"])
+        guard = Path(os.environ["REEL_LENS_TEST_WENT_OUT"])  # of conftest.py: these processes stay offline, too
         for name in [n for n in os.environ if n.upper().startswith(("UV_", "PIP_", "REEL_LENS_", "PYTHON", "VIRTUAL_ENV"))]:
             monkeypatch.delenv(name, raising=False)
         values = {
@@ -189,7 +191,7 @@ class World:
             "UV_TOOL_BIN_DIR": str(tmp / "bin"), "UV_NO_CONFIG": "1",
             "UV_DEFAULT_INDEX": self.index.url, "UV_PYTHON": sys.executable, "UV_PYTHON_DOWNLOADS": "never",
             "UV_HTTP_RETRIES": "0", "NO_PROXY": "127.0.0.1,localhost", "REEL_LENS_CACHE": str(self.cache),
-            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(guard.parent), "REEL_LENS_TEST_WENT_OUT": str(guard),
         }
         for name, value in values.items():
             monkeypatch.setenv(name, value)
@@ -230,6 +232,12 @@ class World:
 
     def slow(self) -> None:
         self.index.open.clear()
+
+    def alone(self) -> None:
+        """What a computer without the parts has to do for an answer in any case, without reel-lens."""
+        server = [self.uv, "tool", "run", "--no-cache", "--from", "mcp", "--with", "packaging", "python", "-c", f"{SERVER}\nmain()"]
+        for command in [sys.executable, "-c", "pass"], [self.uv, "cache", "dir"], server:
+            subprocess.run(command, check=True, stdin=subprocess.DEVNULL, capture_output=True, cwd=self.tmp)
 
     def loading(self) -> None:
         until(lambda: self.index.loads, "the download")
@@ -323,7 +331,7 @@ def test_two_apps_at_once_download_everything_once(world):
     assert len(servers) == 2 and world.index.loads == 1
 
 
-def test_without_a_network_a_call_says_so_and_a_later_one_works(world):
+def test_without_a_network_a_call_says_so_and_a_later_one_works(world, machine):
     world.slow()
     world.index.cut = True
     app = world.start(env={"REEL_LENS_REPLY_SECONDS": "3"})
@@ -331,11 +339,31 @@ def test_without_a_network_a_call_says_so_and_a_later_one_works(world):
     world.loading()
     world.index.open.set()  # the line is cut
     app.says("the parts of reel-lens are missing")
-    wrong, text = app.text(app.call())
-    assert wrong and "could not download the parts it needs" in text and "make the same call again" in text
 
+    took = []
+
+    def attempt(end: str) -> tuple[bool, str]:
+        """What a call says that begins an attempt; with the line `end` this is over."""
+        lines, began = len(app.said), without_standstills(machine)
+        call = app.call()
+        until(lambda: end in "".join(app.said[lines:]), repr(end), detail=lambda: app.log)
+        over = without_standstills(machine)
+        took.append(over - began)
+        found = app.text(call)
+        spare = without_standstills(machine) - over
+        # Only where the 3 s of a call are not enough for an attempt may others have to follow.
+        ended = time.monotonic() + WAIT_S
+        while spare < 0.5 and "This is a new attempt; the one before failed" in found[1]:
+            assert time.monotonic() < ended, found[1]
+            found = app.text(app.call())
+        return found
+
+    wrong, text = attempt("the parts of reel-lens are missing")
+    assert wrong and "could not download the parts it needs" in text and "make the same call again" in text
     world.index.cut = False
-    assert not app.text(app.call())[0], "a call begins the next attempt at once"
+    wrong, text = attempt("SERVER parts")
+    assert not wrong, f"a call begins the next attempt at once, but: {text}"
+    assert max(took) < 2.5 or slow_here(max(took), 2.5, world.alone), f"the longer attempt took {max(took):.2f} s"
 
 
 def test_everything_here_already_needs_no_network(world):

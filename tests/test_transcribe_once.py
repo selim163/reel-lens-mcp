@@ -249,7 +249,7 @@ def test_a_lock_file_that_cannot_be_opened_still_gives_a_transcript(tmp_path, cl
 SERVER = """
 import sys, time
 from pathlib import Path
-from reel_lens import transcribe as tr
+from reel_lens import sounds, transcribe as tr
 from reel_lens.config import Settings
 
 class Segment:
@@ -266,6 +266,7 @@ class Model:
 
 tr._model = lambda _settings: Model()
 tr._checked = lambda _audio: False
+sounds._no_model_until = float("inf")  # else both fetch the recogniser from the internet
 print([s.text for s in tr.transcribe(Path(sys.argv[1]), Settings(cache_dir=Path(sys.argv[2]))).segments])
 """
 
