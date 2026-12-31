@@ -21,6 +21,7 @@ from pathlib import Path
 
 import packaging
 import pytest
+from conftest import slow_here, without_standstills
 from test_updater import WAIT_S, find_uv, until, wheel
 
 import reel_lens
@@ -232,6 +233,12 @@ class World:
     def slow(self) -> None:
         self.index.open.clear()
 
+    def alone(self) -> None:
+        """What a computer without the parts has to do for an answer in any case, without reel-lens."""
+        server = [self.uv, "tool", "run", "--no-cache", "--from", "mcp", "--with", "packaging", "python", "-c", f"{SERVER}\nmain()"]
+        for command in [sys.executable, "-c", "pass"], [self.uv, "cache", "dir"], server:
+            subprocess.run(command, check=True, stdin=subprocess.DEVNULL, capture_output=True, cwd=self.tmp)
+
     def loading(self) -> None:
         until(lambda: self.index.loads, "the download")
 
@@ -324,7 +331,7 @@ def test_two_apps_at_once_download_everything_once(world):
     assert len(servers) == 2 and world.index.loads == 1
 
 
-def test_without_a_network_a_call_says_so_and_a_later_one_works(world):
+def test_without_a_network_a_call_says_so_and_a_later_one_works(world, machine):
     world.slow()
     world.index.cut = True
     app = world.start(env={"REEL_LENS_REPLY_SECONDS": "3"})
@@ -332,11 +339,23 @@ def test_without_a_network_a_call_says_so_and_a_later_one_works(world):
     world.loading()
     world.index.open.set()  # the line is cut
     app.says("the parts of reel-lens are missing")
-    wrong, text = app.text(app.call())
+
+    def answer() -> tuple[bool, str]:
+        """What it says when no attempt is under way any more. On a slow computer the 3 s of a call are too short for one."""
+        ended = time.monotonic() + WAIT_S
+        while "This is a new attempt; the one before failed" in (found := app.text(app.call()))[1]:
+            assert time.monotonic() < ended, found[1]
+        return found
+
+    wrong, text = answer()
     assert wrong and "could not download the parts it needs" in text and "make the same call again" in text
 
     world.index.cut = False
-    assert not app.text(app.call())[0], "a call begins the next attempt at once"
+    began = without_standstills(machine)
+    wrong, text = answer()
+    took = without_standstills(machine) - began
+    assert not wrong, f"a call begins the next attempt at once, but: {text}"
+    assert took < 3 or slow_here(took, 2.5, world.alone), f"the attempt took {took:.2f} s"
 
 
 def test_everything_here_already_needs_no_network(world):
