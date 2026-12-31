@@ -25,7 +25,7 @@ With every transcription held back until its test's own part is over, and every 
 - `test_pictures_are_made_smaller_while_whisper_works` was red in CI for #181 (job 163746319609, macos-15-intel, 3.12): the stand-in for Whisper waited 10 s for the pictures and then spoke anyway. That wait only ends a test that would hang, so it is 120 s now, and the call waits for 240 s, longer than that.
 - `test_the_address_rule_does_nothing_at_a_file` is new, from the review of #184: what a step at a small file waits for is taken for the disk's, so the rule must not do anything there.
 - `transcriptions_end` in `conftest.py` waits after each test until its transcriptions are over, before anything a test replaced comes back. That is for all files at one place, not only for the fixture `talk`, where it was found. It adds a condition: a transcription that never ends is red now.
-- That test takes the answer that a new attempt is under way for what it is on a slow computer, and calls again, as the answer asks. That no attempt has begun is as red as before. What the attempt takes must still be under 3 s, or under 2.5 s without what uv and the server take on this computer without reel-lens (`slow_here` in `conftest.py`). Standstills of the computer don't count.
+- `test_without_a_network_a_call_says_so_and_a_later_one_works` measures the two attempts themselves, the one that fails and the one that works, up to the line on stderr that ends each. Both must be over in 2.5 s, without what uv and the server take on this computer without reel-lens when it is slow (`slow_here` in `conftest.py`). Another call follows the answer that a new attempt is under way only where the 3 s of the first were not enough for the attempt. Standstills of the computer don't count. In the review the first form of this was found to miss an attempt that fails 3 s too late.
 - From the review of this change: the processes in `test_first_start.py`, which get an environment of their own, keep the guard; what a process notes after its test has ended is looked at when the session ends; and the comment in `conftest.py` names what else the guard doesn't see.
 
 ## Faults that must be red
@@ -35,7 +35,7 @@ With every transcription held back until its test's own part is over, and every 
 - The starter looks up a name and swallows the error: `test_first_start.py` is red now and was green.
 - No wait for the transcriptions, too short a wait, or one for threads of another name.
 - Pictures made smaller only when the text is there, or once more then: red before and after. The pictures 12 s late: red before, green after.
-- After a failed download: a call begins no new attempt, there is never one, the attempt or handing the call to the server takes 3 s longer, the call is lost, the answer doesn't name the reason or isn't marked as an error: red before and after.
+- After a failed download: a call begins no new attempt, there is never one, the attempt or handing the call to the server takes 3 s longer, a failure takes 3 s longer or is told 3 s late, the call is lost, the answer doesn't name the reason or isn't marked as an error: red before and after. The attempt begins 3 s after the call: green before, red after. Where no attempt begins at all, that takes two minutes now.
 - The address rule sleeps when a file is opened, or calls a function when a folder is made.
 
 ## Open

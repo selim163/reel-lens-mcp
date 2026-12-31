@@ -340,22 +340,30 @@ def test_without_a_network_a_call_says_so_and_a_later_one_works(world, machine):
     world.index.open.set()  # the line is cut
     app.says("the parts of reel-lens are missing")
 
-    def answer() -> tuple[bool, str]:
-        """What it says when no attempt is under way any more. On a slow computer the 3 s of a call are too short for one."""
+    took = []
+
+    def attempt(end: str) -> tuple[bool, str]:
+        """What a call says that begins an attempt; with the line `end` this is over."""
+        lines, began = len(app.said), without_standstills(machine)
+        call = app.call()
+        until(lambda: end in "".join(app.said[lines:]), repr(end), detail=lambda: app.log)
+        over = without_standstills(machine)
+        took.append(over - began)
+        found = app.text(call)
+        spare = without_standstills(machine) - over
+        # Only where the 3 s of a call are not enough for an attempt may others have to follow.
         ended = time.monotonic() + WAIT_S
-        while "This is a new attempt; the one before failed" in (found := app.text(app.call()))[1]:
+        while spare < 0.5 and "This is a new attempt; the one before failed" in found[1]:
             assert time.monotonic() < ended, found[1]
+            found = app.text(app.call())
         return found
 
-    wrong, text = answer()
+    wrong, text = attempt("the parts of reel-lens are missing")
     assert wrong and "could not download the parts it needs" in text and "make the same call again" in text
-
     world.index.cut = False
-    began = without_standstills(machine)
-    wrong, text = answer()
-    took = without_standstills(machine) - began
+    wrong, text = attempt("SERVER parts")
     assert not wrong, f"a call begins the next attempt at once, but: {text}"
-    assert took < 3 or slow_here(took, 2.5, world.alone), f"the attempt took {took:.2f} s"
+    assert max(took) < 2.5 or slow_here(max(took), 2.5, world.alone), f"the longer attempt took {max(took):.2f} s"
 
 
 def test_everything_here_already_needs_no_network(world):
