@@ -141,6 +141,18 @@ def test_swallowed_error():
 
 def test_swallowed_by_a_process():
     subprocess.run([sys.executable, "-c", "import urllib.request as r; r.urlopen('http://example.org/', timeout=5)"])
+
+
+late = []
+
+
+def test_a_process_goes_on():
+    code = "import sys, urllib.request as r; sys.stdin.read(); r.urlopen('http://example.net/', timeout=5)"
+    late.append(subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE))
+
+
+def test_the_last_one():
+    late.pop().communicate()
 """
 
 
@@ -168,10 +180,12 @@ def test_guard_in_a_real_session(tmp_path, monkeypatch):
     monkeypatch.setenv("PYTEST_ADDOPTS", '-k "not test_swallowed_error"')
     output = session(tmp_path, INNER_TESTS)
     # pytest counts the swallowing tests as passed in their call and as errors at teardown
-    assert re.search(r"\b3 passed, 2 errors\b", output), output
+    assert re.search(r"\b5 passed, 3 errors\b", output), output
     for test, name in ("test_swallowed_error", "example.com"), ("test_swallowed_by_a_process", "example.org in a process it started"):
         assert f"ERROR at teardown of {test}" in output, output
         assert f"tests must stay offline, but this one tried: name lookup of {name}" in output, output
+    assert "ERROR at teardown of test_the_last_one" in output, output
+    assert "after one of them had ended this was tried: name lookup of example.net in a process it started" in output, output
 
 
 GOES_ON = """

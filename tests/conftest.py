@@ -491,10 +491,12 @@ if NOTES:
 
 
 @pytest.fixture(scope="session")
-def process_guard(tmp_path_factory) -> Path:
+def process_guard(tmp_path_factory):
     folder = tmp_path_factory.mktemp("offline")
     (folder / "sitecustomize.py").write_text(PROCESS_GUARD, encoding="utf-8")
-    return folder
+    yield folder
+    late = [line for file in sorted(folder.glob("*.txt")) for line in file.read_text(encoding="utf-8").splitlines()]
+    assert not late, "tests must stay offline, but after one of them had ended this was tried: " + "; ".join(late)
 
 
 PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy")
@@ -509,7 +511,9 @@ class NetworkGuard:
 
     Limits: it sees Python sockets only. C libraries with their own networking (FFmpeg inside PyAV
     opening a URL) and, in this process, UDP sendto are not guarded; reel-lens passes only local
-    files to PyAV.
+    files to PyAV. Neither guard sees gethostbyaddr and getnameinfo. In a process a name given to
+    connect itself is looked up before its guard refuses it, and what a fixture for more than one
+    test starts has none.
     """
 
     counter = itertools.count()
@@ -611,6 +615,7 @@ def offline(request, monkeypatch, process_guard):
     guard = NetworkGuard(monkeypatch, process_guard)
     yield guard
     if attempts := [*guard.attempts, *guard.of_processes()]:
+        guard.went_out.unlink(missing_ok=True)  # told here, not again at the end of the session
         pytest.fail("tests must stay offline, but this one tried: " + "; ".join(attempts), pytrace=False)
 
 

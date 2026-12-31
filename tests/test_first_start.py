@@ -182,6 +182,7 @@ class World:
             f"packaging/{path.relative_to(real).as_posix()}": path.read_text(encoding="utf-8") for path in real.rglob("*.py")
         })
         self.publish(VERSION, ["mcp>=1"])
+        guard = Path(os.environ["REEL_LENS_TEST_WENT_OUT"])  # of conftest.py: these processes stay offline, too
         for name in [n for n in os.environ if n.upper().startswith(("UV_", "PIP_", "REEL_LENS_", "PYTHON", "VIRTUAL_ENV"))]:
             monkeypatch.delenv(name, raising=False)
         values = {
@@ -189,7 +190,7 @@ class World:
             "UV_TOOL_BIN_DIR": str(tmp / "bin"), "UV_NO_CONFIG": "1",
             "UV_DEFAULT_INDEX": self.index.url, "UV_PYTHON": sys.executable, "UV_PYTHON_DOWNLOADS": "never",
             "UV_HTTP_RETRIES": "0", "NO_PROXY": "127.0.0.1,localhost", "REEL_LENS_CACHE": str(self.cache),
-            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(guard.parent), "REEL_LENS_TEST_WENT_OUT": str(guard),
         }
         for name, value in values.items():
             monkeypatch.setenv(name, value)
