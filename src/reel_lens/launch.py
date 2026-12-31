@@ -206,11 +206,12 @@ class Starter:
             with self.lock:
                 self.before, self.why = self.why, ""
             python, why = parts.fetch(lambda line: log(line, "uv"))
+            if python is None:
+                log(f"the parts of reel-lens are missing: {why}")
             if self.closed:
                 return 0 if python else 1
             if python is not None:
                 break
-            log(f"the parts of reel-lens are missing: {why}")
             with self.lock:
                 self.why = why
                 self.again.clear()

@@ -243,6 +243,15 @@ def test_failures_are_followed_by_ever_longer_breaks(start, monkeypatch, ended):
     assert waits == [60, 120, 240, 480, 900, 900]
 
 
+def test_a_download_without_an_app_ends_with_the_reason(start, monkeypatch, capsys, ended):
+    """`reel-lens-mcp < /dev/null` ended with code 1 and without a word where the reason wasn't one of uv's own."""
+    monkeypatch.setattr(parts, "fetch", lambda tell: (None, "pip can't add them there"))
+    one = start()
+    one.closed = True
+    assert one._run() == 1
+    assert capsys.readouterr().err.splitlines()[-1].endswith("parts of reel-lens are missing: pip can't add them there")
+
+
 @pytest.mark.parametrize(("code", "shown"), [("import os; os._exit(3)", 3), ("import os, signal; os.kill(os.getpid(), 9)", 137)])
 def test_the_code_of_the_server_is_that_of_the_command(start, monkeypatch, ended, code, shown):
     if shown == 137 and sys.platform == "win32":
