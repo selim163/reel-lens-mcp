@@ -628,7 +628,10 @@ def transcriptions_end(monkeypatch, offline):
     for thread in threading.enumerate():
         if thread.name == "reel-lens transcription":
             thread.join(120)
-            assert not thread.is_alive(), "a transcription still goes on"
+            if thread.is_alive():
+                thread.name += ", given up"  # told once: else every later test of the file waits for it as long, and the
+                # run is out of time before pytest says why
+                pytest.fail("a transcription still goes on", pytrace=False)
 
 
 class _Here:
