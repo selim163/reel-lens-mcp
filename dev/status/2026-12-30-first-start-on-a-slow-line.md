@@ -58,6 +58,12 @@ Linux, 4 cores, uv 0.13.13 unless said, empty folders, line limited by a proxy o
 - Where Python belongs to the system, the command in the answer has `--break-system-packages`, without which it would fail too. `--clear-cache` names `<cache>/setup/uv` and its size. New tests: the server ends when the app goes, also while it starts; `REEL_LENS_REPLY_SECONDS` holds before the server is there; all attempts together have one time limit.
 - Left as it is: a script that writes everything at once and closes its end gets no answer to a tool call while the parts are missing; pip doesn't put the parts in a folder of their own where it may not install.
 
+## With the setup guide of #183
+
+- The README's privacy paragraph is a new one there. The two additions about uv and pip stand in it at the same places, in all 20 languages.
+- The guide said `setup chatgpt` downloads all packages. Since `setup` needs no parts it downloads reel-lens alone, so the guide says that now. Its table of messages has the one for a failed download, and the paragraph on the first start says what holds up to version 0.6.0.
+- The table sends people to a terminal for the reason, and there `reel-lens-mcp < /dev/null` ended with code 1 and without a word where the reason was not uv's own (pip not in the environment, no right to write). Without a network, the last line was uv's "No solution found" from the second try without a connection. The last line is the reason now.
+
 ## Not tested
 
 - Windows and macOS themselves, Claude Desktop and Claude Code themselves (a client of our own with their limits was).

@@ -38,6 +38,8 @@ Check whether both tools ran and whether the word matches. If the app gets metad
 | 25 Mbit/s | 12 seconds | 85 seconds |
 | 10 Mbit/s | 29 to 31 seconds | 3 minutes 26 seconds |
 
+Up to version 0.6.0, `uvx` downloads all of this before the app is connected. On a slow connection that takes a few minutes, so download everything once in a terminal first, as shown below.
+
 Some apps give up on a server after 10 to 30 seconds. With 10 Mbit/s, the download of Python alone takes about 29 seconds on Linux: Claude Code, which waits 30 seconds, just makes the start or just misses it. On Windows and on a Mac Python is smaller, and by our estimate they need about 19 seconds (not measured there). If your app gives up, raise its start timeout where this page shows how, or download everything once in a terminal before you add reel-lens to the app. On macOS and Linux:
 
 ```sh
@@ -126,9 +128,10 @@ Then look up the message:
 | `spawn uvx ENOENT`, `Executable not found in $PATH: "uvx"` or `MCP server executable not found` | The app can't find `uvx`. | Use the full path to `uvx`, see [Before you start](#before-you-start). If your terminal doesn't find `uvx` either, uv is not installed. |
 | `Connection closed`, `CONNECTION_CLOSED`, `MCP error -32000` or `Failed to connect to MCP server` | `uvx` started and stopped again, and most apps don't pass on why. | Run the download command from [Before you start](#before-you-start) in a terminal; its last lines show the reason. |
 | `timed out after 30000ms` (or another number) | The app gave up waiting, usually during the first download. | Run the download command from [Before you start](#before-you-start) once, wait until it ends, then start the app again. |
+| `reel-lens could not download the parts it needs` (in the AI's answer or under the tool call) | The app is connected, but the download in the background failed. The reason follows in the same message. | Check your internet connection, then ask again: reel-lens also tries again by itself. If your company has its own package index, see [Before you start](#before-you-start). |
 | `Not checked (folder not trusted; run claude here)` (Claude Code) or `Disabled` (Gemini CLI) | You haven't trusted this folder yet, so the app starts no servers in it. | Start `claude` or `gemini` in that folder and confirm that you trust it. |
 
-We caused these errors on purpose and read the messages in Claude Code 2.1.357, Gemini CLI 0.74.1, Qwen Code 0.31.0, OpenCode 1.19.6, Kilo CLI 7.11.3 and Droid 1.40.0 on Linux; the rows for Claude Desktop, Cursor and VS Code follow the vendors' pages.
+We caused these errors on purpose and read the messages in Claude Code 2.1.357, Gemini CLI 0.74.1, Qwen Code 0.31.0, OpenCode 1.19.6, Kilo CLI 7.11.3 and Droid 1.40.0 on Linux. The message about the parts comes from reel-lens itself; we caused it on Linux without an AI app, by cutting the connection. The rows for Claude Desktop, Cursor and VS Code follow the vendors' pages.
 
 Sources: [Getting Started with Local MCP Servers on Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), [MCP integrations](https://docs.grok.com/build/agents-window/help/customization/mcp), [Manage and troubleshoot MCP servers](https://code.visualstudio.com/docs/agents/run/manage-mcp-servers)
 
@@ -225,7 +228,7 @@ reel-lens can only run in the chats that run on your computer: Codex, and Work c
 uvx --python=3.13 reel-lens-mcp@latest setup chatgpt
 ```
 
-It adds reel-lens to your personal plugins: a plugin folder `~/.codex/plugins/reel-lens` and one entry in `~/.agents/plugins/marketplace.json` (Windows: both under `%USERPROFILE%`). Other entries in that file stay as they are, and the file from before the first run is kept as `marketplace.json.reel-lens-backup`. The plugin starts `uvx` by its full path, so "uvx not found" doesn't apply, and gives reel-lens 2 minutes to start and 10 minutes per tool call. The command downloads the packages reel-lens needs, so the first start in the app is quick (the Whisper model follows with the first transcript).
+It adds reel-lens to your personal plugins: a plugin folder `~/.codex/plugins/reel-lens` and one entry in `~/.agents/plugins/marketplace.json` (Windows: both under `%USERPROFILE%`). Other entries in that file stay as they are, and the file from before the first run is kept as `marketplace.json.reel-lens-backup`. The plugin starts `uvx` by its full path, so "uvx not found" doesn't apply, and gives reel-lens 2 minutes to start and 10 minutes per tool call. The command downloads reel-lens itself and Python 3.13 if it is missing, so the app is connected quickly at the first start. The other packages follow in the background then, and the Whisper model with the first transcript; to have the packages before that, run the download command from [Before you start](#before-you-start).
 
 Then restart the ChatGPT desktop app, open Plugins → Personal, select reel-lens and the plus button to install it, and start a new Codex chat or a Work chat that runs locally. `--dry-run` shows what would change and writes nothing; `--remove` takes reel-lens out again (uninstall it in the app too: Plugins → Installed → reel-lens → Uninstall plugin). After an update of reel-lens, run the command again and restart the app. Plugins work in the desktop app and in the Codex CLI (`/plugins`), not in the Codex IDE extension: there, add reel-lens by hand. The command is not tested in the app by us yet.
 
